@@ -1,9 +1,12 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { StreamService } from "../core/stream";
 import type {
   AvailableUpdateInfo,
   CommitEntry,
+  LicenseAttribution,
   StreamSettings,
   UpdateChannel,
+  UpdateProgressEvent,
 } from "../core/types";
 import { UpdaterService } from "../core/updater";
 
@@ -68,15 +71,65 @@ const CATEGORY_RULES: {
   },
 ];
 
+/** ソフトウェア情報画面で表示するライセンス・OSS 帰属一覧 */
+const LICENSE_ATTRIBUTIONS: LicenseAttribution[] = [
+  {
+    name: "Machirun Driver",
+    license: "GPL-3.0-only",
+    description:
+      "VRChatワールド「町林市 - ドライブ＆フライト」バス運転手向け車載器・LCD・放送配信アプリ本体。",
+    url: "https://github.com/Ank-red/machirun-driver",
+  },
+  {
+    name: "FFmpeg (GPL Static Build)",
+    license: "GPL-3.0",
+    description:
+      "VRChat 動画プレイヤー向け RTMP 直接配信エンコーダ（BtbN/FFmpeg-Builds 静的ビルドを同梱）。",
+    url: "https://ffmpeg.org/",
+  },
+  {
+    name: "Tauri v2 / Svelte 5 / BeerCSS",
+    license: "MIT / Apache-2.0",
+    description:
+      "デスクトップアプリ基盤（Windows / Linux 両対応）およびリアクティブ UI フレームワーク。",
+    url: "https://v2.tauri.app/",
+  },
+];
+
 /**
  * ソフトウェア情報画面の状態管理・イベントハンドラを担うクラス
  */
 export class InfoState {
+  /** アプリケーションタイトル */
+  readonly title = __APP_TITLE__;
+
   /** アプリケーションバージョン */
   readonly version = __APP_VERSION__;
 
   /** アプリケーション説明文 */
   readonly description = __APP_DESCRIPTION__;
+
+  /** ライセンス表記 */
+  readonly license =
+    typeof __APP_LICENSE__ === "string" ? __APP_LICENSE__ : "GPL-3.0-only";
+
+  /** 作者名 */
+  readonly authorName = __APP_AUTHOR_NAME__;
+
+  /** 作者 URL */
+  readonly authorUrl = __APP_AUTHOR_URL__;
+
+  /** リポジトリ URL */
+  readonly repositoryUrl = __APP_REPOSITORY_URL__;
+
+  /** Issues URL */
+  readonly issuesUrl: string;
+
+  /** ホームページ URL */
+  readonly homepageUrl = __APP_HOMEPAGE__;
+
+  /** ライセンス・OSS 帰属一覧 */
+  readonly licenseAttributions: LicenseAttribution[] = LICENSE_ATTRIBUTIONS;
 
   /** OBSブラウザソースに設定するローカルサーバーURL */
   readonly obsUrl = "http://localhost:14280/";
@@ -92,8 +145,8 @@ export class InfoState {
 
   /** アップデートチャンネルの選択肢 */
   readonly channelOptions: { value: UpdateChannel; label: string }[] = [
-    { value: "stable", label: "安定版" },
-    { value: "pre-release", label: "プレリリース版" },
+    { value: "stable", label: "安定版 (Stable)" },
+    { value: "pre-release", label: "プレリリース版 (Pre-release)" },
   ];
 
   /** 選択中のアップデートチャンネル */
@@ -105,8 +158,37 @@ export class InfoState {
   /** アップデート確認結果のステータスメッセージ */
   updateStatusMessage = $state("");
 
+  /** アップデート確認時のエラーメッセージ */
+  updateErrorMessage = $state("");
+
   constructor() {
+    this.issuesUrl = `${this.repositoryUrl.replace(/\/+$/, "")}/issues`;
     this.sections = this.buildReleaseSections(__APP_CHANGELOG__ ?? []);
+  }
+
+  /**
+   * ダウンロード進捗バイト表記を整形する
+   */
+  formatDownloadBytes(progress: UpdateProgressEvent | null): string {
+    if (!progress) return "";
+    const dl = UpdaterService.formatBytes(progress.downloadedBytes);
+    if (progress.totalBytes && progress.totalBytes > 0) {
+      return `${dl} / ${UpdaterService.formatBytes(progress.totalBytes)}`;
+    }
+    return dl;
+  }
+
+  /**
+   * 外部 URL を OS 既定のブラウザで開く
+   */
+  async openExternalUrl(url: string): Promise<void> {
+    const trimmed = url.trim();
+    if (!trimmed) return;
+    try {
+      await openUrl(trimmed);
+    } catch {
+      window.open(trimmed, "_blank", "noopener,noreferrer");
+    }
   }
 
   /**
@@ -158,6 +240,7 @@ export class InfoState {
     UpdaterService.setChannel(nextChannel);
     onResult(null);
     this.updateStatusMessage = "";
+    this.updateErrorMessage = "";
     await this.checkUpdate(onResult, isUpdating);
   }
 
@@ -171,12 +254,19 @@ export class InfoState {
     if (this.isCheckingUpdate || isUpdating) return;
     this.isCheckingUpdate = true;
     this.updateStatusMessage = "";
+    this.updateErrorMessage = "";
     try {
-      const info = await UpdaterService.checkForUpdates();
+      const info = await UpdaterService.checkForUpdates(
+        this.updateChannel,
+        true,
+      );
       onResult(info);
       if (!info) {
-        this.updateStatusMessage = "お使いのバージョンは最新です。";
+        this.updateStatusMessage = `お使いの ${this.title} (v${this.version}) は最新です。`;
       }
+    } catch (err) {
+      this.updateErrorMessage =
+        err instanceof Error ? err.message : String(err);
     } finally {
       this.isCheckingUpdate = false;
     }
@@ -196,6 +286,13 @@ export class InfoState {
     };
 
     for (const c of rawCommits) {
+      const trimmed = c.subject.trim();
+      const isVersionOnly =
+        /^v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/i.test(trimmed);
+      const isInternalCommit =
+        /^(?:dev|chore|ci|test|build)(?:\([^)]*\))?!?\s*[:：]/i.test(trimmed) ||
+        /^temp$/i.test(trimmed);
+
       if (c.versionTag) {
         if (current.commits.length > 0) {
           rawSections.push(current);
@@ -205,14 +302,10 @@ export class InfoState {
           date: c.date,
           commits: [],
         };
-        const trimmed = c.subject.trim();
-        const isVersionOnly =
-          /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.]+)?$/.test(trimmed);
-        const isDevCommit = /^dev(?:\([^)]+\))?\s*[:：]/i.test(trimmed);
-        if (!isVersionOnly && !isDevCommit) {
+        if (!isVersionOnly && !isInternalCommit) {
           current.commits.push(c);
         }
-      } else if (!/^temp$/i.test(c.subject.trim())) {
+      } else if (!isVersionOnly && !isInternalCommit) {
         current.commits.push(c);
       }
     }

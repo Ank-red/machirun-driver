@@ -245,20 +245,36 @@ export interface CommitEntry {
   versionTag?: string;
 }
 
-/** 配布バイナリのダウンロードURLマップ */
-export interface ReleaseDownloadUrls {
-  windows: string;
-  rpm: string;
-  deb: string;
-  appImage: string;
-}
-
 /** 利用可能なアプリケーション更新情報 */
 export interface AvailableUpdateInfo {
   /** 新しいバージョン番号 */
   version: string;
   /** リリースノート（本文） */
   body: string;
+  /** 公開日時文字列（未設定時は null） */
+  date?: string | null;
+}
+
+/** 自動更新ダウンロード進捗イベント（Rust 側と 1:1 対応） */
+export interface UpdateProgressEvent {
+  /** これまでに受信したバイト数 */
+  downloadedBytes: number;
+  /** 合計バイト数（不明時は null） */
+  totalBytes: number | null;
+  /** 進捗率（0〜100） */
+  percent: number;
+}
+
+/** サードパーティ・OSS ライセンス帰属表示エントリ */
+export interface LicenseAttribution {
+  /** ソフトウェア・ライブラリ名 */
+  name: string;
+  /** ライセンス種別 */
+  license: string;
+  /** 用途・補足説明 */
+  description: string;
+  /** 参照先 URL */
+  url: string;
 }
 
 /** アプリケーションのアップデートチャンネル */
