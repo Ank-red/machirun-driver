@@ -18,10 +18,16 @@ bun install
 bun run fetch:ffmpeg
 
 # デスクトップアプリ開発起動 (Tauri)
-bun run tauri:dev
+bun tauri dev
 
-# フロントエンド型・構文チェック
+# ローカル向け NSIS 単体ビルド（アップデータ署名なし）
+bun run tauri:build:local
+
+# フロントエンド型・構文・フォーマットチェック（自動整形含む）
 bun run check
+
+# CI 用チェック（書き込みなし）
+bun run check:ci
 
 # Rust フォーマット・Lint・テスト (src-tauri/)
 cargo fmt --check

@@ -1,75 +1,40 @@
-# Machirun Driver コーディング規約
+# Machirun Driver 固有コーディング規約
 
-本プロジェクトにおけるコード品質・一貫性・保守性を維持し、UIデザインと裏方ロジックの編集を互いに妨げないための規約を定める。
+本プロジェクト（バス運転手向け車載器・LCD 同期・放送配信デスクトップアプリ）に固有のディレクトリ構成と設計ルールを定めます。
 
-## 1. ディレクトリ構成と責務の分離
+## 適用する共通規約
 
-階層が深くなりすぎることを避けつつ、**「裏方（ロジック・状態管理）」と「表側（デザイン・レイアウト）」をディレクトリ単位で明確に分離する。**
+共通の運用ルールおよび各技術スタックの基本原則は、以下を参照してください：
 
-### 裏方（ロジック・状態管理）
+- 全プロジェクト共通規約: [`../docs/standards/common.md`](../docs/standards/common.md)
+- Svelte 5 / TypeScript / BeerCSS 規約: [`../docs/standards/stack-svelte-ts.md`](../docs/standards/stack-svelte-ts.md)
+- Rust / Tauri v2 規約: [`../docs/standards/stack-rust-tauri.md`](../docs/standards/stack-rust-tauri.md)
 
-- `src/core/`: ドメイン型定義 (`types.ts`) およびビジネスロジック・外部連携を担うサービスクラス群。UIフレームワーク（Svelte）に依存しない純粋な処理を配置する。
-- `src/states/`: Svelte 5 Runes を用いた画面状態・イベントハンドラ・表示用データの算出を担う `.svelte.ts` ファイル群（例: `editorState.svelte.ts`, `driverState.svelte.ts`, `windowState.svelte.ts`, `infoState.svelte.ts`）。
+---
 
-### 表側（デザイン・レイアウト）
+## 1. ディレクトリ構成と責務（Driver 固有）
 
-- `src/components/`: 複数の画面で再利用される汎用UIパーツ（タイトルバー、ヘッダー、ドロップダウン、LCDスクリーン等）。
-- `src/views/`: 画面（ビュー）単位のSvelteコンポーネント（車載器画面、エディタ画面、ソフトウェア情報画面等）。
-  - 基本は `src/views/` 直下で管理するが、専用パーツが多い画面に限り、`src/views/editor/` のように画面単位のサブフォルダでまとめてよい。
-- `src/pages/driver/`: デスクトップアプリ（Machirun Driver）のエントリーポイントおよびルートコンポーネント。
+### 1.1 フロントエンド（`src/`：Vite SPA）
 
-## 2. UIとロジックの分離規約（.svelte / .svelte.ts）
+- `src/core/`: ドメイン型定義（`types.ts`）および用途別サービスクラス群（`PresetService`, `TimetableService`, `ArchiveService`, `AudioPlayerService`, `LcdSyncService`, `StreamService` 等）。
+- `src/states/`: Svelte 5 Runes を用いた画面・機能別状態管理（`editorState.svelte.ts`, `driverState.svelte.ts`, `windowState.svelte.ts`, `infoState.svelte.ts` 等）。
+- `src/components/`: 汎用 UI パーツ（タイトルバー、ヘッダー、ドロップダウン、LCD スクリーン等）。
+- `src/views/`: 画面単位コンポーネント（車載器画面、エディタ画面、ソフトウェア情報画面等。エディタ専用パーツは `src/views/editor/` へ整理）。
+- `src/pages/driver/`: デスクトップアプリのエントリーポイントおよびルートコンポーネント（ビルド出力先 `dist/`）。
+- `bunScript/`:
+  - `fetchffmpeg.ts`: OS 別 FFmpeg 静的ビルドの取得（`src-tauri/binaries/` へ配置）
+  - `buildMigrationManifest.ts`: 旧リポジトリ（`Ank-red/machirun`）からの移行用 `latest.json` 再署名スクリプト
 
-デザイン調整時にロジックを読み解く負担をなくすため、`.svelte` と `.svelte.ts` の役割を明確に分ける。
+### 1.2 バックエンド（`src-tauri/`）
 
-- **`.svelte`（表側）は見た目と構造に専念する**:
-  - `<script>` ブロックは、`src/states/*.svelte.ts` の読み込み、Props の受け取り、最小限の紐付けのみにとどめる。
-  - テンプレート（HTML）内に複雑な条件分岐、配列のフィルタリングや変換、長いインライン処理を書かない。
-  - 表示判定や加工済みの値はすべて `.svelte.ts` 側で計算し、テンプレートでは「渡された値を並べる」「操作をハンドラへ渡す」だけのシンプルな構造を保つ。
-- **見た目のかたまり単位で分割する**:
-  - 1つの `.svelte` ファイルが長くなってきた場合は、ヘッダー・サイドパネル・リストの1行など、画面上の「見た目のかたまり」単位でコンポーネントを分割し、該当箇所をすぐ探せるようにする。
-- **`.svelte.ts`（裏方）にリアクティブな処理を集約する**:
-  - 画面の状態 (`$state`)、派生データ (`$derived`, `$derived.by`)、副作用 (`$effect`)、クリックや入力時のイベントハンドラ、Tauri コマンドや `src/core/` の呼び出しはすべて `.svelte.ts` 側へ集約する。
-  - 表側が扱いやすいよう、「ボタンが押せるか (`canSubmit`)」「表示用リスト (`visibleStops`)」といった意味のある名前でプロパティやメソッドを公開する。
+- `src/`: Tauri コマンド・配信（`stream`）・アップデータ検証（`updater`）・グローバル入力・ローカル HTTP 配信などのネイティブ処理。
+- `hooks.nsh`: Windows NSIS インストーラ用の旧版移行フック（v1.3.1 移行完了後は不要箇所を整理）。
+- `linux/machirun-driver.desktop`: Linux `.deb` / `.rpm` 用デスクトップエントリテンプレート。
 
-## 3. TypeScript・クラス設計・最新記法
+---
 
-- **サービスクラス化**: 関連するデータ操作・変換・再生・通信処理は用途ごとにクラス（`PresetService`, `TimetableService`, `ArchiveService`, `AudioPlayerService`, `LcdSyncService`, `StreamService`）へ集約し、状態管理やUI層に低レベル処理が漏れ出すのを防ぐ。
-- **Svelte 5 Runes 準拠**: 状態管理には `$state`, `$derived`, `$derived.by`, `$effect`, `$props`, `$bindable` を使用する。Proxyオブジェクトのシリアライズやディープコピーには `$state.snapshot()` および `structuredClone()` を用いる。
-- **命名と構造の統一**:
-  - 類似する処理（アセットの追加 `register*`、差し替え `replace*`、削除 `remove*` など）は同一の命名規則・引数順序・エラーハンドリング構造で統一する。
-  - 将来使用予定の定数（`BroadcastChannel` 名など）は削除せず明示的に保持する。
+## 2. プロジェクト固有ルール
 
-## 4. ドキュメンテーション (JSDoc)
-
-- `src/core/` や `src/states/` など裏方のファイルで、外部から呼ばれるクラス・主要メソッド・重要な型定義には JSDoc (`/** ... */`) を記述する。
-- 処理内容が名前や実装から明らかな細かい補助関数や、`.svelte` 側の単純な記述については JSDoc を省略してよい。
-- 関数内部のインラインコメントは、処理の意図や制約を補足する上で真に必要な箇所にのみ絞る。
-- Svelteファイル内のマークアップは、必要に応じて責務ごとのセクションコメントで区切る。
-
-## 5. CSS・スタイリング規約
-
-- **BeerCSSをベースにしつつ独自CSSを柔軟に使う**:
-  - 全体の大枠・ボタン・モーダル／ドロワーなどの基本コンポーネントは BeerCSS のセマンティック要素（`nav`, `main`, `article`, `dialog`, `ul.list` 等）とヘルパークラスを活用する。
-  - デザインのこだわりを出したい箇所や、BeerCSS のヘルパークラスを大量に並べると HTML が読みにくくなる箇所は、`<style>` ブロックに独自CSSを記述してよい（クラス命名規則などの細則は今後必要に応じて整備する）。
-- **コンポーネントの基本挙動はフレームワークに委ねる**: ドロワーの開閉アニメーション、オーバーレイ、Material 3 のサーフェス階層などは独自実装せず、BeerCSS の標準機能を使う。
-- **レイアウト**: グリッドやフレックスボックス内のテキスト省略 (`text-overflow: ellipsis`) を正しく機能させるため、可変幅コンテナには `min-width: 0` を適切に付与する。
-
-## 6. 設定ファイルとチェック運用
-
-- プロジェクトルートの設定ファイル乱立を防ぐため、TypeScript 設定は単一の `tsconfig.json` に統合し、外部の Linter / Formatter（Biome や Stylelint 等）は導入せず Bun 内蔵機能を活用する。
-- フォーマットや型チェックは `bun run check`（`svelte-check` / `bun check`）および `cargo fmt --check` / `cargo clippy -- -D warnings` に委ね、コミット前にエラーなく通過することを必須とする。
-
-## 7. コミットログ規約
-
-バージョン履歴の自動集計や変更内容の把握を容易にするため、コミットメッセージの先頭には必ず以下のいずれかのプレフィックス（半角コロン＋半角スペース）を付与する。
-
-| プレフィックス | 用途 | バージョン履歴への掲載 |
-| :--- | :--- | :--- |
-| **`Add: `** | 新機能・コマンド・モジュール・オプションの追加 | 掲載する |
-| **`Change: `** | 既存仕様の変更・アルゴリズム改善・設定やUI/出力の調整 | 掲載する |
-| **`Fix: `** | バグ・不具合・クラッシュ・誤計算の修正 | 掲載する |
-| **`Dev: `** | バージョン履歴に載せない開発内部のみの変更（リファクタ、ドキュメント整備、開発スクリプト調整、規約追加、CI/設定調整など） | **掲載しない** |
-
-- 原則として `feat:` / `chore:` / `refactor:` などの別表記は使わず、上記4種に固定する。
-- 1コミットには1種類の意図をまとめ、プレフィックスの後ろは日本語で簡潔に「何をしたか」を記述する。
+- **WASM 依存の Vite 設定**: `@jsquash/avif` および `wasm-media-encoders` は `vite.config.ts` の `optimizeDeps.exclude` を維持し、バンドル破損を防ぐ。
+- **将来予定定数の明示保持**: 拡張予定として置かれている `BroadcastChannel` 名等の定数は未使用警告対応などで安易に削除しない。
+- **ローカル検証用ビルド**: 署名なし・NSIS のみでローカル動作確認を行う場合は `bun run tauri:build:local` を使用する（通常の開発起動は `bun tauri dev`）。
