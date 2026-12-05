@@ -1,8 +1,11 @@
 :root {
-  /* ブラウザの標準UIも連動させる */
-  color-scheme: light dark;
-
   --font: "Noto Sans JP", sans-serif;
+  --machirun-titlebar-height: 2.25rem;
+  color-scheme: light dark;
+}
+
+html {
+  scroll-padding-top: 7.5rem;
 }
 
 * {

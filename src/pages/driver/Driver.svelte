@@ -1,17 +1,20 @@
 <script lang="ts">
   // --- Imports ---
 
-  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { openUrl } from "@tauri-apps/plugin-opener";
   import { onMount, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import Dropdown from "../../components/Dropdown.svelte";
   import Header from "../../components/Header.svelte";
+  import TitleBar from "../../components/TitleBar.svelte";
   import { ArchiveService } from "../../core/archive";
-  import { LcdSyncService } from "../../core/lcdSync";
+  import { IS_TAURI, LcdSyncService } from "../../core/lcdSync";
+  import { UpdaterService } from "../../core/updater";
   import {
     DriverState,
     type DriverViewMode,
   } from "../../states/driverState.svelte";
+  import { WindowState } from "../../states/windowState.svelte";
   import EditorView from "../../views/Editor.svelte";
   import InfoView from "../../views/Info.svelte";
   import StarfView from "../../views/Starf.svelte";
@@ -20,6 +23,9 @@
 
   /** 3カラム常時表示のブレークポイント判定 */
   const isWide = new MediaQuery("(min-width: 1441px)");
+
+  /** ボーダーレスウィンドウ操作・テーマ・タイトルバーメニュー状態 */
+  const win = new WindowState();
 
   /** アプリケーション状態 */
   const driver = new DriverState();
@@ -77,8 +83,72 @@
     ArchiveService.syncUnsavedState(driver.isDirty);
   });
 
-  onMount(() => driver.mount());
+  onMount(() => {
+    const cleanupWin = win.mount();
+    const cleanupDriver = driver.mount();
+    return () => {
+      cleanupWin();
+      cleanupDriver();
+    };
+  });
+
+  // --- Menu Action Helpers ---
+
+  async function openExternalUrl(url: string): Promise<void> {
+    if (!url) return;
+    try {
+      await openUrl(url);
+    } catch {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  }
+
+  async function handleCheckUpdatesFromMenu(): Promise<void> {
+    driver.handleViewChange("info");
+    const found = await UpdaterService.checkForUpdates();
+    driver.availableUpdate = found;
+    if (found) {
+      driver.showNotice(`新しいバージョン v${found.version} が利用可能です`);
+    } else {
+      driver.showNotice("現在お使いのバージョンは最新です");
+    }
+  }
 </script>
+
+<!-- ヘッダーおよび左右カラムから完全独立した全幅固定カスタムタイトルバー -->
+{#if IS_TAURI}
+  <TitleBar
+    title={__APP_TITLE__}
+    version={__APP_VERSION__}
+    currentView={driver.currentView}
+    hasActivePreset={driver.activeItem !== null}
+    isMaximized={win.isMaximized}
+    colorMode={win.colorMode}
+    openMenu={win.openMenu}
+    hasAvailableUpdate={driver.availableUpdate !== null}
+    availableVersion={driver.availableUpdate?.version ?? null}
+    onstartdrag={(e) => win.startDrag(e)}
+    onminimize={() => win.minimize()}
+    ontogglemaximize={() => win.toggleMaximize()}
+    onclose={() => win.close()}
+    ontogglemenu={(menu) => win.toggleMenu(menu)}
+    onhovermenu={(menu) => win.hoverMenu(menu)}
+    onclosemenu={() => win.closeMenu()}
+    oncreatenew={() => void driver.handleCreateNewPreset()}
+    onopenfiles={() => void driver.handleOpenNativeFiles(false)}
+    onsave={() => void driver.handleSaveActivePreset(false)}
+    onsaveas={() => void driver.handleSaveActivePreset(true)}
+    onchangeview={(v) => driver.handleViewChange(v)}
+    ontogglecolormode={() => win.toggleColorMode()}
+    onreload={() => win.reloadPage()}
+    oncheckupdates={() => void handleCheckUpdatesFromMenu()}
+    onopenrepository={() => void openExternalUrl(__APP_REPOSITORY_URL__)}
+    onopenissues={() =>
+      void openExternalUrl(
+        `${__APP_REPOSITORY_URL__.replace(/\/+$/, "")}/issues`,
+      )}
+  />
+{/if}
 
 {#if driver.currentView === "editor" && driver.activeItem}
   {#if isWide.current}
@@ -117,31 +187,15 @@
   {/if}
 {/if}
 
-<Header
-  title="Machirun"
-  titleBarMenu={{
-    ファイル: [
-      { ":note_add: 新規": () => driver.handleCreateNewPreset() },
-      { "---": () => {} },
-      { ":folder_open: 追加読込": () => driver.handleOpenNativeFiles(false) },
-      { ":save: 保存": () => driver.handleSaveActivePreset(false) },
-      {
-        ":save_as: 名前を付けて保存": () => driver.handleSaveActivePreset(true),
-      },
-      { "---": () => {} },
-      { ":close: 終了": () => getCurrentWindow().close() },
-    ],
-    ヘルプ: [
-      { ":info: Machirunについて": () => driver.handleViewChange("info") },
-    ],
-  }}
->
+<!-- 共通ツールバーヘッダー（タイトルバーとは分離） -->
+<Header title="Machirun Driver">
   <Dropdown
     value={driver.currentView}
+    ariaLabel="表示画面"
     onchange={(v) => driver.handleViewChange(v)}
     options={viewOptions}
   />
-  <div class="max" data-tauri-drag-region></div>
+  <div class="max"></div>
 
   {#if driver.availableUpdate}
     <button
@@ -162,6 +216,7 @@
   {#if driver.activeTrips.length > 0 && driver.currentView === "driver"}
     <Dropdown
       bind:value={driver.selectedTripIdx}
+      ariaLabel="運行便"
       onchange={() => driver.applyStepAt(-1, false)}
       options={driver.activeTrips.map((trip, idx) => ({
         value: idx,
@@ -172,6 +227,7 @@
   {#if driver.loadedPresets.length > 0}
     <Dropdown
       value={driver.activePresetId}
+      ariaLabel="プリセット"
       options={driver.loadedPresets.map((p) => ({
         value: p.id,
         label: p.fileName,
@@ -196,6 +252,7 @@
   <button
     type="button"
     class="border circle"
+    aria-label="VRChat動画プレイヤー用の視聴URLをコピー"
     onclick={() => driver.handleCopyWatchUrl()}
     title="VRChat動画プレイヤー用の視聴URLをコピー"
   >
@@ -204,6 +261,7 @@
   <button
     type="button"
     class="border circle"
+    aria-label={driver.isMuted ? "ミュート解除" : "ミュート"}
     onclick={() => driver.toggleMute()}
     title={driver.isMuted ? "ミュート解除" : "ミュート"}
   >
@@ -211,7 +269,7 @@
   </button>
 </Header>
 
-<main class="responsive">
+<main class="responsive driver-main">
   {#if driver.currentView === "driver"}
     <StarfView
       isLoading={driver.isLoadingPresets}
@@ -275,6 +333,7 @@
       onupdate={() => driver.handleApplyUpdate()}
       isUpdating={driver.isUpdating}
       updateProgress={driver.updateProgress}
+      updateProgressEvent={driver.updateProgressEvent}
     />
   {/if}
 
@@ -287,8 +346,14 @@
 </main>
 
 <style>
+  .driver-main {
+    padding-top: calc(var(--machirun-titlebar-height, 2.25rem) + 4.85rem);
+  }
+
   .editor-pane {
+    block-size: calc(100vh - var(--machirun-titlebar-height, 2.25rem));
     inline-size: 20rem;
+    inset-block-start: var(--machirun-titlebar-height, 2.25rem);
   }
 
   .pane-inner {

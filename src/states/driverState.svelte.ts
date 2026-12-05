@@ -15,6 +15,7 @@ import type {
   StopSchedule,
   StreamSettings,
   StreamStatus,
+  UpdateProgressEvent,
 } from "../core/types";
 import { UpdaterService } from "../core/updater";
 
@@ -53,6 +54,9 @@ export class DriverState {
 
   /** アップデートのダウンロード進捗率 (0〜100) */
   updateProgress = $state<number>(0);
+
+  /** アップデートのダウンロード進捗詳細 */
+  updateProgressEvent = $state<UpdateProgressEvent | null>(null);
 
   // --- Driver Operation State ---
 
@@ -336,13 +340,22 @@ export class DriverState {
     }
 
     this.isUpdating = true;
+    this.updateProgress = 0;
+    this.updateProgressEvent = {
+      downloadedBytes: 0,
+      totalBytes: null,
+      percent: 0,
+    };
     try {
-      await UpdaterService.downloadAndInstall((pct) => {
-        this.updateProgress = pct;
+      await UpdaterService.downloadAndInstall((progress) => {
+        this.updateProgress = progress.percent;
+        this.updateProgressEvent = progress;
       });
     } catch (err) {
       console.error("Update install failed:", err);
-      this.showNotice("アップデートの適用に失敗しました。");
+      this.showNotice(
+        `アップデートの適用に失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+      );
       this.isUpdating = false;
     }
   }
