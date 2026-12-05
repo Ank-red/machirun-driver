@@ -1,28 +1,34 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig } from "vite";
 import packageJson from "./package.json" with { type: "json" };
 import type { CommitEntry } from "./src/core/types";
 
 export default defineConfig(() => {
   const changelog = getGitChangelog();
 
+  const rawRepoUrl =
+    typeof packageJson.repository === "string"
+      ? packageJson.repository
+      : (packageJson.repository?.url ?? "");
+  const normalizedRepoUrl =
+    rawRepoUrl.replace(/^git\+/, "").replace(/\.git$/, "") ||
+    "https://github.com/Ank-red/machirun-driver";
+
   const appMeta: Record<string, string> = {
-    APP_TITLE: packageJson.appTitle || "UnknownAppName",
-    APP_VERSION: packageJson.version || "UnknownVersion",
-    APP_HOMEPAGE: packageJson.homepage || "",
+    APP_TITLE: packageJson.appTitle || "Machirun Driver",
+    APP_VERSION: packageJson.version || "0.0.0",
+    APP_HOMEPAGE: packageJson.homepage || normalizedRepoUrl,
     APP_DESCRIPTION: packageJson.description || "",
-    APP_AUTHOR_NAME: packageJson.author?.name || "UnknownAuthor",
-    APP_AUTHOR_URL: packageJson.author?.url || "UnknownAuthor",
-    APP_REPOSITORY_URL: packageJson.repository?.url || "",
+    APP_AUTHOR_NAME: packageJson.author?.name || "ANKRED",
+    APP_AUTHOR_URL: packageJson.author?.url || "https://ank.red",
+    APP_REPOSITORY_URL: normalizedRepoUrl,
+    APP_LICENSE: packageJson.license || "GPL-3.0-only",
   };
 
-  const isTauriBuild = Boolean(process.env.TAURI_ENV_PLATFORM);
-
   return {
-    root: resolve(import.meta.dirname, "src/pages"),
+    root: resolve(import.meta.dirname, "src/pages/driver"),
     publicDir: resolve(import.meta.dirname, "public"),
     define: {
       __APP_TITLE__: JSON.stringify(appMeta.APP_TITLE),
@@ -32,13 +38,13 @@ export default defineConfig(() => {
       __APP_AUTHOR_NAME__: JSON.stringify(appMeta.APP_AUTHOR_NAME),
       __APP_AUTHOR_URL__: JSON.stringify(appMeta.APP_AUTHOR_URL),
       __APP_REPOSITORY_URL__: JSON.stringify(appMeta.APP_REPOSITORY_URL),
+      __APP_LICENSE__: JSON.stringify(appMeta.APP_LICENSE),
       __APP_CHANGELOG__: JSON.stringify(changelog),
     },
     optimizeDeps: {
       exclude: ["@jsquash/avif", "wasm-media-encoders"],
     },
     plugins: [
-      machirunMapPlugin(),
       {
         name: "html-transform",
         transformIndexHtml: {
@@ -53,25 +59,19 @@ export default defineConfig(() => {
         },
       }),
     ],
+    clearScreen: false,
+    server: {
+      port: 5173,
+      strictPort: true,
+      watch: {
+        ignored: ["**/src-tauri/**"],
+      },
+    },
     build: {
       outDir: resolve(import.meta.dirname, "dist"),
       emptyOutDir: true,
       rollupOptions: {
-        input: {
-          ...(isTauriBuild
-            ? {
-                driver: resolve(
-                  import.meta.dirname,
-                  "src/pages/driver/index.html",
-                ),
-              }
-            : {}),
-          passenger: resolve(import.meta.dirname, "src/pages/index.html"),
-          download: resolve(
-            import.meta.dirname,
-            "src/pages/download/index.html",
-          ),
-        },
+        input: resolve(import.meta.dirname, "src/pages/driver/index.html"),
         output: {
           entryFileNames: "assets/[name].[hash].js",
           chunkFileNames: "assets/[name].[hash].js",
@@ -83,8 +83,8 @@ export default defineConfig(() => {
 });
 
 /**
- * Gitのコミット履歴から変更履歴配列を生成する
- * @returns コミット情報の配列
+ * Git のコミット履歴からユーザー向け変更履歴配列を生成する
+ * （`Dev:` / `Chore:` 等の内部コミットやバージョン番号のみのコミットを除外）
  */
 function getGitChangelog(): CommitEntry[] {
   try {
@@ -94,117 +94,55 @@ function getGitChangelog(): CommitEntry[] {
         "log",
         "--no-merges",
         "-n",
-        "100",
+        "120",
         "--date=short",
-        "--pretty=format:%h|%ad|%s|%D",
+        "--pretty=format:%h%x1f%ad%x1f%s%x1f%D%x1e",
       ],
-      { encoding: "utf-8" },
+      { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] },
     );
 
-    return raw
-      .trim()
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => {
-        const [hash, date, subject, refs] = line.split("|");
-        // -pre.1 等が後ろに続くプレリリースタグは安定版セクションの区切りにしない
-        const tagMatch = refs?.match(
-          /tag:\s*(?:app-v|v)?([0-9]+\.[0-9]+\.[0-9]+)(?![0-9A-Za-z.-])/,
-        );
-        let isVersionCommit = /^[0-9]+\.[0-9]+\.[0-9]+$/.test(subject.trim());
-        if (/^0.4.*/i.test(subject.trim())) isVersionCommit = false;
+    const entries: CommitEntry[] = [];
+    for (const record of raw.split("\x1e")) {
+      const trimmedRecord = record.trim();
+      if (!trimmedRecord) continue;
+      const parts = trimmedRecord.split("\x1f");
+      if (parts.length < 3) continue;
 
-        return {
-          hash,
-          date,
-          subject,
-          versionTag:
-            tagMatch?.[1] ?? (isVersionCommit ? subject.trim() : undefined),
-        };
-      })
-      .filter((entry) => {
-        const trimmed = entry.subject.trim();
-        const isDevCommit = /^dev(?:\([^)]+\))?\s*[:：]/i.test(trimmed);
-        const isPreReleaseCommit =
-          /^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.]+$/.test(trimmed);
-        const isBetaCommit = /^0.4.*/i.test(trimmed);
-        return !(
-          isDevCommit ||
-          isPreReleaseCommit ||
-          (isBetaCommit && !entry.versionTag)
-        );
-      });
+      const hash = (parts[0] ?? "").trim();
+      const date = (parts[1] ?? "").trim();
+      const subject = (parts[2] ?? "").trim();
+      const refs = (parts[3] ?? "").trim();
+      if (!hash || !subject) continue;
+
+      // -pre.1 等が後ろに続くプレリリースタグは安定版セクションの区切りにしない
+      const tagMatch = refs.match(
+        /tag:\s*(?:app-v|v)?([0-9]+\.[0-9]+\.[0-9]+)(?![0-9A-Za-z.-])/,
+      );
+      let isVersionCommit = /^[0-9]+\.[0-9]+\.[0-9]+$/.test(subject);
+      if (/^0\.4\./i.test(subject)) isVersionCommit = false;
+      const versionTag =
+        tagMatch?.[1] ?? (isVersionCommit ? subject : undefined);
+
+      const isDevOrInternal =
+        /^(?:dev|chore|ci|test|build)(?:\([^)]*\))?!?\s*[:：]/i.test(subject) ||
+        /^temp$/i.test(subject);
+      const isPreReleaseCommit = /^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.]+$/.test(
+        subject,
+      );
+      const isBetaCommit = /^0\.4\./i.test(subject);
+
+      // タグ自体が付いたバージョンコミットはセクション区切り用に残し、表示側で本文を隠す
+      if (
+        !versionTag &&
+        (isDevOrInternal || isPreReleaseCommit || isBetaCommit)
+      ) {
+        continue;
+      }
+
+      entries.push({ hash, date, subject, versionTag });
+    }
+    return entries;
   } catch {
     return [];
   }
-}
-
-/**
- * public/map/index.html にフルスクリーン表示用CSSを自動注入するプラグイン
- * （元のGISファイルを一切書き換えずに dev / build 両方で適用する）
- */
-function machirunMapPlugin(): Plugin {
-  const INJECT_STYLE = `<style>
-html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
-#map { width: 100vw !important; height: 100vh !important; }
-</style></head>`;
-
-  const patchHtml = (html: string): string =>
-    html.includes("</head>") ? html.replace("</head>", INJECT_STYLE) : html;
-
-  return {
-    name: "machirun-map-fullscreen",
-    configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        const [url, query] = (req.url ?? "").split("?");
-
-        // 末尾スラッシュなしの場合、src/pages または public 配下に index.html があればリダイレクト
-        if (url && url !== "/" && !url.endsWith("/") && !url.includes(".")) {
-          const rel = url.replace(/^\/+/, "");
-          const pageHtml = resolve(
-            import.meta.dirname,
-            "src/pages",
-            rel,
-            "index.html",
-          );
-          const publicHtml = resolve(
-            import.meta.dirname,
-            "public",
-            rel,
-            "index.html",
-          );
-
-          if (existsSync(pageHtml) || existsSync(publicHtml)) {
-            res.statusCode = 302;
-            res.setHeader("Location", query ? `${url}/?${query}` : `${url}/`);
-            res.end();
-            return;
-          }
-        }
-
-        // /map/ のフルスクリーンCSS注入
-        if (url === "/map/" || url === "/map/index.html") {
-          const mapHtmlPath = resolve(
-            import.meta.dirname,
-            "public/map/index.html",
-          );
-          if (existsSync(mapHtmlPath)) {
-            const html = patchHtml(readFileSync(mapHtmlPath, "utf-8"));
-            res.setHeader("Content-Type", "text/html; charset=utf-8");
-            res.end(html);
-            return;
-          }
-        }
-
-        next();
-      });
-    },
-    closeBundle() {
-      const distMapHtml = resolve(import.meta.dirname, "dist/map/index.html");
-      if (existsSync(distMapHtml)) {
-        const html = readFileSync(distMapHtml, "utf-8");
-        writeFileSync(distMapHtml, patchHtml(html), "utf-8");
-      }
-    },
-  };
 }

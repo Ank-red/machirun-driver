@@ -1,1 +1,0 @@
-var json_StoreDreamMart_27 = {"type":"FeatureCollection","name":"StoreDreamMart_27","crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:OGC:1.3:CRS84"}},"features":[{"type":"Feature","properties":{"fid":"1","StoreName":"ドリームマート","Shop":"もち山園芸店（ドリームマート店舗街1階）"},"geometry":{"type":"Point","coordinates":[0.021131680534631,-0.058763874392403]}}]}

@@ -1,1 +1,0 @@
-var json_StoreGS_26 = {"type":"FeatureCollection","name":"StoreGS_26","crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:OGC:1.3:CRS84"}},"features":[{"type":"Feature","properties":{"fid":"1","StoreName":"GS門止SS"},"geometry":{"type":"Point","coordinates":[0.019877448539358,-0.058799304656109]}}]}

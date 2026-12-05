@@ -11,5 +11,6 @@ declare global {
   const __APP_AUTHOR_NAME__: string;
   const __APP_AUTHOR_URL__: string;
   const __APP_REPOSITORY_URL__: string;
+  const __APP_LICENSE__: string;
   const __APP_CHANGELOG__: CommitEntry[];
 }

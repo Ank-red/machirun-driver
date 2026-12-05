@@ -25,6 +25,6 @@
     "src/**/*.js",
     "src/**/*.svelte",
     "vite.config.ts",
-    "contextCode.ts"
+    "bunScript/**/*.ts"
   ]
 }

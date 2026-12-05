@@ -1,7 +1,7 @@
 [Desktop Entry]
 Categories=Utility;
-Exec=machirun
-Icon=machirun
+Exec=machirun-driver
+Icon=machirun-driver
 Name=Machirun Driver
 Terminal=false
 Type=Application

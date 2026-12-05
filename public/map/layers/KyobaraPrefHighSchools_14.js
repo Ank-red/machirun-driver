@@ -1,1 +1,0 @@
-var json_KyobaraPrefHighSchools_14 = {"type":"FeatureCollection","name":"KyobaraPrefHighSchools_14","crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:OGC:1.3:CRS84"}},"features":[{"type":"Feature","properties":{"fid":"1","SchoolName":"経原県立町林高等学校"},"geometry":{"type":"Point","coordinates":[0.004627726174715,-0.05414225368643]}}]}
