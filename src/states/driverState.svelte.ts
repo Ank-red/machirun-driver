@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { ArchiveService } from "../core/archive";
 import { AudioPlayerService } from "../core/audioPlayer";
 import { LcdSyncService } from "../core/lcdSync";
+import { MicInjectService } from "../core/micInject";
 import { PresetService } from "../core/preset";
 import { StreamService } from "../core/stream";
 import { TimetableService } from "../core/timetable";
@@ -11,6 +12,9 @@ import type {
   BusTrip,
   LayerOperationValue,
   LoadedPresetItem,
+  MicInjectDeviceOption,
+  MicInjectSettings,
+  MicInjectStatus,
   RoutePreset,
   StopSchedule,
   StreamSettings,
@@ -107,6 +111,25 @@ export class DriverState {
   /** 配信開始・停止の切り替え中フラグ */
   isTogglingStream = $state(false);
 
+  /** マイク割り込み放送（補助モード）の設定 */
+  micInjectSettings = $state<MicInjectSettings>(
+    MicInjectService.loadSettings(),
+  );
+
+  /** マイク割り込み放送の稼働ステータス */
+  micInjectStatus = $state<MicInjectStatus>(
+    MicInjectService.createInitialStatus(),
+  );
+
+  /** マイク割り込み放送の選択候補（Windows: 物理マイク / Linux: PipeWireノード） */
+  micInjectTargets = $state<MicInjectDeviceOption[]>([]);
+
+  /** マイク割り込み放送の ON/OFF 切り替え中フラグ */
+  isTogglingMicInject = $state(false);
+
+  /** マイク割り込み放送のデバイス／ノード再検出中フラグ */
+  isRefreshingMicInject = $state(false);
+
   // --- Derived ---
 
   /** 現在アクティブなプリセットアイテム */
@@ -150,6 +173,13 @@ export class DriverState {
 
   /** 現在アクティブなプリセットに未保存の変更があるかどうか */
   readonly isDirty: boolean;
+
+  /** ヘッダーに表示するマイク割り込み放送ステータスアイコンの表示情報 */
+  readonly micInjectHeaderBadge: {
+    buttonClass: string;
+    icon: string;
+    tooltip: string;
+  };
 
   constructor() {
     this.activeItem = $derived(
@@ -204,6 +234,33 @@ export class DriverState {
           ) !== this.activeItem.savedSnapshot
         : false,
     );
+
+    this.micInjectHeaderBadge = $derived.by(() => {
+      const s = this.micInjectStatus;
+      if (s.isActive && s.isConnected) {
+        const detail = s.connectedTargetName
+          ? ` (${s.connectedTargetName})`
+          : "";
+        return {
+          buttonClass: "primary circle",
+          icon: "mic",
+          tooltip: `マイク割り込み放送: 稼働中${detail} — クリックで設定を開く`,
+        };
+      }
+      if (s.isActive) {
+        return {
+          buttonClass: "secondary circle",
+          icon: "mic",
+          tooltip:
+            "マイク割り込み放送: 待機中（VRChat の起動待ち）— クリックで設定を開く",
+        };
+      }
+      return {
+        buttonClass: "border circle",
+        icon: "mic_off",
+        tooltip: "マイク割り込み放送: OFF — クリックで設定を開く",
+      };
+    });
   }
 
   // --- Lifecycle ---
@@ -276,6 +333,8 @@ export class DriverState {
       this.streamStatus = s;
     });
 
+    void this.refreshMicInjectInfo();
+
     const streamPoll = setInterval(() => {
       if (this.streamStatus.isStreaming) {
         StreamService.getStatus().then((s) => {
@@ -283,6 +342,14 @@ export class DriverState {
             this.showNotice(`配信が停止しました: ${s.lastError}`);
           }
           this.streamStatus = s;
+        });
+      }
+      if (this.micInjectStatus.isActive) {
+        MicInjectService.getStatus().then((s) => {
+          if (!s.isActive && s.lastError) {
+            this.showNotice(`マイク割り込み放送が停止しました: ${s.lastError}`);
+          }
+          this.micInjectStatus = s;
         });
       }
     }, 3000);
@@ -399,6 +466,9 @@ export class DriverState {
    */
   resetOperationState(): void {
     this.driverAudioPlayer.stop();
+    if (this.micInjectStatus.isActive) {
+      void MicInjectService.clearAudio();
+    }
     this.selectedTripIdx = 0;
     this.currentActionIdx = -1;
     this.currentStopIdx = 0;
@@ -597,6 +667,9 @@ export class DriverState {
       this.activeLcdSlideIdx = 0;
       this.activeLayerIndices = initial.layerIndices;
       this.driverAudioPlayer.stop();
+      if (this.micInjectStatus.isActive) {
+        void MicInjectService.clearAudio();
+      }
       return;
     }
 
@@ -626,6 +699,9 @@ export class DriverState {
       this.playStepAudio(step?.playAudioSlots, step?.playAudioId);
     } else {
       this.driverAudioPlayer.stop();
+      if (this.micInjectStatus.isActive) {
+        void MicInjectService.clearAudio();
+      }
     }
   }
 
@@ -709,5 +785,99 @@ export class DriverState {
     const url = StreamService.buildWatchUrl(this.streamSettings);
     await navigator.clipboard.writeText(url);
     this.showNotice("VRChat視聴用URLをコピーしました");
+  }
+
+  /**
+   * マイク割り込み放送のステータスおよび接続候補（デバイス／ノード一覧）を再取得する
+   */
+  async refreshMicInjectInfo(): Promise<void> {
+    if (this.isRefreshingMicInject) return;
+    this.isRefreshingMicInject = true;
+    try {
+      const [status, targets] = await Promise.all([
+        MicInjectService.getStatus(),
+        MicInjectService.listTargets(),
+      ]);
+      this.micInjectStatus = status;
+      this.micInjectTargets = targets;
+    } catch (err) {
+      console.error("Failed to refresh mic inject info:", err);
+    } finally {
+      this.isRefreshingMicInject = false;
+    }
+  }
+
+  /**
+   * マイク割り込み設定を保存する（稼働中であれば設定変更を反映するため再接続する）
+   */
+  async handleSaveMicInjectSettings(reconnectIfActive = false): Promise<void> {
+    MicInjectService.saveSettings(this.micInjectSettings);
+    if (reconnectIfActive && this.micInjectStatus.isActive) {
+      try {
+        this.micInjectStatus = await MicInjectService.start(
+          this.micInjectSettings,
+        );
+      } catch (err) {
+        this.showNotice(`マイク放送の再接続エラー: ${String(err)}`);
+        this.micInjectStatus = await MicInjectService.getStatus();
+      }
+    }
+  }
+
+  /**
+   * マイク割り込み放送の音量設定を保存し、Rust側へ即座に反映する
+   */
+  handleUpdateMicInjectVolumes(): void {
+    MicInjectService.saveSettings(this.micInjectSettings);
+    void MicInjectService.setVolumes(
+      this.micInjectSettings.broadcastVolume,
+      this.micInjectSettings.micVolume,
+    );
+  }
+
+  /**
+   * マイク割り込み放送を開始または停止する
+   */
+  async handleToggleMicInject(): Promise<void> {
+    if (this.isTogglingMicInject) return;
+    this.isTogglingMicInject = true;
+    try {
+      if (this.micInjectStatus.isActive) {
+        this.micInjectStatus = await MicInjectService.stop();
+        this.showNotice("マイク割り込み放送を停止しました");
+      } else {
+        MicInjectService.saveSettings(this.micInjectSettings);
+        this.micInjectStatus = await MicInjectService.start(
+          this.micInjectSettings,
+        );
+        if (this.micInjectStatus.platform === "linux") {
+          this.showNotice(
+            this.micInjectStatus.isConnected
+              ? `マイク割り込み放送を開始しました（接続先: ${this.micInjectStatus.connectedTargetName}）`
+              : "マイク割り込み放送を開始しました（VRChat の起動を待機中）",
+          );
+        } else {
+          this.showNotice(
+            "マイク割り込み放送を開始しました。VRChat 側のマイク入力に CABLE Output を選択してください。",
+          );
+        }
+      }
+    } catch (err) {
+      this.showNotice(`マイク放送エラー: ${String(err)}`);
+      this.micInjectStatus = await MicInjectService.getStatus();
+    } finally {
+      this.isTogglingMicInject = false;
+    }
+  }
+
+  /**
+   * マイク割り込み放送へ動作確認用のテストチャイム音を送出する
+   */
+  async handlePlayMicInjectTestTone(): Promise<void> {
+    try {
+      await MicInjectService.playTestTone();
+    } catch (err) {
+      this.showNotice(`テスト音再生エラー: ${String(err)}`);
+    }
   }
 }

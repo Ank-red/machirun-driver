@@ -25,13 +25,13 @@ const VIDEO_FPS: u64 = 15;
 const FRAME_BYTE_LEN: usize = VIDEO_WIDTH * VIDEO_HEIGHT * 4;
 
 /// 配信音声のサンプルレート (48kHz)
-const AUDIO_SAMPLE_RATE: usize = 48_000;
+pub(crate) const AUDIO_SAMPLE_RATE: usize = 48_000;
 /// 配信音声のチャンネル数 (ステレオ)
-const AUDIO_CHANNELS: usize = 2;
+pub(crate) const AUDIO_CHANNELS: usize = 2;
 /// 音声送出チャンク間隔 (20ms)
-const AUDIO_CHUNK_MS: u64 = 20;
+pub(crate) const AUDIO_CHUNK_MS: u64 = 20;
 /// 20msあたりのPCMサンプル数 (i16単位)
-const AUDIO_CHUNK_SAMPLES: usize =
+pub(crate) const AUDIO_CHUNK_SAMPLES: usize =
     (AUDIO_SAMPLE_RATE * AUDIO_CHANNELS * AUDIO_CHUNK_MS as usize) / 1000;
 
 /// 一時ファイル衝突防止用カウンタ
@@ -69,8 +69,6 @@ lazy_static! {
         Mutex::new((0, HashMap::new()));
     /// 直近で合成したフレームの識別キー
     static ref LAST_FRAME_KEY: Mutex<String> = Mutex::new(String::new());
-    /// 直近でデコード投入した音声トリガー番号
-    static ref LAST_STREAM_AUDIO_NONCE: AtomicU64 = AtomicU64::new(0);
     /// 検出済み FFmpeg 実行パスのキャッシュ（頻繁なステータス確認での子プロセス生成を回避）
     static ref CACHED_FFMPEG_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 }
@@ -85,7 +83,7 @@ fn create_black_frame() -> Vec<u8> {
 }
 
 /// Windows環境で子プロセスのコンソールウィンドウ非表示フラグを付与する
-fn apply_no_window(cmd: &mut Command) {
+pub(crate) fn apply_no_window(cmd: &mut Command) {
     #[cfg(target_os = "windows")]
     {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -440,7 +438,7 @@ fn rebuild_frame_from_state(state: &LcdServerState) {
 }
 
 /// Ogg OpusバイナリをFFmpegで48kHzステレオPCM(i16)へデコードする
-fn decode_opus_to_pcm(file_name: &str) -> Option<Vec<i16>> {
+pub(crate) fn decode_opus_to_pcm(file_name: &str) -> Option<Vec<i16>> {
     let raw_bytes = {
         let locked = AUDIO_BLOBS_CACHE.lock().ok()?;
         locked.get(file_name).cloned()?
@@ -472,12 +470,30 @@ fn decode_opus_to_pcm(file_name: &str) -> Option<Vec<i16>> {
 }
 
 /// 配信中かどうかを返す内部ヘルパー
-fn is_streaming_now() -> bool {
+pub(crate) fn is_streaming_now() -> bool {
     SESSION
         .lock()
         .ok()
         .and_then(|s| s.as_ref().map(|sess| sess.running.load(Ordering::SeqCst)))
         .unwrap_or(false)
+}
+
+/// 配信用音声PCMキューを新しいサンプル列で置き換える
+pub(crate) fn replace_pcm_queue(samples: &[i16]) {
+    if !is_streaming_now() {
+        return;
+    }
+    if let Ok(mut queue) = AUDIO_PCM_QUEUE.lock() {
+        queue.clear();
+        queue.extend(samples.iter().copied());
+    }
+}
+
+/// 配信用音声PCMキューを空にする
+pub(crate) fn clear_pcm_queue() {
+    if let Ok(mut queue) = AUDIO_PCM_QUEUE.lock() {
+        queue.clear();
+    }
 }
 
 /// 画像キャッシュ更新時に最新状態で配信フレームを再合成する
@@ -496,7 +512,7 @@ pub fn on_assets_updated() {
     }
 }
 
-/// フロントエンドのLCD状態同期時に呼び出し、配信中の映像フレームと音声キューを更新する
+/// フロントエンドのLCD状態同期時に呼び出し、配信中の映像フレームを更新する
 pub fn on_state_synced(state: &LcdServerState) {
     if !is_streaming_now() {
         return;
@@ -506,33 +522,6 @@ pub fn on_state_synced(state: &LcdServerState) {
     thread::spawn(move || {
         rebuild_frame_from_state(&state_clone);
     });
-
-    let playing_files = state.playing_audio_files.clone();
-
-    if !playing_files.is_empty() && state.audio_nonce > 0 {
-        let prev = LAST_STREAM_AUDIO_NONCE.swap(state.audio_nonce, Ordering::SeqCst);
-        if prev != state.audio_nonce {
-            let target_nonce = state.audio_nonce;
-            thread::spawn(move || {
-                let mut combined = Vec::new();
-                for fname in playing_files {
-                    if LAST_STREAM_AUDIO_NONCE.load(Ordering::SeqCst) != target_nonce {
-                        return;
-                    }
-                    if let Some(pcm) = decode_opus_to_pcm(&fname) {
-                        combined.extend_from_slice(&pcm);
-                    }
-                }
-                if LAST_STREAM_AUDIO_NONCE.load(Ordering::SeqCst) != target_nonce {
-                    return;
-                }
-                if let Ok(mut queue) = AUDIO_PCM_QUEUE.lock() {
-                    queue.clear();
-                    queue.extend(combined);
-                }
-            });
-        }
-    }
 }
 
 /// ノンブロッキングでTCP接続を待機し、停止フラグが立ったら即座に抜ける
@@ -579,7 +568,6 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
     }
     if let Ok(locked) = LCD_STATE.lock() {
         rebuild_frame_from_state(&locked);
-        LAST_STREAM_AUDIO_NONCE.store(locked.audio_nonce, Ordering::SeqCst);
     }
     if let Ok(mut q) = AUDIO_PCM_QUEUE.lock() {
         q.clear();
@@ -807,9 +795,7 @@ pub fn stop_stream_internal() -> StreamStatus {
             let _ = child.wait();
         }
     }
-    if let Ok(mut queue) = AUDIO_PCM_QUEUE.lock() {
-        queue.clear();
-    }
+    clear_pcm_queue();
     get_stream_status_internal()
 }
 

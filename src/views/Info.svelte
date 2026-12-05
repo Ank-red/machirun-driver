@@ -2,9 +2,14 @@
   // --- Imports ---
 
   import Dropdown from "../components/Dropdown.svelte";
+  import MicInjectCard from "../components/MicInjectCard.svelte";
+  import { MicInjectService } from "../core/micInject";
   import { StreamService } from "../core/stream";
   import type {
     AvailableUpdateInfo,
+    MicInjectDeviceOption,
+    MicInjectSettings,
+    MicInjectStatus,
     StreamSettings,
     StreamStatus,
     UpdateProgressEvent,
@@ -23,22 +28,44 @@
       ffmpegAvailable: false,
     },
     isTogglingStream = false,
+    micInjectSettings = $bindable<MicInjectSettings>(
+      MicInjectService.loadSettings(),
+    ),
+    micInjectStatus = MicInjectService.createInitialStatus(),
+    micInjectTargets = [],
+    isTogglingMicInject = false,
+    isRefreshingMicInject = false,
     isUpdating = false,
     updateProgress = 0,
     updateProgressEvent = null,
     ontogglestream,
     onsavestreamsettings,
+    ontogglemicinject,
+    onrefreshmicinject,
+    onsavemicinjectsettings,
+    onupdatemicinjectvolumes,
+    onplaymicinjecttesttone,
     onupdate,
   }: {
     availableUpdate?: AvailableUpdateInfo | null;
     streamSettings?: StreamSettings;
     streamStatus?: StreamStatus;
     isTogglingStream?: boolean;
+    micInjectSettings?: MicInjectSettings;
+    micInjectStatus?: MicInjectStatus;
+    micInjectTargets?: MicInjectDeviceOption[];
+    isTogglingMicInject?: boolean;
+    isRefreshingMicInject?: boolean;
     isUpdating?: boolean;
     updateProgress?: number;
     updateProgressEvent?: UpdateProgressEvent | null;
     ontogglestream?: () => void;
     onsavestreamsettings?: () => void;
+    ontogglemicinject?: () => void;
+    onrefreshmicinject?: () => void;
+    onsavemicinjectsettings?: (reconnectIfActive?: boolean) => void;
+    onupdatemicinjectvolumes?: () => void;
+    onplaymicinjecttesttone?: () => void;
     onupdate?: () => void;
   } = $props();
 
@@ -349,7 +376,22 @@
     </details>
   </article>
 
-  <!-- 4. ライセンス & サードパーティ帰属カード -->
+  <!-- 4. マイク割り込み放送（補助モード）カード -->
+  <MicInjectCard
+    bind:settings={micInjectSettings}
+    status={micInjectStatus}
+    targets={micInjectTargets}
+    isToggling={isTogglingMicInject}
+    isRefreshing={isRefreshingMicInject}
+    ontoggle={ontogglemicinject}
+    onrefresh={onrefreshmicinject}
+    onsavesettings={onsavemicinjectsettings}
+    onupdatevolumes={onupdatemicinjectvolumes}
+    onplaytesttone={onplaymicinjecttesttone}
+    onopenurl={(url) => void state.openExternalUrl(url)}
+  />
+
+  <!-- 5. ライセンス & サードパーティ帰属カード -->
   <article class="border round info-card">
     <h6 class="no-margin section-heading">
       <i>gavel</i>
@@ -382,7 +424,7 @@
     </div>
   </article>
 
-  <!-- 5. バージョン・変更履歴カード -->
+  <!-- 6. バージョン・変更履歴カード -->
   <article class="border round info-card">
     <h6 class="no-margin section-heading">
       <i>history</i>

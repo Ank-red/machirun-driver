@@ -299,3 +299,40 @@ export interface StreamStatus {
   lastError: string;
   ffmpegAvailable: boolean;
 }
+
+// --- Mic Broadcast (Auxiliary Mode) Types ---
+
+/** マイク割り込み放送の実行OSプラットフォーム種別 */
+export type MicInjectPlatform = "windows" | "linux" | "unsupported";
+
+/** マイク割り込み放送のターゲット選択肢（Windows: 物理マイク / Linux: PipeWire入力ノード） */
+export interface MicInjectDeviceOption {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  isRecommended: boolean;
+  detail: string;
+}
+
+/** マイク割り込み放送のユーザー設定 */
+export interface MicInjectSettings {
+  /** Windows: 物理マイクID（"" = 既定マイク, "__NONE__" = 放送音声のみ） / Linux: 接続先ノードID（"" = VRChat自動検出） */
+  targetId: string;
+  /** 放送音声の音量倍率 (0.0〜2.0) */
+  broadcastVolume: number;
+  /** Windows時の物理マイク音量倍率 (0.0〜2.0) */
+  micVolume: number;
+}
+
+/** Rust側マイク割り込みエンジンの稼働ステータス */
+export interface MicInjectStatus {
+  platform: MicInjectPlatform;
+  isActive: boolean;
+  isConnected: boolean;
+  connectedTargetName: string;
+  vbCableDetected: boolean;
+  vbCableDeviceName: string;
+  pipewireAvailable: boolean;
+  ffmpegAvailable: boolean;
+  lastError: string;
+}

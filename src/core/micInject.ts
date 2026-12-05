@@ -1,0 +1,154 @@
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  MicInjectDeviceOption,
+  MicInjectSettings,
+  MicInjectStatus,
+} from "./types";
+
+/** マイク割り込み設定を永続化する localStorage キー */
+const MIC_INJECT_SETTINGS_STORAGE_KEY = "machirun_mic_inject_settings";
+
+/** Windows で物理マイクをミックスせず放送音声のみ出力する際の予約 ID */
+export const MIC_INJECT_NO_MIC_ID = "__NONE__";
+
+/** VB-Audio Virtual Cable 公式ダウンロードページ URL */
+export const VB_CABLE_DOWNLOAD_URL = "https://vb-audio.com/Cable/";
+
+/**
+ * VRChat 向けマイク割り込み放送（補助モード）の設定管理と Rust 連携を担うサービスクラス
+ */
+export class MicInjectService {
+  /**
+   * 初期状態のステータスオブジェクトを生成する
+   * @returns 初期ステータス
+   */
+  static createInitialStatus(): MicInjectStatus {
+    return {
+      platform: "unsupported",
+      isActive: false,
+      isConnected: false,
+      connectedTargetName: "",
+      vbCableDetected: false,
+      vbCableDeviceName: "",
+      pipewireAvailable: false,
+      ffmpegAvailable: false,
+      lastError: "",
+    };
+  }
+
+  /**
+   * 保存済みのマイク割り込み設定を取得する
+   * @returns マイク割り込み設定オブジェクト
+   */
+  static loadSettings(): MicInjectSettings {
+    try {
+      const raw = localStorage.getItem(MIC_INJECT_SETTINGS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<MicInjectSettings>;
+        const broadcastVolume =
+          typeof parsed.broadcastVolume === "number" &&
+          Number.isFinite(parsed.broadcastVolume)
+            ? Math.min(2, Math.max(0, parsed.broadcastVolume))
+            : 0.8;
+        const micVolume =
+          typeof parsed.micVolume === "number" &&
+          Number.isFinite(parsed.micVolume)
+            ? Math.min(2, Math.max(0, parsed.micVolume))
+            : 1.0;
+
+        return {
+          targetId: typeof parsed.targetId === "string" ? parsed.targetId : "",
+          broadcastVolume,
+          micVolume,
+        };
+      }
+    } catch {
+      // パース失敗時は既定値を使用
+    }
+
+    return {
+      targetId: "",
+      broadcastVolume: 0.8,
+      micVolume: 1.0,
+    };
+  }
+
+  /**
+   * マイク割り込み設定を localStorage へ保存する
+   * @param settings 保存する設定
+   */
+  static saveSettings(settings: MicInjectSettings): void {
+    localStorage.setItem(
+      MIC_INJECT_SETTINGS_STORAGE_KEY,
+      JSON.stringify(settings),
+    );
+  }
+
+  /**
+   * 現在のマイク割り込みステータスを Rust 側から取得する
+   * @returns ステータス情報
+   */
+  static async getStatus(): Promise<MicInjectStatus> {
+    return invoke<MicInjectStatus>("get_mic_inject_status");
+  }
+
+  /**
+   * OS に応じたターゲット一覧（Windows: 物理マイク / Linux: PipeWire 入力ノード）を取得する
+   * @returns ターゲット選択肢の配列
+   */
+  static async listTargets(): Promise<MicInjectDeviceOption[]> {
+    return invoke<MicInjectDeviceOption[]>("list_mic_inject_targets");
+  }
+
+  /**
+   * マイク割り込み放送を開始する
+   * @param settings 開始設定
+   * @returns 開始後のステータス情報
+   */
+  static async start(settings: MicInjectSettings): Promise<MicInjectStatus> {
+    return invoke<MicInjectStatus>("start_mic_inject", {
+      config: {
+        targetId: settings.targetId,
+        broadcastVolume: settings.broadcastVolume,
+        micVolume: settings.micVolume,
+      },
+    });
+  }
+
+  /**
+   * マイク割り込み放送を停止する
+   * @returns 停止後のステータス情報
+   */
+  static async stop(): Promise<MicInjectStatus> {
+    return invoke<MicInjectStatus>("stop_mic_inject");
+  }
+
+  /**
+   * 放送音量・物理マイク音量をリアルタイムに Rust 側へ反映する
+   * @param broadcastVolume 放送音声の音量倍率 (0.0〜2.0)
+   * @param micVolume 物理マイクの音量倍率 (0.0〜2.0)
+   */
+  static async setVolumes(
+    broadcastVolume: number,
+    micVolume: number,
+  ): Promise<void> {
+    await invoke("set_mic_inject_volumes", {
+      broadcastVolume,
+      micVolume,
+    });
+  }
+
+  /**
+   * 動作確認用のテストチャイム音をマイク割り込みへ送出する
+   */
+  static async playTestTone(): Promise<void> {
+    await invoke("play_mic_inject_test_tone");
+  }
+
+  /**
+   * マイク割り込み側で再生中の放送音声キューを停止・クリアする
+   */
+  static async clearAudio(): Promise<void> {
+    await invoke("clear_mic_inject_audio");
+  }
+}

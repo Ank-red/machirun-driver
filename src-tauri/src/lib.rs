@@ -1,3 +1,4 @@
+mod mic_inject;
 mod stream;
 mod updater;
 
@@ -209,6 +210,46 @@ pub(crate) struct LcdServerState {
 }
 
 pub(crate) static ASSET_REVISION: AtomicU64 = AtomicU64::new(1);
+static LAST_DISPATCHED_AUDIO_NONCE: AtomicU64 = AtomicU64::new(0);
+
+/// ステップ進行・割り込み音声のトリガーを検知し、有効な出力先（RTMP配信・マイク割り込み）へ
+/// 1回のデコードで共通供給する
+fn dispatch_audio_if_needed(state: &LcdServerState) {
+    if state.audio_nonce == 0 || state.playing_audio_files.is_empty() {
+        return;
+    }
+
+    let prev = LAST_DISPATCHED_AUDIO_NONCE.swap(state.audio_nonce, Ordering::SeqCst);
+    if prev == state.audio_nonce {
+        return;
+    }
+
+    if !stream::is_streaming_now() && !mic_inject::is_active() {
+        return;
+    }
+
+    let playing_files = state.playing_audio_files.clone();
+    let target_nonce = state.audio_nonce;
+
+    thread::spawn(move || {
+        let mut combined = Vec::new();
+        for fname in playing_files {
+            if LAST_DISPATCHED_AUDIO_NONCE.load(Ordering::SeqCst) != target_nonce {
+                return;
+            }
+            if let Some(pcm) = stream::decode_opus_to_pcm(&fname) {
+                combined.extend_from_slice(&pcm);
+            }
+        }
+        if LAST_DISPATCHED_AUDIO_NONCE.load(Ordering::SeqCst) != target_nonce {
+            return;
+        }
+        if !combined.is_empty() {
+            stream::replace_pcm_queue(&combined);
+            mic_inject::replace_pcm_queue(&combined);
+        }
+    });
+}
 
 lazy_static! {
     pub(crate) static ref LCD_STATE: Arc<Mutex<LcdServerState>> =
@@ -224,6 +265,7 @@ lazy_static! {
 fn sync_lcd_to_rust(mut state: LcdServerState) {
     state.asset_revision = ASSET_REVISION.load(Ordering::SeqCst);
     stream::on_state_synced(&state);
+    dispatch_audio_if_needed(&state);
     if let Ok(mut locked) = LCD_STATE.lock() {
         *locked = state;
     }
@@ -567,6 +609,7 @@ pub fn run() {
                     }
                 }
                 stream::stop_stream_internal();
+                mic_inject::stop_internal();
             }
         })
         .plugin(tauri_plugin_opener::init())
@@ -586,7 +629,14 @@ pub fn run() {
             updater::install_update_with_endpoint,
             start_rtmp_stream,
             stop_rtmp_stream,
-            get_stream_status
+            get_stream_status,
+            mic_inject::get_mic_inject_status,
+            mic_inject::list_mic_inject_targets,
+            mic_inject::start_mic_inject,
+            mic_inject::stop_mic_inject,
+            mic_inject::set_mic_inject_volumes,
+            mic_inject::play_mic_inject_test_tone,
+            mic_inject::clear_mic_inject_audio
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

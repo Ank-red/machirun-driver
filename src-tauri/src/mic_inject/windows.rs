@@ -1,0 +1,768 @@
+use super::{
+    MicInjectDeviceOption, MicInjectStartConfig, MicInjectStatus, broadcast_volume, mic_volume,
+};
+use crate::stream::{AUDIO_CHANNELS, AUDIO_SAMPLE_RATE, resolve_ffmpeg_path};
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::{Device, Sample, SampleFormat, StreamConfig};
+use lazy_static::lazy_static;
+use ringbuf::HeapRb;
+use ringbuf::traits::{Consumer, Observer, Producer, Split};
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+use std::time::Duration;
+
+/// 物理マイクを使わず放送音声のみを出力する場合の予約 ID
+const NO_MIC_TARGET_ID: &str = "__NONE__";
+
+/// Windows (VB-Cable + cpal) セッション内部状態
+struct WindowsMicSession {
+    running: Arc<AtomicBool>,
+    connected_target_name: String,
+    vb_cable_device_name: String,
+    out_sample_rate: u32,
+    out_channels: usize,
+    last_error: Arc<Mutex<String>>,
+    stop_tx: Mutex<Option<mpsc::Sender<()>>>,
+}
+
+lazy_static! {
+    /// 現在の Windows ミキサーセッション
+    static ref SESSION: Mutex<Option<WindowsMicSession>> = Mutex::new(None);
+    /// 出力デバイス形式へ変換済みの放送音声 PCM キュー (f32 / インターリーブ)
+    static ref BROADCAST_F32_QUEUE: Arc<Mutex<VecDeque<f32>>> =
+        Arc::new(Mutex::new(VecDeque::new()));
+}
+
+/// デバイス名が VB-Cable の出力側 (`CABLE Input`) かどうか判定する
+pub(crate) fn is_vb_cable_output_sink(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.contains("cable input")
+}
+
+/// デバイス名が VB-Cable の入力側 (`CABLE Output`) かどうか判定する（ハウリング防止除外用）
+pub(crate) fn is_vb_cable_input_source(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.contains("cable output")
+}
+
+/// ソフトクリッピング（マイクと放送音声が重なった際のデジタルクリップを緩和する）
+pub(crate) fn soft_clip(sample: f32) -> f32 {
+    if sample.abs() <= 0.9 {
+        sample
+    } else {
+        sample.tanh()
+    }
+}
+
+/// 連続フレーム対応の軽量線形補間リサンプラー＆チャンネル変換器
+pub(crate) struct LinearResampler {
+    in_channels: usize,
+    out_channels: usize,
+    ratio: f64,
+    phase: f64,
+    prev_frame: Vec<f32>,
+}
+
+impl LinearResampler {
+    pub(crate) fn new(
+        in_channels: usize,
+        in_rate: u32,
+        out_channels: usize,
+        out_rate: u32,
+    ) -> Self {
+        let safe_in_ch = in_channels.max(1);
+        let safe_out_ch = out_channels.max(1);
+        let safe_in_rate = in_rate.max(1) as f64;
+        let safe_out_rate = out_rate.max(1) as f64;
+        Self {
+            in_channels: safe_in_ch,
+            out_channels: safe_out_ch,
+            ratio: safe_in_rate / safe_out_rate,
+            phase: 0.0,
+            prev_frame: vec![0.0; safe_in_ch],
+        }
+    }
+
+    /// インターリーブ入力サンプルをリサンプル・チャンネル変換し、`emit` へ書き出す
+    pub(crate) fn process<F: FnMut(f32)>(&mut self, input: &[f32], mut emit: F) {
+        let in_frames = input.len() / self.in_channels;
+        if in_frames == 0 {
+            return;
+        }
+
+        // 同一サンプルレートなら補間なしで直接チャンネル変換
+        if (self.ratio - 1.0).abs() < 1e-9 {
+            for f in 0..in_frames {
+                let frame = &input[f * self.in_channels..(f + 1) * self.in_channels];
+                write_converted_frame(frame, self.out_channels, &mut emit);
+            }
+            let last_start = (in_frames - 1) * self.in_channels;
+            self.prev_frame
+                .copy_from_slice(&input[last_start..last_start + self.in_channels]);
+            return;
+        }
+
+        let mut pos = self.phase;
+        let max_pos = in_frames as f64;
+        let mut interp_frame = vec![0.0f32; self.in_channels];
+
+        while pos < max_pos {
+            let idx = pos.floor() as isize;
+            let frac = (pos - idx as f64) as f32;
+
+            let frame_a: &[f32] = if idx <= 0 {
+                &self.prev_frame
+            } else {
+                let start = ((idx - 1) as usize) * self.in_channels;
+                &input[start..start + self.in_channels]
+            };
+            let idx_b = (idx.max(0) as usize).min(in_frames - 1);
+            let start_b = idx_b * self.in_channels;
+            let frame_b = &input[start_b..start_b + self.in_channels];
+
+            for ch in 0..self.in_channels {
+                interp_frame[ch] = frame_a[ch] + (frame_b[ch] - frame_a[ch]) * frac;
+            }
+            write_converted_frame(&interp_frame, self.out_channels, &mut emit);
+            pos += self.ratio;
+        }
+
+        self.phase = pos - max_pos;
+        let last_start = (in_frames - 1) * self.in_channels;
+        self.prev_frame
+            .copy_from_slice(&input[last_start..last_start + self.in_channels]);
+    }
+}
+
+/// 1 フレーム分のチャンネル変換を行い、出力チャンネル数ぶん `emit` を呼ぶ
+fn write_converted_frame<F: FnMut(f32)>(in_frame: &[f32], out_channels: usize, emit: &mut F) {
+    let in_ch = in_frame.len();
+    if in_ch == out_channels {
+        for &s in in_frame {
+            emit(s);
+        }
+    } else if in_ch == 1 {
+        let s = in_frame[0];
+        for _ in 0..out_channels {
+            emit(s);
+        }
+    } else if out_channels == 1 {
+        let sum: f32 = in_frame.iter().copied().sum();
+        emit(sum / in_ch as f32);
+    } else {
+        for ch in 0..out_channels {
+            emit(in_frame[ch % in_ch]);
+        }
+    }
+}
+
+/// 48kHz ステレオ `i16` PCM を出力デバイスのサンプルレート・チャンネル数の `f32` 列へ変換する
+pub(crate) fn convert_broadcast_pcm(
+    pcm_i16: &[i16],
+    out_channels: usize,
+    out_rate: u32,
+) -> Vec<f32> {
+    let f32_in: Vec<f32> = pcm_i16.iter().map(|&s| (s as f32) / 32768.0).collect();
+    let mut resampler = LinearResampler::new(
+        AUDIO_CHANNELS,
+        AUDIO_SAMPLE_RATE as u32,
+        out_channels,
+        out_rate,
+    );
+    let estimated = ((f32_in.len() as f64)
+        * (out_rate as f64 / AUDIO_SAMPLE_RATE as f64)
+        * (out_channels as f64 / AUDIO_CHANNELS as f64)) as usize
+        + out_channels * 4;
+    let mut out = Vec::with_capacity(estimated);
+    resampler.process(&f32_in, |s| out.push(s));
+    out
+}
+
+/// `cpal::Device` から表示名を取得する
+fn device_display_name(device: &Device) -> String {
+    device
+        .description()
+        .map(|d| d.name().to_string())
+        .unwrap_or_else(|_| "Unknown Audio Device".to_string())
+}
+
+/// `cpal::Device` から永続化用の安定 ID 文字列を取得する
+fn device_stable_id(device: &Device) -> String {
+    device
+        .id()
+        .map(|id| id.to_string())
+        .unwrap_or_else(|_| device_display_name(device))
+}
+
+/// VB-Cable (`CABLE Input`) 出力デバイスを検索する
+fn find_vb_cable_output_device() -> Option<(Device, String)> {
+    let host = cpal::default_host();
+    let devices = host.output_devices().ok()?;
+    for dev in devices {
+        let name = device_display_name(&dev);
+        if is_vb_cable_output_sink(&name) {
+            return Some((dev, name));
+        }
+    }
+    None
+}
+
+/// 選択されたターゲット ID に合致する物理マイクデバイスを検索する
+fn resolve_input_device(target_id: &str) -> Result<Option<(Device, String)>, String> {
+    let trimmed = target_id.trim();
+    if trimmed == NO_MIC_TARGET_ID {
+        return Ok(None);
+    }
+
+    let host = cpal::default_host();
+    if trimmed.is_empty() {
+        let Some(dev) = host.default_input_device() else {
+            return Ok(None);
+        };
+        let name = device_display_name(&dev);
+        // OS 既定マイクが CABLE Output になっている場合はハウリング防止のため無視し、別の物理マイクを探す
+        if !is_vb_cable_input_source(&name) {
+            return Ok(Some((dev, name)));
+        }
+        if let Ok(devices) = host.input_devices() {
+            for candidate in devices {
+                let cname = device_display_name(&candidate);
+                if !is_vb_cable_input_source(&cname) {
+                    return Ok(Some((candidate, cname)));
+                }
+            }
+        }
+        return Ok(None);
+    }
+
+    let devices = host
+        .input_devices()
+        .map_err(|e| format!("オーディオ入力デバイスの取得に失敗しました: {}", e))?;
+
+    for dev in devices {
+        let id = device_stable_id(&dev);
+        let name = device_display_name(&dev);
+        if id == trimmed || name == trimmed {
+            if is_vb_cable_input_source(&name) {
+                return Err(
+                    "ハウリング防止のため CABLE Output 自体は物理マイクとして選択できません。"
+                        .to_string(),
+                );
+            }
+            return Ok(Some((dev, name)));
+        }
+    }
+
+    Err("選択された物理マイクが見つかりません。デバイス一覧を再検出してください。".to_string())
+}
+
+/// 物理マイク入力ストリームを構築する（F32 / I16 / U16 対応）
+fn build_mic_input_stream<P>(
+    device: &Device,
+    out_channels: usize,
+    out_rate: u32,
+    mut prod: P,
+    last_error: Arc<Mutex<String>>,
+) -> Result<cpal::Stream, String>
+where
+    P: Producer<Item = f32> + Send + 'static,
+{
+    let supported = device
+        .default_input_config()
+        .map_err(|e| format!("マイク入力設定の取得に失敗しました: {}", e))?;
+    let sample_format = supported.sample_format();
+    let config: StreamConfig = supported.into();
+    let in_channels = config.channels as usize;
+    let in_rate = config.sample_rate;
+    let mut resampler = LinearResampler::new(in_channels, in_rate, out_channels, out_rate);
+
+    let err_fn = move |err| {
+        if let Ok(mut guard) = last_error.lock() {
+            *guard = format!("マイク入力エラー: {}", err);
+        }
+    };
+
+    match sample_format {
+        SampleFormat::F32 => device.build_input_stream(
+            config,
+            move |data: &[f32], _| {
+                resampler.process(data, |s| {
+                    let _ = prod.try_push(s);
+                });
+            },
+            err_fn,
+            None,
+        ),
+        SampleFormat::I16 => device.build_input_stream(
+            config,
+            move |data: &[i16], _| {
+                let f32_buf: Vec<f32> = data.iter().map(|&s| (s as f32) / 32768.0).collect();
+                resampler.process(&f32_buf, |s| {
+                    let _ = prod.try_push(s);
+                });
+            },
+            err_fn,
+            None,
+        ),
+        SampleFormat::U16 => device.build_input_stream(
+            config,
+            move |data: &[u16], _| {
+                let f32_buf: Vec<f32> = data
+                    .iter()
+                    .map(|&s| (s as f32 - 32768.0) / 32768.0)
+                    .collect();
+                resampler.process(&f32_buf, |s| {
+                    let _ = prod.try_push(s);
+                });
+            },
+            err_fn,
+            None,
+        ),
+        other => {
+            return Err(format!("未対応のマイク入力フォーマットです: {:?}", other));
+        }
+    }
+    .map_err(|e| format!("マイク入力ストリームの作成に失敗しました: {}", e))
+}
+
+/// 出力バッファへ 1 コールバック分のミキシング結果を書き込む
+fn fill_mixed_output<T, C>(
+    out: &mut [T],
+    mic_cons: &mut C,
+    broadcast_queue: &Arc<Mutex<VecDeque<f32>>>,
+    max_mic_buffered: usize,
+    target_mic_buffered: usize,
+    has_mic: bool,
+) where
+    T: cpal::FromSample<f32> + Sample,
+    C: Consumer<Item = f32> + Observer,
+{
+    // クロックドリフトによる遅延蓄積を防止する
+    if has_mic {
+        let occupied = mic_cons.occupied_len();
+        if occupied > max_mic_buffered {
+            mic_cons.skip(occupied.saturating_sub(target_mic_buffered));
+        }
+    }
+
+    let b_gain = broadcast_volume();
+    let m_gain = mic_volume();
+    let mut b_guard = broadcast_queue.try_lock().ok();
+
+    for slot in out.iter_mut() {
+        let mic_s = if has_mic {
+            mic_cons.try_pop().unwrap_or(0.0) * m_gain
+        } else {
+            0.0
+        };
+        let broadcast_s = b_guard.as_mut().and_then(|q| q.pop_front()).unwrap_or(0.0) * b_gain;
+
+        let mixed = soft_clip(mic_s + broadcast_s);
+        *slot = T::from_sample(mixed);
+    }
+}
+
+/// VB-Cable (`CABLE Input`) 向け出力ミキサーストリームを構築する
+fn build_cable_output_stream<C>(
+    device: &Device,
+    supported: cpal::SupportedStreamConfig,
+    mut mic_cons: C,
+    broadcast_queue: Arc<Mutex<VecDeque<f32>>>,
+    has_mic: bool,
+    last_error: Arc<Mutex<String>>,
+) -> Result<cpal::Stream, String>
+where
+    C: Consumer<Item = f32> + Observer + Send + 'static,
+{
+    let sample_format = supported.sample_format();
+    let config: StreamConfig = supported.into();
+    let samples_per_sec = (config.sample_rate as usize) * (config.channels as usize);
+    let max_mic_buffered = (samples_per_sec * 120) / 1000;
+    let target_mic_buffered = (samples_per_sec * 40) / 1000;
+
+    let err_fn = move |err| {
+        if let Ok(mut guard) = last_error.lock() {
+            *guard = format!("VB-Cable 出力エラー: {}", err);
+        }
+    };
+
+    match sample_format {
+        SampleFormat::F32 => device.build_output_stream(
+            config,
+            move |data: &mut [f32], _| {
+                fill_mixed_output(
+                    data,
+                    &mut mic_cons,
+                    &broadcast_queue,
+                    max_mic_buffered,
+                    target_mic_buffered,
+                    has_mic,
+                );
+            },
+            err_fn,
+            None,
+        ),
+        SampleFormat::I16 => device.build_output_stream(
+            config,
+            move |data: &mut [i16], _| {
+                fill_mixed_output(
+                    data,
+                    &mut mic_cons,
+                    &broadcast_queue,
+                    max_mic_buffered,
+                    target_mic_buffered,
+                    has_mic,
+                );
+            },
+            err_fn,
+            None,
+        ),
+        SampleFormat::U16 => device.build_output_stream(
+            config,
+            move |data: &mut [u16], _| {
+                fill_mixed_output(
+                    data,
+                    &mut mic_cons,
+                    &broadcast_queue,
+                    max_mic_buffered,
+                    target_mic_buffered,
+                    has_mic,
+                );
+            },
+            err_fn,
+            None,
+        ),
+        other => {
+            return Err(format!("未対応の出力フォーマットです: {:?}", other));
+        }
+    }
+    .map_err(|e| format!("VB-Cable 出力ストリームの作成に失敗しました: {}", e))
+}
+
+/// 現在稼働中かどうかを返す
+pub fn is_active() -> bool {
+    SESSION
+        .lock()
+        .ok()
+        .and_then(|s| s.as_ref().map(|sess| sess.running.load(Ordering::SeqCst)))
+        .unwrap_or(false)
+}
+
+/// 48kHz ステレオ PCM (i16) を出力デバイス形式へ変換し放送キューへ差し替え投入する
+pub fn replace_pcm_queue(samples: &[i16]) {
+    let format_info = SESSION.lock().ok().and_then(|s| {
+        s.as_ref().and_then(|sess| {
+            if sess.running.load(Ordering::SeqCst) {
+                Some((sess.out_channels, sess.out_sample_rate))
+            } else {
+                None
+            }
+        })
+    });
+
+    let Some((out_channels, out_rate)) = format_info else {
+        return;
+    };
+
+    let converted = convert_broadcast_pcm(samples, out_channels, out_rate);
+    if let Ok(mut queue) = BROADCAST_F32_QUEUE.lock() {
+        queue.clear();
+        queue.extend(converted);
+    }
+}
+
+/// 放送 PCM キューを空にする
+pub fn clear_pcm_queue() {
+    if let Ok(mut queue) = BROADCAST_F32_QUEUE.lock() {
+        queue.clear();
+    }
+}
+
+/// Windows の物理マイク入力デバイス一覧を取得する（`CABLE Output` 自身はハウリング防止のため除外）
+pub fn list_targets() -> Vec<MicInjectDeviceOption> {
+    let host = cpal::default_host();
+    let default_id = host
+        .default_input_device()
+        .map(|d| device_stable_id(&d))
+        .unwrap_or_default();
+
+    let Ok(devices) = host.input_devices() else {
+        return Vec::new();
+    };
+
+    let mut list = Vec::new();
+    for dev in devices {
+        let name = device_display_name(&dev);
+        if is_vb_cable_input_source(&name) {
+            continue;
+        }
+        let id = device_stable_id(&dev);
+        let is_default = !default_id.is_empty() && id == default_id;
+        let detail = dev
+            .default_input_config()
+            .map(|cfg| format!("{}Hz / {}ch", cfg.sample_rate(), cfg.channels()))
+            .unwrap_or_default();
+
+        list.push(MicInjectDeviceOption {
+            id,
+            name,
+            is_default,
+            is_recommended: is_default,
+            detail,
+        });
+    }
+
+    list.sort_by(|a, b| {
+        b.is_default
+            .cmp(&a.is_default)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    list
+}
+
+/// 現在のステータスを取得する
+pub fn get_status() -> MicInjectStatus {
+    let ffmpeg_available = resolve_ffmpeg_path().is_some();
+
+    if let Ok(session) = SESSION.lock()
+        && let Some(sess) = session.as_ref()
+    {
+        let is_active = sess.running.load(Ordering::SeqCst);
+        let last_error = sess
+            .last_error
+            .lock()
+            .map(|e| e.clone())
+            .unwrap_or_default();
+        return MicInjectStatus {
+            platform: "windows".to_string(),
+            is_active,
+            is_connected: is_active,
+            connected_target_name: sess.connected_target_name.clone(),
+            vb_cable_detected: true,
+            vb_cable_device_name: sess.vb_cable_device_name.clone(),
+            pipewire_available: false,
+            ffmpeg_available,
+            last_error,
+        };
+    }
+
+    let vb_cable = find_vb_cable_output_device();
+    let vb_cable_detected = vb_cable.is_some();
+    let vb_cable_device_name = vb_cable.map(|(_, name)| name).unwrap_or_default();
+
+    MicInjectStatus {
+        platform: "windows".to_string(),
+        is_active: false,
+        is_connected: false,
+        connected_target_name: String::new(),
+        vb_cable_detected,
+        vb_cable_device_name,
+        pipewire_available: false,
+        ffmpeg_available,
+        last_error: String::new(),
+    }
+}
+
+/// VB-Cable (`CABLE Input`) 向けリアルタイムミキサーを開始する
+pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
+    stop();
+    clear_pcm_queue();
+
+    let (cable_dev, cable_name) = find_vb_cable_output_device().ok_or_else(|| {
+        "VB-Cable (CABLE Input) が検出されませんでした。VB-Cable をインストール後に再検出してください。"
+            .to_string()
+    })?;
+
+    let out_supported = cable_dev
+        .default_output_config()
+        .map_err(|e| format!("VB-Cable の出力設定を取得できませんでした: {}", e))?;
+    let out_sample_rate = out_supported.sample_rate();
+    let out_channels = out_supported.channels() as usize;
+
+    // 選択された物理マイクを事前検証
+    let resolved_mic = resolve_input_device(&config.target_id)?;
+    let connected_label = match &resolved_mic {
+        Some((_, mic_name)) => format!("{} → {}", mic_name, cable_name),
+        None => format!("放送音声のみ → {}", cable_name),
+    };
+    let target_id_for_thread = config.target_id.clone();
+
+    let running = Arc::new(AtomicBool::new(true));
+    let last_error = Arc::new(Mutex::new(String::new()));
+    let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
+    let (stop_tx, stop_rx) = mpsc::channel::<()>();
+
+    let thread_running = running.clone();
+    let thread_error = last_error.clone();
+    let broadcast_queue = BROADCAST_F32_QUEUE.clone();
+
+    // cpal::Stream は !Send のため専用ワーカースレッド上で生成・保持し、停止合図まで維持する
+    thread::spawn(move || {
+        let Some((out_dev, _)) = find_vb_cable_output_device() else {
+            let _ = ready_tx.send(Err("VB-Cable の再オープンに失敗しました。".to_string()));
+            thread_running.store(false, Ordering::SeqCst);
+            return;
+        };
+        let out_cfg = match out_dev.default_output_config() {
+            Ok(cfg) => cfg,
+            Err(e) => {
+                let _ = ready_tx.send(Err(format!("VB-Cable 出力設定エラー: {}", e)));
+                thread_running.store(false, Ordering::SeqCst);
+                return;
+            }
+        };
+
+        let out_ch = out_cfg.channels() as usize;
+        let out_sr = out_cfg.sample_rate();
+        // 500ms 分のマイク入力リングバッファを確保
+        let rb_cap = ((out_sr as usize) * out_ch / 2).max(4096);
+        let rb = HeapRb::<f32>::new(rb_cap);
+        let (prod, cons) = rb.split();
+
+        let mic_opt = match resolve_input_device(&target_id_for_thread) {
+            Ok(m) => m,
+            Err(e) => {
+                let _ = ready_tx.send(Err(e));
+                thread_running.store(false, Ordering::SeqCst);
+                return;
+            }
+        };
+
+        let has_mic = mic_opt.is_some();
+        let in_stream = if let Some((in_dev, _)) = mic_opt {
+            match build_mic_input_stream(&in_dev, out_ch, out_sr, prod, thread_error.clone()) {
+                Ok(s) => Some(s),
+                Err(e) => {
+                    let _ = ready_tx.send(Err(e));
+                    thread_running.store(false, Ordering::SeqCst);
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+
+        let out_stream = match build_cable_output_stream(
+            &out_dev,
+            out_cfg,
+            cons,
+            broadcast_queue,
+            has_mic,
+            thread_error.clone(),
+        ) {
+            Ok(s) => s,
+            Err(e) => {
+                let _ = ready_tx.send(Err(e));
+                thread_running.store(false, Ordering::SeqCst);
+                return;
+            }
+        };
+
+        if let Some(ref s) = in_stream
+            && let Err(e) = s.play()
+        {
+            let _ = ready_tx.send(Err(format!("マイク入力の開始に失敗しました: {}", e)));
+            thread_running.store(false, Ordering::SeqCst);
+            return;
+        }
+
+        if let Err(e) = out_stream.play() {
+            let _ = ready_tx.send(Err(format!("VB-Cable 出力の開始に失敗しました: {}", e)));
+            thread_running.store(false, Ordering::SeqCst);
+            return;
+        }
+
+        let _ = ready_tx.send(Ok(()));
+
+        // 停止通知が来るまでストリームを維持する
+        let _ = stop_rx.recv();
+        drop(in_stream);
+        drop(out_stream);
+        thread_running.store(false, Ordering::SeqCst);
+    });
+
+    match ready_rx.recv_timeout(Duration::from_secs(5)) {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => return Err(e),
+        Err(_) => {
+            let _ = stop_tx.send(());
+            return Err("オーディオミキサーの初期化がタイムアウトしました。".to_string());
+        }
+    }
+
+    if let Ok(mut session) = SESSION.lock() {
+        *session = Some(WindowsMicSession {
+            running,
+            connected_target_name: connected_label,
+            vb_cable_device_name: cable_name,
+            out_sample_rate,
+            out_channels,
+            last_error,
+            stop_tx: Mutex::new(Some(stop_tx)),
+        });
+    }
+
+    Ok(get_status())
+}
+
+/// 実行中の Windows ミキサーセッションを停止する
+pub fn stop() -> MicInjectStatus {
+    if let Ok(mut session) = SESSION.lock()
+        && let Some(sess) = session.take()
+    {
+        sess.running.store(false, Ordering::SeqCst);
+        if let Ok(mut tx_opt) = sess.stop_tx.lock()
+            && let Some(tx) = tx_opt.take()
+        {
+            let _ = tx.send(());
+        }
+    }
+    clear_pcm_queue();
+    get_status()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_vb_cable_sink_and_excludes_loopback_source() {
+        assert!(is_vb_cable_output_sink(
+            "CABLE Input (VB-Audio Virtual Cable)"
+        ));
+        assert!(is_vb_cable_output_sink("cable input"));
+        assert!(!is_vb_cable_output_sink(
+            "CABLE Output (VB-Audio Virtual Cable)"
+        ));
+
+        assert!(is_vb_cable_input_source(
+            "CABLE Output (VB-Audio Virtual Cable)"
+        ));
+        assert!(!is_vb_cable_input_source("Microphone (USB Audio Device)"));
+    }
+
+    #[test]
+    fn resamples_and_converts_mono_to_stereo() {
+        let mut resampler = LinearResampler::new(1, 24_000, 2, 48_000);
+        let input = vec![0.0f32, 0.5, 1.0, 0.5];
+        let mut out = Vec::new();
+        resampler.process(&input, |s| out.push(s));
+
+        // 24kHz -> 48kHz (2倍), 1ch -> 2ch (2倍) なのでおおよそ 4 * 2 * 2 = 16 サンプル
+        assert_eq!(out.len(), 16);
+        // ステレオ複製されていること (L == R)
+        for pair in out.chunks_exact(2) {
+            assert!((pair[0] - pair[1]).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn soft_clip_keeps_normal_range_and_bounds_peaks() {
+        assert!((soft_clip(0.5) - 0.5).abs() < 1e-6);
+        assert!((soft_clip(-0.85) - (-0.85)).abs() < 1e-6);
+        assert!(soft_clip(3.0) <= 1.0 && soft_clip(3.0) > 0.9);
+        assert!(soft_clip(-3.0) >= -1.0 && soft_clip(-3.0) < -0.9);
+    }
+}

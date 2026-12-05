@@ -260,6 +260,15 @@
   </button>
   <button
     type="button"
+    class={driver.micInjectHeaderBadge.buttonClass}
+    aria-label={driver.micInjectHeaderBadge.tooltip}
+    onclick={() => driver.handleViewChange("info")}
+    title={driver.micInjectHeaderBadge.tooltip}
+  >
+    <i>{driver.micInjectHeaderBadge.icon}</i>
+  </button>
+  <button
+    type="button"
     class="border circle"
     aria-label={driver.isMuted ? "ミュート解除" : "ミュート"}
     onclick={() => driver.toggleMute()}
@@ -330,6 +339,17 @@
       isTogglingStream={driver.isTogglingStream}
       ontogglestream={() => driver.handleToggleStream()}
       onsavestreamsettings={() => driver.handleSaveStreamSettings()}
+      bind:micInjectSettings={driver.micInjectSettings}
+      micInjectStatus={driver.micInjectStatus}
+      micInjectTargets={driver.micInjectTargets}
+      isTogglingMicInject={driver.isTogglingMicInject}
+      isRefreshingMicInject={driver.isRefreshingMicInject}
+      ontogglemicinject={() => void driver.handleToggleMicInject()}
+      onrefreshmicinject={() => void driver.refreshMicInjectInfo()}
+      onsavemicinjectsettings={(reconnect) =>
+        void driver.handleSaveMicInjectSettings(reconnect)}
+      onupdatemicinjectvolumes={() => driver.handleUpdateMicInjectVolumes()}
+      onplaymicinjecttesttone={() => void driver.handlePlayMicInjectTestTone()}
       onupdate={() => driver.handleApplyUpdate()}
       isUpdating={driver.isUpdating}
       updateProgress={driver.updateProgress}
