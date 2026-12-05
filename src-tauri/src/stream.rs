@@ -71,6 +71,8 @@ lazy_static! {
     static ref LAST_FRAME_KEY: Mutex<String> = Mutex::new(String::new());
     /// 直近でデコード投入した音声トリガー番号
     static ref LAST_STREAM_AUDIO_NONCE: AtomicU64 = AtomicU64::new(0);
+    /// 検出済み FFmpeg 実行パスのキャッシュ（頻繁なステータス確認での子プロセス生成を回避）
+    static ref CACHED_FFMPEG_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 }
 
 /// 不透明な黒画面フレーム (RGBA) を生成する
@@ -97,6 +99,24 @@ fn apply_no_window(cmd: &mut Command) {
 
 /// 同梱バイナリ優先でFFmpeg実行パスを解決する（未同梱時はシステムPATHを参照）
 pub fn resolve_ffmpeg_path() -> Option<PathBuf> {
+    if let Ok(cache) = CACHED_FFMPEG_PATH.lock()
+        && let Some(cached) = cache.as_ref()
+        && (cached.components().count() == 1 || cached.is_file())
+    {
+        return Some(cached.clone());
+    }
+
+    let resolved = resolve_ffmpeg_path_uncached();
+    if let Some(ref path) = resolved
+        && let Ok(mut cache) = CACHED_FFMPEG_PATH.lock()
+    {
+        *cache = Some(path.clone());
+    }
+    resolved
+}
+
+/// キャッシュを経由せず FFmpeg 実行パスを探索する
+fn resolve_ffmpeg_path_uncached() -> Option<PathBuf> {
     let exe_name = if cfg!(target_os = "windows") {
         "ffmpeg.exe"
     } else {
@@ -116,7 +136,7 @@ pub fn resolve_ffmpeg_path() -> Option<PathBuf> {
         }
     }
 
-    // 開発時向け: src-tauri/binaries/ 配下のターゲットトリプル付きバイナリも探索
+    // 開発時向け: src-tauri/binaries/ 配下のターゲットトリプル付きバイナリも探索（OS別拡張子を厳密判定）
     let dev_bin_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries");
     if let Ok(entries) = fs::read_dir(dev_bin_dir) {
         for entry in entries.flatten() {
@@ -124,6 +144,7 @@ pub fn resolve_ffmpeg_path() -> Option<PathBuf> {
             if path.is_file()
                 && let Some(name) = path.file_name().and_then(|n| n.to_str())
                 && name.starts_with("ffmpeg")
+                && (cfg!(target_os = "windows") == name.ends_with(".exe"))
             {
                 return Some(path);
             }
@@ -266,10 +287,17 @@ fn blend_rgba_layer(dst: &mut [u8], src: &[u8]) {
 }
 
 /// JSON値（数値または数値文字列）からレイヤー番号を抽出する
+/// （増分操作の予約語 `"+1"` は描画用インデックスではないため除外する）
 fn parse_layer_index(val: Option<&serde_json::Value>) -> Option<i64> {
     match val {
         Some(serde_json::Value::Number(n)) => n.as_i64().or_else(|| n.as_f64().map(|f| f as i64)),
-        Some(serde_json::Value::String(s)) => s.trim().parse::<i64>().ok(),
+        Some(serde_json::Value::String(s)) => {
+            let trimmed = s.trim();
+            if trimmed == "+1" {
+                return None;
+            }
+            trimmed.parse::<i64>().ok()
+        }
         _ => None,
     }
 }
@@ -809,5 +837,85 @@ pub fn get_stream_status_internal() -> StreamStatus {
         rtmp_url: String::new(),
         last_error: String::new(),
         ffmpeg_available,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn blends_transparent_and_opaque_rgba_pixels() {
+        let mut dst = vec![0, 0, 200, 255, 100, 100, 100, 255, 10, 20, 30, 255];
+        let src = vec![200, 0, 0, 0, 255, 0, 0, 255, 210, 20, 30, 128];
+
+        blend_rgba_layer(&mut dst, &src);
+
+        // 完全透明: 元ピクセルを維持
+        assert_eq!(&dst[0..4], &[0, 0, 200, 255]);
+        // 完全不透明: 上書き
+        assert_eq!(&dst[4..8], &[255, 0, 0, 255]);
+        // 半透明: アルファ合成され不透明出力
+        assert_eq!(dst[11], 255);
+        assert!(dst[8] > 100 && dst[8] < 120);
+    }
+
+    #[test]
+    fn parses_numeric_and_string_layer_indices() {
+        assert_eq!(parse_layer_index(Some(&json!(3))), Some(3));
+        assert_eq!(parse_layer_index(Some(&json!(" 12 "))), Some(12));
+        assert_eq!(parse_layer_index(Some(&json!("+1"))), None);
+        assert_eq!(parse_layer_index(Some(&json!("invalid"))), None);
+        assert_eq!(parse_layer_index(None), None);
+    }
+
+    #[test]
+    fn resolves_visible_image_files_with_inheritance_and_overrides() {
+        let preset = json!({
+            "images": {
+                "base": { "fileName": "base.avif" },
+                "s0": { "fileName": "stop0.avif" },
+                "s2": { "fileName": "stop2.avif" },
+                "ov": { "fileName": "override.avif" }
+            },
+            "layerSlots": {
+                "stop": {
+                    "linkedToCsvStop": true,
+                    "defaultItemId": "",
+                    "items": { "0": "s0", "2": "s2" }
+                },
+                "badge": {
+                    "linkedToCsvStop": false,
+                    "defaultItemId": "",
+                    "items": { "9": "ov" }
+                }
+            },
+            "lcdGroups": {
+                "1": {
+                    "slides": [{
+                        "baseImageId": "base",
+                        "visibleLayers": ["stop", "badge"],
+                        "layerOverrides": { "badge": 9 }
+                    }]
+                }
+            }
+        });
+
+        let mut layer_indices = HashMap::new();
+        layer_indices.insert("stop".to_string(), json!(1));
+        let state = LcdServerState {
+            preset: Some(preset),
+            group_no: "1".to_string(),
+            slide_idx: 0,
+            layer_indices,
+            playing_audio_files: vec![],
+            audio_nonce: 0,
+            asset_revision: 1,
+        };
+
+        // stop=1 は未設定のため直前の stop=0 ("stop0.avif") を継承し、badge は override=9 ("override.avif") を採用
+        let files = resolve_visible_image_files(&state);
+        assert_eq!(files, vec!["base.avif", "stop0.avif", "override.avif"]);
     }
 }

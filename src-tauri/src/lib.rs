@@ -417,16 +417,20 @@ async fn confirm_unsaved_dialog(message: String) -> bool {
 
 /// CORSヘッダーとContent-Typeおよびキャッシュ無効化を付与したHTTPレスポンスを生成する
 fn build_response(data: Vec<u8>, content_type: &[u8]) -> Response<Cursor<Vec<u8>>> {
-    Response::from_data(data)
-        .with_header(Header::from_bytes(&b"Content-Type"[..], content_type).unwrap())
-        .with_header(Header::from_bytes(&b"Access-Control-Allow-Origin"[..], &b"*"[..]).unwrap())
-        .with_header(
-            Header::from_bytes(
-                &b"Cache-Control"[..],
-                &b"no-store, no-cache, must-revalidate"[..],
-            )
-            .unwrap(),
-        )
+    let mut res = Response::from_data(data);
+    if let Ok(header) = Header::from_bytes(&b"Content-Type"[..], content_type) {
+        res.add_header(header);
+    }
+    if let Ok(header) = Header::from_bytes(&b"Access-Control-Allow-Origin"[..], &b"*"[..]) {
+        res.add_header(header);
+    }
+    if let Ok(header) = Header::from_bytes(
+        &b"Cache-Control"[..],
+        &b"no-store, no-cache, must-revalidate"[..],
+    ) {
+        res.add_header(header);
+    }
+    res
 }
 
 /// OBSブラウザソース向けのローカルHTTPサーバー (`127.0.0.1:14280`) を別スレッドで起動する
@@ -447,14 +451,14 @@ fn spawn_lcd_http_server() {
 
                 if clean_path == "/api/state" {
                     let json = {
-                        let mut locked = LCD_STATE.lock().unwrap();
+                        let mut locked = LCD_STATE.lock().unwrap_or_else(|e| e.into_inner());
                         locked.asset_revision = ASSET_REVISION.load(Ordering::SeqCst);
                         serde_json::to_vec(&*locked).unwrap_or_else(|_| b"{}".to_vec())
                     };
                     let _ = request.respond(build_response(json, b"application/json"));
                 } else if let Some(filename) = clean_path.strip_prefix("/image/") {
                     let bytes_opt = {
-                        let locked = IMAGE_BLOBS_CACHE.lock().unwrap();
+                        let locked = IMAGE_BLOBS_CACHE.lock().unwrap_or_else(|e| e.into_inner());
                         locked.get(filename).cloned()
                     };
                     if let Some(bytes) = bytes_opt {
@@ -464,7 +468,7 @@ fn spawn_lcd_http_server() {
                     }
                 } else if let Some(filename) = clean_path.strip_prefix("/audio/") {
                     let bytes_opt = {
-                        let locked = AUDIO_BLOBS_CACHE.lock().unwrap();
+                        let locked = AUDIO_BLOBS_CACHE.lock().unwrap_or_else(|e| e.into_inner());
                         locked.get(filename).cloned()
                     };
                     if let Some(bytes) = bytes_opt {
@@ -486,7 +490,13 @@ fn spawn_lcd_http_server() {
 /// 矢印キーおよび割り込みショートカットキーのグローバル入力を監視し、フロントエンドへイベントを発火するスレッドを起動する
 fn spawn_global_key_listener(app_handle: AppHandle) {
     thread::spawn(move || {
-        let device_state = DeviceState::new();
+        // Wayland やヘッドレス X11 環境では DeviceState::new() がパニックし得るため安全に保護する
+        let Ok(device_state) = std::panic::catch_unwind(DeviceState::new) else {
+            eprintln!(
+                "[GlobalKey] グローバルキー監視の初期化に失敗しました（X11/入力権限を確認してください）"
+            );
+            return;
+        };
         let watched_keys: &[(Keycode, &str)] = &[
             (Keycode::Right, "ArrowRight"),
             (Keycode::Left, "ArrowLeft"),
