@@ -2224,7 +2224,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "machirun-driver"
-version = "1.3.1-pre.2"
+version = "1.3.1-pre.3"
 dependencies = [
  "device_query",
  "lazy_static",
