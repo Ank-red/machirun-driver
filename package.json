@@ -31,6 +31,7 @@
     "check:bun": "bun check",
     "update": "bun update && cargo update --manifest-path src-tauri/Cargo.toml",
     "fetch:ffmpeg": "bun run bunScript/fetchffmpeg.ts",
+    "build:migration": "bun run bunScript/buildMigrationManifest.ts",
     "context": "bun run bunScript/context.ts",
     "release:r": "bun run bunScript/release.ts release",
     "release:patch": "bun run bunScript/release.ts patch",
