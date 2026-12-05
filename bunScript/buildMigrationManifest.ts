@@ -183,7 +183,9 @@ async function main(): Promise<void> {
   }
 
   if (opts.dryRun) {
-    console.log("[migration] --dry-run のため署名および書き出しをスキップしました。");
+    console.log(
+      "[migration] --dry-run のため署名および書き出しをスキップしました。",
+    );
     return;
   }
 

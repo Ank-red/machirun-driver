@@ -234,13 +234,16 @@
     </h6>
 
     <p class="small-text muted description-text no-margin">
-      「配信開始」を押して、下の URL を VRChat 内の動画プレイヤー（TopazChat 対応プレイヤー等）に貼り付けるだけで車内 LCD 映像と放送音声が再生されます。
+      「配信開始」を押して、下の URL を VRChat 内の動画プレイヤー（TopazChat
+      対応プレイヤー等）に貼り付けるだけで車内 LCD
+      映像と放送音声が再生されます。
     </p>
 
     {#if !streamStatus.ffmpegAvailable}
       <div class="section-body">
         <div class="status-panel error-container round small-text bold">
-          FFmpeg が検出されていません。同梱バイナリまたはシステムの PATH を確認してください。
+          FFmpeg が検出されていません。同梱バイナリまたはシステムの PATH
+          を確認してください。
         </div>
       </div>
     {/if}

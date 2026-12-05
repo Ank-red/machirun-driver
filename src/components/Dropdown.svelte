@@ -76,11 +76,7 @@
 />
 
 <!-- カスタムドロップダウン（BeerCSS 統一デザイン & a11y 準拠） -->
-<div
-  bind:this={containerEl}
-  class="dropdown-container"
-  class:full-width={full}
->
+<div bind:this={containerEl} class="dropdown-container" class:full-width={full}>
   {#if label}
     <span class="dropdown-label">{label}</span>
   {/if}

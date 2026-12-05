@@ -30,12 +30,7 @@
   "bundle": {
     "active": true,
     "createUpdaterArtifacts": true,
-    "targets": [
-      "nsis",
-      "deb",
-      "rpm",
-      "appimage"
-    ],
+    "targets": ["nsis", "deb", "rpm", "appimage"],
     "category": "Utility",
     "shortDescription": "VRChatワールド「町林市 - ドライブ＆フライト」バス運転手向け車載器・LCD・放送配信アプリ",
     "icon": [
@@ -45,15 +40,11 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "externalBin": [
-      "binaries/ffmpeg"
-    ],
+    "externalBin": ["binaries/ffmpeg"],
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": [
-          "Japanese"
-        ],
+        "languages": ["Japanese"],
         "displayLanguageSelector": false,
         "installerHooks": "./hooks.nsh"
       }
