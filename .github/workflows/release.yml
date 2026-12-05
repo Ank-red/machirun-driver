@@ -6,19 +6,23 @@ on:
       - "v*"
   workflow_dispatch:
     inputs:
-      version_tag:
-        description: "リリースするバージョンタグ (例: v1.3.1 または v1.3.1-pre.1)"
-        required: true
-        type: string
+      prerelease:
+        description: "Pre-release として公開する"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
 
 jobs:
-  # 1. リリース前のフロントエンド・Rust 品質検証ゲート
+  # 1. リリース前のフロントエンド・Rust 品質検証ゲートとリリース種別の確定
   verify:
     name: Verify (Frontend & Rust)
     runs-on: ubuntu-22.04
+    outputs:
+      tag_name: ${{ steps.release_meta.outputs.tag_name }}
+      is_prerelease: ${{ steps.release_meta.outputs.is_prerelease }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -55,11 +59,32 @@ jobs:
           workspaces: "./src-tauri -> target"
 
       - name: Install frontend dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
-      - name: Frontend type & Svelte check
-        run: bun run check
+      - name: Resolve release tag and prerelease flag
+        id: release_meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+          else
+            PKG_VER=$(bun -e 'const pkg = await Bun.file("package.json").json(); console.log(pkg.version);')
+            TAG_NAME="v${PKG_VER}"
+          fi
 
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            IS_PRE="${{ inputs.prerelease }}"
+          else
+            IS_PRE=$(bunx ank-release-notes --check-prerelease "${TAG_NAME}")
+          fi
+
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+
+      - name: Frontend type, Svelte & format check
+        run: bun run check:ci
+
+      # Driver 固有: Tauri コンテキスト検証用 FFmpeg サイドカーの取得
       - name: Prepare FFmpeg sidecar for Tauri context validation
         run: bun run fetch:ffmpeg
 
@@ -125,76 +150,13 @@ jobs:
           workspaces: "./src-tauri -> target"
 
       - name: Install frontend dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
-      - name: リリース情報の生成
+      - name: Generate release notes via toolkit-dev
         shell: bash
         run: |
-          TAG_NAME="${{ inputs.version_tag || github.ref_name }}"
-          IS_PRE="false"
-          if [[ "$TAG_NAME" == *-* ]]; then
-            IS_PRE="true"
-          fi
-
-          PREV_TAG=$(git describe --tags --abbrev=0 "${TAG_NAME}^" 2>/dev/null || true)
-          if [ -n "$PREV_TAG" ]; then
-            COMMITS=$(git log --no-merges "${PREV_TAG}..${TAG_NAME}^{commit}" --pretty=format:"%h|%s" || true)
-          else
-            COMMITS=$(git log --no-merges -n 20 "${TAG_NAME}^{commit}" --pretty=format:"%h|%s" || true)
-          fi
-
-          BODY=$(bun -e '
-            const input = process.argv[1] || "";
-            const groups = { add: [], change: [], fix: [], remove: [], other: [] };
-            const hiddenPrefixes = new Set(["dev", "chore"]);
-            const rules = [
-              { key: "add", prefixes: ["add", "feat", "feature", "new"] },
-              { key: "change", prefixes: ["change", "update", "improve", "refactor", "perf", "style"] },
-              { key: "fix", prefixes: ["fix", "bugfix", "hotfix"] },
-              { key: "remove", prefixes: ["remove", "del", "delete", "clean"] },
-            ];
-            for (const line of input.split("\n").filter(Boolean)) {
-              const [hash, ...rest] = line.split("|");
-              const subj = rest.join("|").trim();
-              if (
-                !subj ||
-                /^temp$/i.test(subj) ||
-                /^v?\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$/.test(subj)
-              ) {
-                continue;
-              }
-              const m = subj.match(/^([a-zA-Z]+)(?:\([^)]+\))?\s*[:：]\s*(.+)$/);
-              let key = "other";
-              let msg = subj;
-              if (m) {
-                const prefix = m[1].toLowerCase();
-                if (hiddenPrefixes.has(prefix)) continue;
-                msg = m[2].trim();
-                const hit = rules.find((r) => r.prefixes.includes(prefix));
-                if (hit) key = hit.key;
-              }
-              groups[key].push(`- ${msg} (\`${hash}\`)`);
-            }
-            const out = [
-              "Windows向けおよびLinux向けの Machirun Driver リリースファイルです。",
-              "",
-            ];
-            const titles = [
-              ["add", "### ✨ 追加"],
-              ["change", "### 🛠️ 変更・改善"],
-              ["fix", "### 🐛 修正"],
-              ["remove", "### 🗑️ 削除"],
-              ["other", "### 📝 その他"],
-            ];
-            for (const [k, t] of titles) {
-              if (groups[k].length > 0) out.push(t, ...groups[k], "");
-            }
-            console.log(out.join("\n").trim());
-          ' "$COMMITS")
-
+          BODY=$(bunx ank-release-notes --tag "${{ needs.verify.outputs.tag_name }}")
           {
-            echo "TAG_NAME=$TAG_NAME"
-            echo "IS_PRE=$IS_PRE"
             echo "RELEASE_BODY<<EOF"
             echo "$BODY"
             echo "EOF"
@@ -206,25 +168,25 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Linux ランナー上で FUSE なしでも AppImage 梱包を安定させる
           APPIMAGE_EXTRACT_AND_RUN: "1"
         with:
-          tagName: ${{ env.TAG_NAME }}
-          releaseName: "Machirun Driver ${{ env.TAG_NAME }}"
+          tagName: ${{ needs.verify.outputs.tag_name }}
+          releaseName: "Machirun Driver ${{ needs.verify.outputs.tag_name }}"
           releaseBody: ${{ env.RELEASE_BODY }}
           releaseDraft: true
-          prerelease: ${{ env.IS_PRE == 'true' }}
+          prerelease: ${{ needs.verify.outputs.is_prerelease == 'true' }}
           includeUpdaterJson: true
           args: ${{ matrix.args }}
 
   # 3. Windows / Linux 両方の成果物と統合 latest.json が揃ってからドラフトをアトミック公開
   finalize-release:
     name: Publish GitHub Release
-    needs: publish-tauri
+    needs: [verify, publish-tauri]
     runs-on: ubuntu-latest
     steps:
       - name: Publish draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG_NAME="${{ inputs.version_tag || github.ref_name }}"
-          gh release edit "${TAG_NAME}" --repo "${{ github.repository }}" --draft=false
+          gh release edit "${{ needs.verify.outputs.tag_name }}" --repo "${{ github.repository }}" --draft=false
