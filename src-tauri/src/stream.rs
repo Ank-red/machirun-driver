@@ -76,7 +76,7 @@ lazy_static! {
 /// 不透明な黒画面フレーム (RGBA) を生成する
 fn create_black_frame() -> Vec<u8> {
     let mut buf = vec![0u8; FRAME_BYTE_LEN];
-    for chunk in buf.chunks_exact_mut(4) {
+    for chunk in buf.as_chunks_mut::<4>().0 {
         chunk[3] = 255;
     }
     buf
@@ -103,16 +103,16 @@ pub fn resolve_ffmpeg_path() -> Option<PathBuf> {
         "ffmpeg"
     };
 
-    if let Ok(exe_path) = std::env::current_exe() {
-        if let Some(dir) = exe_path.parent() {
-            let direct = dir.join(exe_name);
-            if direct.is_file() {
-                return Some(direct);
-            }
-            let in_bin = dir.join("binaries").join(exe_name);
-            if in_bin.is_file() {
-                return Some(in_bin);
-            }
+    if let Ok(exe_path) = std::env::current_exe()
+        && let Some(dir) = exe_path.parent()
+    {
+        let direct = dir.join(exe_name);
+        if direct.is_file() {
+            return Some(direct);
+        }
+        let in_bin = dir.join("binaries").join(exe_name);
+        if in_bin.is_file() {
+            return Some(in_bin);
         }
     }
 
@@ -121,12 +121,11 @@ pub fn resolve_ffmpeg_path() -> Option<PathBuf> {
     if let Ok(entries) = fs::read_dir(dev_bin_dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_file() {
-                if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                    if name.starts_with("ffmpeg") {
-                        return Some(path);
-                    }
-                }
+            if path.is_file()
+                && let Some(name) = path.file_name().and_then(|n| n.to_str())
+                && name.starts_with("ffmpeg")
+            {
+                return Some(path);
             }
         }
     }
@@ -167,10 +166,11 @@ fn decode_image_bytes(ffmpeg: &PathBuf, temp_path: &PathBuf) -> Option<Vec<u8>> 
         .stderr(Stdio::null());
     apply_no_window(&mut alpha_cmd);
 
-    if let Ok(out) = alpha_cmd.output() {
-        if out.status.success() && out.stdout.len() == FRAME_BYTE_LEN {
-            return Some(out.stdout);
-        }
+    if let Ok(out) = alpha_cmd.output()
+        && out.status.success()
+        && out.stdout.len() == FRAME_BYTE_LEN
+    {
+        return Some(out.stdout);
     }
 
     // 2. 単一ストリーム画像としてのフォールバックデコード
@@ -229,10 +229,10 @@ fn get_decoded_rgba(file_name: &str, rev: u64) -> Option<Vec<u8>> {
     let _ = fs::remove_file(&temp_path);
 
     let rgba = rgba_opt?;
-    if let Ok(mut cache) = DECODED_IMAGE_CACHE.lock() {
-        if cache.0 == rev {
-            cache.1.insert(file_name.to_string(), rgba.clone());
-        }
+    if let Ok(mut cache) = DECODED_IMAGE_CACHE.lock()
+        && cache.0 == rev
+    {
+        cache.1.insert(file_name.to_string(), rgba.clone());
     }
 
     Some(rgba)
@@ -240,7 +240,12 @@ fn get_decoded_rgba(file_name: &str, rev: u64) -> Option<Vec<u8>> {
 
 /// 透過付きRGBAレイヤーをベースバッファへアルファ合成する (Source-Over)
 fn blend_rgba_layer(dst: &mut [u8], src: &[u8]) {
-    for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+    for (d, s) in dst
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(src.as_chunks::<4>().0)
+    {
         let a = s[3] as u32;
         if a == 0 {
             continue;
@@ -292,16 +297,14 @@ fn resolve_visible_image_files(state: &LcdServerState) -> Vec<String> {
 
     let images = preset.get("images");
 
-    if let Some(base_id) = slide.get("baseImageId").and_then(|v| v.as_str()) {
-        if !base_id.is_empty() {
-            if let Some(fname) = images
-                .and_then(|m| m.get(base_id))
-                .and_then(|a| a.get("fileName"))
-                .and_then(|v| v.as_str())
-            {
-                files.push(fname.to_string());
-            }
-        }
+    if let Some(base_id) = slide.get("baseImageId").and_then(|v| v.as_str())
+        && !base_id.is_empty()
+        && let Some(fname) = images
+            .and_then(|m| m.get(base_id))
+            .and_then(|a| a.get("fileName"))
+            .and_then(|v| v.as_str())
+    {
+        files.push(fname.to_string());
     }
 
     if let (Some(visible_layers), Some(layer_slots)) = (
@@ -341,21 +344,21 @@ fn resolve_visible_image_files(state: &LcdServerState) -> Vec<String> {
 
             let mut hash_id = String::new();
             if !linked {
-                if let Some(id) = items.get(active_idx.to_string()).and_then(|v| v.as_str()) {
-                    if !id.is_empty() {
-                        hash_id = id.to_string();
-                    }
+                if let Some(id) = items.get(active_idx.to_string()).and_then(|v| v.as_str())
+                    && !id.is_empty()
+                {
+                    hash_id = id.to_string();
                 }
                 if hash_id.is_empty() {
                     hash_id = default_id.to_string();
                 }
             } else {
                 for i in (0..=active_idx).rev() {
-                    if let Some(id) = items.get(i.to_string()).and_then(|v| v.as_str()) {
-                        if !id.is_empty() {
-                            hash_id = id.to_string();
-                            break;
-                        }
+                    if let Some(id) = items.get(i.to_string()).and_then(|v| v.as_str())
+                        && !id.is_empty()
+                    {
+                        hash_id = id.to_string();
+                        break;
                     }
                 }
                 if hash_id.is_empty() {
@@ -363,14 +366,13 @@ fn resolve_visible_image_files(state: &LcdServerState) -> Vec<String> {
                 }
             }
 
-            if !hash_id.is_empty() {
-                if let Some(fname) = images
+            if !hash_id.is_empty()
+                && let Some(fname) = images
                     .and_then(|m| m.get(&hash_id))
                     .and_then(|a| a.get("fileName"))
                     .and_then(|v| v.as_str())
-                {
-                    files.push(fname.to_string());
-                }
+            {
+                files.push(fname.to_string());
             }
         }
     }
@@ -384,10 +386,10 @@ fn rebuild_frame_from_state(state: &LcdServerState) {
     let files = resolve_visible_image_files(state);
     let key = format!("{}|{}", rev, files.join(","));
 
-    if let Ok(last_key) = LAST_FRAME_KEY.lock() {
-        if *last_key == key {
-            return;
-        }
+    if let Ok(last_key) = LAST_FRAME_KEY.lock()
+        && *last_key == key
+    {
+        return;
     }
 
     let mut composed = create_black_frame();
@@ -404,10 +406,8 @@ fn rebuild_frame_from_state(state: &LcdServerState) {
         *frame = composed;
     }
 
-    if all_decoded {
-        if let Ok(mut last_key) = LAST_FRAME_KEY.lock() {
-            *last_key = key;
-        }
+    if all_decoded && let Ok(mut last_key) = LAST_FRAME_KEY.lock() {
+        *last_key = key;
     }
 }
 
@@ -437,7 +437,7 @@ fn decode_opus_to_pcm(file_name: &str) -> Option<Vec<i16>> {
 
     let bytes = output?.stdout;
     let mut samples = Vec::with_capacity(bytes.len() / 2);
-    for chunk in bytes.chunks_exact(2) {
+    for chunk in bytes.as_chunks::<2>().0 {
         samples.push(i16::from_le_bytes([chunk[0], chunk[1]]));
     }
     Some(samples)
@@ -743,10 +743,11 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
 
             if let Some(err_msg) = exited {
                 let was_running = watch_running.swap(false, Ordering::SeqCst);
-                if was_running && !err_msg.trim().is_empty() {
-                    if let Ok(mut err) = watch_error.lock() {
-                        *err = err_msg.trim().to_string();
-                    }
+                if was_running
+                    && !err_msg.trim().is_empty()
+                    && let Ok(mut err) = watch_error.lock()
+                {
+                    *err = err_msg.trim().to_string();
                 }
                 break;
             }
@@ -767,15 +768,15 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
 
 /// 実行中のRTMP配信を停止する
 pub fn stop_stream_internal() -> StreamStatus {
-    if let Ok(mut session) = SESSION.lock() {
-        if let Some(sess) = session.take() {
-            sess.running.store(false, Ordering::SeqCst);
-            if let Ok(mut child_opt) = sess.child.lock() {
-                if let Some(mut child) = child_opt.take() {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                }
-            }
+    if let Ok(mut session) = SESSION.lock()
+        && let Some(sess) = session.take()
+    {
+        sess.running.store(false, Ordering::SeqCst);
+        if let Ok(mut child_opt) = sess.child.lock()
+            && let Some(mut child) = child_opt.take()
+        {
+            let _ = child.kill();
+            let _ = child.wait();
         }
     }
     if let Ok(mut queue) = AUDIO_PCM_QUEUE.lock() {
@@ -787,21 +788,21 @@ pub fn stop_stream_internal() -> StreamStatus {
 /// 現在のRTMP配信ステータスを取得する
 pub fn get_stream_status_internal() -> StreamStatus {
     let ffmpeg_available = resolve_ffmpeg_path().is_some();
-    if let Ok(session) = SESSION.lock() {
-        if let Some(sess) = session.as_ref() {
-            let is_streaming = sess.running.load(Ordering::SeqCst);
-            let last_error = sess
-                .last_error
-                .lock()
-                .map(|e| e.clone())
-                .unwrap_or_default();
-            return StreamStatus {
-                is_streaming,
-                rtmp_url: sess.rtmp_url.clone(),
-                last_error,
-                ffmpeg_available,
-            };
-        }
+    if let Ok(session) = SESSION.lock()
+        && let Some(sess) = session.as_ref()
+    {
+        let is_streaming = sess.running.load(Ordering::SeqCst);
+        let last_error = sess
+            .last_error
+            .lock()
+            .map(|e| e.clone())
+            .unwrap_or_default();
+        return StreamStatus {
+            is_streaming,
+            rtmp_url: sess.rtmp_url.clone(),
+            last_error,
+            ffmpeg_available,
+        };
     }
     StreamStatus {
         is_streaming: false,

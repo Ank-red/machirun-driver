@@ -1,61 +1,130 @@
-name: デスクトップ版リリース
+name: Release Machirun Driver
 
 on:
-  workflow_dispatch:
-    inputs:
-      version_tag:
-        description: "リリースするバージョンタグ (例: v1.0.2 または v1.0.3-pre.1)"
-        required: true
-        type: string
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      version_tag:
+        description: "リリースするバージョンタグ (例: v1.3.1 または v1.3.1-pre.1)"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 jobs:
-  build-tauri:
+  # 1. リリース前のフロントエンド・Rust 品質検証ゲート
+  verify:
+    name: Verify (Frontend & Rust)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libx11-dev \
+            libssl-dev \
+            libgtk-3-dev \
+            build-essential
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: bun install
+
+      - name: Frontend type & Svelte check
+        run: bun run check
+
+      - name: Prepare FFmpeg sidecar for Tauri context validation
+        run: bun run fetch:ffmpeg
+
+      - name: Rust format, clippy, and unit tests
+        working-directory: src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy -- -D warnings
+          cargo test --lib
+
+  # 2. Windows / Linux 両 OS のインストーラ・アップデータ成果物ビルド＆ドラフトアップロード
+  publish-tauri:
+    name: Build & Publish (${{ matrix.label }})
+    needs: verify
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: "windows-latest"
+          - platform: windows-latest
+            label: Windows (x64 NSIS)
             args: "--target x86_64-pc-windows-msvc"
-          - platform: "ubuntu-22.04"
+          - platform: ubuntu-22.04
+            label: Linux (x64 deb/rpm/AppImage)
             args: ""
 
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository (with full Git history and tags for changelog)
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          fetch-tags: true
 
-      - name: Linux依存関係のインストール (for Tauri & device_query)
+      - name: Install Linux system dependencies (for Tauri & device_query)
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
             libwebkit2gtk-4.1-dev \
-            libappindicator3-dev \
+            libayatana-appindicator3-dev \
             librsvg2-dev \
             patchelf \
             libx11-dev \
+            libssl-dev \
+            libgtk-3-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
             rpm
 
-      - name: Bunのセットアップ
+      - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
 
-      - name: Rustのセットアップ
+      - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - uses: Swatinem/rust-cache@v2
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
         with:
           workspaces: "./src-tauri -> target"
 
-      - name: パッケージのインストール
+      - name: Install frontend dependencies
         run: bun install
 
       - name: リリース情報の生成
@@ -63,7 +132,7 @@ jobs:
         run: |
           TAG_NAME="${{ inputs.version_tag || github.ref_name }}"
           IS_PRE="false"
-          if [[ "$TAG_NAME" == *"-pre"* ]]; then
+          if [[ "$TAG_NAME" == *-* ]]; then
             IS_PRE="true"
           fi
 
@@ -77,6 +146,7 @@ jobs:
           BODY=$(bun -e '
             const input = process.argv[1] || "";
             const groups = { add: [], change: [], fix: [], remove: [], other: [] };
+            const hiddenPrefixes = new Set(["dev", "chore"]);
             const rules = [
               { key: "add", prefixes: ["add", "feat", "feature", "new"] },
               { key: "change", prefixes: ["change", "update", "improve", "refactor", "perf", "style"] },
@@ -86,19 +156,29 @@ jobs:
             for (const line of input.split("\n").filter(Boolean)) {
               const [hash, ...rest] = line.split("|");
               const subj = rest.join("|").trim();
-              if (!subj || /^temp$/i.test(subj) || /^\d+\.\d+\.\d+(-pre\.\d+)?$/.test(subj)) continue;
+              if (
+                !subj ||
+                /^temp$/i.test(subj) ||
+                /^v?\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$/.test(subj)
+              ) {
+                continue;
+              }
               const m = subj.match(/^([a-zA-Z]+)(?:\([^)]+\))?\s*[:：]\s*(.+)$/);
               let key = "other";
               let msg = subj;
               if (m) {
                 const prefix = m[1].toLowerCase();
+                if (hiddenPrefixes.has(prefix)) continue;
                 msg = m[2].trim();
                 const hit = rules.find((r) => r.prefixes.includes(prefix));
                 if (hit) key = hit.key;
               }
               groups[key].push(`- ${msg} (\`${hash}\`)`);
             }
-            const out = ["Windows向けおよびLinux向けのリリースファイルです。", ""];
+            const out = [
+              "Windows向けおよびLinux向けの Machirun Driver リリースファイルです。",
+              "",
+            ];
             const titles = [
               ["add", "### ✨ 追加"],
               ["change", "### 🛠️ 変更・改善"],
@@ -120,16 +200,31 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_ENV"
 
-      - name: ビルドとリリース処理
+      - name: Build and upload Tauri bundle to draft release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
         with:
           tagName: ${{ env.TAG_NAME }}
-          releaseName: "Machirun ${{ env.TAG_NAME }}"
+          releaseName: "Machirun Driver ${{ env.TAG_NAME }}"
           releaseBody: ${{ env.RELEASE_BODY }}
-          releaseDraft: false
+          releaseDraft: true
           prerelease: ${{ env.IS_PRE == 'true' }}
+          includeUpdaterJson: true
           args: ${{ matrix.args }}
+
+  # 3. Windows / Linux 両方の成果物と統合 latest.json が揃ってからドラフトをアトミック公開
+  finalize-release:
+    name: Publish GitHub Release
+    needs: publish-tauri
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG_NAME="${{ inputs.version_tag || github.ref_name }}"
+          gh release edit "${TAG_NAME}" --repo "${{ github.repository }}" --draft=false

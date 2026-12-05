@@ -2,7 +2,7 @@ import path from "node:path";
 import { $ } from "bun";
 
 /** 出力先Markdownファイル名 */
-const OUTPUT_FILE = "context.md";
+const OUTPUT_FILE = "context_machirun-driver.md";
 
 /** 対象とする拡張子とシンタックスハイライト言語の対応表 */
 const EXT_LANG_MAP: Record<string, string> = {
@@ -16,14 +16,17 @@ const EXT_LANG_MAP: Record<string, string> = {
   ".css": "css",
   ".scss": "scss",
   ".md": "markdown",
+  ".yml": "yaml",
+  ".yaml": "yaml",
 };
 
 /** 除外するファイル・ディレクトリパターン */
 const EXTRA_IGNORE = [
   ".vscode/",
-  "public/map/",
   "src-tauri/icons/",
+  "src-tauri/binaries/",
   "src-tauri/capabilities/",
+  "src-tauri/target/",
   "bun.lockb",
   "bun.lock",
   "package-lock.json",
@@ -45,6 +48,7 @@ async function getTargetFiles(): Promise<string[]> {
     .map((line) => line.trim().replace(/\\/g, "/"))
     .filter((filePath) => {
       if (!filePath) return false;
+      if (/^context.*\.md$/i.test(path.basename(filePath))) return false;
 
       const ext = path.extname(filePath);
       if (!(ext in EXT_LANG_MAP)) return false;
@@ -79,7 +83,7 @@ async function generateMarkdown(): Promise<void> {
   }
 
   await Bun.write(OUTPUT_FILE, output);
-  console.log(`✅ ${count} 個のファイルを ${OUTPUT_FILE} に出力したよ！`);
+  console.log(`✅ ${count} 個のファイルを ${OUTPUT_FILE} に出力しました`);
 }
 
 await generateMarkdown();
