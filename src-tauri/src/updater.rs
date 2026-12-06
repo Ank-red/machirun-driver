@@ -163,6 +163,10 @@ pub async fn install_update_with_endpoint(
 
     let mut last_percent: Option<u8> = None;
 
+    // アップデート適用前にバックグラウンド配信・マイク割り込みを停止し子プロセス（ffmpeg等）のロックを解放する
+    crate::stream::stop_stream_internal();
+    crate::mic_inject::stop_internal();
+
     update
         .download_and_install(
             move |chunk_len, content_len| {
@@ -205,6 +209,17 @@ pub async fn install_update_with_endpoint(
         )
         .await
         .map_err(|e| format!("アップデートのダウンロードまたは適用に失敗しました: {e}"))?;
+
+    // Windows NSIS (passive) で download_and_install が自動終了せず戻った場合も、
+    // 本体プロセスを確実に終了させて上書き・再起動を阻害しないようにする
+    #[cfg(target_os = "windows")]
+    {
+        let exit_app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            exit_app.exit(0);
+        });
+    }
 
     Ok(UpdateInstallResult {
         should_relaunch: should_relaunch_after_install(),

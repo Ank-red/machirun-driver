@@ -1,5 +1,4 @@
 !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
-!define MUI_FINISHPAGE_RUN_NOTCHECKED
 
 ; ============================================================================
 ; v1.3.1 移行専用フック（v1.3.0 以前の旧 Machirun からの設定移行・旧ファイル掃除）
@@ -18,6 +17,10 @@
   ; 2. 旧バイナリ (machirun.exe) が存在する場合のみ v1.3.0 以前からの移行を実行
   ;    （v1.3.1 以降の上書きアップデートでは machirun-driver.exe のみのためスキップ）
   IfFileExists "$LOCALAPPDATA\Machirun Driver\machirun.exe" 0 __machirun_skip_legacy_migration
+
+    ; 旧バイナリ (machirun.exe) が終了しきっていない場合のロック競合を防ぐ
+    ExecWait 'cmd /C taskkill /F /IM machirun.exe >nul 2>&1'
+    Sleep 500
 
     ; 2-a. LocalAppData（WebView2 / localStorage 等）を新 identifier へ無損失コピー
     IfFileExists "$LOCALAPPDATA\city.machibayashi.machirun\*.*" 0 __machirun_skip_local_copy
