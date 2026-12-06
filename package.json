@@ -33,6 +33,7 @@
     "fetch:ffmpeg": "bun run bunScript/fetchffmpeg.ts",
     "build:migration": "bun run bunScript/buildMigrationManifest.ts",
     "context": "ank-context",
+    "changelog": "ank-changelog",
     "release:r": "ank-release release",
     "release:patch": "ank-release patch",
     "release:minor": "ank-release minor",
@@ -43,6 +44,7 @@
   },
   "toolkitDev": {
     "release": {
+      "changelogFile": "README/CHANGELOG.md",
       "preflightBefore": [
         [
           "bun",
@@ -69,7 +71,7 @@
     "wasm-media-encoders": "^0.7.0"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.2",
+    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.3",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/cli": "^2.13.0",

@@ -157,28 +157,7 @@ jobs:
         run: |
           TAG_NAME="${{ needs.verify.outputs.tag_name }}"
           git fetch --tags --quiet || true
-          if git rev-parse --verify "${TAG_NAME}^{commit}" >/dev/null 2>&1; then
-            TARGET_REF="${TAG_NAME}^{commit}"
-          else
-            TARGET_REF="HEAD"
-          fi
-
-          PREV_TAG=""
-          if [[ "${TAG_NAME}" != *-* ]]; then
-            PREV_TAG=$(git tag --merged "${TARGET_REF}" --sort=-v:refname \
-              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
-              | grep -Fxv "${TAG_NAME}" \
-              | head -n 1 || true)
-          fi
-
-          if [[ -n "${PREV_TAG}" ]]; then
-            echo "Release notes range: ${PREV_TAG}..${TAG_NAME}"
-            BODY=$(bunx ank-release-notes --tag "${TAG_NAME}" --prev-tag "${PREV_TAG}")
-          else
-            echo "Release notes range: default (latest tag..${TAG_NAME})"
-            BODY=$(bunx ank-release-notes --tag "${TAG_NAME}")
-          fi
-
+          BODY=$(bunx ank-release-notes --tag "${TAG_NAME}")
           {
             echo "RELEASE_BODY<<EOF"
             echo "$BODY"
