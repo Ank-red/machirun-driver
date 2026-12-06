@@ -281,6 +281,19 @@
         </div>
       {/if}
     </div>
+
+    {#if showMicGainSlider}
+      <div class="section-body">
+        <Dropdown
+          bind:value={settings.duckingMode}
+          options={MicInjectCardPresenter.duckingOptions}
+          label="放送中の物理マイク自動ダッキング"
+          ariaLabel="放送中の物理マイク自動ダッキング"
+          full={true}
+          onchange={() => onupdatevolumes?.()}
+        />
+      </div>
+    {/if}
   {/if}
 
   {#if status.lastError}

@@ -1,5 +1,6 @@
 use super::{
-    MicInjectDeviceOption, MicInjectStartConfig, MicInjectStatus, broadcast_volume, mic_volume,
+    MicInjectDeviceOption, MicInjectStartConfig, MicInjectStatus, broadcast_volume,
+    mic_ducking_gain, mic_volume,
 };
 use crate::stream::{AUDIO_CHANNELS, AUDIO_SAMPLE_RATE, resolve_ffmpeg_path};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -54,6 +55,41 @@ pub(crate) fn soft_clip(sample: f32) -> f32 {
         sample
     } else {
         sample.tanh()
+    }
+}
+
+/// 放送音声再生中の物理マイク自動ダッキング用スムーザー（プチノイズ防止の短時間フェード付き）
+pub(crate) struct DuckingSmoother {
+    current_gain: f32,
+    attack_step: f32,
+    release_step: f32,
+}
+
+impl DuckingSmoother {
+    pub(crate) fn new(sample_rate: u32, channels: usize) -> Self {
+        let samples_per_sec = (sample_rate.max(1) as usize).saturating_mul(channels.max(1));
+        let attack_samples = ((samples_per_sec * 15) / 1000).max(1);
+        let release_samples = ((samples_per_sec * 120) / 1000).max(1);
+        Self {
+            current_gain: 1.0,
+            attack_step: 1.0 / attack_samples as f32,
+            release_step: 1.0 / release_samples as f32,
+        }
+    }
+
+    /// 1 サンプル分のダッキング倍率を更新して返す
+    pub(crate) fn next_gain(&mut self, broadcast_active: bool, ducked_gain: f32) -> f32 {
+        let target = if broadcast_active {
+            ducked_gain.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        if self.current_gain > target {
+            self.current_gain = (self.current_gain - self.attack_step).max(target);
+        } else if self.current_gain < target {
+            self.current_gain = (self.current_gain + self.release_step).min(target);
+        }
+        self.current_gain
     }
 }
 
@@ -343,6 +379,7 @@ fn fill_mixed_output<T, C>(
     out: &mut [T],
     mic_cons: &mut C,
     broadcast_queue: &Arc<Mutex<VecDeque<f32>>>,
+    ducking: &mut DuckingSmoother,
     max_mic_buffered: usize,
     target_mic_buffered: usize,
     has_mic: bool,
@@ -360,15 +397,18 @@ fn fill_mixed_output<T, C>(
 
     let b_gain = broadcast_volume();
     let m_gain = mic_volume();
+    let ducked_target = mic_ducking_gain();
     let mut b_guard = broadcast_queue.try_lock().ok();
 
     for slot in out.iter_mut() {
+        let broadcast_raw = b_guard.as_mut().and_then(|q| q.pop_front());
+        let duck_gain = ducking.next_gain(broadcast_raw.is_some(), ducked_target);
         let mic_s = if has_mic {
-            mic_cons.try_pop().unwrap_or(0.0) * m_gain
+            mic_cons.try_pop().unwrap_or(0.0) * m_gain * duck_gain
         } else {
             0.0
         };
-        let broadcast_s = b_guard.as_mut().and_then(|q| q.pop_front()).unwrap_or(0.0) * b_gain;
+        let broadcast_s = broadcast_raw.unwrap_or(0.0) * b_gain;
 
         let mixed = soft_clip(mic_s + broadcast_s);
         *slot = T::from_sample(mixed);
@@ -392,6 +432,7 @@ where
     let samples_per_sec = (config.sample_rate as usize) * (config.channels as usize);
     let max_mic_buffered = (samples_per_sec * 120) / 1000;
     let target_mic_buffered = (samples_per_sec * 40) / 1000;
+    let mut ducking = DuckingSmoother::new(config.sample_rate, config.channels as usize);
 
     let err_fn = move |err| {
         if let Ok(mut guard) = last_error.lock() {
@@ -407,6 +448,7 @@ where
                     data,
                     &mut mic_cons,
                     &broadcast_queue,
+                    &mut ducking,
                     max_mic_buffered,
                     target_mic_buffered,
                     has_mic,
@@ -422,6 +464,7 @@ where
                     data,
                     &mut mic_cons,
                     &broadcast_queue,
+                    &mut ducking,
                     max_mic_buffered,
                     target_mic_buffered,
                     has_mic,
@@ -437,6 +480,7 @@ where
                     data,
                     &mut mic_cons,
                     &broadcast_queue,
+                    &mut ducking,
                     max_mic_buffered,
                     target_mic_buffered,
                     has_mic,
@@ -781,5 +825,25 @@ mod tests {
         assert!((soft_clip(-0.85) - (-0.85)).abs() < 1e-6);
         assert!(soft_clip(3.0) <= 1.0 && soft_clip(3.0) > 0.9);
         assert!(soft_clip(-3.0) >= -1.0 && soft_clip(-3.0) < -0.9);
+    }
+
+    #[test]
+    fn ducking_smoother_fades_down_and_recovers() {
+        let mut smoother = DuckingSmoother::new(48_000, 2);
+        // OFF (1.0) では減衰しない
+        assert!((smoother.next_gain(true, 1.0) - 1.0).abs() < 1e-6);
+
+        // 放送中は 0.25 へ向かって滑らかに減衰する
+        let mut gain = 1.0;
+        for _ in 0..2000 {
+            gain = smoother.next_gain(true, 0.25);
+        }
+        assert!((gain - 0.25).abs() < 1e-5);
+
+        // 放送終了後は 1.0 へ滑らかに復帰する
+        for _ in 0..20_000 {
+            gain = smoother.next_gain(false, 0.25);
+        }
+        assert!((gain - 1.0).abs() < 1e-5);
     }
 }

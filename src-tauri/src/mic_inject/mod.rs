@@ -16,6 +16,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 static BROADCAST_VOLUME_BITS: AtomicU32 = AtomicU32::new(0.8_f32.to_bits());
 /// Windows ミキサー時の物理マイク音量倍率 (0.0〜2.0, 既定 1.0) を f32 ビット表現で保持
 static MIC_VOLUME_BITS: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
+/// Windows ミキサー時の放送中ダッキング倍率 (0.0〜1.0, 既定 1.0 = OFF) を f32 ビット表現で保持
+static MIC_DUCKING_GAIN_BITS: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
 
 /// フロントエンドへ返すマイク割り込み放送の稼働ステータス
 #[derive(Clone, Serialize, Default)]
@@ -71,6 +73,9 @@ pub struct MicInjectStartConfig {
     /// 物理マイクの音量倍率 (0.0〜2.0, Windows のみ使用)
     #[serde(default = "default_mic_volume")]
     pub mic_volume: f32,
+    /// 放送音声再生中の物理マイク自動ダッキングモード (`"off"` | `"attenuate"` | `"mute"`, Windows のみ使用)
+    #[serde(default = "default_ducking_mode")]
+    pub ducking_mode: String,
 }
 
 fn default_broadcast_volume() -> f32 {
@@ -79,6 +84,19 @@ fn default_broadcast_volume() -> f32 {
 
 fn default_mic_volume() -> f32 {
     1.0
+}
+
+fn default_ducking_mode() -> String {
+    "off".to_string()
+}
+
+/// ダッキングモード文字列を物理マイクゲイン倍率 (0.0〜1.0) へ変換する
+pub(crate) fn parse_ducking_gain(mode: &str) -> f32 {
+    match mode.trim().to_ascii_lowercase().as_str() {
+        "attenuate" => 0.25,
+        "mute" => 0.0,
+        _ => 1.0,
+    }
 }
 
 /// 現在の放送音声音量倍率を取得する
@@ -90,6 +108,18 @@ pub(crate) fn broadcast_volume() -> f32 {
 #[cfg(target_os = "windows")]
 pub(crate) fn mic_volume() -> f32 {
     f32::from_bits(MIC_VOLUME_BITS.load(Ordering::Relaxed))
+}
+
+/// 現在の放送中ダッキング倍率 (0.0〜1.0) を取得する
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn mic_ducking_gain() -> f32 {
+    f32::from_bits(MIC_DUCKING_GAIN_BITS.load(Ordering::Relaxed))
+}
+
+/// 放送中ダッキングモードを保存する
+fn store_ducking_mode(mode: &str) {
+    let gain = parse_ducking_gain(mode);
+    MIC_DUCKING_GAIN_BITS.store(gain.to_bits(), Ordering::Relaxed);
 }
 
 /// 音量倍率を安全な範囲 (0.0〜2.0) に正規化して保存する
@@ -244,6 +274,7 @@ pub fn list_mic_inject_targets() -> Vec<MicInjectDeviceOption> {
 #[tauri::command]
 pub fn start_mic_inject(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
     store_volumes(config.broadcast_volume, config.mic_volume);
+    store_ducking_mode(&config.ducking_mode);
 
     #[cfg(target_os = "linux")]
     {
@@ -266,10 +297,17 @@ pub fn stop_mic_inject() -> MicInjectStatus {
     stop_internal()
 }
 
-/// 放送音量・マイク音量をリアルタイム更新する Tauri コマンド
+/// 放送音量・マイク音量およびダッキング設定をリアルタイム更新する Tauri コマンド
 #[tauri::command]
-pub fn set_mic_inject_volumes(broadcast_volume: f32, mic_volume: f32) {
+pub fn set_mic_inject_volumes(
+    broadcast_volume: f32,
+    mic_volume: f32,
+    ducking_mode: Option<String>,
+) {
     store_volumes(broadcast_volume, mic_volume);
+    if let Some(mode) = ducking_mode {
+        store_ducking_mode(&mode);
+    }
 }
 
 /// 動作確認用のテストチャイム音をマイク割り込みへ流し込む Tauri コマンド
@@ -310,5 +348,18 @@ mod tests {
         assert!((broadcast_volume() - 2.0).abs() < 1e-6);
         store_volumes(f32::NAN, f32::INFINITY);
         assert!((broadcast_volume() - 0.8).abs() < 1e-6);
+    }
+
+    #[test]
+    fn parses_and_stores_ducking_modes() {
+        assert!((parse_ducking_gain("off") - 1.0).abs() < 1e-6);
+        assert!((parse_ducking_gain("attenuate") - 0.25).abs() < 1e-6);
+        assert!((parse_ducking_gain("mute") - 0.0).abs() < 1e-6);
+        assert!((parse_ducking_gain("unknown") - 1.0).abs() < 1e-6);
+
+        store_ducking_mode("attenuate");
+        assert!((mic_ducking_gain() - 0.25).abs() < 1e-6);
+        store_ducking_mode("off");
+        assert!((mic_ducking_gain() - 1.0).abs() < 1e-6);
     }
 }

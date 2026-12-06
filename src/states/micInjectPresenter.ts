@@ -1,5 +1,6 @@
 import { MIC_INJECT_NO_MIC_ID, VB_CABLE_DOWNLOAD_URL } from "../core/micInject";
 import type {
+  MicDuckingMode,
   MicInjectDeviceOption,
   MicInjectSettings,
   MicInjectStatus,
@@ -17,6 +18,13 @@ export interface MicInjectSelectOption {
 export const MicInjectCardPresenter = {
   /** VB-Cable 公式ダウンロードページ URL */
   vbCableDownloadUrl: VB_CABLE_DOWNLOAD_URL,
+
+  /** Windows 放送中の物理マイク自動ダッキング選択肢 */
+  duckingOptions: [
+    { value: "off", label: "OFF（減衰なし）" },
+    { value: "attenuate", label: "弱める（-12dB）" },
+    { value: "mute", label: "放送中はマイクをミュート" },
+  ] as { value: MicDuckingMode; label: string }[],
 
   /**
    * 現在の OS と検出状態からマイク割り込みを開始可能かどうかを判定する

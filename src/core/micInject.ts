@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  MicDuckingMode,
   MicInjectDeviceOption,
   MicInjectSettings,
   MicInjectStatus,
@@ -56,10 +57,16 @@ export class MicInjectService {
             ? Math.min(2, Math.max(0, parsed.micVolume))
             : 1.0;
 
+        const duckingMode: MicDuckingMode =
+          parsed.duckingMode === "attenuate" || parsed.duckingMode === "mute"
+            ? parsed.duckingMode
+            : "off";
+
         return {
           targetId: typeof parsed.targetId === "string" ? parsed.targetId : "",
           broadcastVolume,
           micVolume,
+          duckingMode,
         };
       }
     } catch {
@@ -70,6 +77,7 @@ export class MicInjectService {
       targetId: "",
       broadcastVolume: 0.8,
       micVolume: 1.0,
+      duckingMode: "off",
     };
   }
 
@@ -111,6 +119,7 @@ export class MicInjectService {
         targetId: settings.targetId,
         broadcastVolume: settings.broadcastVolume,
         micVolume: settings.micVolume,
+        duckingMode: settings.duckingMode,
       },
     });
   }
@@ -124,17 +133,20 @@ export class MicInjectService {
   }
 
   /**
-   * 放送音量・物理マイク音量をリアルタイムに Rust 側へ反映する
+   * 放送音量・物理マイク音量およびダッキングモードをリアルタイムに Rust 側へ反映する
    * @param broadcastVolume 放送音声の音量倍率 (0.0〜2.0)
    * @param micVolume 物理マイクの音量倍率 (0.0〜2.0)
+   * @param duckingMode 放送中の物理マイク自動ダッキングモード
    */
   static async setVolumes(
     broadcastVolume: number,
     micVolume: number,
+    duckingMode: MicDuckingMode,
   ): Promise<void> {
     await invoke("set_mic_inject_volumes", {
       broadcastVolume,
       micVolume,
+      duckingMode,
     });
   }
 

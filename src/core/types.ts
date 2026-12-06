@@ -314,6 +314,9 @@ export interface MicInjectDeviceOption {
   detail: string;
 }
 
+/** Windows マイク割り込み放送時の物理マイク自動ダッキングモード */
+export type MicDuckingMode = "off" | "attenuate" | "mute";
+
 /** マイク割り込み放送のユーザー設定 */
 export interface MicInjectSettings {
   /** Windows: 物理マイクID（"" = 既定マイク, "__NONE__" = 放送音声のみ） / Linux: 接続先ノードID（"" = VRChat自動検出） */
@@ -322,6 +325,8 @@ export interface MicInjectSettings {
   broadcastVolume: number;
   /** Windows時の物理マイク音量倍率 (0.0〜2.0) */
   micVolume: number;
+  /** Windows時の放送中物理マイク自動ダッキングモード */
+  duckingMode: MicDuckingMode;
 }
 
 /** Rust側マイク割り込みエンジンの稼働ステータス */

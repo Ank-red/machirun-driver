@@ -3,7 +3,7 @@ use lazy_static::lazy_static;
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
 use std::fs;
-use std::io::{ErrorKind, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -34,8 +34,86 @@ pub(crate) const AUDIO_CHUNK_MS: u64 = 20;
 pub(crate) const AUDIO_CHUNK_SAMPLES: usize =
     (AUDIO_SAMPLE_RATE * AUDIO_CHANNELS * AUDIO_CHUNK_MS as usize) / 1000;
 
+/// FFmpeg の stderr 保持上限（バイト）
+const STDERR_TAIL_LIMIT_BYTES: usize = 4096;
+
+/// デコード済み PCM キャッシュの最大メモリ使用量 (32MB)
+const MAX_DECODED_AUDIO_CACHE_BYTES: usize = 32 * 1024 * 1024;
+
 /// 一時ファイル衝突防止用カウンタ
 static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
+
+/// `ASSET_REVISION` 連動・最大バイト数制限付き LRU 音声 PCM キャッシュ
+struct DecodedAudioCache {
+    revision: u64,
+    max_bytes: usize,
+    total_bytes: usize,
+    order: VecDeque<String>,
+    entries: HashMap<String, Vec<i16>>,
+}
+
+impl DecodedAudioCache {
+    fn new(max_bytes: usize) -> Self {
+        Self {
+            revision: 0,
+            max_bytes,
+            total_bytes: 0,
+            order: VecDeque::new(),
+            entries: HashMap::new(),
+        }
+    }
+
+    fn reset_if_revision_changed(&mut self, rev: u64) {
+        if self.revision != rev {
+            self.revision = rev;
+            self.total_bytes = 0;
+            self.order.clear();
+            self.entries.clear();
+        }
+    }
+
+    fn get(&mut self, rev: u64, key: &str) -> Option<Vec<i16>> {
+        self.reset_if_revision_changed(rev);
+        let samples = self.entries.get(key)?.clone();
+        if let Some(pos) = self.order.iter().position(|k| k == key) {
+            self.order.remove(pos);
+        }
+        self.order.push_back(key.to_string());
+        Some(samples)
+    }
+
+    fn insert(&mut self, rev: u64, key: String, samples: Vec<i16>) {
+        self.reset_if_revision_changed(rev);
+        let entry_bytes = samples.len().saturating_mul(std::mem::size_of::<i16>());
+        if entry_bytes == 0 || entry_bytes > self.max_bytes {
+            return;
+        }
+
+        if let Some(prev) = self.entries.remove(&key) {
+            self.total_bytes = self
+                .total_bytes
+                .saturating_sub(prev.len().saturating_mul(std::mem::size_of::<i16>()));
+            if let Some(pos) = self.order.iter().position(|k| k == &key) {
+                self.order.remove(pos);
+            }
+        }
+
+        while self.total_bytes.saturating_add(entry_bytes) > self.max_bytes {
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
+            if let Some(removed) = self.entries.remove(&oldest) {
+                self.total_bytes = self
+                    .total_bytes
+                    .saturating_sub(removed.len().saturating_mul(std::mem::size_of::<i16>()));
+            }
+        }
+
+        self.total_bytes = self.total_bytes.saturating_add(entry_bytes);
+        self.order.push_back(key.clone());
+        self.entries.insert(key, samples);
+    }
+}
 
 /// フロントエンドへ返す配信ステータス情報
 #[derive(Clone, Serialize, Default)]
@@ -53,6 +131,8 @@ struct StreamSession {
     child: Arc<Mutex<Option<Child>>>,
     rtmp_url: String,
     last_error: Arc<Mutex<String>>,
+    video_handle: Option<thread::JoinHandle<()>>,
+    audio_handle: Option<thread::JoinHandle<()>>,
 }
 
 lazy_static! {
@@ -67,6 +147,9 @@ lazy_static! {
     /// AVIFデコード済みRGBAキャッシュ (fileName -> RGBA)
     static ref DECODED_IMAGE_CACHE: Mutex<(u64, HashMap<String, Vec<u8>>)> =
         Mutex::new((0, HashMap::new()));
+    /// Opusデコード済みPCMキャッシュ (`ASSET_REVISION` 連動・最大 32MB LRU)
+    static ref DECODED_AUDIO_CACHE: Mutex<DecodedAudioCache> =
+        Mutex::new(DecodedAudioCache::new(MAX_DECODED_AUDIO_CACHE_BYTES));
     /// 直近で合成したフレームの識別キー
     static ref LAST_FRAME_KEY: Mutex<String> = Mutex::new(String::new());
     /// 検出済み FFmpeg 実行パスのキャッシュ（頻繁なステータス確認での子プロセス生成を回避）
@@ -437,8 +520,15 @@ fn rebuild_frame_from_state(state: &LcdServerState) {
     }
 }
 
-/// Ogg OpusバイナリをFFmpegで48kHzステレオPCM(i16)へデコードする
+/// Ogg OpusバイナリをFFmpegで48kHzステレオPCM(i16)へデコードする（`ASSET_REVISION` 連動キャッシュ付き）
 pub(crate) fn decode_opus_to_pcm(file_name: &str) -> Option<Vec<i16>> {
+    let rev = ASSET_REVISION.load(Ordering::SeqCst);
+    if let Ok(mut cache) = DECODED_AUDIO_CACHE.lock()
+        && let Some(hit) = cache.get(rev, file_name)
+    {
+        return Some(hit);
+    }
+
     let raw_bytes = {
         let locked = AUDIO_BLOBS_CACHE.lock().ok()?;
         locked.get(file_name).cloned()?
@@ -465,6 +555,11 @@ pub(crate) fn decode_opus_to_pcm(file_name: &str) -> Option<Vec<i16>> {
     let mut samples = Vec::with_capacity(bytes.len() / 2);
     for chunk in bytes.as_chunks::<2>().0 {
         samples.push(i16::from_le_bytes([chunk[0], chunk[1]]));
+    }
+    if !samples.is_empty()
+        && let Ok(mut cache) = DECODED_AUDIO_CACHE.lock()
+    {
+        cache.insert(rev, file_name.to_string(), samples.clone());
     }
     Some(samples)
 }
@@ -649,9 +744,37 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
 
     let video_stdin = child.stdin.take();
 
+    // stderr パイプ詰まり防止のため専用スレッドで継続ドレインしつつ末尾ログを保持する
+    let stderr_tail = Arc::new(Mutex::new(String::new()));
+    if let Some(stderr_pipe) = child.stderr.take() {
+        let tail_buf = stderr_tail.clone();
+        thread::spawn(move || {
+            let mut reader = BufReader::new(stderr_pipe);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                match reader.read_line(&mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        if let Ok(mut guard) = tail_buf.lock() {
+                            guard.push_str(&line);
+                            if guard.len() > STDERR_TAIL_LIMIT_BYTES {
+                                let mut cut = guard.len() - STDERR_TAIL_LIMIT_BYTES;
+                                while !guard.is_char_boundary(cut) {
+                                    cut += 1;
+                                }
+                                guard.drain(..cut);
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     // 映像送出スレッド (1280x720 RGBA @ 15fps -> pipe:0)
     let v_running = running.clone();
-    thread::spawn(move || {
+    let video_handle = thread::spawn(move || {
         let Some(mut pipe_in) = video_stdin else {
             return;
         };
@@ -680,7 +803,7 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
 
     // 音声送出スレッド (48kHz Stereo s16le @ 20msチャンク)
     let a_running = running.clone();
-    thread::spawn(move || {
+    let audio_handle = thread::spawn(move || {
         let Some(mut stream) = accept_with_cancel(audio_listener, &a_running) else {
             return;
         };
@@ -722,6 +845,7 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
     let watch_running = running.clone();
     let watch_child = child_arc.clone();
     let watch_error = last_error.clone();
+    let watch_stderr = stderr_tail.clone();
     thread::spawn(move || {
         loop {
             thread::sleep(Duration::from_millis(300));
@@ -735,11 +859,10 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
                         Ok(Some(status)) => {
                             let mut err_msg = String::new();
                             if !status.success() {
-                                if let Some(mut stderr) = c.stderr.take() {
-                                    let _ =
-                                        std::io::Read::read_to_string(&mut stderr, &mut err_msg);
+                                if let Ok(buf) = watch_stderr.lock() {
+                                    err_msg = buf.trim().to_string();
                                 }
-                                if err_msg.trim().is_empty() {
+                                if err_msg.is_empty() {
                                     err_msg =
                                         format!("FFmpegが終了しました (code: {:?})", status.code());
                                 }
@@ -776,6 +899,8 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
             child: child_arc,
             rtmp_url: trimmed,
             last_error,
+            video_handle: Some(video_handle),
+            audio_handle: Some(audio_handle),
         });
     }
 
@@ -784,15 +909,20 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
 
 /// 実行中のRTMP配信を停止する
 pub fn stop_stream_internal() -> StreamStatus {
-    if let Ok(mut session) = SESSION.lock()
-        && let Some(sess) = session.take()
-    {
+    let taken = SESSION.lock().ok().and_then(|mut session| session.take());
+    if let Some(sess) = taken {
         sess.running.store(false, Ordering::SeqCst);
         if let Ok(mut child_opt) = sess.child.lock()
             && let Some(mut child) = child_opt.take()
         {
             let _ = child.kill();
             let _ = child.wait();
+        }
+        if let Some(handle) = sess.video_handle {
+            let _ = handle.join();
+        }
+        if let Some(handle) = sess.audio_handle {
+            let _ = handle.join();
         }
     }
     clear_pcm_queue();
@@ -903,5 +1033,27 @@ mod tests {
         // stop=1 は未設定のため直前の stop=0 ("stop0.avif") を継承し、badge は override=9 ("override.avif") を採用
         let files = resolve_visible_image_files(&state);
         assert_eq!(files, vec!["base.avif", "stop0.avif", "override.avif"]);
+    }
+
+    #[test]
+    fn decoded_audio_cache_evicts_lru_and_resets_on_revision_change() {
+        // 最大 8 バイト = i16 4 サンプル分
+        let mut cache = DecodedAudioCache::new(8);
+        cache.insert(1, "a.opus".to_string(), vec![1, 2]);
+        cache.insert(1, "b.opus".to_string(), vec![3, 4]);
+        assert_eq!(cache.get(1, "a.opus"), Some(vec![1, 2])); // a を最新に更新
+
+        // c を入れると最も古い b が破棄され、a と c が残る
+        cache.insert(1, "c.opus".to_string(), vec![5, 6]);
+        assert_eq!(cache.get(1, "b.opus"), None);
+        assert_eq!(cache.get(1, "a.opus"), Some(vec![1, 2]));
+        assert_eq!(cache.get(1, "c.opus"), Some(vec![5, 6]));
+
+        // 上限超過エントリは格納されない
+        cache.insert(1, "huge.opus".to_string(), vec![0; 10]);
+        assert_eq!(cache.get(1, "huge.opus"), None);
+
+        // revision が変わると全クリアされる
+        assert_eq!(cache.get(2, "a.opus"), None);
     }
 }

@@ -345,9 +345,30 @@ export class DriverState {
         });
       }
       if (this.micInjectStatus.isActive) {
+        const prev = this.micInjectStatus;
         MicInjectService.getStatus().then((s) => {
           if (!s.isActive && s.lastError) {
             this.showNotice(`マイク割り込み放送が停止しました: ${s.lastError}`);
+          } else if (s.platform === "linux" && s.isActive) {
+            if (!prev.isConnected && s.isConnected) {
+              this.showNotice(
+                `マイク割り込み放送が ${s.connectedTargetName || "ターゲット"} へ自動接続されました`,
+              );
+            } else if (prev.isConnected && !s.isConnected) {
+              this.showNotice(
+                "接続先が終了したため待機モードに戻りました（再起動すると自動再接続します）",
+              );
+            } else if (
+              prev.isConnected &&
+              s.isConnected &&
+              prev.connectedTargetName &&
+              s.connectedTargetName &&
+              prev.connectedTargetName !== s.connectedTargetName
+            ) {
+              this.showNotice(
+                `マイク割り込み放送の接続先を ${s.connectedTargetName} へ再接続しました`,
+              );
+            }
           }
           this.micInjectStatus = s;
         });
@@ -843,13 +864,14 @@ export class DriverState {
   }
 
   /**
-   * マイク割り込み放送の音量設定を保存し、Rust側へ即座に反映する
+   * マイク割り込み放送の音量・ダッキング設定を保存し、Rust側へ即座に反映する
    */
   handleUpdateMicInjectVolumes(): void {
     MicInjectService.saveSettings(this.micInjectSettings);
     void MicInjectService.setVolumes(
       this.micInjectSettings.broadcastVolume,
       this.micInjectSettings.micVolume,
+      this.micInjectSettings.duckingMode,
     );
   }
 
