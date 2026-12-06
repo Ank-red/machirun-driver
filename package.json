@@ -29,7 +29,7 @@
     "check": "bun run check:svelte && bun check --no-script && bun fmt",
     "check:ci": "bun run check:svelte && bun check --no-script && bun fmt --check",
     "check:svelte": "svelte-check --tsconfig ./tsconfig.json --tsgo",
-    "update": "bun update && cargo update --manifest-path src-tauri/Cargo.toml",
+    "update": "ank-update",
     "fetch:ffmpeg": "bun run bunScript/fetchffmpeg.ts",
     "build:migration": "bun run bunScript/buildMigrationManifest.ts",
     "context": "ank-context",
@@ -71,7 +71,7 @@
     "wasm-media-encoders": "^0.7.0"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.3",
+    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.4",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/cli": "^2.13.0",
