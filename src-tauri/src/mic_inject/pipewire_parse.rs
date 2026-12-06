@@ -23,6 +23,57 @@ impl PwInputNode {
     pub fn is_recommended(&self) -> bool {
         self.priority > 0
     }
+
+    /// 永続化用の安定ターゲット ID を返す（`node_name` → `display_name` → 数値 ID の順でフォールバック）
+    pub fn stable_target_id(&self) -> String {
+        if !self.node_name.trim().is_empty() {
+            self.node_name.clone()
+        } else if !self.display_name.trim().is_empty() {
+            self.display_name.clone()
+        } else {
+            self.id.to_string()
+        }
+    }
+}
+
+/// ターゲット指定 (`""` は VRChat 自動検出、それ以外はノード名・表示名優先、旧数値 ID フォールバック) に合致するノードを選択する
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn select_target_node<'a>(
+    nodes: &'a [PwInputNode],
+    target_id: &str,
+) -> Option<&'a PwInputNode> {
+    let trimmed = target_id.trim();
+    if trimmed.is_empty() {
+        // 自動検出: VRChat / Wine 系推奨ノードのうち、入力ポートを持つ最優先ノード
+        return nodes
+            .iter()
+            .find(|n| n.is_recommended() && !n.ports.is_empty());
+    }
+
+    // 1. 安定したノード名一致を最優先
+    if let Some(hit) = nodes
+        .iter()
+        .find(|n| !n.ports.is_empty() && n.node_name == trimmed)
+    {
+        return Some(hit);
+    }
+
+    // 2. 表示名一致
+    if let Some(hit) = nodes
+        .iter()
+        .find(|n| !n.ports.is_empty() && n.display_name == trimmed)
+    {
+        return Some(hit);
+    }
+
+    // 3. 旧設定（数値ノード ID）との互換フォールバック
+    if let Ok(parsed_id) = trimmed.parse::<u64>() {
+        return nodes
+            .iter()
+            .find(|n| n.id == parsed_id && !n.ports.is_empty());
+    }
+
+    None
 }
 
 /// 文字列が VRChat / Proton / Wine 系マイク入力ノードかを判定し優先度を返す
@@ -471,5 +522,43 @@ mod tests {
         let (mono_pairs, mono_atten) = compute_link_pairs(&out_ports, &nodes[2].ports);
         assert_eq!(mono_pairs, vec![(81, 41), (82, 41)]);
         assert!(mono_atten);
+    }
+
+    #[test]
+    fn builds_stable_target_id_and_prefers_name_over_numeric_id() {
+        let nodes = parse_input_nodes(SAMPLE_PW_DUMP).expect("valid input nodes");
+
+        // 安定 ID として数値ではなく node_name を返すこと
+        assert_eq!(nodes[0].stable_target_id(), "VRChat.exe");
+        assert_eq!(nodes[1].stable_target_id(), "wine64-preloader");
+        assert_eq!(nodes[2].stable_target_id(), "Discord");
+
+        // 空文字は VRChat 自動検出
+        assert_eq!(select_target_node(&nodes, "").map(|n| n.id), Some(60));
+        // ノード名一致
+        assert_eq!(
+            select_target_node(&nodes, "wine64-preloader").map(|n| n.id),
+            Some(50)
+        );
+        // 表示名一致
+        assert_eq!(
+            select_target_node(&nodes, "VRChat (VRChat.exe)").map(|n| n.id),
+            Some(60)
+        );
+        // 旧設定の数値 ID 互換フォールバック
+        assert_eq!(select_target_node(&nodes, "40").map(|n| n.id), Some(40));
+
+        // node_name が空のノードは display_name へフォールバックする
+        let unnamed = PwInputNode {
+            id: 99,
+            node_name: String::new(),
+            display_name: "Custom App".to_string(),
+            priority: 0,
+            ports: vec![PwPortInfo {
+                id: 100,
+                channel: "MONO".to_string(),
+            }],
+        };
+        assert_eq!(unnamed.stable_target_id(), "Custom App");
     }
 }

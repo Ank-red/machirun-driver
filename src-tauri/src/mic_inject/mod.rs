@@ -286,6 +286,7 @@ pub fn play_mic_inject_test_tone() -> Result<(), String> {
 /// マイク割り込みで再生中の放送音声キューを停止・クリアする Tauri コマンド
 #[tauri::command]
 pub fn clear_mic_inject_audio() {
+    crate::invalidate_audio_dispatch();
     clear_pcm_queue();
 }
 

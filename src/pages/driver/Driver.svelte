@@ -104,7 +104,7 @@
   }
 
   async function handleCheckUpdatesFromMenu(): Promise<void> {
-    driver.handleViewChange("info");
+    await driver.handleViewChange("info");
     const found = await UpdaterService.checkForUpdates();
     driver.availableUpdate = found;
     if (found) {

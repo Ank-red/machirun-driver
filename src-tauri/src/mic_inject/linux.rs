@@ -1,11 +1,12 @@
 use super::pipewire_parse::{
     PwInputNode, PwPortInfo, compute_link_pairs, find_broadcast_output_ports, parse_input_nodes,
+    select_target_node,
 };
 use super::{MicInjectDeviceOption, MicInjectStartConfig, MicInjectStatus, broadcast_volume};
 use crate::stream::{AUDIO_CHUNK_MS, AUDIO_CHUNK_SAMPLES, resolve_ffmpeg_path};
 use lazy_static::lazy_static;
 use std::collections::VecDeque;
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -14,6 +15,9 @@ use std::time::{Duration, Instant};
 
 /// PipeWire 上で放送音声専用として生成する独立出力ノード名
 const BROADCAST_NODE_NAME: &str = "machirun-driver-broadcast";
+
+/// `pw-cat` の stderr 保持上限（バイト）
+const STDERR_TAIL_LIMIT_BYTES: usize = 4096;
 
 /// Linux (PipeWire) のマイク割り込みセッション内部状態
 struct LinuxMicSession {
@@ -108,31 +112,6 @@ fn disconnect_all_links(active_links: &Arc<Mutex<Vec<(u64, u64)>>>) {
     }
 }
 
-/// ターゲット指定 (`""` は VRChat 自動検出、それ以外はノード ID またはノード名) に合致するノードを選択する
-fn select_target_node<'a>(nodes: &'a [PwInputNode], target_id: &str) -> Option<&'a PwInputNode> {
-    let trimmed = target_id.trim();
-    if trimmed.is_empty() {
-        // 自動検出: VRChat / Wine 系推奨ノードのうち、入力ポートを持つ最優先ノード
-        return nodes
-            .iter()
-            .find(|n| n.is_recommended() && !n.ports.is_empty());
-    }
-
-    // 1. ノード ID 直接一致
-    if let Ok(parsed_id) = trimmed.parse::<u64>()
-        && let Some(hit) = nodes
-            .iter()
-            .find(|n| n.id == parsed_id && !n.ports.is_empty())
-    {
-        return Some(hit);
-    }
-
-    // 2. ノード名または表示名一致（再起動で ID が変わった場合のフォールバック）
-    nodes
-        .iter()
-        .find(|n| !n.ports.is_empty() && (n.node_name == trimmed || n.display_name == trimmed))
-}
-
 /// `pw-cat` 出力ポートを出現するまで待機して取得する
 fn wait_for_broadcast_ports(
     expected_pid: u32,
@@ -224,12 +203,17 @@ pub fn list_targets() -> Vec<MicInjectDeviceOption> {
     nodes
         .into_iter()
         .filter(|n| !n.ports.is_empty())
-        .map(|n| MicInjectDeviceOption {
-            id: n.id.to_string(),
-            is_recommended: n.is_recommended(),
-            name: n.display_name,
-            is_default: false,
-            detail: format!("{}ch / {}", n.ports.len(), n.node_name),
+        .map(|n| {
+            let id = n.stable_target_id();
+            let is_recommended = n.is_recommended();
+            let detail = format!("{}ch / {}", n.ports.len(), n.node_name);
+            MicInjectDeviceOption {
+                id,
+                is_recommended,
+                name: n.display_name,
+                is_default: false,
+                detail,
+            }
         })
         .collect()
 }
@@ -320,6 +304,34 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
         return Err("pw-cat の標準入力を取得できませんでした。".to_string());
     };
 
+    // stderr パイプ詰まり防止のため専用スレッドで継続ドレインしつつ末尾ログを保持する
+    let stderr_tail = Arc::new(Mutex::new(String::new()));
+    if let Some(stderr_pipe) = child.stderr.take() {
+        let tail_buf = stderr_tail.clone();
+        thread::spawn(move || {
+            let mut reader = BufReader::new(stderr_pipe);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                match reader.read_line(&mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        if let Ok(mut guard) = tail_buf.lock() {
+                            guard.push_str(&line);
+                            if guard.len() > STDERR_TAIL_LIMIT_BYTES {
+                                let mut cut = guard.len() - STDERR_TAIL_LIMIT_BYTES;
+                                while !guard.is_char_boundary(cut) {
+                                    cut += 1;
+                                }
+                                guard.drain(..cut);
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     let running = Arc::new(AtomicBool::new(true));
     let connected = Arc::new(AtomicBool::new(false));
     let mono_attenuation = Arc::new(AtomicBool::new(false));
@@ -409,6 +421,7 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
     let watch_error = last_error.clone();
     let watch_links = active_links.clone();
     let watch_child = child_arc.clone();
+    let watch_stderr = stderr_tail.clone();
     let desired_target_id = config.target_id.clone();
 
     thread::spawn(move || {
@@ -431,11 +444,10 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
                         Ok(Some(status)) => {
                             let mut err_msg = String::new();
                             if !status.success() {
-                                if let Some(mut stderr) = c.stderr.take() {
-                                    let _ =
-                                        std::io::Read::read_to_string(&mut stderr, &mut err_msg);
+                                if let Ok(buf) = watch_stderr.lock() {
+                                    err_msg = buf.trim().to_string();
                                 }
-                                if err_msg.trim().is_empty() {
+                                if err_msg.is_empty() {
                                     err_msg = format!(
                                         "pw-cat が終了しました (code: {:?})",
                                         status.code()

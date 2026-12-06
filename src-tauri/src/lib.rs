@@ -211,6 +211,12 @@ pub(crate) struct LcdServerState {
 
 pub(crate) static ASSET_REVISION: AtomicU64 = AtomicU64::new(1);
 static LAST_DISPATCHED_AUDIO_NONCE: AtomicU64 = AtomicU64::new(0);
+static AUDIO_DISPATCH_GEN: AtomicU64 = AtomicU64::new(0);
+
+/// 進行中のバックグラウンド音声デコードを無効化（キャンセル）する
+pub(crate) fn invalidate_audio_dispatch() {
+    AUDIO_DISPATCH_GEN.fetch_add(1, Ordering::SeqCst);
+}
 
 /// ステップ進行・割り込み音声のトリガーを検知し、有効な出力先（RTMP配信・マイク割り込み）へ
 /// 1回のデコードで共通供給する
@@ -229,19 +235,19 @@ fn dispatch_audio_if_needed(state: &LcdServerState) {
     }
 
     let playing_files = state.playing_audio_files.clone();
-    let target_nonce = state.audio_nonce;
+    let dispatch_gen = AUDIO_DISPATCH_GEN.fetch_add(1, Ordering::SeqCst) + 1;
 
     thread::spawn(move || {
         let mut combined = Vec::new();
         for fname in playing_files {
-            if LAST_DISPATCHED_AUDIO_NONCE.load(Ordering::SeqCst) != target_nonce {
+            if AUDIO_DISPATCH_GEN.load(Ordering::SeqCst) != dispatch_gen {
                 return;
             }
             if let Some(pcm) = stream::decode_opus_to_pcm(&fname) {
                 combined.extend_from_slice(&pcm);
             }
         }
-        if LAST_DISPATCHED_AUDIO_NONCE.load(Ordering::SeqCst) != target_nonce {
+        if AUDIO_DISPATCH_GEN.load(Ordering::SeqCst) != dispatch_gen {
             return;
         }
         if !combined.is_empty() {
@@ -287,6 +293,14 @@ fn stop_rtmp_stream() -> stream::StreamStatus {
 #[tauri::command]
 fn get_stream_status() -> stream::StreamStatus {
     stream::get_stream_status_internal()
+}
+
+/// RTMP配信およびマイク割り込み双方の放送音声キューと進行中デコードを一括クリアするTauriコマンド
+#[tauri::command]
+fn clear_broadcast_audio() {
+    invalidate_audio_dispatch();
+    stream::clear_pcm_queue();
+    mic_inject::clear_pcm_queue();
 }
 
 /// 画像バイナリ一式をRust側のメモリキャッシュへ登録するTauriコマンド
@@ -630,6 +644,7 @@ pub fn run() {
             start_rtmp_stream,
             stop_rtmp_stream,
             get_stream_status,
+            clear_broadcast_audio,
             mic_inject::get_mic_inject_status,
             mic_inject::list_mic_inject_targets,
             mic_inject::start_mic_inject,

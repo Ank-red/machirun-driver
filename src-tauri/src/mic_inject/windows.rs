@@ -25,6 +25,7 @@ struct WindowsMicSession {
     out_channels: usize,
     last_error: Arc<Mutex<String>>,
     stop_tx: Mutex<Option<mpsc::Sender<()>>>,
+    worker_handle: Option<thread::JoinHandle<()>>,
 }
 
 lazy_static! {
@@ -63,6 +64,7 @@ pub(crate) struct LinearResampler {
     ratio: f64,
     phase: f64,
     prev_frame: Vec<f32>,
+    interp_frame: Vec<f32>,
 }
 
 impl LinearResampler {
@@ -82,6 +84,7 @@ impl LinearResampler {
             ratio: safe_in_rate / safe_out_rate,
             phase: 0.0,
             prev_frame: vec![0.0; safe_in_ch],
+            interp_frame: vec![0.0; safe_in_ch],
         }
     }
 
@@ -106,33 +109,36 @@ impl LinearResampler {
 
         let mut pos = self.phase;
         let max_pos = in_frames as f64;
-        let mut interp_frame = vec![0.0f32; self.in_channels];
+        let in_channels = self.in_channels;
+        let out_channels = self.out_channels;
+        let prev_frame = &self.prev_frame;
+        let interp_frame = &mut self.interp_frame;
 
         while pos < max_pos {
             let idx = pos.floor() as isize;
             let frac = (pos - idx as f64) as f32;
 
             let frame_a: &[f32] = if idx <= 0 {
-                &self.prev_frame
+                prev_frame
             } else {
-                let start = ((idx - 1) as usize) * self.in_channels;
-                &input[start..start + self.in_channels]
+                let start = ((idx - 1) as usize) * in_channels;
+                &input[start..start + in_channels]
             };
             let idx_b = (idx.max(0) as usize).min(in_frames - 1);
-            let start_b = idx_b * self.in_channels;
-            let frame_b = &input[start_b..start_b + self.in_channels];
+            let start_b = idx_b * in_channels;
+            let frame_b = &input[start_b..start_b + in_channels];
 
-            for ch in 0..self.in_channels {
+            for ch in 0..in_channels {
                 interp_frame[ch] = frame_a[ch] + (frame_b[ch] - frame_a[ch]) * frac;
             }
-            write_converted_frame(&interp_frame, self.out_channels, &mut emit);
+            write_converted_frame(interp_frame, out_channels, &mut emit);
             pos += self.ratio;
         }
 
         self.phase = pos - max_pos;
-        let last_start = (in_frames - 1) * self.in_channels;
+        let last_start = (in_frames - 1) * in_channels;
         self.prev_frame
-            .copy_from_slice(&input[last_start..last_start + self.in_channels]);
+            .copy_from_slice(&input[last_start..last_start + in_channels]);
     }
 }
 
@@ -295,31 +301,36 @@ where
             err_fn,
             None,
         ),
-        SampleFormat::I16 => device.build_input_stream(
-            config,
-            move |data: &[i16], _| {
-                let f32_buf: Vec<f32> = data.iter().map(|&s| (s as f32) / 32768.0).collect();
-                resampler.process(&f32_buf, |s| {
-                    let _ = prod.try_push(s);
-                });
-            },
-            err_fn,
-            None,
-        ),
-        SampleFormat::U16 => device.build_input_stream(
-            config,
-            move |data: &[u16], _| {
-                let f32_buf: Vec<f32> = data
-                    .iter()
-                    .map(|&s| (s as f32 - 32768.0) / 32768.0)
-                    .collect();
-                resampler.process(&f32_buf, |s| {
-                    let _ = prod.try_push(s);
-                });
-            },
-            err_fn,
-            None,
-        ),
+        SampleFormat::I16 => {
+            let mut f32_buf = Vec::<f32>::with_capacity(4096);
+            device.build_input_stream(
+                config,
+                move |data: &[i16], _| {
+                    f32_buf.clear();
+                    f32_buf.extend(data.iter().map(|&s| (s as f32) / 32768.0));
+                    resampler.process(&f32_buf, |s| {
+                        let _ = prod.try_push(s);
+                    });
+                },
+                err_fn,
+                None,
+            )
+        }
+        SampleFormat::U16 => {
+            let mut f32_buf = Vec::<f32>::with_capacity(4096);
+            device.build_input_stream(
+                config,
+                move |data: &[u16], _| {
+                    f32_buf.clear();
+                    f32_buf.extend(data.iter().map(|&s| (s as f32 - 32768.0) / 32768.0));
+                    resampler.process(&f32_buf, |s| {
+                        let _ = prod.try_push(s);
+                    });
+                },
+                err_fn,
+                None,
+            )
+        }
         other => {
             return Err(format!("未対応のマイク入力フォーマットです: {:?}", other));
         }
@@ -599,7 +610,7 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
     let broadcast_queue = BROADCAST_F32_QUEUE.clone();
 
     // cpal::Stream は !Send のため専用ワーカースレッド上で生成・保持し、停止合図まで維持する
-    thread::spawn(move || {
+    let worker_handle = thread::spawn(move || {
         let Some((out_dev, _)) = find_vb_cable_output_device() else {
             let _ = ready_tx.send(Err("VB-Cable の再オープンに失敗しました。".to_string()));
             thread_running.store(false, Ordering::SeqCst);
@@ -685,7 +696,10 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
 
     match ready_rx.recv_timeout(Duration::from_secs(5)) {
         Ok(Ok(())) => {}
-        Ok(Err(e)) => return Err(e),
+        Ok(Err(e)) => {
+            let _ = worker_handle.join();
+            return Err(e);
+        }
         Err(_) => {
             let _ = stop_tx.send(());
             return Err("オーディオミキサーの初期化がタイムアウトしました。".to_string());
@@ -701,6 +715,7 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
             out_channels,
             last_error,
             stop_tx: Mutex::new(Some(stop_tx)),
+            worker_handle: Some(worker_handle),
         });
     }
 
@@ -709,14 +724,16 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
 
 /// 実行中の Windows ミキサーセッションを停止する
 pub fn stop() -> MicInjectStatus {
-    if let Ok(mut session) = SESSION.lock()
-        && let Some(sess) = session.take()
-    {
+    let taken = SESSION.lock().ok().and_then(|mut session| session.take());
+    if let Some(sess) = taken {
         sess.running.store(false, Ordering::SeqCst);
         if let Ok(mut tx_opt) = sess.stop_tx.lock()
             && let Some(tx) = tx_opt.take()
         {
             let _ = tx.send(());
+        }
+        if let Some(handle) = sess.worker_handle {
+            let _ = handle.join();
         }
     }
     clear_pcm_queue();

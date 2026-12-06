@@ -106,4 +106,11 @@ export class StreamService {
   static async stop(): Promise<StreamStatus> {
     return invoke<StreamStatus>("stop_rtmp_stream");
   }
+
+  /**
+   * RTMP配信およびマイク割り込み双方の放送音声キューと進行中デコードを一括停止・クリアする
+   */
+  static async clearAudio(): Promise<void> {
+    await invoke("clear_broadcast_audio");
+  }
 }

@@ -109,27 +109,53 @@ export class ArchiveService {
       opusBytes = new Uint8Array(await file.arrayBuffer());
     } else {
       const arrayBuffer = await file.arrayBuffer();
-      const audioCtx = new AudioContext();
-      const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-      await audioCtx.close();
+      const targetSampleRate = 48000;
+      const audioCtx = new AudioContext({ sampleRate: targetSampleRate });
+      let audioBuffer: AudioBuffer;
+      try {
+        audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+      } finally {
+        await audioCtx.close();
+      }
 
-      const channels = audioBuffer.numberOfChannels;
-      const sampleRate = audioBuffer.sampleRate;
+      // 48kHz / 最大 2ch (モノラルまたはステレオ) へ正規化する
+      const targetChannels: 1 | 2 = audioBuffer.numberOfChannels <= 1 ? 1 : 2;
+      let normalizedBuffer = audioBuffer;
+      if (
+        audioBuffer.numberOfChannels > 2 ||
+        audioBuffer.sampleRate !== targetSampleRate
+      ) {
+        const targetLength = Math.max(
+          1,
+          Math.ceil(audioBuffer.duration * targetSampleRate),
+        );
+        const offlineCtx = new OfflineAudioContext(
+          targetChannels,
+          targetLength,
+          targetSampleRate,
+        );
+        const source = offlineCtx.createBufferSource();
+        source.buffer = audioBuffer;
+        source.connect(offlineCtx.destination);
+        source.start(0);
+        normalizedBuffer = await offlineCtx.startRendering();
+      }
+
       const channelData: Float32Array[] = [];
-      for (let c = 0; c < channels; c++) {
-        channelData.push(audioBuffer.getChannelData(c));
+      for (let c = 0; c < targetChannels; c++) {
+        channelData.push(normalizedBuffer.getChannelData(c));
       }
 
       const encoder = await createOggEncoder();
       encoder.configure({
-        channels: channels as 1 | 2,
-        sampleRate,
+        channels: targetChannels,
+        sampleRate: targetSampleRate,
         vbrQuality: 5,
       });
 
       const chunks: Uint8Array[] = [];
       const frameSize = 4096;
-      const totalSamples = audioBuffer.length;
+      const totalSamples = normalizedBuffer.length;
       for (let i = 0; i < totalSamples; i += frameSize) {
         const slice = channelData.map((ch) =>
           ch.subarray(i, Math.min(i + frameSize, totalSamples)),

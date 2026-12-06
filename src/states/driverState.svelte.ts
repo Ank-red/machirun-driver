@@ -462,13 +462,35 @@ export class DriverState {
   }
 
   /**
+   * プリセット項目が保持している画像・音声 Object URL をすべて解放する
+   */
+  private revokePresetUrls(
+    item: Pick<LoadedPresetItem, "imageUrls" | "audioUrls">,
+  ): void {
+    for (const url of Object.values(item.imageUrls)) {
+      URL.revokeObjectURL(url);
+    }
+    for (const url of Object.values(item.audioUrls)) {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  /**
+   * 車載器プレイヤーおよび Rust 側（RTMP 配信・マイク割り込み）の再生中音声を一括停止する
+   */
+  private stopBroadcastAudio(): void {
+    this.driverAudioPlayer.stop();
+    this.currentPlayingAudioFiles = [];
+    if (this.streamStatus.isStreaming || this.micInjectStatus.isActive) {
+      void StreamService.clearAudio().catch(() => {});
+    }
+  }
+
+  /**
    * 車載器の運行状態を初期（運行準備中）へリセットする
    */
   resetOperationState(): void {
-    this.driverAudioPlayer.stop();
-    if (this.micInjectStatus.isActive) {
-      void MicInjectService.clearAudio();
-    }
+    this.stopBroadcastAudio();
     this.selectedTripIdx = 0;
     this.currentActionIdx = -1;
     this.currentStopIdx = 0;
@@ -497,6 +519,7 @@ export class DriverState {
         );
 
         if (replaceActive && this.activeItem) {
+          this.revokePresetUrls(this.activeItem);
           this.activeItem.fileName = raw.fileName;
           this.activeItem.filePath = raw.path;
           this.activeItem.preset = loaded.preset;
@@ -523,6 +546,7 @@ export class DriverState {
           };
 
           if (existingIdx >= 0) {
+            this.revokePresetUrls(this.loadedPresets[existingIdx]);
             this.loadedPresets[existingIdx] = newItem;
           } else {
             this.loadedPresets = [...this.loadedPresets, newItem];
@@ -666,10 +690,7 @@ export class DriverState {
       this.activeLcdGroupNo = initial.lcdGroupNo;
       this.activeLcdSlideIdx = 0;
       this.activeLayerIndices = initial.layerIndices;
-      this.driverAudioPlayer.stop();
-      if (this.micInjectStatus.isActive) {
-        void MicInjectService.clearAudio();
-      }
+      this.stopBroadcastAudio();
       return;
     }
 
@@ -698,10 +719,7 @@ export class DriverState {
       const step = this.effectiveActions[clampedIdx];
       this.playStepAudio(step?.playAudioSlots, step?.playAudioId);
     } else {
-      this.driverAudioPlayer.stop();
-      if (this.micInjectStatus.isActive) {
-        void MicInjectService.clearAudio();
-      }
+      this.stopBroadcastAudio();
     }
   }
 
