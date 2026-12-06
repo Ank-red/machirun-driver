@@ -434,6 +434,8 @@ export class DriverState {
       totalBytes: null,
       percent: 0,
     };
+    // 更新適用時のアプリ終了で Rust 側の未保存確認ダイアログが再割り込みしないよう事前解除する
+    await ArchiveService.syncUnsavedState(false);
     try {
       await UpdaterService.downloadAndInstall((progress) => {
         this.updateProgress = progress.percent;
@@ -445,6 +447,7 @@ export class DriverState {
         `アップデートの適用に失敗しました: ${err instanceof Error ? err.message : String(err)}`,
       );
       this.isUpdating = false;
+      void ArchiveService.syncUnsavedState(this.isDirty);
     }
   }
 
