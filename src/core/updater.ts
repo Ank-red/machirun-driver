@@ -29,6 +29,10 @@ interface RustUpdateCheckInfo {
   date: string | null;
 }
 
+interface RustUpdateInstallResult {
+  shouldRelaunch: boolean;
+}
+
 /**
  * アプリケーションの自動アップデート確認および進捗付き適用を担うサービスクラス
  */
@@ -162,15 +166,21 @@ export class UpdaterService {
       },
     );
 
+    let installResult: RustUpdateInstallResult;
     try {
-      await invoke("install_update_with_endpoint", {
-        endpoint: UpdaterService.pendingEndpoint,
-      });
+      installResult = await invoke<RustUpdateInstallResult>(
+        "install_update_with_endpoint",
+        {
+          endpoint: UpdaterService.pendingEndpoint,
+        },
+      );
     } finally {
       unlisten();
     }
 
-    await relaunch();
+    if (installResult.shouldRelaunch) {
+      await relaunch();
+    }
   }
 
   /**

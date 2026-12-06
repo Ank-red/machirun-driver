@@ -38,6 +38,20 @@ pub struct UpdateProgressEvent {
     pub percent: u8,
 }
 
+/// 自動更新インストール実行後のクライアント側制御情報
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInstallResult {
+    /// インストール完了後にフロントエンド側から `relaunch()` を呼ぶ必要があるか
+    /// （Windows NSIS ではインストーラ側が終了・置換・再起動を制御するため `false`）
+    pub should_relaunch: bool,
+}
+
+/// 現在の OS でインストール完了後にフロントエンド側の `relaunch()` が必要かを返す
+pub const fn should_relaunch_after_install() -> bool {
+    !cfg!(target_os = "windows")
+}
+
 /// 指定エンドポイント URL をパースし、公式リポジトリの `latest.json` であることを厳格検証する
 pub fn parse_allowed_update_url(endpoint: &str) -> Result<Url, String> {
     let trimmed = endpoint.trim();
@@ -116,7 +130,10 @@ pub async fn check_update_with_endpoint(
 
 /// 指定したエンドポイントのアップデートをダウンロード・インストールし進捗イベントを送出する Tauri コマンド
 #[tauri::command]
-pub async fn install_update_with_endpoint(app: AppHandle, endpoint: String) -> Result<(), String> {
+pub async fn install_update_with_endpoint(
+    app: AppHandle,
+    endpoint: String,
+) -> Result<UpdateInstallResult, String> {
     let url = parse_allowed_update_url(&endpoint)?;
     let updater = app
         .updater_builder()
@@ -189,12 +206,22 @@ pub async fn install_update_with_endpoint(app: AppHandle, endpoint: String) -> R
         .await
         .map_err(|e| format!("アップデートのダウンロードまたは適用に失敗しました: {e}"))?;
 
-    Ok(())
+    Ok(UpdateInstallResult {
+        should_relaunch: should_relaunch_after_install(),
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::parse_allowed_update_url;
+    use super::{parse_allowed_update_url, should_relaunch_after_install};
+
+    #[test]
+    fn relaunch_policy_matches_target_os() {
+        assert_eq!(
+            should_relaunch_after_install(),
+            !cfg!(target_os = "windows")
+        );
+    }
 
     #[test]
     fn allows_valid_stable_and_prerelease_urls() {

@@ -2,8 +2,13 @@
 !define MUI_FINISHPAGE_RUN_NOTCHECKED
 
 ; ============================================================================
-; v1.3.1 移行専用フック（v1.3.0 以前の旧 Machirun からの自動アンインストール＆設定移行）
+; v1.3.1 移行専用フック（v1.3.0 以前の旧 Machirun からの設定移行・旧ファイル掃除）
 ; ※ 旧版からのアップデートは必ず一度 v1.3.1 を経由するため、v1.3.2 以降は削除可能
+; ※ NSIS_HOOK_PREINSTALL 内で旧 uninstall.exe を実行すると、空白を含むパスに対する
+;    _?= 解釈不整合等により非同期アンインストールが新バージョン展開後に走り、
+;    アプリ本体ディレクトリを丸ごと削除してしまう恐れがあるため実行しない。
+;    現行 Machirun Driver の上書き・ショートカット・レジストリ更新は Tauri 本体
+;    NSIS インストーラに委ね、ここでは同期的な設定移行と旧残骸の掃除のみ行う。
 ; ============================================================================
 !macro NSIS_HOOK_PREINSTALL
   ; 1. 過去の名称変遷で残ったレガシーディレクトリを掃除
@@ -34,14 +39,14 @@
           RMDir /r "$APPDATA\city.machibayashi.machirun"
     __machirun_skip_roaming_copy:
 
-    ; 2-c. 旧アンインストーラを同期待機 (_?=) でサイレント実行し、旧レジストリ・ショートカットを除去
-    IfFileExists "$LOCALAPPDATA\Machirun Driver\uninstall.exe" 0 __machirun_skip_legacy_uninstall
-      ExecWait '"$LOCALAPPDATA\Machirun Driver\uninstall.exe" /S _?=$LOCALAPPDATA\Machirun Driver'
-      Delete "$LOCALAPPDATA\Machirun Driver\uninstall.exe"
-    __machirun_skip_legacy_uninstall:
-
-    ; 2-d. アンインストーラ実行後に残った旧バイナリを確実に削除
+    ; 2-c. 旧バイナリ・旧名称ショートカット・旧アンインストールレジストリキーを同期的に削除
     Delete "$LOCALAPPDATA\Machirun Driver\machirun.exe"
+    Delete "$DESKTOP\Machirun.lnk"
+    Delete "$DESKTOP\Machirun 車載器.lnk"
+    RMDir /r "$SMPROGRAMS\Machirun"
+    RMDir /r "$SMPROGRAMS\Machirun 車載器"
+    DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Machirun"
+    DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Machirun 車載器"
 
   __machirun_skip_legacy_migration:
 !macroend
