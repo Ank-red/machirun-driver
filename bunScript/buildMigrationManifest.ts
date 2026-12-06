@@ -18,7 +18,7 @@
  *   LEGACY_TAURI_SIGNING_PRIVATE_KEY_PASSWORD 旧秘密鍵パスワード（未設定時は空として署名）
  */
 
-import { mkdir, rm } from "node:fs/promises";
+import { copyFile, mkdir, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 
@@ -57,6 +57,7 @@ function getArgValue(args: string[], flag: string): string | undefined {
 function parseCliOptions(): {
   tag: string;
   repo: string;
+  assetRepo: string | undefined;
   keyPath: string;
   password: string | undefined;
   outPath: string;
@@ -69,12 +70,13 @@ function parseCliOptions(): {
         "使い方: bun run build:migration -- --tag <v1.3.1> [オプション]",
         "",
         "オプション:",
-        "  --tag <TAG>          対象リリースタグ（必須、例: v1.3.1）",
-        `  --repo <OWNER/REPO>  取得元リポジトリ（既定: ${DEFAULT_DRIVER_REPO}）`,
-        `  --key <PATH>         旧秘密鍵ファイルパス（既定: ${DEFAULT_KEY_PATH}）`,
-        "  --password <PASS>    旧秘密鍵パスワード（環境変数 LEGACY_TAURI_SIGNING_PRIVATE_KEY_PASSWORD 推奨）",
-        `  --out <PATH>         出力先 latest.json パス（既定: ${DEFAULT_OUT_PATH}）`,
-        "  --dry-run            ダウンロード・署名を行わず対象 URL のみ確認",
+        "  --tag <TAG>                 対象リリースタグ（必須、例: v1.3.1）",
+        `  --repo <OWNER/REPO>         取得元リポジトリ（既定: ${DEFAULT_DRIVER_REPO}）`,
+        "  --asset-repo <OWNER/REPO>   バイナリ実体も移行先リポジトリへ自己ホストする場合の指定（例: Ank-red/machirun）",
+        `  --key <PATH>                旧秘密鍵ファイルパス（既定: ${DEFAULT_KEY_PATH}）`,
+        "  --password <PASS>           旧秘密鍵パスワード（環境変数 LEGACY_TAURI_SIGNING_PRIVATE_KEY_PASSWORD 推奨）",
+        `  --out <PATH>                出力先 latest.json パス（既定: ${DEFAULT_OUT_PATH}）`,
+        "  --dry-run                   ダウンロード・署名を行わず対象 URL のみ確認",
       ].join("\n"),
     );
     process.exit(0);
@@ -86,6 +88,7 @@ function parseCliOptions(): {
   }
 
   const repo = getArgValue(args, "--repo")?.trim() || DEFAULT_DRIVER_REPO;
+  const assetRepo = getArgValue(args, "--asset-repo")?.trim() || undefined;
   const keyPath = path.resolve(
     getArgValue(args, "--key")?.trim() ||
       process.env.LEGACY_TAURI_SIGNING_PRIVATE_KEY_PATH?.trim() ||
@@ -99,7 +102,7 @@ function parseCliOptions(): {
   );
   const dryRun = args.includes("--dry-run");
 
-  return { tag, repo, keyPath, password, outPath, dryRun };
+  return { tag, repo, assetRepo, keyPath, password, outPath, dryRun };
 }
 
 /**
@@ -195,14 +198,17 @@ async function main(): Promise<void> {
   );
   await mkdir(workDir, { recursive: true });
 
+  const outDir = path.dirname(opts.outPath);
+  await mkdir(outDir, { recursive: true });
+
   try {
     const resignedPlatforms: Record<string, UpdaterPlatformEntry> = {};
     // windows-x86_64 と windows-x86_64-nsis 等の同一 URL エイリアスを再利用して重複取得・署名を省く
-    const signatureByUrl = new Map<string, string>();
+    const signatureByUrl = new Map<string, { sig: string; outUrl: string }>();
 
     for (const [platform, entry] of platformEntries) {
-      let legacySignature = signatureByUrl.get(entry.url);
-      if (!legacySignature) {
+      let cached = signatureByUrl.get(entry.url);
+      if (!cached) {
         const fileName = decodeURIComponent(
           new URL(entry.url).pathname.split("/").pop() || `${platform}.bin`,
         );
@@ -218,20 +224,29 @@ async function main(): Promise<void> {
         await Bun.write(localPath, await assetRes.arrayBuffer());
 
         console.log(`[migration] 旧秘密鍵で再署名中 (${platform})...`);
-        legacySignature = await signWithLegacyKey(
+        const legacySignature = await signWithLegacyKey(
           localPath,
           sourceManifest.version,
           opts.keyPath,
           opts.password,
         );
-        signatureByUrl.set(entry.url, legacySignature);
+
+        let targetUrl = entry.url;
+        if (opts.assetRepo) {
+          const exportedAssetPath = path.join(outDir, fileName);
+          await copyFile(localPath, exportedAssetPath);
+          targetUrl = `https://github.com/${opts.assetRepo}/releases/download/${opts.tag}/${encodeURIComponent(fileName)}`;
+        }
+
+        cached = { sig: legacySignature, outUrl: targetUrl };
+        signatureByUrl.set(entry.url, cached);
       } else {
         console.log(`[migration] 署名キャッシュを再利用 (${platform})`);
       }
 
       resignedPlatforms[platform] = {
-        url: entry.url,
-        signature: legacySignature,
+        url: cached.outUrl,
+        signature: cached.sig,
       };
     }
 
@@ -247,7 +262,6 @@ async function main(): Promise<void> {
       platforms: resignedPlatforms,
     };
 
-    await mkdir(path.dirname(opts.outPath), { recursive: true });
     await Bun.write(
       opts.outPath,
       `${JSON.stringify(migrationManifest, null, 2)}\n`,
@@ -256,12 +270,21 @@ async function main(): Promise<void> {
     console.log("");
     console.log(`✅ 橋渡し用 latest.json を生成しました: ${opts.outPath}`);
     console.log("次の手順:");
-    console.log(
-      `  1. GitHub の Ank-red/machirun にて安定版 Release (${opts.tag} / prerelease=false) を作成`,
-    );
-    console.log(
-      `  2. 上記の ${path.basename(opts.outPath)}（1ファイルのみ）をアセットとしてアップロードして公開`,
-    );
+    if (opts.assetRepo) {
+      console.log(
+        `  1. GitHub の ${opts.assetRepo} にて安定版 Release (${opts.tag} / prerelease=false) を作成または編集`,
+      );
+      console.log(
+        `  2. ${outDir} 内の全ファイル（インストーラ一式＋${path.basename(opts.outPath)}）をアップロードして公開`,
+      );
+    } else {
+      console.log(
+        `  1. GitHub の Ank-red/machirun にて安定版 Release (${opts.tag} / prerelease=false) を作成`,
+      );
+      console.log(
+        `  2. 上記の ${path.basename(opts.outPath)}（1ファイルのみ）をアセットとしてアップロードして公開`,
+      );
+    }
   } finally {
     await rm(workDir, { recursive: true, force: true });
   }
