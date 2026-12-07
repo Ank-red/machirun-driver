@@ -28,7 +28,6 @@
 ### 1.2 バックエンド（`src-tauri/`）
 
 - `src/`: Tauri コマンド・配信（`stream`）・アップデータ検証（`updater`）・グローバル入力・ローカル HTTP 配信などのネイティブ処理。
-- `hooks.nsh`: Windows NSIS インストーラ用の旧版移行フック（v1.3.1 移行完了後は不要箇所を整理）。
 - `linux/machirun-driver.desktop`: Linux `.deb` / `.rpm` 用デスクトップエントリテンプレート。
 
 ---
