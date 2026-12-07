@@ -654,7 +654,7 @@ export class DriverState {
         if (replaceActive && this.activeItem) {
           this.revokePresetUrls(this.activeItem);
           this.activeItem.fileName = raw.fileName;
-          this.activeItem.filePath = raw.path;
+          this.activeItem.filePath = raw.path || undefined;
           this.activeItem.preset = loaded.preset;
           this.activeItem.timetableCsv = loaded.timetableCsv;
           this.activeItem.imageBlobs = loaded.imageBlobs;
@@ -673,7 +673,7 @@ export class DriverState {
           const newItem: LoadedPresetItem = {
             id,
             fileName: raw.fileName,
-            filePath: raw.path,
+            filePath: raw.path || undefined,
             savedSnapshot,
             ...loaded,
           };
@@ -713,6 +713,35 @@ export class DriverState {
   }
 
   /**
+   * ブラウザ入力（FileList）から `.mchrn` ファイルを読み込む（非Tauriプレビュー用フォールバック）
+   * @param files 選択されたFileList
+   * @param replaceActive true の場合は現在アクティブなプリセットを差し替える
+   */
+  async handleOpenBrowserFiles(
+    files: FileList,
+    replaceActive: boolean = false,
+  ): Promise<void> {
+    if (files.length === 0) return;
+    if (replaceActive && this.isDirty) {
+      const ok = await ArchiveService.confirmDiscardChanges();
+      if (!ok) return;
+    }
+    this.isLoadingPresets = true;
+    try {
+      const rawFiles = await Promise.all(
+        Array.from(files).map(async (file) => ({
+          path: "",
+          fileName: file.name,
+          data: Array.from(new Uint8Array(await file.arrayBuffer())),
+        })),
+      );
+      this.registerRawFiles(rawFiles, replaceActive);
+    } finally {
+      this.isLoadingPresets = false;
+    }
+  }
+
+  /**
    * 現在アクティブなプリセットを保存する
    */
   async handleSaveActivePreset(forceSaveAs: boolean = false): Promise<void> {
@@ -730,7 +759,9 @@ export class DriverState {
     );
 
     if (savedPath) {
-      this.activeItem.filePath = savedPath;
+      if (IS_TAURI) {
+        this.activeItem.filePath = savedPath;
+      }
       this.activeItem.fileName =
         savedPath.split(/[/\\]/).pop() ?? this.activeItem.fileName;
       this.activeItem.savedSnapshot = ArchiveService.createSnapshot(

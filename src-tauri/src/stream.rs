@@ -43,6 +43,19 @@ const MAX_DECODED_AUDIO_CACHE_BYTES: usize = 32 * 1024 * 1024;
 /// 一時ファイル衝突防止用カウンタ
 static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
 
+/// 映像フレーム合成スレッドの世代番号（古い合成スレッドによる上書きを防止）
+static FRAME_COMPOSE_GEN: AtomicU64 = AtomicU64::new(0);
+
+/// 映像フレーム合成の新しい世代番号を発行する
+fn next_compose_gen() -> u64 {
+    FRAME_COMPOSE_GEN.fetch_add(1, Ordering::SeqCst) + 1
+}
+
+/// 指定された世代番号が既に古くなっているかを判定する
+fn is_stale_compose_gen(compose_gen: u64) -> bool {
+    FRAME_COMPOSE_GEN.load(Ordering::SeqCst) != compose_gen
+}
+
 /// `ASSET_REVISION` 連動・最大バイト数制限付き LRU 音声 PCM キャッシュ
 struct DecodedAudioCache {
     revision: u64,
@@ -490,7 +503,13 @@ fn resolve_visible_image_files(state: &LcdServerState) -> Vec<String> {
 }
 
 /// 現在のLCD状態から配信用フレームを再合成する
-fn rebuild_frame_from_state(state: &LcdServerState) {
+///
+/// `compose_gen` が最新の `FRAME_COMPOSE_GEN` と一致しなくなった場合は古い合成結果として破棄する。
+fn rebuild_frame_from_state(state: &LcdServerState, compose_gen: u64) -> bool {
+    if is_stale_compose_gen(compose_gen) {
+        return false;
+    }
+
     let rev = ASSET_REVISION.load(Ordering::SeqCst);
     let files = resolve_visible_image_files(state);
     let key = format!("{}|{}", rev, files.join(","));
@@ -498,12 +517,15 @@ fn rebuild_frame_from_state(state: &LcdServerState) {
     if let Ok(last_key) = LAST_FRAME_KEY.lock()
         && *last_key == key
     {
-        return;
+        return !is_stale_compose_gen(compose_gen);
     }
 
     let mut composed = create_black_frame();
     let mut all_decoded = true;
     for fname in &files {
+        if is_stale_compose_gen(compose_gen) {
+            return false;
+        }
         if let Some(layer_rgba) = get_decoded_rgba(fname, rev) {
             blend_rgba_layer(&mut composed, &layer_rgba);
         } else {
@@ -512,12 +534,22 @@ fn rebuild_frame_from_state(state: &LcdServerState) {
     }
 
     if let Ok(mut frame) = CURRENT_FRAME.lock() {
+        if is_stale_compose_gen(compose_gen) {
+            return false;
+        }
         *frame = composed;
+    } else {
+        return false;
     }
 
     if all_decoded && let Ok(mut last_key) = LAST_FRAME_KEY.lock() {
+        if is_stale_compose_gen(compose_gen) {
+            return false;
+        }
         *last_key = key;
     }
+
+    true
 }
 
 /// Ogg OpusバイナリをFFmpegで48kHzステレオPCM(i16)へデコードする（`ASSET_REVISION` 連動キャッシュ付き）
@@ -601,8 +633,9 @@ pub fn on_assets_updated() {
     }
     if let Ok(locked) = LCD_STATE.lock() {
         let state_clone = locked.clone();
+        let compose_gen = next_compose_gen();
         thread::spawn(move || {
-            rebuild_frame_from_state(&state_clone);
+            let _ = rebuild_frame_from_state(&state_clone, compose_gen);
         });
     }
 }
@@ -614,8 +647,9 @@ pub fn on_state_synced(state: &LcdServerState) {
     }
 
     let state_clone = state.clone();
+    let compose_gen = next_compose_gen();
     thread::spawn(move || {
-        rebuild_frame_from_state(&state_clone);
+        let _ = rebuild_frame_from_state(&state_clone, compose_gen);
     });
 }
 
@@ -662,7 +696,8 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
         key.clear();
     }
     if let Ok(locked) = LCD_STATE.lock() {
-        rebuild_frame_from_state(&locked);
+        let compose_gen = next_compose_gen();
+        let _ = rebuild_frame_from_state(&locked, compose_gen);
     }
     if let Ok(mut q) = AUDIO_PCM_QUEUE.lock() {
         q.clear();
@@ -926,6 +961,7 @@ pub fn stop_stream_internal() -> StreamStatus {
         }
     }
     clear_pcm_queue();
+    let _ = next_compose_gen();
     get_stream_status_internal()
 }
 
@@ -1055,5 +1091,41 @@ mod tests {
 
         // revision が変わると全クリアされる
         assert_eq!(cache.get(2, "a.opus"), None);
+    }
+
+    #[test]
+    fn stale_compose_generation_does_not_overwrite_frame_or_key() {
+        let stale_gen = next_compose_gen();
+        let sentinel_key = format!("sentinel|{}", stale_gen);
+        {
+            let mut frame = CURRENT_FRAME.lock().unwrap();
+            frame[0] = 42;
+            frame[1] = 84;
+            frame[2] = 126;
+        }
+        {
+            let mut key = LAST_FRAME_KEY.lock().unwrap();
+            *key = sentinel_key.clone();
+        }
+
+        // 新しい世代へ進んだ後では、古い世代の合成は一切反映されない
+        let fresh_gen = next_compose_gen();
+        assert_ne!(stale_gen, fresh_gen);
+
+        let empty_state = LcdServerState::default();
+        assert!(!rebuild_frame_from_state(&empty_state, stale_gen));
+
+        let frame = CURRENT_FRAME.lock().unwrap();
+        assert_eq!(&frame[0..3], &[42, 84, 126]);
+        drop(frame);
+
+        let key = LAST_FRAME_KEY.lock().unwrap();
+        assert_eq!(*key, sentinel_key);
+        drop(key);
+
+        // 最新世代であれば正常に再合成が反映される
+        assert!(rebuild_frame_from_state(&empty_state, fresh_gen));
+        let updated_frame = CURRENT_FRAME.lock().unwrap();
+        assert_eq!(&updated_frame[0..4], &[0, 0, 0, 255]);
     }
 }

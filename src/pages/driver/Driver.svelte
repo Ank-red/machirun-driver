@@ -5,6 +5,7 @@
   import { onMount, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import Dropdown from "../../components/Dropdown.svelte";
+  import FileButton from "../../components/FileButton.svelte";
   import Header from "../../components/Header.svelte";
   import TitleBar from "../../components/TitleBar.svelte";
   import { ArchiveService } from "../../core/archive";
@@ -277,10 +278,23 @@
       />
     </div>
   {/if}
-  {#if !IS_TAURI && driver.isDirty}
-    <span class="chip tiny dirty-header-chip" title="未保存の変更があります">
-      ● 未保存
-    </span>
+  {#if !IS_TAURI}
+    {#if driver.isDirty}
+      <span class="chip tiny dirty-header-chip" title="未保存の変更があります">
+        ● 未保存
+      </span>
+    {/if}
+    {#if driver.activeItem && driver.currentView === "editor"}
+      <button
+        type="button"
+        class="border circle"
+        aria-label=".mchrn としてダウンロード保存"
+        onclick={() => driver.handleSaveActivePreset(false)}
+        title=".mchrn としてダウンロード保存"
+      >
+        <i>save</i>
+      </button>
+    {/if}
   {/if}
   <button
     type="button"
@@ -338,7 +352,9 @@
   {#if driver.currentView === "driver"}
     <StarfView
       isLoading={driver.isLoadingPresets}
+      isTauri={IS_TAURI}
       hasLoadedPresets={driver.loadedPresets.length > 0}
+      hasTimetable={driver.rawTrips.length > 0}
       routeName={driver.preset.meta.routeName ?? ""}
       routeColor={driver.preset.meta.routeColor ?? ""}
       currentTrip={driver.currentTrip}
@@ -352,6 +368,9 @@
       onadvance={() => driver.advanceStep()}
       onretreat={() => driver.retreatStep()}
       onskipstop={() => driver.skipToNextStop()}
+      onopennativefiles={() => driver.handleOpenNativeFiles(false)}
+      onopenbrowserfiles={(files) =>
+        driver.handleOpenBrowserFiles(files, false)}
     />
   {:else if driver.currentView === "editor"}
     {#if driver.isLoadingPresets}
@@ -360,27 +379,53 @@
         <h6 class="top-margin">プリセットファイルを読み込み中...</h6>
       </article>
     {:else if driver.activeItem}
-      <EditorView
-        bind:leftPane={editorLeftPane}
-        bind:rightPane={editorRightPane}
-        bind:leftOpen={editorLeftOpen}
-        bind:rightOpen={editorRightOpen}
-        bind:preset={driver.activeItem.preset}
-        bind:timetableCsv={driver.activeItem.timetableCsv}
-        bind:imageBlobs={driver.activeItem.imageBlobs}
-        bind:imageUrls={driver.activeItem.imageUrls}
-        bind:audioBlobs={driver.activeItem.audioBlobs}
-        bind:audioUrls={driver.activeItem.audioUrls}
-        isWide={isWide.current}
-        isMuted={driver.isMuted}
-      />
+      {#key driver.activeItem.id}
+        <EditorView
+          bind:leftPane={editorLeftPane}
+          bind:rightPane={editorRightPane}
+          bind:leftOpen={editorLeftOpen}
+          bind:rightOpen={editorRightOpen}
+          bind:preset={driver.activeItem.preset}
+          bind:timetableCsv={driver.activeItem.timetableCsv}
+          bind:imageBlobs={driver.activeItem.imageBlobs}
+          bind:imageUrls={driver.activeItem.imageUrls}
+          bind:audioBlobs={driver.activeItem.audioBlobs}
+          bind:audioUrls={driver.activeItem.audioUrls}
+          isWide={isWide.current}
+          isMuted={driver.isMuted}
+        />
+      {/key}
     {:else}
       <article class="border round large-padding center-align">
         <p>
-          編集する mchrn
-          プリセットが読み込まれていません。タイトルバーの「ファイル」からファイルを追加するか、新規作成してください。
+          {#if IS_TAURI}
+            編集する mchrn
+            プリセットが読み込まれていません。タイトルバーの「ファイル」からファイルを追加するか、新規作成してください。
+          {:else}
+            編集する mchrn
+            プリセットが読み込まれていません。ファイルを読み込むか、新規作成してください。
+          {/if}
         </p>
         <nav class="center-align">
+          {#if IS_TAURI}
+            <button
+              type="button"
+              class="border"
+              onclick={() => driver.handleOpenNativeFiles(false)}
+            >
+              <i>folder_open</i>
+              <span>追加読込 (.mchrn)</span>
+            </button>
+          {:else}
+            <FileButton
+              label="追加読込 (.mchrn)"
+              icon="upload_file"
+              accept=".mchrn,.zip"
+              multiple={true}
+              variant="border"
+              onselect={(files) => driver.handleOpenBrowserFiles(files, false)}
+            />
+          {/if}
           <button
             type="button"
             class="primary"

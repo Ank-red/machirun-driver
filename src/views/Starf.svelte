@@ -1,13 +1,16 @@
 <script lang="ts">
   // --- Imports ---
 
+  import FileButton from "../components/FileButton.svelte";
   import type { ActionStep, BusTrip, StopSchedule } from "../core/types";
 
   // --- Props ---
 
   let {
     isLoading = false,
+    isTauri = true,
     hasLoadedPresets,
+    hasTimetable = true,
     routeName = "",
     routeColor = "",
     currentTrip,
@@ -21,9 +24,13 @@
     onadvance,
     onretreat,
     onskipstop,
+    onopennativefiles,
+    onopenbrowserfiles,
   }: {
     isLoading?: boolean;
+    isTauri?: boolean;
     hasLoadedPresets: boolean;
+    hasTimetable?: boolean;
     routeName?: string;
     routeColor?: string;
     currentTrip: BusTrip | null;
@@ -37,6 +44,8 @@
     onadvance: () => void;
     onretreat: () => void;
     onskipstop?: () => void;
+    onopennativefiles?: () => void;
+    onopenbrowserfiles?: (files: FileList) => void;
   } = $props();
 
   // --- Derived ---
@@ -59,9 +68,32 @@
     <div class="padding">
       <h5>.mchrn プリセットファイルが読み込まれていません</h5>
       <p class="small-text">
-        タイトルバーの「ファイル → 追加読込
-        (.mchrn)」から運行プリセットファイルを選択してください。
+        {#if isTauri}
+          タイトルバーの「ファイル → 追加読込
+          (.mchrn)」または下のボタンから運行プリセットファイルを選択してください。
+        {:else}
+          ブラウザプレビューモードで動作中です。下のボタンから運行プリセットファイル（.mchrn）を選択するか、表示切替の「編集モード」で新規作成してください。
+        {/if}
       </p>
+      <nav class="center-align top-margin">
+        {#if isTauri}
+          {#if onopennativefiles}
+            <button type="button" class="primary" onclick={onopennativefiles}>
+              <i>folder_open</i>
+              <span>追加読込 (.mchrn)</span>
+            </button>
+          {/if}
+        {:else if onopenbrowserfiles}
+          <FileButton
+            label="追加読込 (.mchrn)"
+            icon="upload_file"
+            accept=".mchrn,.zip"
+            multiple={true}
+            variant="primary"
+            onselect={onopenbrowserfiles}
+          />
+        {/if}
+      </nav>
     </div>
   {:else if currentTrip && currentStop}
     {#if routeName.trim()}
@@ -180,7 +212,15 @@
       {/if}
     </nav>
   {:else}
-    <p class="empty">本日の運行便はありません</p>
+    <div class="padding">
+      <p class="empty">本日の運行便はありません</p>
+      {#if !hasTimetable}
+        <p class="small-text">
+          時刻表（timetable.csv）が未設定です。「編集モード → 時刻表設定」から
+          CSV を追加してください。
+        </p>
+      {/if}
+    </div>
   {/if}
 </article>
 

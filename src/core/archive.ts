@@ -330,7 +330,19 @@ export class ArchiveService {
     const defaultName = `${data.preset.meta.name || "preset"}.mchrn`;
 
     if (!IS_TAURI) {
-      return null;
+      if (typeof document === "undefined") return null;
+      const blobBytes = new Uint8Array(zippedBytes.byteLength);
+      blobBytes.set(zippedBytes);
+      const blob = new Blob([blobBytes.buffer], { type: "application/zip" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = defaultName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return defaultName;
     }
 
     const byteArray = Array.from(zippedBytes);
