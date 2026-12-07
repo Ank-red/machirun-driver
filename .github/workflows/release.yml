@@ -95,10 +95,80 @@ jobs:
           cargo clippy -- -D warnings
           cargo test --lib
 
-  # 2. Windows / Linux 両 OS のインストーラ・アップデータ成果物ビルド＆ドラフトアップロード
+  # 2. マトリクスビルド前に単一の Draft Release を作成し、release_id を確定させる
+  create-draft:
+    name: Create Draft Release
+    needs: verify
+    runs-on: ubuntu-22.04
+    outputs:
+      release_id: ${{ steps.create_release.outputs.release_id }}
+    steps:
+      - name: Checkout repository (with full Git history and tags for changelog)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Create single draft GitHub Release
+        id: create_release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ needs.verify.outputs.tag_name }}
+          IS_PRE: ${{ needs.verify.outputs.is_prerelease }}
+        run: |
+          git fetch --tags --quiet || true
+          BODY=$(bunx ank-release-notes --tag "${TAG_NAME}")
+          if [[ "${IS_PRE}" == "true" ]]; then
+            PRE_JSON=true
+          else
+            PRE_JSON=false
+          fi
+
+          PAYLOAD=$(jq -n \
+            --arg tag "${TAG_NAME}" \
+            --arg name "Machirun Driver ${TAG_NAME}" \
+            --arg body "${BODY}" \
+            --argjson draft true \
+            --argjson prerelease "${PRE_JSON}" \
+            '{tag_name: $tag, name: $name, body: $body, draft: $draft, prerelease: $prerelease}')
+
+          EXISTING_ID=$(gh api "/repos/${{ github.repository }}/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"${TAG_NAME}\" and .draft == true) | .id" | head -n1 || true)
+
+          if [[ -n "${EXISTING_ID}" ]]; then
+            RELEASE_ID=$(printf '%s' "${PAYLOAD}" | gh api \
+              -X PATCH \
+              "/repos/${{ github.repository }}/releases/${EXISTING_ID}" \
+              --input - \
+              --jq '.id')
+          else
+            RELEASE_ID=$(printf '%s' "${PAYLOAD}" | gh api \
+              -X POST \
+              "/repos/${{ github.repository }}/releases" \
+              --input - \
+              --jq '.id')
+          fi
+
+          if [[ ! "${RELEASE_ID}" =~ ^[0-9]+$ ]]; then
+            echo "Invalid draft release_id: ${RELEASE_ID}" >&2
+            exit 1
+          fi
+
+          echo "release_id=${RELEASE_ID}" >> "$GITHUB_OUTPUT"
+
+  # 3. Windows / Linux 両 OS のインストーラ・アップデータ成果物ビルド＆共通ドラフトへのアップロード
   publish-tauri:
     name: Build & Publish (${{ matrix.label }})
-    needs: verify
+    needs: [verify, create-draft]
     strategy:
       fail-fast: false
       matrix:
@@ -152,20 +222,7 @@ jobs:
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
 
-      - name: Generate release notes via toolkit-dev
-        shell: bash
-        run: |
-          TAG_NAME="${{ needs.verify.outputs.tag_name }}"
-          git fetch --tags --quiet || true
-          BODY=$(bunx ank-release-notes --tag "${TAG_NAME}")
-          DELIMITER="EOF_$(openssl rand -hex 16)"
-          {
-            echo "RELEASE_BODY<<${DELIMITER}"
-            echo "$BODY"
-            echo "${DELIMITER}"
-          } >> "$GITHUB_ENV"
-
-      - name: Build and upload Tauri bundle to draft release
+      - name: Build and upload Tauri bundle to shared draft release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -174,22 +231,27 @@ jobs:
           # Linux ランナー上で FUSE なしでも AppImage 梱包を安定させる
           APPIMAGE_EXTRACT_AND_RUN: "1"
         with:
-          tagName: ${{ needs.verify.outputs.tag_name }}
-          releaseName: "Machirun Driver ${{ needs.verify.outputs.tag_name }}"
-          releaseBody: ${{ env.RELEASE_BODY }}
+          releaseId: ${{ needs.create-draft.outputs.release_id }}
           releaseDraft: true
-          prerelease: ${{ needs.verify.outputs.is_prerelease == 'true' }}
           includeUpdaterJson: true
           args: ${{ matrix.args }}
 
-  # 3. Windows / Linux 両方の成果物と統合 latest.json が揃ってからドラフトをアトミック公開
+  # 4. Windows / Linux 両方の成果物と統合 latest.json が揃ってから同一 release_id をアトミック公開
   finalize-release:
     name: Publish GitHub Release
-    needs: [verify, publish-tauri]
+    needs: [verify, create-draft, publish-tauri]
     runs-on: ubuntu-latest
     steps:
-      - name: Publish draft release
+      - name: Publish draft release via REST API
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.create-draft.outputs.release_id }}
         run: |
-          gh release edit "${{ needs.verify.outputs.tag_name }}" --repo "${{ github.repository }}" --draft=false
+          if [[ ! "${RELEASE_ID}" =~ ^[0-9]+$ ]]; then
+            echo "Invalid draft release_id: ${RELEASE_ID}" >&2
+            exit 1
+          fi
+          gh api \
+            -X PATCH \
+            "/repos/${{ github.repository }}/releases/${RELEASE_ID}" \
+            -F draft=false
