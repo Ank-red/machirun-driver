@@ -378,7 +378,10 @@ impl VrOverlayService {
             external_conflicts: Vec::new(),
             hovered_button_id: None,
             mount_preset: self.config.mount_preset,
+            effective_mount_preset: self.config.mount_preset,
+            auto_evaded: false,
             coexistence_mode: self.config.coexistence_mode,
+            diagnostics_summary: None,
             last_error: None,
         }
     }
@@ -703,7 +706,10 @@ mod tests {
         let payload: VrOverlayConfigPayload =
             serde_json::from_str(legacy_json).expect("legacy payload should deserialize");
         assert!((payload.touch.press_min_depth_m - (-0.045)).abs() < 1e-6);
-        assert!(payload.to_toolkit_config().is_ok());
+        let legacy_cfg = payload
+            .to_toolkit_config()
+            .expect("legacy payload should convert to OverlayConfig");
+        assert!((legacy_cfg.touch.press_min_depth_m - (-0.045)).abs() < 1e-6);
 
         // pressMinDepthM が明示指定された場合も保持して変換できること
         let custom_json = r#"{
@@ -745,6 +751,9 @@ mod tests {
         let custom_payload: VrOverlayConfigPayload =
             serde_json::from_str(custom_json).expect("custom payload should deserialize");
         assert!((custom_payload.touch.press_min_depth_m - (-0.06)).abs() < 1e-6);
-        assert!(custom_payload.to_toolkit_config().is_ok());
+        let custom_cfg = custom_payload
+            .to_toolkit_config()
+            .expect("custom payload should convert to OverlayConfig");
+        assert!((custom_cfg.touch.press_min_depth_m - (-0.06)).abs() < 1e-6);
     }
 }

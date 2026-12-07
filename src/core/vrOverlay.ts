@@ -98,7 +98,10 @@ export class VrOverlayService {
       externalConflicts: [],
       hoveredButtonId: null,
       mountPreset: config.mountPreset,
+      effectiveMountPreset: config.mountPreset,
+      autoEvaded: false,
       coexistenceMode: config.coexistenceMode,
+      diagnosticsSummary: null,
       lastError: null,
     };
   }

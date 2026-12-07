@@ -482,8 +482,14 @@ export interface VrOverlayStatus {
   hoveredButtonId: string | null;
   /** 現在の装着プリセット */
   mountPreset: MountPreset;
+  /** 外部オーバーレイ自動退避を含めた実効装着プリセット */
+  effectiveMountPreset?: MountPreset;
+  /** 外部オーバーレイとの干渉を検出して自動退避中かどうか */
+  autoEvaded?: boolean;
   /** 現在の共存モード */
   coexistenceMode: CoexistenceMode;
+  /** 診断サマリー文字列（未生成時は null） */
+  diagnosticsSummary?: string | null;
   /** 直近のエラー・接続待ち理由 */
   lastError: string | null;
 }

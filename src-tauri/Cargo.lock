@@ -4655,8 +4655,8 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "toolkit-vr"
-version = "1.0.0-pre.3"
-source = "git+https://github.com/Ank-red/toolkit-vr.git?tag=v1.0.0-pre.3#954792d986531a541fa76eefb832555429bd8e26"
+version = "1.0.0-pre.4"
+source = "git+https://github.com/Ank-red/toolkit-vr.git?tag=v1.0.0-pre.4#97156aeaafeeeb808c36321d6a3abc5c99cd1426"
 dependencies = [
  "fontdue",
  "libloading 0.8.9",

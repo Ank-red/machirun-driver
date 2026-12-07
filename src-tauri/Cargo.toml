@@ -31,7 +31,7 @@ tiny_http = "0.12"
 lazy_static = "1.4"
 rfd = "0.15"
 base64 = "0.22"
-toolkit-vr = { git = "https://github.com/Ank-red/toolkit-vr.git", tag = "v1.0.0-pre.3" }
+toolkit-vr = { git = "https://github.com/Ank-red/toolkit-vr.git", tag = "v1.0.0-pre.4" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 cpal = "0.18"
