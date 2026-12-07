@@ -158,10 +158,11 @@ jobs:
           TAG_NAME="${{ needs.verify.outputs.tag_name }}"
           git fetch --tags --quiet || true
           BODY=$(bunx ank-release-notes --tag "${TAG_NAME}")
+          DELIMITER="EOF_$(openssl rand -hex 16)"
           {
-            echo "RELEASE_BODY<<EOF"
+            echo "RELEASE_BODY<<${DELIMITER}"
             echo "$BODY"
-            echo "EOF"
+            echo "${DELIMITER}"
           } >> "$GITHUB_ENV"
 
       - name: Build and upload Tauri bundle to draft release
