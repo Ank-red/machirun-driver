@@ -163,9 +163,10 @@ pub async fn install_update_with_endpoint(
 
     let mut last_percent: Option<u8> = None;
 
-    // アップデート適用前にバックグラウンド配信・マイク割り込みを停止し子プロセス（ffmpeg等）のロックを解放する
+    // アップデート適用前にバックグラウンド配信・マイク割り込み・VR オーバーレイを停止しリソースロックを解放する
     crate::stream::stop_stream_internal();
     crate::mic_inject::stop_internal();
+    crate::vr_overlay::stop_internal();
 
     update
         .download_and_install(

@@ -10,6 +10,7 @@ import type {
   ActionStep,
   AvailableUpdateInfo,
   BusTrip,
+  DriverVrPanelState,
   LayerOperationValue,
   LoadedPresetItem,
   MicInjectDeviceOption,
@@ -199,6 +200,9 @@ export class DriverState {
   /** VR オーバーレイ等から安全にプリセット循環切替を実行できるかどうか */
   readonly canCyclePreset: boolean;
 
+  /** Rust 側 VR 手首パネル描画へ同期するための状態スナップショット */
+  readonly vrPanelState: DriverVrPanelState;
+
   constructor() {
     this.activeItem = $derived(
       this.loadedPresets.find((p) => p.id === this.activePresetId) ??
@@ -319,6 +323,43 @@ export class DriverState {
         !this.isDirty &&
         this.loadedPresets.length > 1,
     );
+
+    this.vrPanelState = $derived.by((): DriverVrPanelState => {
+      const totalActions = this.effectiveActions.length;
+      const totalStops = this.currentTrip?.stops.length ?? 0;
+      const currentStep =
+        this.currentActionIdx >= 0
+          ? (this.effectiveActions[this.currentActionIdx] ?? null)
+          : null;
+      const nextStep = this.effectiveActions[this.currentActionIdx + 1] ?? null;
+
+      return {
+        presetName: this.activeItem
+          ? this.preset.meta.name || this.activeItem.fileName
+          : "",
+        stopName: this.currentStop?.name ?? "",
+        stopIndex: this.currentStopIdx,
+        totalStops,
+        actionIndex: this.currentActionIdx,
+        totalActions,
+        currentStepLabel: currentStep?.label ?? "",
+        nextStepLabel: nextStep?.label ?? "",
+        nextSkipStopName: this.nextSkipStopName,
+        canAdvance:
+          this.currentTrip !== null &&
+          this.hasPresetActions &&
+          this.currentActionIdx < totalActions - 1,
+        canRetreat: this.hasPresetActions && this.currentActionIdx > -1,
+        canSkipStop: this.canSkipNextStop,
+        canCyclePreset: this.canCyclePreset,
+        isDirty: this.isDirty,
+        isStreaming: this.streamStatus.isStreaming,
+        isMicActive: this.micInjectStatus.isActive,
+        isMicConnected: this.micInjectStatus.isConnected,
+        loadedPresetCount: this.loadedPresets.length,
+        inDriverView: this.currentView === "driver",
+      };
+    });
   }
 
   // --- Lifecycle ---

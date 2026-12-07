@@ -1,0 +1,318 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { IS_TAURI } from "./lcdSync";
+import type {
+  CoexistenceMode,
+  DriverVrPanelState,
+  MountPreset,
+  VrOverlayActionId,
+  VrOverlayConfig,
+  VrOverlayStatus,
+} from "./types";
+
+/** VR オーバーレイ設定を永続化する localStorage キー */
+const OVERLAY_CONFIG_STORAGE_KEY = "machirun_driver_vr_overlay_config";
+
+/** VR オーバーレイのボタン押下アクションイベント名 */
+const EVENT_VR_OVERLAY_ACTION = "machirun://vr-overlay-action";
+
+/** VR オーバーレイ状態更新イベント名 */
+const EVENT_VR_OVERLAY_STATUS = "machirun://vr-overlay-status";
+
+/** VR 側タッチ操作による設定変更イベント名 */
+const EVENT_VR_OVERLAY_CONFIG_CHANGED = "machirun://vr-overlay-config-changed";
+
+/** VR オーバーレイ操作エラーイベント名 */
+const EVENT_VR_OVERLAY_ERROR = "machirun://vr-overlay-error";
+
+/** 有効な VR オーバーレイアクション ID 判定用セット */
+const VALID_ACTIONS = new Set<string>([
+  "step_next",
+  "step_prev",
+  "skip_stop",
+  "cycle_preset",
+]);
+
+/**
+ * SteamVR / OpenVR 腕時計型オーバーレイの Tauri 通信・設定永続化を担うサービスクラス
+ */
+export class VrOverlayService {
+  /**
+   * VR オーバーレイの既定設定を生成する
+   * @returns 既定設定オブジェクト
+   */
+  static defaultConfig(): VrOverlayConfig {
+    return {
+      widthM: 0.145,
+      alpha: 0.94,
+      sortOrder: 50,
+      mountPreset: "leftInnerWrist",
+      coexistenceMode: "exclusiveTab",
+      customOffset: {
+        xM: 0,
+        yM: 0,
+        zM: 0,
+        pitchDeg: 0,
+        yawDeg: 0,
+        rollDeg: 0,
+      },
+      watchGesture: {
+        enabled: true,
+        showNormalAngleDeg: 55,
+        hideNormalAngleDeg: 65,
+        showGazeAngleDeg: 45,
+        hideGazeAngleDeg: 55,
+        minDistanceM: 0.15,
+        maxDistanceM: 0.85,
+      },
+      touch: {
+        hoverDepthM: 0.045,
+        pressDepthM: 0.012,
+        releaseDepthM: 0.025,
+        debounceMs: 350,
+        hapticPulseUs: 1800,
+        fingertipOffsetM: [0, 0, -0.055],
+      },
+      fontPath: null,
+      openvrDllPath: null,
+      peerDir: null,
+      extraExternalKeys: [],
+    };
+  }
+
+  /**
+   * 停止状態の既定ランタイムステータスを生成する
+   * @param config 現在設定
+   * @returns 停止中ステータスオブジェクト
+   */
+  static defaultStatus(config: VrOverlayConfig): VrOverlayStatus {
+    return {
+      running: false,
+      steamvrConnected: false,
+      backendName: IS_TAURI ? "OpenVR (停止中)" : "デスクトップ版専用",
+      visible: false,
+      isActivePeer: false,
+      activePeerId: null,
+      peers: [],
+      externalConflicts: [],
+      hoveredButtonId: null,
+      mountPreset: config.mountPreset,
+      coexistenceMode: config.coexistenceMode,
+      lastError: null,
+    };
+  }
+
+  /**
+   * localStorage から保存済みオーバーレイ設定を読み込み、不足項目を既定値で補完する
+   * @returns 補完済みオーバーレイ設定
+   */
+  static loadConfig(): VrOverlayConfig {
+    const defaults = VrOverlayService.defaultConfig();
+    try {
+      const raw = localStorage.getItem(OVERLAY_CONFIG_STORAGE_KEY);
+      if (!raw) return defaults;
+      const parsed = JSON.parse(raw) as Partial<VrOverlayConfig>;
+      return {
+        ...defaults,
+        ...parsed,
+        customOffset: {
+          ...defaults.customOffset,
+          ...(parsed.customOffset ?? {}),
+        },
+        watchGesture: {
+          ...defaults.watchGesture,
+          ...(parsed.watchGesture ?? {}),
+        },
+        touch: {
+          ...defaults.touch,
+          ...(parsed.touch ?? {}),
+        },
+        extraExternalKeys: Array.isArray(parsed.extraExternalKeys)
+          ? parsed.extraExternalKeys
+          : defaults.extraExternalKeys,
+      };
+    } catch {
+      return defaults;
+    }
+  }
+
+  /**
+   * オーバーレイ設定を localStorage へ永続化する
+   * @param config 保存する設定オブジェクト
+   */
+  static saveConfig(config: VrOverlayConfig): void {
+    try {
+      localStorage.setItem(OVERLAY_CONFIG_STORAGE_KEY, JSON.stringify(config));
+    } catch {
+      // 保存不可環境では無視
+    }
+  }
+
+  /**
+   * VR オーバーレイを開始する
+   * @param config 適用するオーバーレイ設定
+   * @returns 起動直後のランタイムステータス
+   */
+  static async start(config: VrOverlayConfig): Promise<VrOverlayStatus> {
+    if (!IS_TAURI) {
+      throw new Error(
+        "VR オーバーレイはデスクトップアプリ版でのみ利用できます",
+      );
+    }
+    return invoke<VrOverlayStatus>("start_vr_overlay", { config });
+  }
+
+  /**
+   * 稼働中の VR オーバーレイを停止する
+   * @returns 停止後のランタイムステータス
+   */
+  static async stop(): Promise<VrOverlayStatus> {
+    if (!IS_TAURI) {
+      throw new Error(
+        "VR オーバーレイはデスクトップアプリ版でのみ利用できます",
+      );
+    }
+    return invoke<VrOverlayStatus>("stop_vr_overlay");
+  }
+
+  /**
+   * 現在の VR オーバーレイ稼働状態を取得する
+   * @param fallbackConfig 非 Tauri 環境時のフォールバック用設定
+   * @returns ランタイムステータス
+   */
+  static async getStatus(
+    fallbackConfig: VrOverlayConfig = VrOverlayService.defaultConfig(),
+  ): Promise<VrOverlayStatus> {
+    if (!IS_TAURI) {
+      return VrOverlayService.defaultStatus(fallbackConfig);
+    }
+    return invoke<VrOverlayStatus>("get_vr_overlay_status");
+  }
+
+  /**
+   * VR オーバーレイの設定を更新する（稼働中は即時反映）
+   * @param config 新しいオーバーレイ設定
+   * @returns 更新後のランタイムステータス
+   */
+  static async updateConfig(config: VrOverlayConfig): Promise<VrOverlayStatus> {
+    if (!IS_TAURI) {
+      return VrOverlayService.defaultStatus(config);
+    }
+    return invoke<VrOverlayStatus>("update_vr_overlay_config", { config });
+  }
+
+  /**
+   * 車載器の最新状態を Rust 側の VR パネル描画へ同期する
+   * @param panel 同期する車載器パネル状態
+   */
+  static async syncPanel(panel: DriverVrPanelState): Promise<void> {
+    if (!IS_TAURI) return;
+    await invoke<void>("sync_vr_overlay_panel", { panel });
+  }
+
+  /**
+   * 手首パネルのライブ PNG プレビュー（Data URL）を生成する
+   * @param config 未起動時や設定変更直後に適用する設定（省略可）
+   * @returns `data:image/png;base64,...` 文字列（非 Tauri 時は空文字）
+   */
+  static async renderPreview(config?: VrOverlayConfig): Promise<string> {
+    if (!IS_TAURI) return "";
+    return invoke<string>("render_vr_overlay_preview", {
+      config: config ?? null,
+    });
+  }
+
+  /**
+   * 同一手に起動中の別アプリへアクティブタブを切り替える
+   * @param targetAppId 切替先アプリ ID
+   */
+  static async switchPeer(targetAppId: string): Promise<void> {
+    if (!IS_TAURI) return;
+    await invoke<void>("switch_vr_overlay_peer", { targetAppId });
+  }
+
+  /**
+   * VR パネルのボタン押下アクションイベントを購読する
+   * @param handler アクション受信コールバック
+   * @returns 購読解除関数
+   */
+  static async listenAction(
+    handler: (action: VrOverlayActionId) => void,
+  ): Promise<UnlistenFn> {
+    if (!IS_TAURI) return () => {};
+    return listen<string>(EVENT_VR_OVERLAY_ACTION, (event) => {
+      if (VALID_ACTIONS.has(event.payload)) {
+        handler(event.payload as VrOverlayActionId);
+      }
+    });
+  }
+
+  /**
+   * VR オーバーレイ状態更新イベントを購読する
+   * @param handler 受信コールバック
+   * @returns 購読解除関数
+   */
+  static async listenStatus(
+    handler: (status: VrOverlayStatus) => void,
+  ): Promise<UnlistenFn> {
+    if (!IS_TAURI) return () => {};
+    return listen<VrOverlayStatus>(EVENT_VR_OVERLAY_STATUS, (event) => {
+      handler(event.payload);
+    });
+  }
+
+  /**
+   * VR 側タッチ操作による設定変更イベントを購読する
+   * @param handler 受信コールバック
+   * @returns 購読解除関数
+   */
+  static async listenConfigChanged(
+    handler: (config: VrOverlayConfig) => void,
+  ): Promise<UnlistenFn> {
+    if (!IS_TAURI) return () => {};
+    return listen<VrOverlayConfig>(EVENT_VR_OVERLAY_CONFIG_CHANGED, (event) => {
+      handler(event.payload);
+    });
+  }
+
+  /**
+   * VR オーバーレイ操作エラーイベントを購読する
+   * @param handler 受信コールバック
+   * @returns 購読解除関数
+   */
+  static async listenError(
+    handler: (message: string) => void,
+  ): Promise<UnlistenFn> {
+    if (!IS_TAURI) return () => {};
+    return listen<string>(EVENT_VR_OVERLAY_ERROR, (event) => {
+      handler(event.payload);
+    });
+  }
+
+  /**
+   * 装着プリセットの日本語表示ラベルを返す
+   * @param preset 装着プリセット
+   * @returns 表示ラベル
+   */
+  static mountPresetLabel(preset: MountPreset): string {
+    switch (preset) {
+      case "leftInnerWrist":
+        return "左手首・内側";
+      case "leftForearm":
+        return "左前腕・肘寄り";
+      case "leftBackHand":
+        return "左手・甲側";
+      case "rightInnerWrist":
+        return "右手首・内側";
+    }
+  }
+
+  /**
+   * 複数アプリ共存モードの日本語表示ラベルを返す
+   * @param mode 共存モード
+   * @returns 表示ラベル
+   */
+  static coexistenceModeLabel(mode: CoexistenceMode): string {
+    return mode === "exclusiveTab" ? "タブ切替（排他）" : "肘側並列表示";
+  }
+}

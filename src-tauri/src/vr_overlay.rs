@@ -1,0 +1,566 @@
+//! Machirun Driver 向け SteamVR / OpenVR 腕時計型オーバーレイ統合モジュール。
+//!
+//! 独立クレート `toolkit-vr` を用いて、車載器のステップ進行・戻る・停留所スキップ・
+//! プリセット切替を VR 手首パネルから操作できるようにし、
+//! フロントエンド向けのライブ PNG プレビュー描画および安全なライフサイクル停止を担う。
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use serde::{Deserialize, Serialize};
+use std::sync::{Mutex, OnceLock};
+use tauri::{AppHandle, Emitter};
+use toolkit_vr::{
+    AppIdentity, BadgeTone, ButtonStyle, OverlayButton, OverlayConfig, OverlayEvent,
+    OverlayRuntimeStatus, PanelSpec, StatusBadge, VrOverlayHandle, VrOverlayManager,
+};
+
+/// VR オーバーレイのボタン押下アクションをフロントエンドへ通知するイベント名
+pub const EVENT_VR_OVERLAY_ACTION: &str = "machirun://vr-overlay-action";
+
+/// VR オーバーレイのランタイム状態変化時に送出するイベント名
+pub const EVENT_VR_OVERLAY_STATUS: &str = "machirun://vr-overlay-status";
+
+/// VR 側タッチ操作（装着位置・共存モード切替等）で設定が変わった際に送出するイベント名
+pub const EVENT_VR_OVERLAY_CONFIG_CHANGED: &str = "machirun://vr-overlay-config-changed";
+
+/// VR オーバーレイ操作中にエラーが発生した際に送出するイベント名
+pub const EVENT_VR_OVERLAY_ERROR: &str = "machirun://vr-overlay-error";
+
+/// VR パネルボタン ID：次へ進む
+pub const BTN_STEP_NEXT: &str = "step_next";
+
+/// VR パネルボタン ID：前へ戻る
+pub const BTN_STEP_PREV: &str = "step_prev";
+
+/// VR パネルボタン ID：停留所スキップ
+pub const BTN_SKIP_STOP: &str = "skip_stop";
+
+/// VR パネルボタン ID：プリセット切替
+pub const BTN_CYCLE_PRESET: &str = "cycle_preset";
+
+/// フロントエンドから同期される車載器パネル表示用の状態スナップショット
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriverVrPanelState {
+    /// 現在アクティブなプリセット名
+    pub preset_name: String,
+    /// 現在選択中の停留所名
+    pub stop_name: String,
+    /// 現在の停留所インデックス（0始まり）
+    pub stop_index: usize,
+    /// 対象便の総停留所数
+    pub total_stops: usize,
+    /// 現在のアクションステップインデックス（-1 は運行準備中）
+    pub action_index: i32,
+    /// 総アクションステップ数
+    pub total_actions: usize,
+    /// 現在のステップラベル
+    pub current_step_label: String,
+    /// 次のステップラベル
+    pub next_step_label: String,
+    /// 停留所スキップ先の停留所名
+    pub next_skip_stop_name: String,
+    /// 次へ進むボタンが操作可能か
+    pub can_advance: bool,
+    /// 前へ戻るボタンが操作可能か
+    pub can_retreat: bool,
+    /// 停留所スキップボタンが操作可能か
+    pub can_skip_stop: bool,
+    /// プリセット切替ボタンが操作可能か
+    pub can_cycle_preset: bool,
+    /// 未保存の変更が存在するか
+    pub is_dirty: bool,
+    /// RTMP 直接配信が稼働中か
+    pub is_streaming: bool,
+    /// マイク割り込み放送が有効か
+    pub is_mic_active: bool,
+    /// マイク割り込み放送がターゲットへ接続済みか
+    pub is_mic_connected: bool,
+    /// 読み込み済みプリセット数
+    pub loaded_preset_count: usize,
+    /// 現在車載器ビューを表示中か
+    pub in_driver_view: bool,
+}
+
+impl Default for DriverVrPanelState {
+    fn default() -> Self {
+        Self {
+            preset_name: String::new(),
+            stop_name: String::new(),
+            stop_index: 0,
+            total_stops: 0,
+            action_index: -1,
+            total_actions: 0,
+            current_step_label: String::new(),
+            next_step_label: String::new(),
+            next_skip_stop_name: String::new(),
+            can_advance: false,
+            can_retreat: false,
+            can_skip_stop: false,
+            can_cycle_preset: false,
+            is_dirty: false,
+            is_streaming: false,
+            is_mic_active: false,
+            is_mic_connected: false,
+            loaded_preset_count: 0,
+            in_driver_view: true,
+        }
+    }
+}
+
+/// Machirun Driver 固有のアプリ識別情報（同一手の他アプリとの競合タブ表示にも使用）
+pub fn driver_identity() -> AppIdentity {
+    AppIdentity {
+        app_id: "machirun-driver".to_string(),
+        display_name: "Machirun Driver".to_string(),
+        short_label: "Driver".to_string(),
+        accent_hex: "#106f10".to_string(),
+    }
+}
+
+/// 車載器の同期状態から `toolkit-vr` 用の手首パネル定義を構築する
+pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec {
+    let subtitle = if panel.preset_name.trim().is_empty() {
+        "プリセット未読込".to_string()
+    } else {
+        panel.preset_name.clone()
+    };
+
+    let (progress_value, progress_tone) = if panel.total_stops > 0 {
+        let current_no = (panel.stop_index + 1).min(panel.total_stops);
+        (
+            format!("{current_no} / {}", panel.total_stops),
+            BadgeTone::Info,
+        )
+    } else {
+        ("--".to_string(), BadgeTone::Neutral)
+    };
+
+    let (stop_value, stop_tone) = if !panel.stop_name.trim().is_empty() {
+        (panel.stop_name.clone(), BadgeTone::Success)
+    } else {
+        ("運行便なし".to_string(), BadgeTone::Neutral)
+    };
+
+    let (preset_value, preset_tone) = if panel.preset_name.trim().is_empty() {
+        ("未読込".to_string(), BadgeTone::Neutral)
+    } else if panel.is_dirty {
+        (format!("{}*", panel.preset_name), BadgeTone::Warning)
+    } else {
+        (panel.preset_name.clone(), BadgeTone::Neutral)
+    };
+
+    let (broadcast_value, broadcast_tone) = match (
+        panel.is_streaming,
+        panel.is_mic_active,
+        panel.is_mic_connected,
+    ) {
+        (true, true, _) => ("配信 + マイク", BadgeTone::Success),
+        (true, false, _) => ("RTMP 配信中", BadgeTone::Success),
+        (false, true, true) => ("マイク稼働中", BadgeTone::Success),
+        (false, true, false) => ("マイク待機中", BadgeTone::Warning),
+        (false, false, _) => ("オフライン", BadgeTone::Neutral),
+    };
+
+    let badges = vec![
+        StatusBadge {
+            label: "停留所進捗".to_string(),
+            value: progress_value,
+            tone: progress_tone,
+        },
+        StatusBadge {
+            label: "現在停留所".to_string(),
+            value: stop_value,
+            tone: stop_tone,
+        },
+        StatusBadge {
+            label: "プリセット".to_string(),
+            value: preset_value,
+            tone: preset_tone,
+        },
+        StatusBadge {
+            label: "配信 / マイク".to_string(),
+            value: broadcast_value.to_string(),
+            tone: broadcast_tone,
+        },
+    ];
+
+    let next_sub = if !panel.can_advance {
+        if panel.total_actions == 0 {
+            "運行データ未読込".to_string()
+        } else {
+            "終点ステップに到達".to_string()
+        }
+    } else if panel.action_index < 0 {
+        "運行開始".to_string()
+    } else if !panel.next_step_label.trim().is_empty() {
+        panel.next_step_label.clone()
+    } else {
+        "次のステップを実行".to_string()
+    };
+
+    let prev_sub = if !panel.can_retreat {
+        "運行準備中（これ以上戻れません）".to_string()
+    } else if panel.action_index == 0 {
+        "運行準備中へ戻る（無音）".to_string()
+    } else {
+        "1つ前のステップへ戻る（無音）".to_string()
+    };
+
+    let skip_sub = if panel.can_skip_stop && !panel.next_skip_stop_name.trim().is_empty() {
+        format!("次停留所: {}（無音）", panel.next_skip_stop_name)
+    } else {
+        "スキップ可能な次停留所なし".to_string()
+    };
+
+    let cycle_enabled = panel.can_cycle_preset && !panel.is_dirty && panel.in_driver_view;
+    let cycle_sub = if panel.is_dirty {
+        "未保存の変更あり（切替抑止）".to_string()
+    } else if !panel.in_driver_view {
+        "車載器画面表示時のみ有効".to_string()
+    } else if panel.loaded_preset_count <= 1 {
+        "切替可能な他プリセットなし".to_string()
+    } else {
+        format!("読込済み {} 件を循環切替", panel.loaded_preset_count)
+    };
+
+    let buttons = vec![
+        OverlayButton {
+            id: BTN_STEP_NEXT.to_string(),
+            label: "次へ進む ▶".to_string(),
+            sub_label: Some(next_sub),
+            style: ButtonStyle::Primary,
+            active: false,
+            enabled: panel.can_advance,
+        },
+        OverlayButton {
+            id: BTN_STEP_PREV.to_string(),
+            label: "◀ 前へ戻る".to_string(),
+            sub_label: Some(prev_sub),
+            style: ButtonStyle::Secondary,
+            active: false,
+            enabled: panel.can_retreat,
+        },
+        OverlayButton {
+            id: BTN_SKIP_STOP.to_string(),
+            label: "停留所スキップ ⏭".to_string(),
+            sub_label: Some(skip_sub),
+            style: ButtonStyle::Warning,
+            active: false,
+            enabled: panel.can_skip_stop,
+        },
+        OverlayButton {
+            id: BTN_CYCLE_PRESET.to_string(),
+            label: "プリセット切替".to_string(),
+            sub_label: Some(cycle_sub),
+            style: ButtonStyle::Secondary,
+            active: false,
+            enabled: cycle_enabled,
+        },
+    ];
+
+    let footer_note = if panel.total_actions == 0 {
+        Some("プリセットを読み込むと操作可能になります".to_string())
+    } else if panel.action_index < 0 {
+        Some(format!("運行準備中 (0 / {})", panel.total_actions))
+    } else {
+        Some(format!(
+            "Step {}/{}: {}",
+            panel.action_index + 1,
+            panel.total_actions,
+            panel.current_step_label
+        ))
+    };
+
+    PanelSpec {
+        title: "Machirun Driver".to_string(),
+        subtitle,
+        accent_hex: "#106f10".to_string(),
+        badges,
+        buttons,
+        footer_note,
+    }
+}
+
+/// グローバルに保持する VR オーバーレイ管理状態
+struct VrOverlayService {
+    config: OverlayConfig,
+    panel_state: DriverVrPanelState,
+    handle: Option<VrOverlayHandle>,
+}
+
+impl VrOverlayService {
+    fn new() -> Self {
+        Self {
+            config: OverlayConfig::default(),
+            panel_state: DriverVrPanelState::default(),
+            handle: None,
+        }
+    }
+
+    fn status(&self) -> OverlayRuntimeStatus {
+        if let Some(handle) = &self.handle {
+            return handle.status();
+        }
+        OverlayRuntimeStatus {
+            running: false,
+            steamvr_connected: false,
+            backend_name: "OpenVR (停止中)".to_string(),
+            visible: false,
+            is_active_peer: false,
+            active_peer_id: None,
+            peers: Vec::new(),
+            external_conflicts: Vec::new(),
+            hovered_button_id: None,
+            mount_preset: self.config.mount_preset,
+            coexistence_mode: self.config.coexistence_mode,
+            last_error: None,
+        }
+    }
+
+    fn take_handle(&mut self) -> Option<VrOverlayHandle> {
+        self.handle.take()
+    }
+
+    fn set_running(&mut self, config: OverlayConfig, handle: VrOverlayHandle) {
+        self.config = config;
+        self.handle = Some(handle);
+    }
+
+    fn update_panel_if_running(&self, spec: PanelSpec) {
+        if let Some(handle) = &self.handle {
+            let _ = handle.update_panel(spec);
+        }
+    }
+
+    fn render_preview_png(
+        &self,
+        config_override: Option<OverlayConfig>,
+    ) -> Result<Vec<u8>, String> {
+        if config_override.is_none()
+            && let Some(handle) = &self.handle
+        {
+            return handle.render_preview_png().map_err(|e| e.to_string());
+        }
+        let cfg = config_override.unwrap_or_else(|| self.config.clone());
+        let spec = build_driver_panel(&self.panel_state);
+        VrOverlayManager::render_static_preview(&spec, &cfg).map_err(|e| e.to_string())
+    }
+}
+
+static VR_OVERLAY_SERVICE: OnceLock<Mutex<VrOverlayService>> = OnceLock::new();
+
+fn service() -> &'static Mutex<VrOverlayService> {
+    VR_OVERLAY_SERVICE.get_or_init(|| Mutex::new(VrOverlayService::new()))
+}
+
+fn lock_service() -> Result<std::sync::MutexGuard<'static, VrOverlayService>, String> {
+    service()
+        .lock()
+        .map_err(|_| "VR オーバーレイ状態のロック取得に失敗しました".to_string())
+}
+
+/// PNG バイト列をフロントエンド `<img>` で直接表示できる Data URL へ変換する
+fn encode_png_data_url(png_bytes: &[u8]) -> String {
+    let b64 = BASE64_STANDARD.encode(png_bytes);
+    format!("data:image/png;base64,{b64}")
+}
+
+/// アプリ終了時・アップデート適用前に VR オーバーレイを確実に停止しスレッドとピア登録を解放する
+pub fn stop_internal() {
+    let prev = service()
+        .lock()
+        .ok()
+        .and_then(|mut guard| guard.take_handle());
+    drop(prev);
+}
+
+/// `toolkit-vr` ワーカースレッドからのイベントをフロントエンドへ安全に中継する
+fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
+    match event {
+        OverlayEvent::StatusChanged(status) => {
+            let _ = app.emit(EVENT_VR_OVERLAY_STATUS, status);
+        }
+        OverlayEvent::MountPresetChanged { preset } => {
+            let app_clone = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Ok(mut guard) = service().lock() {
+                    guard.config.mount_preset = preset;
+                    let cfg = guard.config.clone();
+                    drop(guard);
+                    let _ = app_clone.emit(EVENT_VR_OVERLAY_CONFIG_CHANGED, cfg);
+                }
+            });
+        }
+        OverlayEvent::CoexistenceModeChanged { mode } => {
+            let app_clone = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Ok(mut guard) = service().lock() {
+                    guard.config.coexistence_mode = mode;
+                    let cfg = guard.config.clone();
+                    drop(guard);
+                    let _ = app_clone.emit(EVENT_VR_OVERLAY_CONFIG_CHANGED, cfg);
+                }
+            });
+        }
+        OverlayEvent::ActivePeerChanged { .. } => {}
+        OverlayEvent::ButtonPressed { button_id } => {
+            if let Err(err) = app.emit(EVENT_VR_OVERLAY_ACTION, button_id) {
+                let _ = app.emit(EVENT_VR_OVERLAY_ERROR, err.to_string());
+            }
+        }
+    }
+}
+
+/// SteamVR / OpenVR 腕時計型オーバーレイを開始する Tauri コマンド
+#[tauri::command]
+pub fn start_vr_overlay(
+    app: AppHandle,
+    config: OverlayConfig,
+) -> Result<OverlayRuntimeStatus, String> {
+    // 既に稼働中ならロック外で旧スレッドを安全に終了させる
+    let (prev, initial_panel) = {
+        let mut guard = lock_service()?;
+        let prev = guard.take_handle();
+        let spec = build_driver_panel(&guard.panel_state);
+        (prev, spec)
+    };
+    drop(prev);
+
+    let identity = driver_identity();
+    let app_for_cb = app.clone();
+    let handle = VrOverlayManager::start(identity, initial_panel, config.clone(), move |event| {
+        handle_overlay_event(&app_for_cb, event);
+    })
+    .map_err(|e| e.to_string())?;
+
+    let status = {
+        let mut guard = lock_service()?;
+        guard.set_running(config, handle);
+        guard.status()
+    };
+
+    let _ = app.emit(EVENT_VR_OVERLAY_STATUS, status.clone());
+    Ok(status)
+}
+
+/// 稼働中の VR オーバーレイを停止する Tauri コマンド
+#[tauri::command]
+pub fn stop_vr_overlay(app: AppHandle) -> Result<OverlayRuntimeStatus, String> {
+    let prev = {
+        let mut guard = lock_service()?;
+        guard.take_handle()
+    };
+    drop(prev);
+
+    let status = lock_service()?.status();
+    let _ = app.emit(EVENT_VR_OVERLAY_STATUS, status.clone());
+    Ok(status)
+}
+
+/// VR オーバーレイの動作設定を更新する Tauri コマンド（稼働中は即時反映）
+#[tauri::command]
+pub fn update_vr_overlay_config(config: OverlayConfig) -> Result<OverlayRuntimeStatus, String> {
+    let mut guard = lock_service()?;
+    guard.config = config.clone();
+    if let Some(handle) = &guard.handle {
+        handle.update_config(config).map_err(|e| e.to_string())?;
+    }
+    Ok(guard.status())
+}
+
+/// 車載器の最新状態を VR パネルへ同期する Tauri コマンド
+#[tauri::command]
+pub fn sync_vr_overlay_panel(panel: DriverVrPanelState) -> Result<(), String> {
+    let spec = build_driver_panel(&panel);
+    let mut guard = lock_service()?;
+    guard.panel_state = panel;
+    guard.update_panel_if_running(spec);
+    Ok(())
+}
+
+/// 現在の VR オーバーレイ稼働状態を取得する Tauri コマンド
+#[tauri::command]
+pub fn get_vr_overlay_status() -> Result<OverlayRuntimeStatus, String> {
+    Ok(lock_service()?.status())
+}
+
+/// 手首パネルの現在表示を PNG Data URL としてレンダリングして返す Tauri コマンド
+#[tauri::command]
+pub fn render_vr_overlay_preview(config: Option<OverlayConfig>) -> Result<String, String> {
+    let png_bytes = lock_service()?.render_preview_png(config)?;
+    Ok(encode_png_data_url(&png_bytes))
+}
+
+/// 同一手に競合する他アプリとのアクティブタブを切り替える Tauri コマンド
+#[tauri::command]
+pub fn switch_vr_overlay_peer(target_app_id: String) -> Result<(), String> {
+    let guard = lock_service()?;
+    let Some(handle) = &guard.handle else {
+        return Err("VR オーバーレイが起動していません".to_string());
+    };
+    handle
+        .switch_active_peer(target_app_id)
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identity_matches_driver_spec() {
+        let id = driver_identity();
+        assert_eq!(id.app_id, "machirun-driver");
+        assert_eq!(id.display_name, "Machirun Driver");
+        assert_eq!(id.short_label, "Driver");
+        assert_eq!(id.accent_hex, "#106f10");
+    }
+
+    #[test]
+    fn builds_four_buttons_and_disables_cycle_preset_when_dirty() {
+        let mut state = DriverVrPanelState {
+            preset_name: "町林循環線".to_string(),
+            stop_name: "市役所前".to_string(),
+            stop_index: 1,
+            total_stops: 5,
+            action_index: 3,
+            total_actions: 12,
+            current_step_label: "市役所前 - 到着".to_string(),
+            next_step_label: "市役所前 - 発車".to_string(),
+            next_skip_stop_name: "中央公園".to_string(),
+            can_advance: true,
+            can_retreat: true,
+            can_skip_stop: true,
+            can_cycle_preset: true,
+            is_dirty: false,
+            is_streaming: true,
+            is_mic_active: false,
+            is_mic_connected: false,
+            loaded_preset_count: 3,
+            in_driver_view: true,
+        };
+
+        let panel = build_driver_panel(&state);
+        assert_eq!(panel.buttons.len(), 4);
+        assert_eq!(panel.buttons[0].id, BTN_STEP_NEXT);
+        assert_eq!(panel.buttons[1].id, BTN_STEP_PREV);
+        assert_eq!(panel.buttons[2].id, BTN_SKIP_STOP);
+        assert_eq!(panel.buttons[3].id, BTN_CYCLE_PRESET);
+        assert!(panel.buttons[3].enabled);
+
+        // 未保存変更時はプリセット切替ボタンを必ず無効化する
+        state.is_dirty = true;
+        let dirty_panel = build_driver_panel(&state);
+        assert!(!dirty_panel.buttons[3].enabled);
+    }
+
+    #[test]
+    fn renders_static_preview_png_offline() {
+        let spec = build_driver_panel(&DriverVrPanelState::default());
+        let png = VrOverlayManager::render_static_preview(&spec, &OverlayConfig::default())
+            .expect("static preview should render");
+        // PNG マジックヘッダを検証
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+    }
+}

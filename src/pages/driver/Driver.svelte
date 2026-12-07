@@ -14,6 +14,7 @@
     DriverState,
     type DriverViewMode,
   } from "../../states/driverState.svelte";
+  import { VrOverlayState } from "../../states/vrOverlayState.svelte";
   import { WindowState } from "../../states/windowState.svelte";
   import EditorView from "../../views/Editor.svelte";
   import InfoView from "../../views/Info.svelte";
@@ -29,6 +30,27 @@
 
   /** アプリケーション状態 */
   const driver = new DriverState();
+
+  /** VR 手首オーバーレイ状態 */
+  const vrOverlay = new VrOverlayState({
+    onNotice: (message) => driver.showNotice(message),
+    onAction: (action) => {
+      switch (action) {
+        case "step_next":
+          driver.advanceStep();
+          break;
+        case "step_prev":
+          driver.retreatStep();
+          break;
+        case "skip_stop":
+          driver.skipToNextStop();
+          break;
+        case "cycle_preset":
+          driver.cyclePreset();
+          break;
+      }
+    },
+  });
 
   /** 機能選択ドロップダウンの選択肢 */
   const viewOptions: { value: DriverViewMode; label: string }[] = [
@@ -83,12 +105,18 @@
     ArchiveService.syncUnsavedState(driver.isDirty);
   });
 
+  $effect(() => {
+    vrOverlay.syncPanel(driver.vrPanelState);
+  });
+
   onMount(() => {
     const cleanupWin = win.mount();
     const cleanupDriver = driver.mount();
+    const cleanupVrOverlay = vrOverlay.mount();
     return () => {
       cleanupWin();
       cleanupDriver();
+      cleanupVrOverlay();
     };
   });
 
@@ -267,6 +295,15 @@
   </button>
   <button
     type="button"
+    class={vrOverlay.headerBadge.buttonClass}
+    aria-label={vrOverlay.headerBadge.tooltip}
+    onclick={() => driver.handleViewChange("info")}
+    title={vrOverlay.headerBadge.tooltip}
+  >
+    <i>{vrOverlay.headerBadge.icon}</i>
+  </button>
+  <button
+    type="button"
     class="border circle"
     aria-label={driver.isMuted ? "ミュート解除" : "ミュート"}
     onclick={() => driver.toggleMute()}
@@ -351,6 +388,28 @@
         void driver.handleSaveMicInjectSettings(reconnect)}
       onupdatemicinjectvolumes={() => driver.handleUpdateMicInjectVolumes()}
       onplaymicinjecttesttone={() => void driver.handlePlayMicInjectTestTone()}
+      bind:vrOverlayConfig={vrOverlay.config}
+      bind:vrOpenvrDllPathInput={vrOverlay.openvrDllPathInput}
+      vrOverlayStatus={vrOverlay.status}
+      vrPreviewDataUrl={vrOverlay.previewDataUrl}
+      isVrOverlayAvailable={vrOverlay.isAvailable}
+      isVrOverlayBusy={vrOverlay.isBusy}
+      isVrRenderingPreview={vrOverlay.isRenderingPreview}
+      isVrOverlayRunning={vrOverlay.isRunning}
+      isSteamVrConnected={vrOverlay.isSteamVrConnected}
+      vrStatusBadgeLabel={vrOverlay.statusBadgeLabel}
+      hasVrExternalConflicts={vrOverlay.hasExternalConflicts}
+      ontogglevroverlay={() => void vrOverlay.handleToggleRunning()}
+      onselectvrmountpreset={(preset) =>
+        void vrOverlay.handleSelectMountPreset(preset)}
+      onselectvrcoexistencemode={(mode) =>
+        void vrOverlay.handleSelectCoexistenceMode(mode)}
+      ontogglevrwatchgesture={(enabled) =>
+        void vrOverlay.handleToggleWatchGesture(enabled)}
+      onapplyvroverlayconfig={() => void vrOverlay.handleApplyConfig()}
+      onresetvroffset={() => void vrOverlay.handleResetOffset()}
+      onswitchvrpeer={(appId) => void vrOverlay.handleSwitchPeer(appId)}
+      onrefreshvrpreview={() => void vrOverlay.handleRefreshPreview()}
       onupdate={() => driver.handleApplyUpdate()}
       isUpdating={driver.isUpdating}
       updateProgress={driver.updateProgress}

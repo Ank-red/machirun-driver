@@ -3,17 +3,23 @@
 
   import Dropdown from "../components/Dropdown.svelte";
   import MicInjectCard from "../components/MicInjectCard.svelte";
+  import VrOverlayCard from "../components/VrOverlayCard.svelte";
   import { MicInjectService } from "../core/micInject";
   import { StreamService } from "../core/stream";
   import type {
     AvailableUpdateInfo,
+    CoexistenceMode,
     MicInjectDeviceOption,
     MicInjectSettings,
     MicInjectStatus,
+    MountPreset,
     StreamSettings,
     StreamStatus,
     UpdateProgressEvent,
+    VrOverlayConfig,
+    VrOverlayStatus,
   } from "../core/types";
+  import { VrOverlayService } from "../core/vrOverlay";
   import { InfoState } from "../states/infoState.svelte";
 
   // --- Props ---
@@ -35,6 +41,19 @@
     micInjectTargets = [],
     isTogglingMicInject = false,
     isRefreshingMicInject = false,
+    vrOverlayConfig = $bindable<VrOverlayConfig>(VrOverlayService.loadConfig()),
+    vrOpenvrDllPathInput = $bindable(""),
+    vrOverlayStatus = VrOverlayService.defaultStatus(
+      VrOverlayService.loadConfig(),
+    ),
+    vrPreviewDataUrl = "",
+    isVrOverlayAvailable = true,
+    isVrOverlayBusy = false,
+    isVrRenderingPreview = false,
+    isVrOverlayRunning = false,
+    isSteamVrConnected = false,
+    vrStatusBadgeLabel = "停止中",
+    hasVrExternalConflicts = false,
     isUpdating = false,
     updateProgress = 0,
     updateProgressEvent = null,
@@ -45,6 +64,14 @@
     onsavemicinjectsettings,
     onupdatemicinjectvolumes,
     onplaymicinjecttesttone,
+    ontogglevroverlay,
+    onselectvrmountpreset,
+    onselectvrcoexistencemode,
+    ontogglevrwatchgesture,
+    onapplyvroverlayconfig,
+    onresetvroffset,
+    onswitchvrpeer,
+    onrefreshvrpreview,
     onupdate,
   }: {
     availableUpdate?: AvailableUpdateInfo | null;
@@ -56,6 +83,17 @@
     micInjectTargets?: MicInjectDeviceOption[];
     isTogglingMicInject?: boolean;
     isRefreshingMicInject?: boolean;
+    vrOverlayConfig?: VrOverlayConfig;
+    vrOpenvrDllPathInput?: string;
+    vrOverlayStatus?: VrOverlayStatus;
+    vrPreviewDataUrl?: string;
+    isVrOverlayAvailable?: boolean;
+    isVrOverlayBusy?: boolean;
+    isVrRenderingPreview?: boolean;
+    isVrOverlayRunning?: boolean;
+    isSteamVrConnected?: boolean;
+    vrStatusBadgeLabel?: string;
+    hasVrExternalConflicts?: boolean;
     isUpdating?: boolean;
     updateProgress?: number;
     updateProgressEvent?: UpdateProgressEvent | null;
@@ -66,6 +104,14 @@
     onsavemicinjectsettings?: (reconnectIfActive?: boolean) => void;
     onupdatemicinjectvolumes?: () => void;
     onplaymicinjecttesttone?: () => void;
+    ontogglevroverlay?: () => void;
+    onselectvrmountpreset?: (preset: MountPreset) => void;
+    onselectvrcoexistencemode?: (mode: CoexistenceMode) => void;
+    ontogglevrwatchgesture?: (enabled: boolean) => void;
+    onapplyvroverlayconfig?: () => void;
+    onresetvroffset?: () => void;
+    onswitchvrpeer?: (appId: string) => void;
+    onrefreshvrpreview?: () => void;
     onupdate?: () => void;
   } = $props();
 
@@ -391,7 +437,30 @@
     onopenurl={(url) => void state.openExternalUrl(url)}
   />
 
-  <!-- 5. ライセンス & サードパーティ帰属カード -->
+  <!-- 5. VR 手首オーバーレイカード -->
+  <VrOverlayCard
+    bind:config={vrOverlayConfig}
+    bind:openvrDllPathInput={vrOpenvrDllPathInput}
+    status={vrOverlayStatus}
+    previewDataUrl={vrPreviewDataUrl}
+    isAvailable={isVrOverlayAvailable}
+    isBusy={isVrOverlayBusy}
+    isRenderingPreview={isVrRenderingPreview}
+    isRunning={isVrOverlayRunning}
+    {isSteamVrConnected}
+    statusBadgeLabel={vrStatusBadgeLabel}
+    hasExternalConflicts={hasVrExternalConflicts}
+    ontogglerunning={ontogglevroverlay}
+    onselectmountpreset={onselectvrmountpreset}
+    onselectcoexistencemode={onselectvrcoexistencemode}
+    ontogglewatchgesture={ontogglevrwatchgesture}
+    onapplyconfig={onapplyvroverlayconfig}
+    onresetoffset={onresetvroffset}
+    onswitchpeer={onswitchvrpeer}
+    onrefreshpreview={onrefreshvrpreview}
+  />
+
+  <!-- 6. ライセンス & サードパーティ帰属カード -->
   <article class="border round info-card">
     <h6 class="no-margin section-heading">
       <i>gavel</i>

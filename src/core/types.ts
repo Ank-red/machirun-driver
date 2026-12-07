@@ -341,3 +341,168 @@ export interface MicInjectStatus {
   ffmpegAvailable: boolean;
   lastError: string;
 }
+
+// --- VR Overlay Types (toolkit-vr クレートおよび Rust vr_overlay.rs と 1:1 対応) ---
+
+/** オーバーレイ装着対象の手 */
+export type HandSide = "left" | "right";
+
+/** 外部オーバーレイ（OVR Toolkit / XSOverlay / VRCX 等）との干渉回避用マウントプリセット */
+export type MountPreset =
+  "leftInnerWrist" | "leftForearm" | "leftBackHand" | "rightInnerWrist";
+
+/** 同一手に複数対応アプリが起動した際の競合調停モード */
+export type CoexistenceMode = "exclusiveTab" | "stackedOffset";
+
+/** マウント位置・角度の微調整オフセット */
+export interface VrCustomOffset {
+  /** パネルローカル X オフセット [m] */
+  xM: number;
+  /** パネルローカル Y オフセット [m] */
+  yM: number;
+  /** パネルローカル Z オフセット [m] */
+  zM: number;
+  /** X 軸回転オフセット [deg] */
+  pitchDeg: number;
+  /** Y 軸回転オフセット [deg] */
+  yawDeg: number;
+  /** Z 軸回転オフセット [deg] */
+  rollDeg: number;
+}
+
+/** 腕時計チラ見ジェスチャー判定パラメータ */
+export interface VrWatchGestureConfig {
+  /** ジェスチャー連動表示を有効にする（false の場合は常時表示） */
+  enabled: boolean;
+  /** 表示を開始するパネル法線〜HMD 間角度の上限 [deg] */
+  showNormalAngleDeg: number;
+  /** 非表示に戻すパネル法線〜HMD 間角度のしきい値 [deg] */
+  hideNormalAngleDeg: number;
+  /** 表示を開始する HMD 視線〜パネル間角度の上限 [deg] */
+  showGazeAngleDeg: number;
+  /** 非表示に戻す HMD 視線〜パネル間角度のしきい値 [deg] */
+  hideGazeAngleDeg: number;
+  /** 有効な最小距離 [m] */
+  minDistanceM: number;
+  /** 有効な最大距離 [m] */
+  maxDistanceM: number;
+}
+
+/** 反対側コントローラ先端による物理タッチ判定パラメータ */
+export interface VrTouchConfig {
+  /** ホバー状態に入るパネル前面距離 [m] */
+  hoverDepthM: number;
+  /** 押下イベントを発火するパネル前面距離 [m] */
+  pressDepthM: number;
+  /** 押下ラッチを解除する離脱距離 [m] */
+  releaseDepthM: number;
+  /** 連続押下を防ぐデバウンス時間 [ms] */
+  debounceMs: number;
+  /** 押下時のコントローラ振動パルス時間 [us] */
+  hapticPulseUs: number;
+  /** 反対側コントローラ基準の仮想指先オフセット [m] (X, Y, Z) */
+  fingertipOffsetM: [number, number, number];
+}
+
+/** VR オーバーレイ動作設定 */
+export interface VrOverlayConfig {
+  /** パネル横幅 [m] */
+  widthM: number;
+  /** パネル不透明度 (0.1..=1.0) */
+  alpha: number;
+  /** OpenVR 描画優先度 */
+  sortOrder: number;
+  /** 装着プリセット */
+  mountPreset: MountPreset;
+  /** 複数対応アプリ共存モード */
+  coexistenceMode: CoexistenceMode;
+  /** 装着位置・角度の微調整 */
+  customOffset: VrCustomOffset;
+  /** 腕時計チラ見ジェスチャー設定 */
+  watchGesture: VrWatchGestureConfig;
+  /** 物理タッチ判定設定 */
+  touch: VrTouchConfig;
+  /** 任意のカスタムフォントファイルパス（未指定時は同梱フォント） */
+  fontPath: string | null;
+  /** 任意の openvr_api.dll 明示パス（未指定時は自動検出） */
+  openvrDllPath: string | null;
+  /** ピア調停ファイルの保存先オーバーライド */
+  peerDir: string | null;
+  /** 追加で干渉検知したい外部 OpenVR オーバーレイキー一覧 */
+  extraExternalKeys: string[];
+}
+
+/** 共有レジストリ上で検出された同一手の対応ピア情報 */
+export interface VrOverlayPeerInfo {
+  /** アプリ ID */
+  appId: string;
+  /** 正式表示名 */
+  displayName: string;
+  /** タブ用短縮ラベル */
+  shortLabel: string;
+  /** アクセント色 (#RRGGBB) */
+  accentHex: string;
+  /** 装着中の手 */
+  hand: HandSide;
+  /** 現在のマウントプリセット */
+  mountPreset: MountPreset;
+  /** プロセス ID */
+  pid: number;
+  /** 最終ハートビート UNIX 時刻 [ms] */
+  updatedAtMs: number;
+}
+
+/** VR オーバーレイの現在ランタイム状態スナップショット */
+export interface VrOverlayStatus {
+  /** マネージャ稼働中かどうか */
+  running: boolean;
+  /** SteamVR / OpenVR に接続中かどうか */
+  steamvrConnected: boolean;
+  /** 使用中バックエンド名 */
+  backendName: string;
+  /** 現在 VR 空間上で可視状態かどうか */
+  visible: boolean;
+  /** 同一手ピア群の中でアクティブかどうか */
+  isActivePeer: boolean;
+  /** 現在のアクティブピア ID */
+  activePeerId: string | null;
+  /** 同一手上で検出されている対応ピア一覧 */
+  peers: VrOverlayPeerInfo[];
+  /** FindOverlay で検出された外部オーバーレイ名一覧 */
+  externalConflicts: string[];
+  /** 現在ホバー中のボタン ID */
+  hoveredButtonId: string | null;
+  /** 現在の装着プリセット */
+  mountPreset: MountPreset;
+  /** 現在の共存モード */
+  coexistenceMode: CoexistenceMode;
+  /** 直近のエラー・接続待ち理由 */
+  lastError: string | null;
+}
+
+/** VR オーバーレイパネルから送出される操作アクション ID */
+export type VrOverlayActionId =
+  "step_next" | "step_prev" | "skip_stop" | "cycle_preset";
+
+/** フロントエンドから Rust 側の VR パネル描画へ同期する車載器状態 */
+export interface DriverVrPanelState {
+  presetName: string;
+  stopName: string;
+  stopIndex: number;
+  totalStops: number;
+  actionIndex: number;
+  totalActions: number;
+  currentStepLabel: string;
+  nextStepLabel: string;
+  nextSkipStopName: string;
+  canAdvance: boolean;
+  canRetreat: boolean;
+  canSkipStop: boolean;
+  canCyclePreset: boolean;
+  isDirty: boolean;
+  isStreaming: boolean;
+  isMicActive: boolean;
+  isMicConnected: boolean;
+  loadedPresetCount: number;
+  inDriverView: boolean;
+}

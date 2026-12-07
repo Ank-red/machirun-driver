@@ -1,0 +1,649 @@
+<script lang="ts">
+  // --- Imports ---
+
+  import type {
+    CoexistenceMode,
+    MountPreset,
+    VrOverlayConfig,
+    VrOverlayStatus,
+  } from "../core/types";
+
+  // --- Constants ---
+
+  const MOUNT_PRESET_OPTIONS: {
+    id: MountPreset;
+    label: string;
+    hint: string;
+  }[] = [
+    { id: "leftInnerWrist", label: "左手首・内側", hint: "標準腕時計スタイル" },
+    {
+      id: "leftForearm",
+      label: "左前腕・肘寄り",
+      hint: "外部ツールから退避",
+    },
+    { id: "leftBackHand", label: "左手・甲側", hint: "手の甲に配置" },
+    {
+      id: "rightInnerWrist",
+      label: "右手首・内側",
+      hint: "左手でタッチ操作",
+    },
+  ];
+
+  // --- Props ---
+
+  let {
+    config = $bindable(),
+    openvrDllPathInput = $bindable(""),
+    status,
+    previewDataUrl = "",
+    isAvailable = true,
+    isBusy = false,
+    isRenderingPreview = false,
+    isRunning = false,
+    isSteamVrConnected = false,
+    statusBadgeLabel = "停止中",
+    hasExternalConflicts = false,
+    ontogglerunning,
+    onselectmountpreset,
+    onselectcoexistencemode,
+    ontogglewatchgesture,
+    onapplyconfig,
+    onresetoffset,
+    onswitchpeer,
+    onrefreshpreview,
+  }: {
+    config: VrOverlayConfig;
+    openvrDllPathInput: string;
+    status: VrOverlayStatus;
+    previewDataUrl?: string;
+    isAvailable?: boolean;
+    isBusy?: boolean;
+    isRenderingPreview?: boolean;
+    isRunning?: boolean;
+    isSteamVrConnected?: boolean;
+    statusBadgeLabel?: string;
+    hasExternalConflicts?: boolean;
+    ontogglerunning?: () => void;
+    onselectmountpreset?: (preset: MountPreset) => void;
+    onselectcoexistencemode?: (mode: CoexistenceMode) => void;
+    ontogglewatchgesture?: (enabled: boolean) => void;
+    onapplyconfig?: () => void;
+    onresetoffset?: () => void;
+    onswitchpeer?: (appId: string) => void;
+    onrefreshpreview?: () => void;
+  } = $props();
+</script>
+
+<!-- VR 手首オーバーレイ管理カード -->
+<article id="vr-overlay-section" class="border round info-card">
+  <div class="row wrap card-header">
+    <h6 class="max no-margin section-heading">
+      <i>vrpano</i>
+      <span>VR 手首オーバーレイ（SteamVR / OpenVR）</span>
+    </h6>
+
+    <div class="row wrap compact-row">
+      <span
+        class="chip small bold no-margin"
+        class:primary={isRunning && isSteamVrConnected}
+        class:secondary={isRunning && !isSteamVrConnected}
+        class:border={!isRunning}
+      >
+        {statusBadgeLabel}
+      </span>
+
+      <button
+        type="button"
+        class="small action-btn"
+        class:primary={!isRunning}
+        class:error={isRunning}
+        disabled={!isAvailable || isBusy}
+        onclick={() => ontogglerunning?.()}
+      >
+        <i>{isRunning ? "stop_circle" : "play_arrow"}</i>
+        <span>{isRunning ? "オーバーレイ停止" : "オーバーレイ開始"}</span>
+      </button>
+    </div>
+  </div>
+
+  <p class="small-text muted description-text no-margin">
+    VR
+    内で手首を覗き込んで物理タッチするだけで、次へ進む・前へ戻る・停留所スキップ・プリセット切替を操作できます。
+  </p>
+
+  {#if !isAvailable}
+    <div class="section-body">
+      <div class="status-panel fill round small-text muted">
+        VR 手首オーバーレイはデスクトップアプリ版（SteamVR
+        環境）でのみ利用可能です。
+      </div>
+    </div>
+  {:else}
+    <div class="section-body overlay-layout">
+      <!-- 左カラム: ライブ PNG プレビュー & 競合情報 -->
+      <div class="preview-column">
+        <div class="preview-frame fill round">
+          {#if previewDataUrl}
+            <img
+              src={previewDataUrl}
+              alt="VR 手首オーバーレイの現在表示プレビュー"
+              class="preview-image"
+            />
+          {:else}
+            <div class="preview-placeholder small-text muted">
+              プレビューを生成中...
+            </div>
+          {/if}
+        </div>
+
+        <div class="row preview-footer">
+          <span
+            class="small-text muted max truncate"
+            title={status.backendName}
+          >
+            {status.backendName}
+          </span>
+          <button
+            type="button"
+            class="border small action-btn"
+            disabled={isRenderingPreview}
+            onclick={() => onrefreshpreview?.()}
+          >
+            <i>refresh</i>
+            <span>更新</span>
+          </button>
+        </div>
+
+        {#if hasExternalConflicts}
+          <div class="conflict-box round small-padding small-text">
+            <div class="row compact-row">
+              <i>warning</i>
+              <strong class="truncate">
+                外部オーバーレイ検知: {status.externalConflicts.join(", ")}
+              </strong>
+            </div>
+            <p class="no-margin muted">
+              重なる場合は装着位置を「左前腕・肘寄り」または「右手首・内側」へ切り替えてください。
+            </p>
+          </div>
+        {/if}
+
+        {#if status.peers.length >= 2}
+          <div class="peers-box fill round small-padding">
+            <div class="small-text bold">
+              同一手で起動中の対応アプリ（タブ切替）
+            </div>
+            <div class="row wrap peer-chips">
+              {#each status.peers as peer (peer.appId)}
+                <button
+                  type="button"
+                  class="chip small no-margin"
+                  class:primary={status.activePeerId === peer.appId}
+                  class:border={status.activePeerId !== peer.appId}
+                  onclick={() => onswitchpeer?.(peer.appId)}
+                >
+                  <span>{peer.shortLabel}</span>
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+
+        {#if status.lastError}
+          <div
+            class="small-text wait-note round small-padding"
+            class:muted={isRunning && !isSteamVrConnected}
+            class:fill={isRunning && !isSteamVrConnected}
+            class:error-container={!(isRunning && !isSteamVrConnected)}
+          >
+            {#if isRunning && !isSteamVrConnected}
+              接続待機中: {status.lastError}
+            {:else}
+              エラー: {status.lastError}
+            {/if}
+          </div>
+        {/if}
+      </div>
+
+      <!-- 右カラム: 装着プリセット・共存モード・詳細微調整 -->
+      <div class="controls-column">
+        <!-- 装着プリセット -->
+        <div class="control-group">
+          <div class="small-text bold">
+            装着位置プリセット（外部アプリ干渉回避）
+          </div>
+          <div class="preset-grid">
+            {#each MOUNT_PRESET_OPTIONS as opt (opt.id)}
+              <button
+                type="button"
+                class="preset-btn round"
+                class:primary={config.mountPreset === opt.id}
+                class:border={config.mountPreset !== opt.id}
+                disabled={isBusy}
+                onclick={() => onselectmountpreset?.(opt.id)}
+              >
+                <span class="bold preset-title">{opt.label}</span>
+                <span class="preset-hint">{opt.hint}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        <!-- 複数アプリ共存モード -->
+        <div class="control-group">
+          <div class="small-text bold">複数アプリ競合時の表示方式</div>
+          <div class="row wrap mode-row">
+            <button
+              type="button"
+              class="small max action-btn"
+              class:primary={config.coexistenceMode === "exclusiveTab"}
+              class:border={config.coexistenceMode !== "exclusiveTab"}
+              disabled={isBusy}
+              onclick={() => onselectcoexistencemode?.("exclusiveTab")}
+            >
+              <i>tab</i>
+              <span>タブ切替（排他）</span>
+            </button>
+            <button
+              type="button"
+              class="small max action-btn"
+              class:primary={config.coexistenceMode === "stackedOffset"}
+              class:border={config.coexistenceMode !== "stackedOffset"}
+              disabled={isBusy}
+              onclick={() => onselectcoexistencemode?.("stackedOffset")}
+            >
+              <i>view_agenda</i>
+              <span>肘側並列表示</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 腕時計チラ見連動スイッチ -->
+        <div class="row gesture-row fill round small-padding">
+          <div class="max gesture-meta">
+            <div class="small-text bold">腕時計チラ見ジェスチャー連動</div>
+            <div class="small-text muted">
+              ON 時は手首を顔へ向けたときだけ表示・物理タッチが有効になります。
+            </div>
+          </div>
+          <label class="switch">
+            <input
+              id="driver-vr-watch-gesture-toggle"
+              type="checkbox"
+              aria-label="腕時計チラ見ジェスチャー連動のON/OFF"
+              checked={config.watchGesture.enabled}
+              disabled={isBusy}
+              onchange={(e) => ontogglewatchgesture?.(e.currentTarget.checked)}
+            />
+            <span></span>
+          </label>
+        </div>
+
+        <!-- 詳細微調整アコーディオン -->
+        <details class="vr-details fill round">
+          <summary class="small-text bold settings-summary">
+            サイズ・位置・角度・ランタイム詳細設定
+          </summary>
+
+          <form
+            class="vr-details-body"
+            onsubmit={(e) => {
+              e.preventDefault();
+              onapplyconfig?.();
+            }}
+          >
+            <div class="tune-grid">
+              <div class="field label border small no-margin">
+                <input
+                  id="driver-vr-width-input"
+                  type="number"
+                  min="0.08"
+                  max="0.35"
+                  step="0.005"
+                  bind:value={config.widthM}
+                  disabled={isBusy}
+                  onchange={() => onapplyconfig?.()}
+                />
+                <label for="driver-vr-width-input">パネル横幅 (m)</label>
+              </div>
+
+              <div class="field label border small no-margin">
+                <input
+                  id="driver-vr-alpha-input"
+                  type="number"
+                  min="0.2"
+                  max="1.0"
+                  step="0.05"
+                  bind:value={config.alpha}
+                  disabled={isBusy}
+                  onchange={() => onapplyconfig?.()}
+                />
+                <label for="driver-vr-alpha-input">不透明度 (0.2〜1.0)</label>
+              </div>
+
+              <div class="field label border small no-margin">
+                <input
+                  id="driver-vr-offset-x-input"
+                  type="number"
+                  min="-0.3"
+                  max="0.3"
+                  step="0.01"
+                  bind:value={config.customOffset.xM}
+                  disabled={isBusy}
+                  onchange={() => onapplyconfig?.()}
+                />
+                <label for="driver-vr-offset-x-input">位置 X (m)</label>
+              </div>
+
+              <div class="field label border small no-margin">
+                <input
+                  id="driver-vr-offset-y-input"
+                  type="number"
+                  min="-0.3"
+                  max="0.3"
+                  step="0.01"
+                  bind:value={config.customOffset.yM}
+                  disabled={isBusy}
+                  onchange={() => onapplyconfig?.()}
+                />
+                <label for="driver-vr-offset-y-input">位置 Y (m)</label>
+              </div>
+
+              <div class="field label border small no-margin">
+                <input
+                  id="driver-vr-offset-z-input"
+                  type="number"
+                  min="-0.3"
+                  max="0.3"
+                  step="0.01"
+                  bind:value={config.customOffset.zM}
+                  disabled={isBusy}
+                  onchange={() => onapplyconfig?.()}
+                />
+                <label for="driver-vr-offset-z-input">位置 Z (m)</label>
+              </div>
+
+              <div class="field label border small no-margin">
+                <input
+                  id="driver-vr-pitch-input"
+                  type="number"
+                  min="-180"
+                  max="180"
+                  step="5"
+                  bind:value={config.customOffset.pitchDeg}
+                  disabled={isBusy}
+                  onchange={() => onapplyconfig?.()}
+                />
+                <label for="driver-vr-pitch-input">傾き Pitch (度)</label>
+              </div>
+
+              <div class="field label border small no-margin">
+                <input
+                  id="driver-vr-yaw-input"
+                  type="number"
+                  min="-180"
+                  max="180"
+                  step="5"
+                  bind:value={config.customOffset.yawDeg}
+                  disabled={isBusy}
+                  onchange={() => onapplyconfig?.()}
+                />
+                <label for="driver-vr-yaw-input">向き Yaw (度)</label>
+              </div>
+
+              <div class="field label border small no-margin">
+                <input
+                  id="driver-vr-roll-input"
+                  type="number"
+                  min="-180"
+                  max="180"
+                  step="5"
+                  bind:value={config.customOffset.rollDeg}
+                  disabled={isBusy}
+                  onchange={() => onapplyconfig?.()}
+                />
+                <label for="driver-vr-roll-input">回転 Roll (度)</label>
+              </div>
+            </div>
+
+            <div class="field label border small no-margin">
+              <input
+                id="driver-vr-dll-path-input"
+                type="text"
+                bind:value={openvrDllPathInput}
+                disabled={isBusy}
+                onchange={() => onapplyconfig?.()}
+              />
+              <label for="driver-vr-dll-path-input">
+                OpenVR ライブラリパス（openvr_api.dll /
+                libopenvr_api.so、空欄時は自動検出）
+              </label>
+            </div>
+
+            <div class="row wrap compact-row">
+              <button
+                type="submit"
+                class="primary small action-btn"
+                disabled={isBusy}
+              >
+                <i>check</i>
+                <span>詳細設定を反映</span>
+              </button>
+              <button
+                type="button"
+                class="border small action-btn"
+                disabled={isBusy}
+                onclick={() => onresetoffset?.()}
+              >
+                <i>restart_alt</i>
+                <span>位置微調整をリセット</span>
+              </button>
+            </div>
+          </form>
+        </details>
+      </div>
+    </div>
+  {/if}
+</article>
+
+<style>
+  .action-btn {
+    margin: 0;
+  }
+
+  .card-header {
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .compact-row {
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .conflict-box {
+    background-color: rgba(180, 83, 9, 0.22);
+    border: 1px solid rgba(251, 191, 36, 0.45);
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .controls-column {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    min-width: 0;
+  }
+
+  .description-text {
+    line-height: 1.55;
+    margin-top: 0.85rem;
+  }
+
+  .gesture-meta {
+    min-width: 0;
+  }
+
+  .gesture-row {
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .info-card {
+    margin: 0;
+    padding: 1.3rem 1.45rem;
+  }
+
+  .mode-row {
+    gap: 0.5rem;
+  }
+
+  .muted {
+    opacity: 0.78;
+  }
+
+  .overlay-layout {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: 14.5rem minmax(0, 1fr);
+  }
+
+  .peer-chips {
+    gap: 0.4rem;
+    margin-top: 0.35rem;
+  }
+
+  .peers-box {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .preset-btn {
+    align-items: flex-start;
+    block-size: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    margin: 0;
+    min-block-size: 3.1rem;
+    padding: 0.45rem 0.65rem;
+    text-align: left;
+  }
+
+  .preset-grid {
+    display: grid;
+    gap: 0.5rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .preset-hint {
+    font-size: 0.72rem;
+    line-height: 1.2;
+    opacity: 0.82;
+  }
+
+  .preset-title {
+    font-size: 0.85rem;
+    line-height: 1.2;
+  }
+
+  .preview-column {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .preview-footer {
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .preview-frame {
+    align-items: center;
+    aspect-ratio: 4 / 5;
+    display: flex;
+    justify-content: center;
+    overflow: hidden;
+    padding: 0.35rem;
+  }
+
+  .preview-image {
+    block-size: 100%;
+    inline-size: 100%;
+    object-fit: contain;
+  }
+
+  .preview-placeholder {
+    padding: 1rem;
+    text-align: center;
+  }
+
+  .section-body {
+    margin-top: 1rem;
+  }
+
+  .section-heading {
+    align-items: center;
+    display: inline-flex;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .settings-summary {
+    cursor: pointer;
+    padding: 0.85rem 1.1rem;
+    user-select: none;
+  }
+
+  .status-panel {
+    line-height: 1.5;
+    padding: 0.95rem 1.15rem;
+  }
+
+  .truncate {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tune-grid {
+    display: grid;
+    gap: 0.6rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .vr-details {
+    overflow: hidden;
+  }
+
+  .vr-details-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    padding: 0.2rem 1.1rem 1.1rem;
+  }
+
+  .wait-note {
+    word-break: break-word;
+  }
+
+  @media (max-width: 760px) {
+    .overlay-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .preview-frame {
+      margin: 0 auto;
+      max-inline-size: 15rem;
+    }
+  }
+</style>

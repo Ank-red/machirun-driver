@@ -1,6 +1,7 @@
 mod mic_inject;
 mod stream;
 mod updater;
+mod vr_overlay;
 
 use device_query::{DeviceQuery, DeviceState, Keycode};
 use lazy_static::lazy_static;
@@ -624,6 +625,7 @@ pub fn run() {
                 }
                 stream::stop_stream_internal();
                 mic_inject::stop_internal();
+                vr_overlay::stop_internal();
             }
         })
         .plugin(tauri_plugin_opener::init())
@@ -651,7 +653,14 @@ pub fn run() {
             mic_inject::stop_mic_inject,
             mic_inject::set_mic_inject_volumes,
             mic_inject::play_mic_inject_test_tone,
-            mic_inject::clear_mic_inject_audio
+            mic_inject::clear_mic_inject_audio,
+            vr_overlay::start_vr_overlay,
+            vr_overlay::stop_vr_overlay,
+            vr_overlay::update_vr_overlay_config,
+            vr_overlay::sync_vr_overlay_panel,
+            vr_overlay::get_vr_overlay_status,
+            vr_overlay::render_vr_overlay_preview,
+            vr_overlay::switch_vr_overlay_peer
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

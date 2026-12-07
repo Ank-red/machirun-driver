@@ -1,0 +1,418 @@
+import type { UnlistenFn } from "@tauri-apps/api/event";
+import { IS_TAURI } from "../core/lcdSync";
+import type {
+  CoexistenceMode,
+  DriverVrPanelState,
+  MountPreset,
+  VrOverlayActionId,
+  VrOverlayConfig,
+  VrOverlayStatus,
+} from "../core/types";
+import { VrOverlayService } from "../core/vrOverlay";
+
+/** VrOverlayState が外部状態（DriverState 等）と連携するためのコールバック群 */
+export interface VrOverlayStateDeps {
+  /** 通知スナックバー表示ハンドラ */
+  onNotice: (message: string) => void;
+  /** VR パネルのボタン押下アクション受信ハンドラ */
+  onAction: (action: VrOverlayActionId) => void;
+}
+
+/**
+ * SteamVR / OpenVR 腕時計型オーバーレイの状態管理・イベント購読・ライブプレビューを担うクラス
+ */
+export class VrOverlayState {
+  // --- Config & Runtime State ---
+
+  /** オーバーレイ動作設定（フォーム双方向バインド対象） */
+  config = $state<VrOverlayConfig>(VrOverlayService.loadConfig());
+
+  /** 現在のランタイム稼働状態 */
+  status = $state<VrOverlayStatus>(
+    VrOverlayService.defaultStatus(VrOverlayService.loadConfig()),
+  );
+
+  /** 手首パネルのライブ PNG プレビュー（Data URL） */
+  previewDataUrl = $state<string>("");
+
+  /** 起動・停止・設定反映の実行中フラグ */
+  isBusy = $state<boolean>(false);
+
+  /** PNG プレビュー生成中フラグ */
+  isRenderingPreview = $state<boolean>(false);
+
+  /** 入力フィールド用: 任意 openvr_api.dll パス文字列 */
+  openvrDllPathInput = $state<string>("");
+
+  /** 外部依存コールバック */
+  private readonly deps: VrOverlayStateDeps;
+
+  /** プレビュー再描画のデバウンスタイマー */
+  private previewTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** 直近同期済みのパネル状態 JSON（重複送信抑止用） */
+  private lastSyncedPanelJson = "";
+
+  // --- Derived ---
+
+  /** デスクトップアプリ（Tauri）環境で利用可能かどうか */
+  readonly isAvailable = IS_TAURI;
+
+  /** オーバーレイスレッド稼働中かどうか */
+  readonly isRunning: boolean;
+
+  /** SteamVR ランタイム接続中かどうか */
+  readonly isSteamVrConnected: boolean;
+
+  /** カード右上バッジ用の稼働状態ラベル */
+  readonly statusBadgeLabel: string;
+
+  /** 外部オーバーレイを検知しているかどうか */
+  readonly hasExternalConflicts: boolean;
+
+  /** ヘッダーに表示する VR オーバーレイ状態アイコンの表示情報 */
+  readonly headerBadge: {
+    buttonClass: string;
+    icon: string;
+    tooltip: string;
+  };
+
+  constructor(deps: VrOverlayStateDeps) {
+    this.deps = deps;
+    this.openvrDllPathInput = this.config.openvrDllPath ?? "";
+
+    this.isRunning = $derived(this.status.running);
+    this.isSteamVrConnected = $derived(this.status.steamvrConnected);
+    this.hasExternalConflicts = $derived(
+      this.status.externalConflicts.length > 0,
+    );
+
+    this.statusBadgeLabel = $derived.by(() => {
+      if (!IS_TAURI) return "デスクトップ専用";
+      if (!this.status.running) return "停止中";
+      if (!this.status.steamvrConnected) return "SteamVR 接続待ち";
+      return this.status.visible ? "VR 表示中" : "待機中（チラ見待ち）";
+    });
+
+    this.headerBadge = $derived.by(() => {
+      if (this.status.running && this.status.steamvrConnected) {
+        return {
+          buttonClass: "primary circle",
+          icon: "vrpano",
+          tooltip: `VR 手首オーバーレイ: ${this.status.visible ? "VR 表示中" : "接続中（チラ見待ち）"} — クリックで設定を開く`,
+        };
+      }
+      if (this.status.running) {
+        return {
+          buttonClass: "secondary circle",
+          icon: "vrpano",
+          tooltip:
+            "VR 手首オーバーレイ: SteamVR 接続待ち — クリックで設定を開く",
+        };
+      }
+      return {
+        buttonClass: "border circle",
+        icon: "vrpano",
+        tooltip: "VR 手首オーバーレイ: OFF — クリックで設定を開く",
+      };
+    });
+  }
+
+  // --- Lifecycle ---
+
+  /**
+   * 初期ステータス・プレビュー取得および Tauri イベント購読を開始する
+   * @returns アンマウント時のクリーンアップ関数
+   */
+  mount(): () => void {
+    if (!IS_TAURI) {
+      return () => {};
+    }
+
+    let disposed = false;
+    const unlisteners: UnlistenFn[] = [];
+
+    const registerUnlisten = (promise: Promise<UnlistenFn>): void => {
+      promise
+        .then((unlisten) => {
+          if (disposed) {
+            unlisten();
+          } else {
+            unlisteners.push(unlisten);
+          }
+        })
+        .catch(() => {});
+    };
+
+    void this.initialize();
+
+    registerUnlisten(
+      VrOverlayService.listenStatus((nextStatus) => {
+        if (disposed) return;
+        const peersChanged =
+          nextStatus.peers.length !== this.status.peers.length ||
+          nextStatus.activePeerId !== this.status.activePeerId ||
+          nextStatus.externalConflicts.length !==
+            this.status.externalConflicts.length;
+        this.status = nextStatus;
+        if (peersChanged) {
+          this.schedulePreviewRefresh();
+        }
+      }),
+    );
+
+    registerUnlisten(
+      VrOverlayService.listenConfigChanged((nextConfig) => {
+        if (disposed) return;
+        this.config = nextConfig;
+        this.openvrDllPathInput = nextConfig.openvrDllPath ?? "";
+        VrOverlayService.saveConfig(nextConfig);
+        this.schedulePreviewRefresh();
+      }),
+    );
+
+    registerUnlisten(
+      VrOverlayService.listenError((message) => {
+        if (disposed) return;
+        this.deps.onNotice(`VR オーバーレイエラー: ${message}`);
+      }),
+    );
+
+    registerUnlisten(
+      VrOverlayService.listenAction((action) => {
+        if (disposed) return;
+        this.deps.onAction(action);
+      }),
+    );
+
+    return () => {
+      disposed = true;
+      for (const unlisten of unlisteners) {
+        unlisten();
+      }
+      if (this.previewTimer) {
+        clearTimeout(this.previewTimer);
+        this.previewTimer = null;
+      }
+    };
+  }
+
+  /**
+   * バックエンドの現在状態同期と初回プレビュー描画を行う
+   */
+  private async initialize(): Promise<void> {
+    try {
+      this.status = await VrOverlayService.getStatus(this.config);
+    } catch {
+      // 初期化失敗時は停止状態のままとする
+    }
+    await this.handleRefreshPreview();
+  }
+
+  // --- Panel Sync ---
+
+  /**
+   * 車載器の最新状態を Rust 側の VR パネル描画へ同期する（変化がある場合のみ送信）
+   * @param panel 最新の車載器パネル状態
+   */
+  syncPanel(panel: DriverVrPanelState): void {
+    if (!IS_TAURI) return;
+    const serialized = JSON.stringify(panel);
+    if (serialized === this.lastSyncedPanelJson) return;
+    this.lastSyncedPanelJson = serialized;
+
+    void VrOverlayService.syncPanel(panel)
+      .then(() => {
+        this.schedulePreviewRefresh();
+      })
+      .catch(() => {});
+  }
+
+  // --- Handlers & Methods ---
+
+  /**
+   * ライブ PNG プレビューの更新をデバウンス予約する
+   */
+  schedulePreviewRefresh(): void {
+    if (!IS_TAURI) return;
+    if (this.previewTimer) {
+      clearTimeout(this.previewTimer);
+    }
+    this.previewTimer = setTimeout(() => {
+      this.previewTimer = null;
+      void this.handleRefreshPreview();
+    }, 220);
+  }
+
+  /**
+   * VR オーバーレイの開始／停止を切り替える
+   */
+  async handleToggleRunning(): Promise<void> {
+    if (!IS_TAURI || this.isBusy) return;
+    this.isBusy = true;
+    try {
+      if (this.status.running) {
+        this.status = await VrOverlayService.stop();
+        this.deps.onNotice("VR オーバーレイを停止しました");
+      } else {
+        const snapshot = this.buildNormalizedConfigSnapshot();
+        VrOverlayService.saveConfig(snapshot);
+        this.status = await VrOverlayService.start(snapshot);
+        this.deps.onNotice(
+          "VR オーバーレイを開始しました（SteamVR 未起動時は自動で接続待機します）",
+        );
+      }
+      await this.handleRefreshPreview();
+    } catch (err) {
+      this.deps.onNotice(`VR オーバーレイエラー: ${extractErrorMessage(err)}`);
+    } finally {
+      this.isBusy = false;
+    }
+  }
+
+  /**
+   * 装着プリセットを切り替えて保存・即時反映する
+   * @param preset 切替先の装着プリセット
+   */
+  async handleSelectMountPreset(preset: MountPreset): Promise<void> {
+    this.config.mountPreset = preset;
+    await this.handleApplyConfig(
+      `VR 装着位置を「${VrOverlayService.mountPresetLabel(preset)}」へ変更しました`,
+    );
+  }
+
+  /**
+   * 複数対応アプリの共存モードを切り替えて保存・即時反映する
+   * @param mode 切替先の共存モード
+   */
+  async handleSelectCoexistenceMode(mode: CoexistenceMode): Promise<void> {
+    this.config.coexistenceMode = mode;
+    await this.handleApplyConfig(
+      `VR 競合調停モードを「${VrOverlayService.coexistenceModeLabel(mode)}」へ変更しました`,
+    );
+  }
+
+  /**
+   * 腕時計チラ見ジェスチャー連動の ON/OFF を切り替えて反映する
+   * @param enabled チラ見連動を有効にする場合は true
+   */
+  async handleToggleWatchGesture(enabled: boolean): Promise<void> {
+    this.config.watchGesture.enabled = enabled;
+    await this.handleApplyConfig(
+      enabled
+        ? "VR 腕時計チラ見連動表示を ON にしました"
+        : "VR パネルを常時表示モードへ切り替えました",
+    );
+  }
+
+  /**
+   * フォーム上の微調整設定を含めて保存・バックエンドへ反映する
+   * @param noticeText 完了時に表示する通知文言（省略時は既定文言）
+   */
+  async handleApplyConfig(noticeText?: string): Promise<void> {
+    if (this.isBusy) return;
+    this.isBusy = true;
+    try {
+      const snapshot = this.buildNormalizedConfigSnapshot();
+      this.config = snapshot;
+      VrOverlayService.saveConfig(snapshot);
+      if (IS_TAURI) {
+        this.status = await VrOverlayService.updateConfig(snapshot);
+        await this.handleRefreshPreview();
+      }
+      this.deps.onNotice(noticeText ?? "VR オーバーレイ設定を反映しました");
+    } catch (err) {
+      this.deps.onNotice(`VR オーバーレイエラー: ${extractErrorMessage(err)}`);
+    } finally {
+      this.isBusy = false;
+    }
+  }
+
+  /**
+   * XYZ・回転角の微調整オフセットをすべて 0 にリセットして反映する
+   */
+  async handleResetOffset(): Promise<void> {
+    this.config.customOffset = {
+      xM: 0,
+      yM: 0,
+      zM: 0,
+      pitchDeg: 0,
+      yawDeg: 0,
+      rollDeg: 0,
+    };
+    await this.handleApplyConfig("VR 装着位置・角度の微調整をリセットしました");
+  }
+
+  /**
+   * 同一手に競合している別の対応アプリへアクティブタブを切り替える
+   * @param targetAppId 切替先アプリ ID
+   */
+  async handleSwitchPeer(targetAppId: string): Promise<void> {
+    if (!IS_TAURI) return;
+    try {
+      await VrOverlayService.switchPeer(targetAppId);
+      this.deps.onNotice(`VR 表示タブを ${targetAppId} へ切り替えました`);
+    } catch (err) {
+      this.deps.onNotice(`VR タブ切替エラー: ${extractErrorMessage(err)}`);
+    }
+  }
+
+  /**
+   * Rust 側レンダラで手首パネルの最新 PNG プレビューを生成して更新する
+   */
+  async handleRefreshPreview(): Promise<void> {
+    if (!IS_TAURI || this.isRenderingPreview) return;
+    this.isRenderingPreview = true;
+    try {
+      const configArg = this.status.running
+        ? undefined
+        : this.buildNormalizedConfigSnapshot();
+      this.previewDataUrl = await VrOverlayService.renderPreview(configArg);
+    } catch {
+      // プレビュー生成の一時失敗は静かに無視
+    } finally {
+      this.isRenderingPreview = false;
+    }
+  }
+
+  /**
+   * フォーム入力値を安全な数値範囲へ正規化したスナップショットを構築する
+   */
+  private buildNormalizedConfigSnapshot(): VrOverlayConfig {
+    const raw = $state.snapshot(this.config);
+    const dllTrimmed = this.openvrDllPathInput.trim();
+    return {
+      ...raw,
+      widthM: clampNumber(raw.widthM, 0.08, 0.35, 0.145),
+      alpha: clampNumber(raw.alpha, 0.2, 1.0, 0.94),
+      sortOrder: Math.max(0, Math.round(Number(raw.sortOrder) || 50)),
+      customOffset: {
+        xM: clampNumber(raw.customOffset.xM, -0.3, 0.3, 0),
+        yM: clampNumber(raw.customOffset.yM, -0.3, 0.3, 0),
+        zM: clampNumber(raw.customOffset.zM, -0.3, 0.3, 0),
+        pitchDeg: clampNumber(raw.customOffset.pitchDeg, -180, 180, 0),
+        yawDeg: clampNumber(raw.customOffset.yawDeg, -180, 180, 0),
+        rollDeg: clampNumber(raw.customOffset.rollDeg, -180, 180, 0),
+      },
+      openvrDllPath: dllTrimmed.length > 0 ? dllTrimmed : null,
+    };
+  }
+}
+
+/** 数値入力を安全範囲へ丸めるヘルパー */
+function clampNumber(
+  value: number,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, num));
+}
+
+/** 例外値から表示用のエラー文字列を取り出すヘルパー */
+function extractErrorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  return String(err);
+}
