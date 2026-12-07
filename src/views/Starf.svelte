@@ -14,8 +14,11 @@
     currentActionIdx,
     actions,
     now,
+    canSkipNextStop = false,
+    nextSkipStopName = "",
     onadvance,
     onretreat,
+    onskipstop,
   }: {
     isLoading?: boolean;
     hasLoadedPresets: boolean;
@@ -25,8 +28,11 @@
     currentActionIdx: number;
     actions: ActionStep[];
     now: Date;
+    canSkipNextStop?: boolean;
+    nextSkipStopName?: string;
     onadvance: () => void;
     onretreat: () => void;
+    onskipstop?: () => void;
   } = $props();
 
   // --- Derived ---
@@ -71,16 +77,37 @@
     </div>
 
     {#if hasPresetActions}
-      {#if currentActionIdx < 0}
-        <div class="row center-align padding">
-          <h3 class="amber-text">運行準備中</h3>
+      <div class="sub-action-bar">
+        <div class="step-info-cell">
+          {#if currentActionIdx < 0}
+            <h3 class="amber-text no-margin">運行準備中</h3>
+          {:else if currentActionStep}
+            <span class="large-text step-status-text">
+              ステップ ({currentActionIdx + 1} / {actions.length}):
+              <b>{currentActionStep.label}</b>
+            </span>
+          {/if}
         </div>
-      {:else if currentActionStep}
-        <span class="large-text step-status-text">
-          ステップ ({currentActionIdx + 1} / {actions.length}):
-          <b>{currentActionStep.label}</b>
-        </span>
-      {/if}
+
+        {#if onskipstop}
+          <button
+            type="button"
+            class="border small skip-stop-btn"
+            disabled={!canSkipNextStop}
+            onclick={onskipstop}
+            title={canSkipNextStop
+              ? `音声を鳴らさず次の停留所「${nextSkipStopName}」の先頭へ移動します`
+              : "スキップ可能な次の停留所はありません"}
+          >
+            <i>skip_next</i>
+            <span class="skip-stop-label">
+              停留所スキップ{canSkipNextStop && nextSkipStopName
+                ? `（${nextSkipStopName}）`
+                : ""}
+            </span>
+          </button>
+        {/if}
+      </div>
     {/if}
 
     <div class="row center-align">
@@ -167,11 +194,39 @@
     flex-shrink: 0;
   }
 
+  .skip-stop-btn {
+    flex-shrink: 1;
+    margin: 0;
+    max-inline-size: 100%;
+    min-width: 0;
+  }
+
+  .skip-stop-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .step-info-cell {
+    flex: 1 1 16rem;
+    min-width: 0;
+  }
+
   .step-status-text {
     display: block;
     min-width: 0;
     overflow-wrap: anywhere;
     padding-inline: 0.5rem;
+  }
+
+  .sub-action-bar {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    justify-content: center;
+    margin-block: 0.65rem;
   }
 
   .stop-header-row {

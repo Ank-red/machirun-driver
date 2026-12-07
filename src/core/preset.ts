@@ -372,6 +372,98 @@ export class PresetService {
   }
 
   /**
+   * 指定された停留所インデックスへ到達する最初のアクションステップインデックスを算出する
+   * （例外差し込みステップを含め、resolveStateUpTo と同じ畳み込み規則で解決する）
+   * @param preset 対象のプリセット
+   * @param effectiveActions 自動構築済みのステップ配列
+   * @param targetStopIdx 到達先の停留所インデックス（0始まり）
+   * @param maxStopIdx 停留所インデックスの上限値
+   * @returns 該当する先頭アクションインデックス（見つからない場合は -1）
+   */
+  static findFirstActionIndexForStop(
+    preset: RoutePreset,
+    effectiveActions: ActionStep[],
+    targetStopIdx: number,
+    maxStopIdx: number = Infinity,
+  ): number {
+    if (!preset || targetStopIdx < 0 || effectiveActions.length === 0) {
+      return -1;
+    }
+
+    if (targetStopIdx === 0) {
+      for (let i = 0; i < effectiveActions.length; i++) {
+        const step = effectiveActions[i];
+        if (!step) continue;
+        if (step.setStopIndex === 0) {
+          return i;
+        }
+      }
+      // レガシー定義で setStopIndex: 0 が明示されない場合は始発前例外以外の先頭を返す
+      const nonPreStartIdx = effectiveActions.findIndex(
+        (step) => step.insertAfterStopIdx !== -1,
+      );
+      return nonPreStartIdx >= 0 ? nonPreStartIdx : 0;
+    }
+
+    let stopIndex = 0;
+    for (let i = 0; i < effectiveActions.length; i++) {
+      const step = effectiveActions[i];
+      if (!step) continue;
+
+      if (step.setStopIndex !== undefined) {
+        stopIndex =
+          step.setStopIndex === "+1"
+            ? Math.min(maxStopIdx, stopIndex + 1)
+            : Math.min(maxStopIdx, step.setStopIndex);
+      }
+
+      if (stopIndex === targetStopIdx) {
+        return i;
+      }
+    }
+
+    return -1;
+  }
+
+  /**
+   * 現在の停留所・ステップ位置から、次にスキップ可能な停留所インデックスを返す
+   * @param preset 対象のプリセット
+   * @param effectiveActions 自動構築済みのステップ配列
+   * @param currentActionIdx 現在のアクションステップインデックス（-1 は運行準備中）
+   * @param currentStopIdx 現在の停留所インデックス
+   * @param totalStops 対象便の全停留所数
+   * @returns 次の停留所インデックス（スキップ不可の場合は null）
+   */
+  static findNextStopIndex(
+    preset: RoutePreset,
+    effectiveActions: ActionStep[],
+    currentActionIdx: number,
+    currentStopIdx: number,
+    totalStops: number,
+  ): number | null {
+    if (effectiveActions.length === 0 || totalStops <= 1) {
+      return null;
+    }
+
+    const maxStopIdx = totalStops - 1;
+    const baseStopIdx = currentActionIdx < 0 ? 0 : currentStopIdx;
+
+    for (let stopIdx = baseStopIdx + 1; stopIdx <= maxStopIdx; stopIdx++) {
+      const targetActionIdx = PresetService.findFirstActionIndexForStop(
+        preset,
+        effectiveActions,
+        stopIdx,
+        maxStopIdx,
+      );
+      if (targetActionIdx > currentActionIdx) {
+        return stopIdx;
+      }
+    }
+
+    return null;
+  }
+
+  /**
    * 単体音声IDまたは音声グループID("group:番号")から再生対象のObject URL配列とファイル名配列を解決する
    * @param preset 対象のプリセット
    * @param audioUrls 音声ハッシュIDからObject URLへのマップ

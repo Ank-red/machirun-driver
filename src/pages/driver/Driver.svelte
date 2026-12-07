@@ -287,8 +287,11 @@
       currentActionIdx={driver.currentActionIdx}
       actions={driver.effectiveActions}
       now={driver.now}
+      canSkipNextStop={driver.canSkipNextStop}
+      nextSkipStopName={driver.nextSkipStopName}
       onadvance={() => driver.advanceStep()}
       onretreat={() => driver.retreatStep()}
+      onskipstop={() => driver.skipToNextStop()}
     />
   {:else if driver.currentView === "editor"}
     {#if driver.isLoadingPresets}

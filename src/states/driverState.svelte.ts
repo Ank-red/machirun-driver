@@ -187,6 +187,18 @@ export class DriverState {
   /** 読み込み済みプリセット選択ドロップダウン用の選択肢一覧 */
   readonly presetOptions: { value: string; label: string }[];
 
+  /** 次の停留所スキップ先の停留所インデックス（スキップ不可時は null） */
+  readonly nextSkipStopIdx: number | null;
+
+  /** 次の停留所へスキップ可能かどうか */
+  readonly canSkipNextStop: boolean;
+
+  /** 次の停留所スキップ先の停留所名（スキップ不可時は空文字） */
+  readonly nextSkipStopName: string;
+
+  /** VR オーバーレイ等から安全にプリセット循環切替を実行できるかどうか */
+  readonly canCyclePreset: boolean;
+
   constructor() {
     this.activeItem = $derived(
       this.loadedPresets.find((p) => p.id === this.activePresetId) ??
@@ -280,6 +292,32 @@ export class DriverState {
         value: p.id,
         label: p.fileName,
       })),
+    );
+
+    this.nextSkipStopIdx = $derived(
+      this.currentTrip && this.hasPresetActions
+        ? PresetService.findNextStopIndex(
+            this.preset,
+            this.effectiveActions,
+            this.currentActionIdx,
+            this.currentStopIdx,
+            this.currentTrip.stops.length,
+          )
+        : null,
+    );
+
+    this.canSkipNextStop = $derived(this.nextSkipStopIdx !== null);
+
+    this.nextSkipStopName = $derived(
+      this.nextSkipStopIdx !== null
+        ? (this.currentTrip?.stops[this.nextSkipStopIdx]?.name ?? "")
+        : "",
+    );
+
+    this.canCyclePreset = $derived(
+      this.currentView === "driver" &&
+        !this.isDirty &&
+        this.loadedPresets.length > 1,
     );
   }
 
@@ -795,6 +833,60 @@ export class DriverState {
     if (this.currentActionIdx > -1) {
       this.applyStepAt(this.currentActionIdx - 1, false);
     }
+  }
+
+  /**
+   * 次の停留所の先頭アクションステップへ無音ジャンプする
+   * （再生中の音声・放送を停止し、LCD と停留所表示のみ即時同期する）
+   */
+  skipToNextStop(): void {
+    if (!this.currentTrip || !this.hasPresetActions) return;
+    const nextStopIdx = this.nextSkipStopIdx;
+    if (nextStopIdx === null) return;
+
+    const maxStopIdx = Math.max(0, this.currentTrip.stops.length - 1);
+    const targetIdx = PresetService.findFirstActionIndexForStop(
+      this.preset,
+      this.effectiveActions,
+      nextStopIdx,
+      maxStopIdx,
+    );
+    if (targetIdx < 0) return;
+
+    this.applyStepAt(targetIdx, false);
+  }
+
+  /**
+   * 読み込み済みプリセットを次の項目へ循環切替する（VR オーバーレイ操作対応）
+   * 未保存変更がある場合や車載器画面以外では安全ガードで切替を抑止する
+   */
+  cyclePreset(): void {
+    if (this.currentView !== "driver") {
+      this.showNotice("車載器画面以外ではプリセット切替を実行できません");
+      return;
+    }
+    if (this.isDirty) {
+      this.showNotice("未保存の変更があるためプリセットを切り替えられません");
+      return;
+    }
+    if (this.loadedPresets.length <= 1) {
+      this.showNotice("切り替え可能な他のプリセットがありません");
+      return;
+    }
+
+    const currentIdx = this.loadedPresets.findIndex(
+      (p) => p.id === this.activePresetId,
+    );
+    const nextIdx =
+      currentIdx >= 0 ? (currentIdx + 1) % this.loadedPresets.length : 0;
+    const nextPreset = this.loadedPresets[nextIdx];
+    if (!nextPreset) return;
+
+    this.activePresetId = nextPreset.id;
+    this.resetOperationState();
+    this.showNotice(
+      `プリセットを「${nextPreset.preset.meta.name || nextPreset.fileName}」へ切り替えました`,
+    );
   }
 
   /**
