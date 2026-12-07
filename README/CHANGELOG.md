@@ -1,5 +1,31 @@
 # 更新履歴
 
+## [1.3.2-pre.4] - 2026-12-08
+
+### ✨ 追加
+
+- 未保存サイン・設定画面分離・路線/カスタムカラー・自然順ソート・グループ並び替えを実装 ([`2c4da10`](https://github.com/Ank-red/machirun-driver/commit/2c4da10))
+- GNU GPL v3.0 LICENSEファイルとREADMEのライセンス表記を追加 ([`692cb83`](https://github.com/Ank-red/machirun-driver/commit/692cb83))
+- toolkit-vr を用いたVR手首オーバーレイ操作を追加 ([`ed51498`](https://github.com/Ank-red/machirun-driver/commit/ed51498))
+- 停留所スキップ機能と安全ガード付きプリセット切替を追加 ([`0648bb7`](https://github.com/Ank-red/machirun-driver/commit/0648bb7))
+
+### 🛠️ 変更・改善
+
+- toolkit-dev#v1.0.0-pre.6およびtoolkit-vr v1.0.0-pre.4へ追従 ([`f77f5d3`](https://github.com/Ank-red/machirun-driver/commit/f77f5d3))
+- VrTouchConfig の pressMinDepthM 型定義を Rust/TS 間で同期 ([`75a183b`](https://github.com/Ank-red/machirun-driver/commit/75a183b))
+- CODING_STANDARDSの共通規約参照パスをankred-handler-oneへ統一 ([`56f1685`](https://github.com/Ank-red/machirun-driver/commit/56f1685))
+
+### 🐛 修正
+
+- release.yml の Draft Release 二重作成レースを単一 ID 共有方式へ修正 ([`c7ffceb`](https://github.com/Ank-red/machirun-driver/commit/c7ffceb))
+- ローカルHTTPサーバー検証・Zip Bomb対策・最小権限CSPでセキュリティを強化 ([`f7804aa`](https://github.com/Ank-red/machirun-driver/commit/f7804aa))
+- エディタ切替リセット・非Tauriフォールバック・配信フレーム合成世代番号を導入 ([`585df7a`](https://github.com/Ank-red/machirun-driver/commit/585df7a))
+- 車載器・ヘッダー・エディタ・モーダルのUI不具合および非Tauri動作を修正 ([`62f891f`](https://github.com/Ank-red/machirun-driver/commit/62f891f))
+
+### 🗑️ 削除
+
+- 旧版移行用 NSIS フック hooks.nsh と installerHooks 設定を削除 ([`b560926`](https://github.com/Ank-red/machirun-driver/commit/b560926))
+
 ## [1.3.2-pre.3] - 2026-12-06
 
 ### ✨ 追加
