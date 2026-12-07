@@ -8,6 +8,8 @@
   let {
     isLoading = false,
     hasLoadedPresets,
+    routeName = "",
+    routeColor = "",
     currentTrip,
     currentStop,
     currentStopIdx,
@@ -22,6 +24,8 @@
   }: {
     isLoading?: boolean;
     hasLoadedPresets: boolean;
+    routeName?: string;
+    routeColor?: string;
     currentTrip: BusTrip | null;
     currentStop: StopSchedule | null;
     currentStopIdx: number;
@@ -60,6 +64,17 @@
       </p>
     </div>
   {:else if currentTrip && currentStop}
+    {#if routeName.trim()}
+      <div class="route-banner">
+        <span
+          class="route-color-bar"
+          style:background-color={routeColor || "#106f10"}
+          aria-hidden="true"
+        ></span>
+        <span class="chip small border route-chip">{routeName}</span>
+      </div>
+    {/if}
+
     <div class="row center-align stop-header-row">
       <div
         class="small-width bold padding fill round center-align large-text stop-side-card"
@@ -192,6 +207,26 @@
 
   .retreat-btn {
     flex-shrink: 0;
+  }
+
+  .route-banner {
+    align-items: center;
+    display: flex;
+    gap: 0.5rem;
+    justify-content: center;
+    margin-bottom: 0.55rem;
+  }
+
+  .route-chip {
+    font-weight: 600;
+    margin: 0;
+  }
+
+  .route-color-bar {
+    block-size: 0.9rem;
+    border-radius: 9999px;
+    flex-shrink: 0;
+    inline-size: 0.35rem;
   }
 
   .skip-stop-btn {

@@ -1,12 +1,10 @@
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { IS_TAURI } from "../core/lcdSync";
+import { DEFAULT_CUSTOM_COLOR, PresetService } from "../core/preset";
 
 /** カラーモードを永続化する localStorage キー */
 const COLOR_MODE_STORAGE_KEY = "machirun_driver_color_mode";
-
-/** Machirun Driver のブランドテーマカラー */
-const THEME_COLOR = "#106f10";
 
 /** タイトルバーのドロップダウンメニュー識別子 */
 export type TitleMenuId = "file" | "view" | "help";
@@ -22,6 +20,9 @@ export class WindowState {
 
   /** 現在のカラーモード（ダーク / ライト） */
   colorMode = $state<"dark" | "light">("dark");
+
+  /** 現在適用中のテーマアクセントカラー */
+  themeColor = $state<string>(DEFAULT_CUSTOM_COLOR);
 
   /** 現在開いているタイトルバーメニュー（未展開時は null） */
   openMenu = $state<TitleMenuId | null>(null);
@@ -183,14 +184,35 @@ export class WindowState {
    * ダークモードとライトモードを切り替えて設定を永続化する
    */
   toggleColorMode(): void {
-    this.colorMode = this.colorMode === "dark" ? "light" : "dark";
+    this.setColorMode(this.colorMode === "dark" ? "light" : "dark");
+    this.openMenu = null;
+  }
+
+  /**
+   * ダークモードまたはライトモードを明示設定して永続化する
+   */
+  setColorMode(mode: "dark" | "light"): void {
+    this.colorMode = mode;
     this.applyColorMode();
     try {
       localStorage.setItem(COLOR_MODE_STORAGE_KEY, this.colorMode);
     } catch {
       // 無視
     }
-    this.openMenu = null;
+  }
+
+  /**
+   * BeerCSS のテーマアクセントカラーを動的に反映する
+   */
+  setThemeColor(color: string): void {
+    const normalized = PresetService.normalizeHexColor(
+      color,
+      DEFAULT_CUSTOM_COLOR,
+    );
+    this.themeColor = normalized;
+    if (typeof ui === "function") {
+      void ui("theme", this.themeColor);
+    }
   }
 
   /**
@@ -218,7 +240,7 @@ export class WindowState {
   private applyColorMode(): void {
     if (typeof ui === "function") {
       ui("mode", this.colorMode);
-      void ui("theme", THEME_COLOR);
+      void ui("theme", this.themeColor);
     }
   }
 }

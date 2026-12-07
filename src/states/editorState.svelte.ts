@@ -141,25 +141,29 @@ export class EditorState {
 
     this.imageOptions = $derived([
       { value: "", label: "（未設定 / 継承）" },
-      ...Object.entries(this.deps.getPreset().images).map(([id, asset]) => ({
-        value: id,
-        label: asset.originalName,
-      })),
+      ...PresetService.sortAssetEntries(this.deps.getPreset().images).map(
+        ([id, asset]) => ({
+          value: id,
+          label: asset.originalName,
+        }),
+      ),
     ]);
 
     this.audioOptions = $derived([
       { value: "", label: "（未設定 / 継承）" },
       { value: "__NONE__", label: "（無音化）" },
-      ...Object.entries(this.deps.getPreset().audioGroups ?? {}).map(
-        ([no, grp]) => ({
-          value: `group:${no}`,
-          label: `[グループ #${no}] ${grp.name}`,
+      ...PresetService.getSortedGroupEntries(
+        this.deps.getPreset().audioGroups,
+      ).map(([no, grp]) => ({
+        value: `group:${no}`,
+        label: `[グループ #${no}] ${grp.name}`,
+      })),
+      ...PresetService.sortAssetEntries(this.deps.getPreset().audios).map(
+        ([id, asset]) => ({
+          value: id,
+          label: asset.originalName,
         }),
       ),
-      ...Object.entries(this.deps.getPreset().audios).map(([id, asset]) => ({
-        value: id,
-        label: asset.originalName,
-      })),
     ]);
 
     this.currentExceptionAction = $derived.by(() => {
@@ -185,7 +189,9 @@ export class EditorState {
 
     this.lcdGroupOptions = $derived([
       { value: "", label: "（既定 / 変更なし）" },
-      ...Object.entries(this.deps.getPreset().lcdGroups).map(([no, grp]) => ({
+      ...PresetService.getSortedGroupEntries(
+        this.deps.getPreset().lcdGroups,
+      ).map(([no, grp]) => ({
         value: no,
         label: `#${no} ${grp.name}`,
       })),

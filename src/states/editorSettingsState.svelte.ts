@@ -67,7 +67,9 @@ export class EditorSettingsState {
 
     this.lcdGroupOptions = $derived([
       { value: "", label: "（変更なし）" },
-      ...Object.entries(this.deps.getPreset().lcdGroups).map(([no, grp]) => ({
+      ...PresetService.getSortedGroupEntries(
+        this.deps.getPreset().lcdGroups,
+      ).map(([no, grp]) => ({
         value: no,
         label: `#${no} ${grp.name}`,
       })),
@@ -75,32 +77,38 @@ export class EditorSettingsState {
 
     this.imageOptions = $derived([
       { value: "", label: "（なし）" },
-      ...Object.entries(this.deps.getPreset().images).map(([id, asset]) => ({
-        value: id,
-        label: asset.originalName,
-      })),
+      ...PresetService.sortAssetEntries(this.deps.getPreset().images).map(
+        ([id, asset]) => ({
+          value: id,
+          label: asset.originalName,
+        }),
+      ),
     ]);
 
     this.singleAudioOptions = $derived([
       { value: "", label: "（音声を選択）" },
-      ...Object.entries(this.deps.getPreset().audios).map(([id, asset]) => ({
-        value: id,
-        label: asset.originalName,
-      })),
+      ...PresetService.sortAssetEntries(this.deps.getPreset().audios).map(
+        ([id, asset]) => ({
+          value: id,
+          label: asset.originalName,
+        }),
+      ),
     ]);
 
     this.audioTargetOptions = $derived([
       { value: "", label: "（なし）" },
-      ...Object.entries(this.deps.getPreset().audioGroups ?? {}).map(
-        ([no, grp]) => ({
-          value: `group:${no}`,
-          label: `[グループ #${no}] ${grp.name}`,
+      ...PresetService.getSortedGroupEntries(
+        this.deps.getPreset().audioGroups,
+      ).map(([no, grp]) => ({
+        value: `group:${no}`,
+        label: `[グループ #${no}] ${grp.name}`,
+      })),
+      ...PresetService.sortAssetEntries(this.deps.getPreset().audios).map(
+        ([id, asset]) => ({
+          value: id,
+          label: asset.originalName,
         }),
       ),
-      ...Object.entries(this.deps.getPreset().audios).map(([id, asset]) => ({
-        value: id,
-        label: asset.originalName,
-      })),
     ]);
 
     this.insertPositionOptions = $derived([
@@ -149,6 +157,13 @@ export class EditorSettingsState {
     if (Object.keys(preset.lcdGroups).length <= 1) return;
     PresetService.removeLcdGroup(preset, groupNo);
     this.deps.onPruneImages();
+  }
+
+  /**
+   * 指定したLCDグループの並び順を上下へ移動し、参照番号を自動リマップする
+   */
+  moveLcdGroup(groupNo: string, direction: -1 | 1): void {
+    PresetService.moveLcdGroup(this.deps.getPreset(), groupNo, direction);
   }
 
   // --- Slot Handlers ---
@@ -227,6 +242,26 @@ export class EditorSettingsState {
   removeAudioGroup(groupNo: string): void {
     PresetService.removeAudioGroup(this.deps.getPreset(), groupNo);
     this.deps.onPruneAudios();
+  }
+
+  /**
+   * 指定した音声グループの並び順を上下へ移動し、参照番号を自動リマップする
+   */
+  moveAudioGroup(groupNo: string, direction: -1 | 1): void {
+    const remap = PresetService.moveAudioGroup(
+      this.deps.getPreset(),
+      groupNo,
+      direction,
+    );
+    if (!remap) return;
+    const nextPending: Record<string, string> = {};
+    for (const [oldNo, selectedId] of Object.entries(
+      this.pendingGroupAudioId,
+    )) {
+      const mappedNo = remap[oldNo] ?? oldNo;
+      nextPending[mappedNo] = selectedId;
+    }
+    this.pendingGroupAudioId = nextPending;
   }
 
   /**

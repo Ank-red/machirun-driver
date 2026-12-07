@@ -1,13 +1,27 @@
 import type {
   ActionStep,
+  AudioGroup,
   AudioSlot,
   LayerOperationValue,
   LayerSlot,
+  LcdGroup,
   LcdSlide,
   ProgressionPhase,
   ResolvedActionState,
   RoutePreset,
 } from "./types";
+
+/** 路線カラーの既定値 */
+export const DEFAULT_ROUTE_COLOR = "#106f10";
+
+/** カスタムテーマ／アクセントカラーの既定値 */
+export const DEFAULT_CUSTOM_COLOR = "#106f10";
+
+/** 日本語＋数値自然順ソート用の Collator */
+const NATURAL_NAME_COLLATOR = new Intl.Collator("ja", {
+  numeric: true,
+  sensitivity: "base",
+});
 
 /**
  * プリセットの生成・マイグレーション・状態解決・編集操作を一元管理するサービスクラス
@@ -65,12 +79,38 @@ export class PresetService {
   }
 
   /**
+   * HEX カラー文字列（#RRGGBB / #RGB）を小文字 6 桁 HEX へ正規化する
+   * @param raw 入力カラー文字列
+   * @param fallback 不正値・未設定時のフォールバックカラー
+   * @returns 正規化された `#rrggbb` 形式文字列
+   */
+  static normalizeHexColor(raw: unknown, fallback: string): string {
+    if (typeof raw !== "string") return fallback;
+    const trimmed = raw.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
+      return trimmed.toLowerCase();
+    }
+    if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+      const r = trimmed[1];
+      const g = trimmed[2];
+      const b = trimmed[3];
+      return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+    }
+    return fallback;
+  }
+
+  /**
    * 初期状態の空プリセットを生成する
    * @returns 初期化された RoutePreset オブジェクト
    */
   static createDefault(): RoutePreset {
     return {
-      meta: { name: "新規プリセット" },
+      meta: {
+        name: "新規プリセット",
+        routeName: "",
+        routeColor: DEFAULT_ROUTE_COLOR,
+        customColor: DEFAULT_CUSTOM_COLOR,
+      },
       images: {},
       layerSlots: {
         stop: { name: "停留所名レイヤー", linkedToCsvStop: true, items: {} },
@@ -125,8 +165,24 @@ export class PresetService {
    */
   static ensureMigrated(raw: Partial<RoutePreset>): RoutePreset {
     const defaults = PresetService.createDefault();
+    const rawMeta = raw.meta;
     const preset: RoutePreset = {
-      meta: raw.meta ?? defaults.meta,
+      meta: {
+        name:
+          typeof rawMeta?.name === "string" && rawMeta.name.length > 0
+            ? rawMeta.name
+            : defaults.meta.name,
+        routeName:
+          typeof rawMeta?.routeName === "string" ? rawMeta.routeName : "",
+        routeColor: PresetService.normalizeHexColor(
+          rawMeta?.routeColor,
+          DEFAULT_ROUTE_COLOR,
+        ),
+        customColor: PresetService.normalizeHexColor(
+          rawMeta?.customColor,
+          DEFAULT_CUSTOM_COLOR,
+        ),
+      },
       images: raw.images ?? {},
       layerSlots: raw.layerSlots ?? defaults.layerSlots,
       audios: raw.audios ?? {},
@@ -152,6 +208,40 @@ export class PresetService {
   }
 
   /**
+   * 連番キーを持つレコードを数値昇順で整列したエントリ配列を返す
+   * @param record 対象のレコードオブジェクト
+   * @returns `[番号文字列, 値]` の数値昇順配列
+   */
+  static getSortedGroupEntries<T>(
+    record: Record<string, T> | undefined,
+  ): [string, T][] {
+    return Object.entries(record ?? {}).sort(([keyA], [keyB]) => {
+      const numA = Number(keyA);
+      const numB = Number(keyB);
+      const aIsNum = Number.isFinite(numA);
+      const bIsNum = Number.isFinite(numB);
+      if (aIsNum && bIsNum && numA !== numB) {
+        return numA - numB;
+      }
+      return NATURAL_NAME_COLLATOR.compare(keyA, keyB);
+    });
+  }
+
+  /**
+   * 画像・音声アセット辞書を `originalName` の自然順（例: 1, 2, 10）でソートした配列として返す
+   * @param assets 画像または音声アセットのマップ
+   * @returns `[hashId, asset]` の自然順ソート済み配列
+   */
+  static sortAssetEntries<T extends { originalName: string }>(
+    assets: Record<string, T> | undefined,
+  ): [string, T][] {
+    return Object.entries(assets ?? {}).sort(([idA, a], [idB, b]) => {
+      const cmp = NATURAL_NAME_COLLATOR.compare(a.originalName, b.originalName);
+      return cmp !== 0 ? cmp : idA.localeCompare(idB);
+    });
+  }
+
+  /**
    * 連番キーを持つレコードから次に割り当てる番号文字列を算出する
    * @param record 対象のレコードオブジェクト
    * @returns 次の連番文字列 (例: "1", "2")
@@ -161,6 +251,203 @@ export class PresetService {
       .map(Number)
       .filter((n) => !Number.isNaN(n));
     return String((nums.length > 0 ? Math.max(...nums) : 0) + 1);
+  }
+
+  /**
+   * LCDグループの並び順を変更して 1 からの連番へ再採番し、全参照番号を自動リマップする
+   * @param preset 対象のプリセット
+   * @param orderedGroupNos 希望する並び順の旧グループ番号配列
+   * @returns `旧番号文字列 -> 新番号文字列` のリマップ辞書
+   */
+  static reorderLcdGroups(
+    preset: RoutePreset,
+    orderedGroupNos: string[],
+  ): Record<string, string> {
+    const entries = PresetService.getSortedGroupEntries(preset.lcdGroups);
+    const entryMap = new Map(entries);
+    const orderedKeys: string[] = [];
+    const seen = new Set<string>();
+
+    for (const key of orderedGroupNos) {
+      if (entryMap.has(key) && !seen.has(key)) {
+        orderedKeys.push(key);
+        seen.add(key);
+      }
+    }
+    for (const [key] of entries) {
+      if (!seen.has(key)) {
+        orderedKeys.push(key);
+        seen.add(key);
+      }
+    }
+
+    const remap: Record<string, string> = {};
+    const nextLcdGroups: Record<string, LcdGroup> = {};
+    orderedKeys.forEach((oldKey, idx) => {
+      const newKey = String(idx + 1);
+      remap[oldKey] = newKey;
+      const group = entryMap.get(oldKey);
+      if (group) {
+        nextLcdGroups[newKey] = group;
+      }
+    });
+    preset.lcdGroups = nextLcdGroups;
+
+    const remapNumber = (oldVal: number | undefined): number | undefined => {
+      if (oldVal === undefined) return undefined;
+      const mapped = remap[String(oldVal)];
+      return mapped !== undefined ? Number(mapped) : oldVal;
+    };
+
+    for (const phase of preset.progressionPhases) {
+      phase.lcdGroupNo = remapNumber(phase.lcdGroupNo);
+    }
+    if (preset.stopLcdOverrides) {
+      for (const phaseMap of Object.values(preset.stopLcdOverrides)) {
+        for (const [phaseId, overrideNo] of Object.entries(phaseMap)) {
+          const mapped = remapNumber(overrideNo);
+          if (mapped !== undefined) {
+            phaseMap[phaseId] = mapped;
+          }
+        }
+      }
+    }
+    for (const step of preset.actions) {
+      step.setLcdGroupNo = remapNumber(step.setLcdGroupNo);
+    }
+    for (const intr of preset.interrupts ?? []) {
+      intr.lcdGroupNo = remapNumber(intr.lcdGroupNo);
+    }
+
+    return remap;
+  }
+
+  /**
+   * 指定したLCDグループを1つ前または後ろへ移動し、参照番号を自動リマップする
+   * @param preset 対象のプリセット
+   * @param groupNo 移動対象のグループ番号文字列
+   * @param direction 移動方向 (-1: 上へ, 1: 下へ)
+   * @returns 移動が行われた場合はリマップ辞書、範囲外等で未変更時は null
+   */
+  static moveLcdGroup(
+    preset: RoutePreset,
+    groupNo: string,
+    direction: -1 | 1,
+  ): Record<string, string> | null {
+    const keys = PresetService.getSortedGroupEntries(preset.lcdGroups).map(
+      ([key]) => key,
+    );
+    const idx = keys.indexOf(groupNo);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= keys.length) {
+      return null;
+    }
+    const nextOrder = [...keys];
+    [nextOrder[idx], nextOrder[targetIdx]] = [
+      nextOrder[targetIdx],
+      nextOrder[idx],
+    ];
+    return PresetService.reorderLcdGroups(preset, nextOrder);
+  }
+
+  /**
+   * 音声グループの並び順を変更して 1 からの連番へ再採番し、全 `"group:<番号>"` 参照を自動リマップする
+   * @param preset 対象のプリセット
+   * @param orderedGroupNos 希望する並び順の旧グループ番号配列
+   * @returns `旧番号文字列 -> 新番号文字列` のリマップ辞書
+   */
+  static reorderAudioGroups(
+    preset: RoutePreset,
+    orderedGroupNos: string[],
+  ): Record<string, string> {
+    if (!preset.audioGroups) {
+      preset.audioGroups = {};
+      return {};
+    }
+
+    const entries = PresetService.getSortedGroupEntries(preset.audioGroups);
+    const entryMap = new Map(entries);
+    const orderedKeys: string[] = [];
+    const seen = new Set<string>();
+
+    for (const key of orderedGroupNos) {
+      if (entryMap.has(key) && !seen.has(key)) {
+        orderedKeys.push(key);
+        seen.add(key);
+      }
+    }
+    for (const [key] of entries) {
+      if (!seen.has(key)) {
+        orderedKeys.push(key);
+        seen.add(key);
+      }
+    }
+
+    const remap: Record<string, string> = {};
+    const nextAudioGroups: Record<string, AudioGroup> = {};
+    orderedKeys.forEach((oldKey, idx) => {
+      const newKey = String(idx + 1);
+      remap[oldKey] = newKey;
+      const group = entryMap.get(oldKey);
+      if (group) {
+        nextAudioGroups[newKey] = group;
+      }
+    });
+    preset.audioGroups = nextAudioGroups;
+
+    const remapTargetRef = (
+      targetId: string | undefined,
+    ): string | undefined => {
+      if (!targetId || !targetId.startsWith("group:")) return targetId;
+      const oldNo = targetId.slice(6);
+      const newNo = remap[oldNo];
+      return newNo !== undefined ? `group:${newNo}` : targetId;
+    };
+
+    for (const slot of Object.values(preset.audioSlots ?? {})) {
+      if (slot.defaultItemId !== undefined) {
+        slot.defaultItemId = remapTargetRef(slot.defaultItemId) ?? "";
+      }
+      for (const [stopNo, val] of Object.entries(slot.items)) {
+        slot.items[stopNo] = remapTargetRef(val) ?? val;
+      }
+    }
+    for (const step of preset.actions) {
+      step.playAudioId = remapTargetRef(step.playAudioId);
+    }
+    for (const intr of preset.interrupts ?? []) {
+      intr.playAudioId = remapTargetRef(intr.playAudioId);
+    }
+
+    return remap;
+  }
+
+  /**
+   * 指定した音声グループを1つ前または後ろへ移動し、全 `"group:<番号>"` 参照を自動リマップする
+   * @param preset 対象のプリセット
+   * @param groupNo 移動対象のグループ番号文字列
+   * @param direction 移動方向 (-1: 上へ, 1: 下へ)
+   * @returns 移動が行われた場合はリマップ辞書、範囲外等で未変更時は null
+   */
+  static moveAudioGroup(
+    preset: RoutePreset,
+    groupNo: string,
+    direction: -1 | 1,
+  ): Record<string, string> | null {
+    const keys = PresetService.getSortedGroupEntries(preset.audioGroups).map(
+      ([key]) => key,
+    );
+    const idx = keys.indexOf(groupNo);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= keys.length) {
+      return null;
+    }
+    const nextOrder = [...keys];
+    [nextOrder[idx], nextOrder[targetIdx]] = [
+      nextOrder[targetIdx],
+      nextOrder[idx],
+    ];
+    return PresetService.reorderAudioGroups(preset, nextOrder);
   }
 
   /**

@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { PresetService } from "./preset";
+import {
+  DEFAULT_CUSTOM_COLOR,
+  DEFAULT_ROUTE_COLOR,
+  PresetService,
+} from "./preset";
 import type { ActionStep } from "./types";
 
 describe("PresetService 停留所スキップ算出ロジック", () => {
@@ -149,5 +153,198 @@ describe("PresetService 停留所スキップ算出ロジック", () => {
     expect(
       PresetService.findNextStopIndex(preset, actions, -1, 0, 1),
     ).toBeNull();
+  });
+});
+
+describe("PresetService スキーマ拡張・自然順ソート・グループ並び替え", () => {
+  test("旧プリセットの ensureMigrated で路線名・路線カラー・カスタムカラーが既定値へフォールバックする", () => {
+    const legacy = PresetService.ensureMigrated({
+      meta: { name: "旧循環線" },
+    });
+
+    expect(legacy.meta.name).toBe("旧循環線");
+    expect(legacy.meta.routeName).toBe("");
+    expect(legacy.meta.routeColor).toBe(DEFAULT_ROUTE_COLOR);
+    expect(legacy.meta.customColor).toBe(DEFAULT_CUSTOM_COLOR);
+
+    // 3桁HEXは6桁小文字HEXへ正規化され、不正文字列は既定値にフォールバックする
+    const custom = PresetService.ensureMigrated({
+      meta: {
+        name: "急行",
+        routeName: "町林急行線",
+        routeColor: "#F60",
+        customColor: "invalid-color",
+      },
+    });
+    expect(custom.meta.routeName).toBe("町林急行線");
+    expect(custom.meta.routeColor).toBe("#ff6600");
+    expect(custom.meta.customColor).toBe(DEFAULT_CUSTOM_COLOR);
+  });
+
+  test("sortAssetEntries が originalName を自然順 (1, 2, 10) でソートする", () => {
+    const sorted = PresetService.sortAssetEntries({
+      h10: { fileName: "h10.avif", originalName: "運賃_10.png" },
+      h2: { fileName: "h2.avif", originalName: "運賃_2.png" },
+      h1: { fileName: "h1.avif", originalName: "運賃_1.png" },
+      h20: { fileName: "h20.avif", originalName: "20_案内.png" },
+      h3: { fileName: "h3.avif", originalName: "3_案内.png" },
+    });
+
+    expect(sorted.map(([, a]) => a.originalName)).toEqual([
+      "3_案内.png",
+      "20_案内.png",
+      "運賃_1.png",
+      "運賃_2.png",
+      "運賃_10.png",
+    ]);
+  });
+
+  test("moveLcdGroup / reorderLcdGroups でグループ順序変更時に全参照番号が衝突せず自動リマップされる", () => {
+    const preset = PresetService.createDefault();
+    preset.lcdGroups = {
+      "1": { name: "通常", loop: true, slides: [] },
+      "2": { name: "到着", loop: false, slides: [] },
+      "4": { name: "降車", loop: true, slides: [] },
+    };
+    preset.progressionPhases = [
+      {
+        id: "p1",
+        label: "案内",
+        lcdGroupNo: 1,
+        playAudioSlots: [],
+        applyAtFirstStop: true,
+        applyAtMiddleStops: true,
+        applyAtLastStop: true,
+      },
+      {
+        id: "p2",
+        label: "到着",
+        lcdGroupNo: 2,
+        playAudioSlots: [],
+        applyAtFirstStop: true,
+        applyAtMiddleStops: true,
+        applyAtLastStop: true,
+      },
+      {
+        id: "p3",
+        label: "終点",
+        lcdGroupNo: 4,
+        playAudioSlots: [],
+        applyAtFirstStop: false,
+        applyAtMiddleStops: false,
+        applyAtLastStop: true,
+      },
+    ];
+    preset.stopLcdOverrides = {
+      "0": { p1: 2 },
+      "2": { p2: 4, p3: 1 },
+    };
+    preset.actions = [
+      { stepNo: 1, label: "例外1", setLcdGroupNo: 4, playAudioSlots: [] },
+      { stepNo: 2, label: "例外2", setLcdGroupNo: 1, playAudioSlots: [] },
+    ];
+    preset.interrupts = [
+      {
+        id: "i1",
+        label: "降車",
+        shortcutKey: "Space",
+        lcdGroupNo: 4,
+        playAudioSlots: [],
+      },
+    ];
+
+    // 先に #4 を上へ移動（[1, 2, 4] -> [1, 4, 2] -> 再採番 1:通常, 2:降車, 3:到着）
+    const remap1 = PresetService.moveLcdGroup(preset, "4", -1);
+    expect(remap1).toEqual({ "1": "1", "4": "2", "2": "3" });
+    expect(Object.keys(preset.lcdGroups)).toEqual(["1", "2", "3"]);
+    expect(preset.lcdGroups["1"]?.name).toBe("通常");
+    expect(preset.lcdGroups["2"]?.name).toBe("降車");
+    expect(preset.lcdGroups["3"]?.name).toBe("到着");
+    expect(preset.progressionPhases.map((p) => p.lcdGroupNo)).toEqual([
+      1, 3, 2,
+    ]);
+    expect(preset.stopLcdOverrides).toEqual({
+      "0": { p1: 3 },
+      "2": { p2: 2, p3: 1 },
+    });
+    expect(preset.actions.map((a) => a.setLcdGroupNo)).toEqual([2, 1]);
+    expect(preset.interrupts[0]?.lcdGroupNo).toBe(2);
+
+    // 続けて #1 と #2 をスワップ（双方向入替で値が潰れないこと）
+    const remap2 = PresetService.moveLcdGroup(preset, "1", 1);
+    expect(remap2).toEqual({ "2": "1", "1": "2", "3": "3" });
+    expect(preset.lcdGroups["1"]?.name).toBe("降車");
+    expect(preset.lcdGroups["2"]?.name).toBe("通常");
+    expect(preset.progressionPhases.map((p) => p.lcdGroupNo)).toEqual([
+      2, 3, 1,
+    ]);
+    expect(preset.stopLcdOverrides).toEqual({
+      "0": { p1: 3 },
+      "2": { p2: 1, p3: 2 },
+    });
+    expect(preset.actions.map((a) => a.setLcdGroupNo)).toEqual([1, 2]);
+    expect(preset.interrupts[0]?.lcdGroupNo).toBe(1);
+
+    // 範囲外移動は null を返し変更しないこと
+    expect(PresetService.moveLcdGroup(preset, "1", -1)).toBeNull();
+    expect(PresetService.moveLcdGroup(preset, "3", 1)).toBeNull();
+  });
+
+  test("moveAudioGroup で音声グループ順序変更時に group:<番号> 参照がすべて自動リマップされる", () => {
+    const preset = PresetService.createDefault();
+    preset.audioGroups = {
+      "1": { name: "チャイム+次駅", audioIds: ["a1", "a2"] },
+      "2": { name: "到着案内", audioIds: ["a3"] },
+      "5": { name: "発車案内", audioIds: ["a4"] },
+    };
+    preset.audioSlots = {
+      announce: {
+        name: "案内",
+        linkedToCsvStop: true,
+        defaultItemId: "group:1",
+        items: {
+          "0": "group:2",
+          "1": "group:5",
+          "2": "direct_audio_id",
+          "3": "__NONE__",
+        },
+      },
+    };
+    preset.actions = [
+      { stepNo: 1, label: "例外", playAudioId: "group:5", playAudioSlots: [] },
+      {
+        stepNo: 2,
+        label: "直接",
+        playAudioId: "direct_id",
+        playAudioSlots: [],
+      },
+    ];
+    preset.interrupts = [
+      {
+        id: "i1",
+        label: "降車",
+        shortcutKey: "Space",
+        playAudioId: "group:2",
+        playAudioSlots: [],
+      },
+    ];
+
+    // #1 を下へ移動（[1, 2, 5] -> [2, 1, 5] -> 再採番 1:到着案内, 2:チャイム+次駅, 3:発車案内）
+    const remap = PresetService.moveAudioGroup(preset, "1", 1);
+    expect(remap).toEqual({ "2": "1", "1": "2", "5": "3" });
+    expect(Object.keys(preset.audioGroups ?? {})).toEqual(["1", "2", "3"]);
+    expect(preset.audioGroups?.["1"]?.name).toBe("到着案内");
+    expect(preset.audioGroups?.["2"]?.name).toBe("チャイム+次駅");
+    expect(preset.audioGroups?.["3"]?.name).toBe("発車案内");
+    expect(preset.audioSlots.announce.defaultItemId).toBe("group:2");
+    expect(preset.audioSlots.announce.items).toEqual({
+      "0": "group:1",
+      "1": "group:3",
+      "2": "direct_audio_id",
+      "3": "__NONE__",
+    });
+    expect(preset.actions[0]?.playAudioId).toBe("group:3");
+    expect(preset.actions[1]?.playAudioId).toBe("direct_id");
+    expect(preset.interrupts[0]?.playAudioId).toBe("group:1");
   });
 });

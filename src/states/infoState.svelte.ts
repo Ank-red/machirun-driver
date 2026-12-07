@@ -1,10 +1,8 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { StreamService } from "../core/stream";
 import type {
   AvailableUpdateInfo,
   CommitEntry,
   LicenseAttribution,
-  StreamSettings,
   UpdateChannel,
   UpdateProgressEvent,
 } from "../core/types";
@@ -131,17 +129,8 @@ export class InfoState {
   /** ライセンス・OSS 帰属一覧 */
   readonly licenseAttributions: LicenseAttribution[] = LICENSE_ATTRIBUTIONS;
 
-  /** OBSブラウザソースに設定するローカルサーバーURL */
-  readonly obsUrl = "http://localhost:14280/";
-
   /** ビルド時に注入されたGitコミット履歴をバージョン・カテゴリ別に整形した配列 */
   readonly sections: ReleaseSection[];
-
-  /** VRChat視聴用URLコピー完了フラグ */
-  watchUrlCopied = $state(false);
-
-  /** OBS URLのクリップボードコピー完了フラグ */
-  obsUrlCopied = $state(false);
 
   /** アップデートチャンネルの選択肢 */
   readonly channelOptions: { value: UpdateChannel; label: string }[] = [
@@ -189,43 +178,6 @@ export class InfoState {
     } catch {
       window.open(trimmed, "_blank", "noopener,noreferrer");
     }
-  }
-
-  /**
-   * 配信設定からVRChat動画プレイヤー用の視聴URLを組み立てる
-   */
-  getWatchUrl(settings: StreamSettings): string {
-    return StreamService.buildWatchUrl(settings);
-  }
-
-  /**
-   * VRChat視聴用URLをクリップボードへコピーする
-   */
-  async copyWatchUrl(settings: StreamSettings): Promise<void> {
-    await navigator.clipboard.writeText(this.getWatchUrl(settings));
-    this.watchUrlCopied = true;
-    setTimeout(() => {
-      this.watchUrlCopied = false;
-    }, 2000);
-  }
-
-  /**
-   * OBS連携用URLをクリップボードへコピーする
-   */
-  async copyObsUrl(): Promise<void> {
-    await navigator.clipboard.writeText(this.obsUrl);
-    this.obsUrlCopied = true;
-    setTimeout(() => {
-      this.obsUrlCopied = false;
-    }, 2000);
-  }
-
-  /**
-   * ストリームキーをランダムに再生成する
-   */
-  regenerateStreamKey(settings: StreamSettings, onSave?: () => void): void {
-    settings.streamKey = StreamService.generateStreamKey();
-    onSave?.();
   }
 
   /**

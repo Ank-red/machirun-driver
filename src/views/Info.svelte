@@ -2,129 +2,34 @@
   // --- Imports ---
 
   import Dropdown from "../components/Dropdown.svelte";
-  import MicInjectCard from "../components/MicInjectCard.svelte";
-  import VrOverlayCard from "../components/VrOverlayCard.svelte";
-  import { MicInjectService } from "../core/micInject";
-  import { StreamService } from "../core/stream";
-  import type {
-    AvailableUpdateInfo,
-    CoexistenceMode,
-    MicInjectDeviceOption,
-    MicInjectSettings,
-    MicInjectStatus,
-    MountPreset,
-    StreamSettings,
-    StreamStatus,
-    UpdateProgressEvent,
-    VrOverlayConfig,
-    VrOverlayStatus,
-  } from "../core/types";
-  import { VrOverlayService } from "../core/vrOverlay";
+  import type { AvailableUpdateInfo, UpdateProgressEvent } from "../core/types";
   import { InfoState } from "../states/infoState.svelte";
 
   // --- Props ---
 
   let {
     availableUpdate = $bindable<AvailableUpdateInfo | null>(null),
-    streamSettings = $bindable<StreamSettings>(StreamService.loadSettings()),
-    streamStatus = {
-      isStreaming: false,
-      rtmpUrl: "",
-      lastError: "",
-      ffmpegAvailable: false,
-    },
-    isTogglingStream = false,
-    micInjectSettings = $bindable<MicInjectSettings>(
-      MicInjectService.loadSettings(),
-    ),
-    micInjectStatus = MicInjectService.createInitialStatus(),
-    micInjectTargets = [],
-    isTogglingMicInject = false,
-    isRefreshingMicInject = false,
-    vrOverlayConfig = $bindable<VrOverlayConfig>(VrOverlayService.loadConfig()),
-    vrOpenvrDllPathInput = $bindable(""),
-    vrOverlayStatus = VrOverlayService.defaultStatus(
-      VrOverlayService.loadConfig(),
-    ),
-    vrPreviewDataUrl = "",
-    isVrOverlayAvailable = true,
-    isVrOverlayBusy = false,
-    isVrRenderingPreview = false,
-    isVrOverlayRunning = false,
-    isSteamVrConnected = false,
-    vrStatusBadgeLabel = "停止中",
-    hasVrExternalConflicts = false,
     isUpdating = false,
     updateProgress = 0,
     updateProgressEvent = null,
-    ontogglestream,
-    onsavestreamsettings,
-    ontogglemicinject,
-    onrefreshmicinject,
-    onsavemicinjectsettings,
-    onupdatemicinjectvolumes,
-    onplaymicinjecttesttone,
-    ontogglevroverlay,
-    onselectvrmountpreset,
-    onselectvrcoexistencemode,
-    ontogglevrwatchgesture,
-    onapplyvroverlayconfig,
-    onresetvroffset,
-    onswitchvrpeer,
-    onrefreshvrpreview,
     onupdate,
   }: {
     availableUpdate?: AvailableUpdateInfo | null;
-    streamSettings?: StreamSettings;
-    streamStatus?: StreamStatus;
-    isTogglingStream?: boolean;
-    micInjectSettings?: MicInjectSettings;
-    micInjectStatus?: MicInjectStatus;
-    micInjectTargets?: MicInjectDeviceOption[];
-    isTogglingMicInject?: boolean;
-    isRefreshingMicInject?: boolean;
-    vrOverlayConfig?: VrOverlayConfig;
-    vrOpenvrDllPathInput?: string;
-    vrOverlayStatus?: VrOverlayStatus;
-    vrPreviewDataUrl?: string;
-    isVrOverlayAvailable?: boolean;
-    isVrOverlayBusy?: boolean;
-    isVrRenderingPreview?: boolean;
-    isVrOverlayRunning?: boolean;
-    isSteamVrConnected?: boolean;
-    vrStatusBadgeLabel?: string;
-    hasVrExternalConflicts?: boolean;
     isUpdating?: boolean;
     updateProgress?: number;
     updateProgressEvent?: UpdateProgressEvent | null;
-    ontogglestream?: () => void;
-    onsavestreamsettings?: () => void;
-    ontogglemicinject?: () => void;
-    onrefreshmicinject?: () => void;
-    onsavemicinjectsettings?: (reconnectIfActive?: boolean) => void;
-    onupdatemicinjectvolumes?: () => void;
-    onplaymicinjecttesttone?: () => void;
-    ontogglevroverlay?: () => void;
-    onselectvrmountpreset?: (preset: MountPreset) => void;
-    onselectvrcoexistencemode?: (mode: CoexistenceMode) => void;
-    ontogglevrwatchgesture?: (enabled: boolean) => void;
-    onapplyvroverlayconfig?: () => void;
-    onresetvroffset?: () => void;
-    onswitchvrpeer?: (appId: string) => void;
-    onrefreshvrpreview?: () => void;
     onupdate?: () => void;
   } = $props();
 
   // --- State ---
 
   const state = new InfoState();
-  let watchUrl = $derived(state.getWatchUrl(streamSettings));
   let downloadBytesLabel = $derived(
     state.formatDownloadBytes(updateProgressEvent),
   );
 </script>
 
-<!-- ソフトウェア情報・自動更新・配信設定・ライセンス・変更履歴画面 -->
+<!-- ソフトウェア情報・自動更新・ライセンス・変更履歴画面 -->
 <section class="info-container">
   <!-- 1. アプリ概要・リンクカード -->
   <article class="border round info-card">
@@ -299,168 +204,7 @@
     </div>
   </article>
 
-  <!-- 3. VRChat 動画プレイヤー直接配信 & OBS 連携カード -->
-  <article class="border round info-card">
-    <h6 class="no-margin section-heading">
-      <i>sensors</i>
-      <span>VRChat 動画プレイヤー直接配信（OBS 不要）</span>
-    </h6>
-
-    <p class="small-text muted description-text no-margin">
-      「配信開始」を押して、下の URL を VRChat 内の動画プレイヤー（TopazChat
-      対応プレイヤー等）に貼り付けるだけで車内 LCD
-      映像と放送音声が再生されます。
-    </p>
-
-    {#if !streamStatus.ffmpegAvailable}
-      <div class="section-body">
-        <div class="status-panel error-container round small-text bold">
-          FFmpeg が検出されていません。同梱バイナリまたはシステムの PATH
-          を確認してください。
-        </div>
-      </div>
-    {/if}
-
-    <div class="section-body">
-      <div class="row wrap compact-row">
-        <code class="url-box fill round max truncate">{watchUrl}</code>
-        <button
-          type="button"
-          class="border small action-btn"
-          onclick={() => state.copyWatchUrl(streamSettings)}
-        >
-          <i>{state.watchUrlCopied ? "check" : "content_copy"}</i>
-          <span>{state.watchUrlCopied ? "コピー完了" : "視聴URLをコピー"}</span>
-        </button>
-        <button
-          type="button"
-          class={streamStatus.isStreaming
-            ? "error small action-btn"
-            : "primary small action-btn"}
-          disabled={isTogglingStream || !streamStatus.ffmpegAvailable}
-          onclick={() => ontogglestream?.()}
-        >
-          <i>{streamStatus.isStreaming ? "stop_circle" : "sensors"}</i>
-          <span>{streamStatus.isStreaming ? "配信停止" : "配信開始"}</span>
-        </button>
-      </div>
-
-      {#if streamStatus.lastError}
-        <p class="small-text error-text top-margin no-margin">
-          エラー: {streamStatus.lastError}
-        </p>
-      {/if}
-    </div>
-
-    <details class="section-body stream-details fill round">
-      <summary class="release-summary small-text bold">
-        配信詳細設定・OBS ブラウザソース URL
-      </summary>
-
-      <div class="release-body">
-        <div class="field label border small no-margin">
-          <input
-            id="rtmp-base-url"
-            type="text"
-            bind:value={streamSettings.rtmpBaseUrl}
-            onchange={() => onsavestreamsettings?.()}
-          />
-          <label for="rtmp-base-url">RTMP 配信先ベース URL</label>
-        </div>
-
-        <div class="field label border small no-margin">
-          <input
-            id="watch-base-url"
-            type="text"
-            bind:value={streamSettings.watchBaseUrl}
-            onchange={() => onsavestreamsettings?.()}
-          />
-          <label for="watch-base-url">視聴用ベース URL</label>
-        </div>
-
-        <div class="row wrap compact-row">
-          <div class="field label border small max no-margin">
-            <input
-              id="stream-key-input"
-              type="text"
-              bind:value={streamSettings.streamKey}
-              onchange={() => onsavestreamsettings?.()}
-            />
-            <label for="stream-key-input">ストリームキー</label>
-          </div>
-          <button
-            type="button"
-            class="border small action-btn"
-            disabled={streamStatus.isStreaming}
-            onclick={() =>
-              state.regenerateStreamKey(streamSettings, onsavestreamsettings)}
-          >
-            <i>autorenew</i>
-            <span>キー再生成</span>
-          </button>
-        </div>
-
-        <hr class="small-divider" />
-
-        <div class="small-text muted">
-          OBS Studio ブラウザソース用 URL（従来方式）:
-        </div>
-        <div class="row wrap compact-row">
-          <code class="url-box surface-container round max truncate">
-            {state.obsUrl}
-          </code>
-          <button
-            type="button"
-            class="border small action-btn"
-            onclick={() => state.copyObsUrl()}
-          >
-            <i>{state.obsUrlCopied ? "check" : "content_copy"}</i>
-            <span>{state.obsUrlCopied ? "コピー完了" : "URLをコピー"}</span>
-          </button>
-        </div>
-      </div>
-    </details>
-  </article>
-
-  <!-- 4. マイク割り込み放送（補助モード）カード -->
-  <MicInjectCard
-    bind:settings={micInjectSettings}
-    status={micInjectStatus}
-    targets={micInjectTargets}
-    isToggling={isTogglingMicInject}
-    isRefreshing={isRefreshingMicInject}
-    ontoggle={ontogglemicinject}
-    onrefresh={onrefreshmicinject}
-    onsavesettings={onsavemicinjectsettings}
-    onupdatevolumes={onupdatemicinjectvolumes}
-    onplaytesttone={onplaymicinjecttesttone}
-    onopenurl={(url) => void state.openExternalUrl(url)}
-  />
-
-  <!-- 5. VR 手首オーバーレイカード -->
-  <VrOverlayCard
-    bind:config={vrOverlayConfig}
-    bind:openvrDllPathInput={vrOpenvrDllPathInput}
-    status={vrOverlayStatus}
-    previewDataUrl={vrPreviewDataUrl}
-    isAvailable={isVrOverlayAvailable}
-    isBusy={isVrOverlayBusy}
-    isRenderingPreview={isVrRenderingPreview}
-    isRunning={isVrOverlayRunning}
-    {isSteamVrConnected}
-    statusBadgeLabel={vrStatusBadgeLabel}
-    hasExternalConflicts={hasVrExternalConflicts}
-    ontogglerunning={ontogglevroverlay}
-    onselectmountpreset={onselectvrmountpreset}
-    onselectcoexistencemode={onselectvrcoexistencemode}
-    ontogglewatchgesture={ontogglevrwatchgesture}
-    onapplyconfig={onapplyvroverlayconfig}
-    onresetoffset={onresetvroffset}
-    onswitchpeer={onswitchvrpeer}
-    onrefreshpreview={onrefreshvrpreview}
-  />
-
-  <!-- 6. ライセンス & サードパーティ帰属カード -->
+  <!-- 3. ライセンス & サードパーティ帰属カード -->
   <article class="border round info-card">
     <h6 class="no-margin section-heading">
       <i>gavel</i>
@@ -493,7 +237,7 @@
     </div>
   </article>
 
-  <!-- 6. バージョン・変更履歴カード -->
+  <!-- 4. バージョン・変更履歴カード -->
   <article class="border round info-card">
     <h6 class="no-margin section-heading">
       <i>history</i>
@@ -679,8 +423,7 @@
     padding: 0.2rem 1.1rem 1.1rem;
   }
 
-  .release-details,
-  .stream-details {
+  .release-details {
     overflow: hidden;
   }
 
@@ -716,11 +459,6 @@
     min-width: 0;
   }
 
-  .small-divider {
-    margin: 0.25rem 0;
-    opacity: 0.22;
-  }
-
   .status-panel {
     line-height: 1.5;
     padding: 0.95rem 1.15rem;
@@ -743,9 +481,5 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .url-box {
-    padding: 0.55rem 0.85rem;
   }
 </style>

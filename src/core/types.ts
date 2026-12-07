@@ -136,6 +136,12 @@ export interface RoutePreset {
   meta: {
     /** プリセット名（路線・方向名） */
     name: string;
+    /** 路線名（表示用、未設定時は空文字） */
+    routeName?: string;
+    /** 路線カラー（#RRGGBB形式、未設定時は既定グリーン） */
+    routeColor?: string;
+    /** カスタムテーマ／アクセントカラー（#RRGGBB形式、未設定時は既定グリーン） */
+    customColor?: string;
   };
   images: Record<string, ImageAsset>;
   layerSlots: Record<string, LayerSlot>;

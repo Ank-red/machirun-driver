@@ -11,6 +11,8 @@
     version = "1.3.0",
     currentView = "driver",
     hasActivePreset = false,
+    activeFileName = "",
+    isDirty = false,
     isMaximized = false,
     colorMode = "dark",
     openMenu = null,
@@ -38,6 +40,8 @@
     version?: string;
     currentView: DriverViewMode;
     hasActivePreset: boolean;
+    activeFileName?: string;
+    isDirty?: boolean;
     isMaximized: boolean;
     colorMode: "dark" | "light";
     openMenu: TitleMenuId | null;
@@ -127,6 +131,9 @@
             >
               <i class="tiny">save</i>
               <span class="max">保存</span>
+              {#if isDirty}
+                <span class="menu-dirty-dot" aria-label="未保存">●</span>
+              {/if}
             </button>
 
             <button
@@ -196,6 +203,20 @@
               <i class="tiny">edit_road</i>
               <span class="max">停留所エディタ</span>
               {#if currentView === "editor"}
+                <i class="tiny primary-text">check</i>
+              {/if}
+            </button>
+
+            <button
+              type="button"
+              class="dropdown-item"
+              class:selected={currentView === "settings"}
+              role="menuitem"
+              onclick={() => runAndClose(() => onchangeview("settings"))}
+            >
+              <i class="tiny">settings</i>
+              <span class="max">設定</span>
+              {#if currentView === "settings"}
                 <i class="tiny primary-text">check</i>
               {/if}
             </button>
@@ -327,7 +348,7 @@
     </div>
   </div>
 
-  <!-- 中央: ウィンドウドラッグ領域 & タイトル表示 -->
+  <!-- 中央: ウィンドウドラッグ領域 & タイトル・未保存サイン表示 -->
   <div
     class="titlebar-drag"
     role="presentation"
@@ -338,7 +359,21 @@
     <span class="title-text truncate" data-tauri-drag-region>
       {title}
       <span class="version-text">v{version}</span>
+      {#if hasActivePreset && activeFileName}
+        <span class="active-file-sep" aria-hidden="true">—</span>
+        <span class="active-file-name">{activeFileName}</span>
+      {/if}
     </span>
+    {#if isDirty}
+      <span
+        class="dirty-badge"
+        title="保存されていない変更があります (Ctrl+S で保存)"
+        aria-label="未保存の変更があります"
+      >
+        <span class="dirty-dot" aria-hidden="true"></span>
+        <span>未保存</span>
+      </span>
+    {/if}
   </div>
 
   <!-- 右側: 更新通知ピル & ウィンドウ制御ボタン -->
@@ -388,6 +423,15 @@
 </div>
 
 <style>
+  .active-file-name {
+    font-weight: 500;
+  }
+
+  .active-file-sep {
+    margin-inline: 0.35rem;
+    opacity: 0.55;
+  }
+
   .brand-mark {
     align-items: center;
     display: inline-flex;
@@ -399,6 +443,30 @@
   .close-btn:hover {
     background-color: #e81123;
     color: #ffffff;
+  }
+
+  .dirty-badge {
+    align-items: center;
+    background-color: rgba(245, 158, 11, 0.2);
+    border: 1px solid rgba(245, 158, 11, 0.55);
+    border-radius: 9999px;
+    display: inline-flex;
+    flex-shrink: 0;
+    font-size: 0.68rem;
+    font-weight: 600;
+    gap: 0.28rem;
+    line-height: 1;
+    margin-left: 0.45rem;
+    padding: 0.16rem 0.48rem;
+    pointer-events: none;
+  }
+
+  .dirty-dot {
+    background-color: #f59e0b;
+    block-size: 0.42rem;
+    border-radius: 9999px;
+    display: inline-block;
+    inline-size: 0.42rem;
   }
 
   .dropdown-item {
@@ -460,6 +528,12 @@
     font-size: 0.68rem;
     font-weight: 600;
     padding: 0.05rem 0.4rem;
+  }
+
+  .menu-dirty-dot {
+    color: #f59e0b;
+    font-size: 0.65rem;
+    line-height: 1;
   }
 
   .menu-bar {

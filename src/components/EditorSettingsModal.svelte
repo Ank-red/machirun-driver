@@ -1,7 +1,11 @@
 <script lang="ts">
   // --- Imports ---
 
-  import { PresetService } from "../core/preset";
+  import {
+    DEFAULT_CUSTOM_COLOR,
+    DEFAULT_ROUTE_COLOR,
+    PresetService,
+  } from "../core/preset";
   import type { RoutePreset } from "../core/types";
   import { EditorSettingsState } from "../states/editorSettingsState.svelte";
   import Dropdown from "./Dropdown.svelte";
@@ -42,6 +46,15 @@
     onPruneImages: () => onpruneimages(),
     onPruneAudios: () => onpruneaudios(),
   });
+
+  // --- Derived ---
+
+  let sortedLcdGroups = $derived(
+    PresetService.getSortedGroupEntries(preset.lcdGroups),
+  );
+  let sortedAudioGroups = $derived(
+    PresetService.getSortedGroupEntries(preset.audioGroups),
+  );
 </script>
 
 <!-- プリセット詳細設定モーダル -->
@@ -121,10 +134,125 @@
   <div class="modal-body scroll">
     {#if state.activeTab === "general"}
       <!-- 基本設定・時刻表CSV -->
-      <div class="field label border">
-        <input type="text" bind:value={preset.meta.name} />
-        <label>プリセット名</label>
+      <div class="general-meta-grid">
+        <div class="field label border no-margin">
+          <input type="text" bind:value={preset.meta.name} />
+          <label>プリセット名</label>
+        </div>
+
+        <div class="field label border no-margin">
+          <input
+            type="text"
+            bind:value={preset.meta.routeName}
+            placeholder="例: 町林循環線"
+          />
+          <label>路線名（routeName）</label>
+        </div>
+
+        <div
+          class="color-setting-card surface-container-low round small-padding"
+        >
+          <div class="small-text bold">路線カラー（routeColor）</div>
+          <div class="row compact-row top-margin-sm">
+            <button
+              type="button"
+              class="circle small border color-swatch"
+              style:background-color={PresetService.normalizeHexColor(
+                preset.meta.routeColor,
+                DEFAULT_ROUTE_COLOR,
+              )}
+              title="路線カラーを選択"
+              aria-label="路線カラーを選択"
+            >
+              <input
+                type="color"
+                aria-label="路線カラーピッカー"
+                value={PresetService.normalizeHexColor(
+                  preset.meta.routeColor,
+                  DEFAULT_ROUTE_COLOR,
+                )}
+                oninput={(e) => {
+                  preset.meta.routeColor = e.currentTarget.value;
+                }}
+              />
+            </button>
+            <div class="field border small max no-margin">
+              <input
+                type="text"
+                bind:value={preset.meta.routeColor}
+                onchange={() => {
+                  preset.meta.routeColor = PresetService.normalizeHexColor(
+                    preset.meta.routeColor,
+                    DEFAULT_ROUTE_COLOR,
+                  );
+                }}
+              />
+            </div>
+            <button
+              type="button"
+              class="circle transparent small"
+              title="既定色に戻す"
+              aria-label="路線カラーを既定色に戻す"
+              onclick={() => (preset.meta.routeColor = DEFAULT_ROUTE_COLOR)}
+            >
+              <i>restart_alt</i>
+            </button>
+          </div>
+        </div>
+
+        <div
+          class="color-setting-card surface-container-low round small-padding"
+        >
+          <div class="small-text bold">カスタムテーマカラー（customColor）</div>
+          <div class="row compact-row top-margin-sm">
+            <button
+              type="button"
+              class="circle small border color-swatch"
+              style:background-color={PresetService.normalizeHexColor(
+                preset.meta.customColor,
+                DEFAULT_CUSTOM_COLOR,
+              )}
+              title="カスタムテーマカラーを選択"
+              aria-label="カスタムテーマカラーを選択"
+            >
+              <input
+                type="color"
+                aria-label="カスタムテーマカラーピッカー"
+                value={PresetService.normalizeHexColor(
+                  preset.meta.customColor,
+                  DEFAULT_CUSTOM_COLOR,
+                )}
+                oninput={(e) => {
+                  preset.meta.customColor = e.currentTarget.value;
+                }}
+              />
+            </button>
+            <div class="field border small max no-margin">
+              <input
+                type="text"
+                bind:value={preset.meta.customColor}
+                onchange={() => {
+                  preset.meta.customColor = PresetService.normalizeHexColor(
+                    preset.meta.customColor,
+                    DEFAULT_CUSTOM_COLOR,
+                  );
+                }}
+              />
+            </div>
+            <button
+              type="button"
+              class="circle transparent small"
+              title="既定色に戻す"
+              aria-label="カスタムテーマカラーを既定色に戻す"
+              onclick={() => (preset.meta.customColor = DEFAULT_CUSTOM_COLOR)}
+            >
+              <i>restart_alt</i>
+            </button>
+          </div>
+        </div>
       </div>
+
+      <div class="space"></div>
 
       <div class="row">
         <span class="small-text bold max"
@@ -165,7 +293,7 @@
 
       <div class="small-space"></div>
 
-      {#each Object.entries(preset.lcdGroups) as [groupNo, grp] (groupNo)}
+      {#each sortedLcdGroups as [groupNo, grp], idx (groupNo)}
         <article
           class="surface-container-low round small-padding bottom-margin"
         >
@@ -186,7 +314,27 @@
             <button
               type="button"
               class="circle transparent small"
-              disabled={Object.keys(preset.lcdGroups).length <= 1}
+              disabled={idx === 0}
+              aria-label="グループを上へ移動"
+              title="上へ移動"
+              onclick={() => state.moveLcdGroup(groupNo, -1)}
+            >
+              <i>arrow_upward</i>
+            </button>
+            <button
+              type="button"
+              class="circle transparent small"
+              disabled={idx === sortedLcdGroups.length - 1}
+              aria-label="グループを下へ移動"
+              title="下へ移動"
+              onclick={() => state.moveLcdGroup(groupNo, 1)}
+            >
+              <i>arrow_downward</i>
+            </button>
+            <button
+              type="button"
+              class="circle transparent small"
+              disabled={sortedLcdGroups.length <= 1}
               aria-label="グループを削除"
               onclick={() => state.removeLcdGroup(groupNo)}
             >
@@ -333,10 +481,10 @@
 
       <div class="small-space"></div>
 
-      {#if Object.keys(preset.audioGroups ?? {}).length === 0}
+      {#if sortedAudioGroups.length === 0}
         <p class="small-text">音声グループはまだありません。</p>
       {:else}
-        {#each Object.entries(preset.audioGroups ?? {}) as [groupNo, grp] (groupNo)}
+        {#each sortedAudioGroups as [groupNo, grp], groupIdx (groupNo)}
           <article
             class="surface-container-low round small-padding bottom-margin"
           >
@@ -349,6 +497,26 @@
                   placeholder="グループ名"
                 />
               </div>
+              <button
+                type="button"
+                class="circle transparent small"
+                disabled={groupIdx === 0}
+                aria-label="音声グループを上へ移動"
+                title="上へ移動"
+                onclick={() => state.moveAudioGroup(groupNo, -1)}
+              >
+                <i>arrow_upward</i>
+              </button>
+              <button
+                type="button"
+                class="circle transparent small"
+                disabled={groupIdx === sortedAudioGroups.length - 1}
+                aria-label="音声グループを下へ移動"
+                title="下へ移動"
+                onclick={() => state.moveAudioGroup(groupNo, 1)}
+              >
+                <i>arrow_downward</i>
+              </button>
               <button
                 type="button"
                 class="circle border small"
@@ -824,6 +992,30 @@
 </dialog>
 
 <style>
+  .color-setting-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .color-swatch {
+    flex-shrink: 0;
+    margin: 0;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .compact-row {
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .general-meta-grid {
+    display: grid;
+    gap: 0.85rem;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  }
+
   .modal-body {
     max-block-size: 65vh;
     overflow-y: auto;
@@ -834,6 +1026,10 @@
   .settings-modal {
     inline-size: min(92vw, 56rem);
     max-block-size: 88vh;
+  }
+
+  .top-margin-sm {
+    margin-top: 0.2rem;
   }
 
   .truncate {

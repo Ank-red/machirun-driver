@@ -17,9 +17,9 @@
 ### 1.1 フロントエンド（`src/`：Vite SPA）
 
 - `src/core/`: ドメイン型定義（`types.ts`）および用途別サービスクラス群（`PresetService`, `TimetableService`, `ArchiveService`, `AudioPlayerService`, `LcdSyncService`, `StreamService` 等）。
-- `src/states/`: Svelte 5 Runes を用いた画面・機能別状態管理（`editorState.svelte.ts`, `driverState.svelte.ts`, `windowState.svelte.ts`, `infoState.svelte.ts` 等）。
+- `src/states/`: Svelte 5 Runes を用いた画面・機能別状態管理（`editorState.svelte.ts`, `driverState.svelte.ts`, `windowState.svelte.ts`, `settingsState.svelte.ts`, `infoState.svelte.ts` 等）。
 - `src/components/`: 汎用 UI パーツ（タイトルバー、ヘッダー、ドロップダウン、LCD スクリーン等）。
-- `src/views/`: 画面単位コンポーネント（車載器画面、エディタ画面、ソフトウェア情報画面等。エディタ専用パーツは `src/views/editor/` へ整理）。
+- `src/views/`: 画面単位コンポーネント（車載器画面、エディタ画面、設定画面、ソフトウェア情報画面等）。
 - `src/pages/driver/`: デスクトップアプリのエントリーポイントおよびルートコンポーネント（ビルド出力先 `dist/`）。
 - `bunScript/`:
   - `fetchffmpeg.ts`: OS 別 FFmpeg 静的ビルドの取得（`src-tauri/binaries/` へ配置）

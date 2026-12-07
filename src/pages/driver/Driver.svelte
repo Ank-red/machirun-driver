@@ -14,10 +14,12 @@
     DriverState,
     type DriverViewMode,
   } from "../../states/driverState.svelte";
+  import { SettingsState } from "../../states/settingsState.svelte";
   import { VrOverlayState } from "../../states/vrOverlayState.svelte";
   import { WindowState } from "../../states/windowState.svelte";
   import EditorView from "../../views/Editor.svelte";
   import InfoView from "../../views/Info.svelte";
+  import SettingsView from "../../views/Settings.svelte";
   import StarfView from "../../views/Starf.svelte";
 
   // --- Constants & State ---
@@ -30,6 +32,9 @@
 
   /** アプリケーション状態 */
   const driver = new DriverState();
+
+  /** 設定画面状態（外観・テーマ・配信・OBS） */
+  const settings = new SettingsState();
 
   /** VR 手首オーバーレイ状態 */
   const vrOverlay = new VrOverlayState({
@@ -56,6 +61,7 @@
   const viewOptions: { value: DriverViewMode; label: string }[] = [
     { value: "driver", label: "車載器" },
     { value: "editor", label: "停留所エディタ" },
+    { value: "settings", label: "設定" },
     { value: "info", label: "ソフトウェア情報" },
   ];
 
@@ -109,6 +115,14 @@
     vrOverlay.syncPanel(driver.vrPanelState);
   });
 
+  $effect(() => {
+    const nextColor =
+      settings.usePresetCustomColor && driver.activeItem
+        ? driver.preset.meta.customColor || settings.defaultThemeColor
+        : settings.defaultThemeColor;
+    win.setThemeColor(nextColor);
+  });
+
   onMount(() => {
     const cleanupWin = win.mount();
     const cleanupDriver = driver.mount();
@@ -150,6 +164,8 @@
     version={__APP_VERSION__}
     currentView={driver.currentView}
     hasActivePreset={driver.activeItem !== null}
+    activeFileName={driver.activeItem?.fileName ?? ""}
+    isDirty={driver.isDirty}
     isMaximized={win.isMaximized}
     colorMode={win.colorMode}
     openMenu={win.openMenu}
@@ -261,6 +277,11 @@
       />
     </div>
   {/if}
+  {#if !IS_TAURI && driver.isDirty}
+    <span class="chip tiny dirty-header-chip" title="未保存の変更があります">
+      ● 未保存
+    </span>
+  {/if}
   <button
     type="button"
     class={driver.streamStatus.isStreaming ? "error small" : "primary small"}
@@ -288,7 +309,7 @@
     type="button"
     class={driver.micInjectHeaderBadge.buttonClass}
     aria-label={driver.micInjectHeaderBadge.tooltip}
-    onclick={() => driver.handleViewChange("info")}
+    onclick={() => driver.handleViewChange("settings")}
     title={driver.micInjectHeaderBadge.tooltip}
   >
     <i>{driver.micInjectHeaderBadge.icon}</i>
@@ -297,7 +318,7 @@
     type="button"
     class={vrOverlay.headerBadge.buttonClass}
     aria-label={vrOverlay.headerBadge.tooltip}
-    onclick={() => driver.handleViewChange("info")}
+    onclick={() => driver.handleViewChange("settings")}
     title={vrOverlay.headerBadge.tooltip}
   >
     <i>{vrOverlay.headerBadge.icon}</i>
@@ -318,6 +339,8 @@
     <StarfView
       isLoading={driver.isLoadingPresets}
       hasLoadedPresets={driver.loadedPresets.length > 0}
+      routeName={driver.preset.meta.routeName ?? ""}
+      routeColor={driver.preset.meta.routeColor ?? ""}
       currentTrip={driver.currentTrip}
       currentStop={driver.currentStop}
       currentStopIdx={driver.currentStopIdx}
@@ -369,25 +392,18 @@
         </nav>
       </article>
     {/if}
-  {:else if driver.currentView === "info"}
-    <InfoView
-      bind:availableUpdate={driver.availableUpdate}
+  {:else if driver.currentView === "settings"}
+    <SettingsView
+      settingsState={settings}
+      colorMode={win.colorMode}
       bind:streamSettings={driver.streamSettings}
       streamStatus={driver.streamStatus}
       isTogglingStream={driver.isTogglingStream}
-      ontogglestream={() => driver.handleToggleStream()}
-      onsavestreamsettings={() => driver.handleSaveStreamSettings()}
       bind:micInjectSettings={driver.micInjectSettings}
       micInjectStatus={driver.micInjectStatus}
       micInjectTargets={driver.micInjectTargets}
       isTogglingMicInject={driver.isTogglingMicInject}
       isRefreshingMicInject={driver.isRefreshingMicInject}
-      ontogglemicinject={() => void driver.handleToggleMicInject()}
-      onrefreshmicinject={() => void driver.refreshMicInjectInfo()}
-      onsavemicinjectsettings={(reconnect) =>
-        void driver.handleSaveMicInjectSettings(reconnect)}
-      onupdatemicinjectvolumes={() => driver.handleUpdateMicInjectVolumes()}
-      onplaymicinjecttesttone={() => void driver.handlePlayMicInjectTestTone()}
       bind:vrOverlayConfig={vrOverlay.config}
       bind:vrOpenvrDllPathInput={vrOverlay.openvrDllPathInput}
       vrOverlayStatus={vrOverlay.status}
@@ -399,6 +415,15 @@
       isSteamVrConnected={vrOverlay.isSteamVrConnected}
       vrStatusBadgeLabel={vrOverlay.statusBadgeLabel}
       hasVrExternalConflicts={vrOverlay.hasExternalConflicts}
+      onsetcolormode={(mode) => win.setColorMode(mode)}
+      ontogglestream={() => driver.handleToggleStream()}
+      onsavestreamsettings={() => driver.handleSaveStreamSettings()}
+      ontogglemicinject={() => void driver.handleToggleMicInject()}
+      onrefreshmicinject={() => void driver.refreshMicInjectInfo()}
+      onsavemicinjectsettings={(reconnect) =>
+        void driver.handleSaveMicInjectSettings(reconnect)}
+      onupdatemicinjectvolumes={() => driver.handleUpdateMicInjectVolumes()}
+      onplaymicinjecttesttone={() => void driver.handlePlayMicInjectTestTone()}
       ontogglevroverlay={() => void vrOverlay.handleToggleRunning()}
       onselectvrmountpreset={(preset) =>
         void vrOverlay.handleSelectMountPreset(preset)}
@@ -410,6 +435,11 @@
       onresetvroffset={() => void vrOverlay.handleResetOffset()}
       onswitchvrpeer={(appId) => void vrOverlay.handleSwitchPeer(appId)}
       onrefreshvrpreview={() => void vrOverlay.handleRefreshPreview()}
+      onnotice={(msg) => driver.showNotice(msg)}
+    />
+  {:else if driver.currentView === "info"}
+    <InfoView
+      bind:availableUpdate={driver.availableUpdate}
       onupdate={() => driver.handleApplyUpdate()}
       isUpdating={driver.isUpdating}
       updateProgress={driver.updateProgress}
@@ -426,6 +456,13 @@
 </main>
 
 <style>
+  .dirty-header-chip {
+    background-color: rgba(245, 158, 11, 0.2);
+    border: 1px solid rgba(245, 158, 11, 0.55);
+    flex-shrink: 0;
+    margin: 0;
+  }
+
   .driver-main {
     padding-top: calc(var(--machirun-titlebar-height, 2.25rem) + 4.85rem);
   }

@@ -1,0 +1,518 @@
+<script lang="ts">
+  // --- Imports ---
+
+  import MicInjectCard from "../components/MicInjectCard.svelte";
+  import VrOverlayCard from "../components/VrOverlayCard.svelte";
+  import { MicInjectService } from "../core/micInject";
+  import { DEFAULT_CUSTOM_COLOR } from "../core/preset";
+  import { StreamService } from "../core/stream";
+  import type {
+    CoexistenceMode,
+    MicInjectDeviceOption,
+    MicInjectSettings,
+    MicInjectStatus,
+    MountPreset,
+    StreamSettings,
+    StreamStatus,
+    VrOverlayConfig,
+    VrOverlayStatus,
+  } from "../core/types";
+  import { VrOverlayService } from "../core/vrOverlay";
+  import { InfoState } from "../states/infoState.svelte";
+  import { SettingsState } from "../states/settingsState.svelte";
+
+  // --- Props ---
+
+  let {
+    settingsState,
+    colorMode = "dark",
+    streamSettings = $bindable<StreamSettings>(StreamService.loadSettings()),
+    streamStatus = {
+      isStreaming: false,
+      rtmpUrl: "",
+      lastError: "",
+      ffmpegAvailable: false,
+    },
+    isTogglingStream = false,
+    micInjectSettings = $bindable<MicInjectSettings>(
+      MicInjectService.loadSettings(),
+    ),
+    micInjectStatus = MicInjectService.createInitialStatus(),
+    micInjectTargets = [],
+    isTogglingMicInject = false,
+    isRefreshingMicInject = false,
+    vrOverlayConfig = $bindable<VrOverlayConfig>(VrOverlayService.loadConfig()),
+    vrOpenvrDllPathInput = $bindable(""),
+    vrOverlayStatus = VrOverlayService.defaultStatus(
+      VrOverlayService.loadConfig(),
+    ),
+    vrPreviewDataUrl = "",
+    isVrOverlayAvailable = true,
+    isVrOverlayBusy = false,
+    isVrRenderingPreview = false,
+    isVrOverlayRunning = false,
+    isSteamVrConnected = false,
+    vrStatusBadgeLabel = "停止中",
+    hasVrExternalConflicts = false,
+    onsetcolormode,
+    ontogglestream,
+    onsavestreamsettings,
+    ontogglemicinject,
+    onrefreshmicinject,
+    onsavemicinjectsettings,
+    onupdatemicinjectvolumes,
+    onplaymicinjecttesttone,
+    ontogglevroverlay,
+    onselectvrmountpreset,
+    onselectvrcoexistencemode,
+    ontogglevrwatchgesture,
+    onapplyvroverlayconfig,
+    onresetvroffset,
+    onswitchvrpeer,
+    onrefreshvrpreview,
+    onnotice,
+  }: {
+    settingsState: SettingsState;
+    colorMode?: "dark" | "light";
+    streamSettings?: StreamSettings;
+    streamStatus?: StreamStatus;
+    isTogglingStream?: boolean;
+    micInjectSettings?: MicInjectSettings;
+    micInjectStatus?: MicInjectStatus;
+    micInjectTargets?: MicInjectDeviceOption[];
+    isTogglingMicInject?: boolean;
+    isRefreshingMicInject?: boolean;
+    vrOverlayConfig?: VrOverlayConfig;
+    vrOpenvrDllPathInput?: string;
+    vrOverlayStatus?: VrOverlayStatus;
+    vrPreviewDataUrl?: string;
+    isVrOverlayAvailable?: boolean;
+    isVrOverlayBusy?: boolean;
+    isVrRenderingPreview?: boolean;
+    isVrOverlayRunning?: boolean;
+    isSteamVrConnected?: boolean;
+    vrStatusBadgeLabel?: string;
+    hasVrExternalConflicts?: boolean;
+    onsetcolormode?: (mode: "dark" | "light") => void;
+    ontogglestream?: () => void;
+    onsavestreamsettings?: () => void;
+    ontogglemicinject?: () => void;
+    onrefreshmicinject?: () => void;
+    onsavemicinjectsettings?: (reconnectIfActive?: boolean) => void;
+    onupdatemicinjectvolumes?: () => void;
+    onplaymicinjecttesttone?: () => void;
+    ontogglevroverlay?: () => void;
+    onselectvrmountpreset?: (preset: MountPreset) => void;
+    onselectvrcoexistencemode?: (mode: CoexistenceMode) => void;
+    ontogglevrwatchgesture?: (enabled: boolean) => void;
+    onapplyvroverlayconfig?: () => void;
+    onresetvroffset?: () => void;
+    onswitchvrpeer?: (appId: string) => void;
+    onrefreshvrpreview?: () => void;
+    onnotice?: (message: string) => void;
+  } = $props();
+
+  // --- State & Derived ---
+
+  const infoHelper = new InfoState();
+  let watchUrl = $derived(settingsState.getWatchUrl(streamSettings));
+  let themeHexInput = $derived(settingsState.defaultThemeColor);
+</script>
+
+<!-- 設定画面（外観テーマ・配信・マイク割り込み・VR手首オーバーレイ） -->
+<section class="settings-container">
+  <!-- 1. 外観・テーマ設定カード -->
+  <article class="border round info-card">
+    <h6 class="no-margin section-heading">
+      <i>palette</i>
+      <span>外観・テーマ設定</span>
+    </h6>
+
+    <div class="section-body theme-grid">
+      <div class="theme-block fill round">
+        <div class="small-text bold">カラーモード</div>
+        <div class="row wrap compact-row top-margin-sm">
+          <button
+            type="button"
+            class="small max action-btn"
+            class:primary={colorMode === "dark"}
+            class:border={colorMode !== "dark"}
+            onclick={() => onsetcolormode?.("dark")}
+          >
+            <i>dark_mode</i>
+            <span>ダーク</span>
+          </button>
+          <button
+            type="button"
+            class="small max action-btn"
+            class:primary={colorMode === "light"}
+            class:border={colorMode !== "light"}
+            onclick={() => onsetcolormode?.("light")}
+          >
+            <i>light_mode</i>
+            <span>ライト</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="theme-block fill round">
+        <div class="small-text bold">既定テーマカラー（未読込・基本色）</div>
+        <div class="row compact-row top-margin-sm">
+          <button
+            type="button"
+            class="circle small border color-swatch"
+            style:background-color={settingsState.defaultThemeColor}
+            title="既定テーマカラーを選択"
+            aria-label="既定テーマカラーを選択"
+          >
+            <input
+              type="color"
+              aria-label="既定テーマカラーピッカー"
+              value={settingsState.defaultThemeColor}
+              oninput={(e) =>
+                settingsState.setDefaultThemeColor(e.currentTarget.value)}
+            />
+          </button>
+          <div class="field border small max no-margin">
+            <input
+              type="text"
+              aria-label="既定テーマカラーHEX"
+              value={themeHexInput}
+              onchange={(e) =>
+                settingsState.setDefaultThemeColor(e.currentTarget.value)}
+            />
+          </div>
+          <button
+            type="button"
+            class="border small action-btn"
+            title={`既定色 (${DEFAULT_CUSTOM_COLOR}) に戻す`}
+            onclick={() => settingsState.resetDefaultThemeColor()}
+          >
+            <i>restart_alt</i>
+            <span>初期化</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-body">
+      <div class="row preset-color-row fill round">
+        <div class="max min-zero">
+          <div class="small-text bold">
+            プリセット固有のカスタムカラーを自動適用する
+          </div>
+          <div class="small-text muted">
+            ON 時は `.mchrn` に保存されたカスタムカラーをテーマ色へ反映します。
+          </div>
+        </div>
+        <label class="switch">
+          <input
+            type="checkbox"
+            aria-label="プリセット固有のカスタムカラーを自動適用する"
+            checked={settingsState.usePresetCustomColor}
+            onchange={(e) =>
+              settingsState.setUsePresetCustomColor(e.currentTarget.checked)}
+          />
+          <span></span>
+        </label>
+      </div>
+    </div>
+  </article>
+
+  <!-- 2. VRChat 動画プレイヤー直接配信 & OBS 連携カード -->
+  <article class="border round info-card">
+    <h6 class="no-margin section-heading">
+      <i>sensors</i>
+      <span>VRChat 動画プレイヤー直接配信（OBS 不要）</span>
+    </h6>
+
+    <p class="small-text muted description-text no-margin">
+      「配信開始」を押して、下の URL を VRChat 内の動画プレイヤー（TopazChat
+      対応プレイヤー等）に貼り付けるだけで車内 LCD
+      映像と放送音声が再生されます。
+    </p>
+
+    {#if !streamStatus.ffmpegAvailable}
+      <div class="section-body">
+        <div class="status-panel error-container round small-text bold">
+          FFmpeg が検出されていません。同梱バイナリまたはシステムの PATH
+          を確認してください。
+        </div>
+      </div>
+    {/if}
+
+    <div class="section-body">
+      <div class="row wrap compact-row">
+        <code class="url-box fill round max truncate">{watchUrl}</code>
+        <button
+          type="button"
+          class="border small action-btn"
+          onclick={async () => {
+            const ok = await settingsState.copyWatchUrl(streamSettings);
+            if (!ok) onnotice?.("クリップボードへのコピーに失敗しました");
+          }}
+        >
+          <i>{settingsState.watchUrlCopied ? "check" : "content_copy"}</i>
+          <span
+            >{settingsState.watchUrlCopied
+              ? "コピー完了"
+              : "視聴URLをコピー"}</span
+          >
+        </button>
+        <button
+          type="button"
+          class={streamStatus.isStreaming
+            ? "error small action-btn"
+            : "primary small action-btn"}
+          disabled={isTogglingStream || !streamStatus.ffmpegAvailable}
+          onclick={() => ontogglestream?.()}
+        >
+          <i>{streamStatus.isStreaming ? "stop_circle" : "sensors"}</i>
+          <span>{streamStatus.isStreaming ? "配信停止" : "配信開始"}</span>
+        </button>
+      </div>
+
+      {#if streamStatus.lastError}
+        <p class="small-text error-text top-margin no-margin">
+          エラー: {streamStatus.lastError}
+        </p>
+      {/if}
+    </div>
+
+    <details class="section-body stream-details fill round">
+      <summary class="release-summary small-text bold">
+        配信詳細設定・OBS ブラウザソース URL
+      </summary>
+
+      <div class="release-body">
+        <div class="field label border small no-margin">
+          <input
+            id="rtmp-base-url"
+            type="text"
+            bind:value={streamSettings.rtmpBaseUrl}
+            onchange={() => onsavestreamsettings?.()}
+          />
+          <label for="rtmp-base-url">RTMP 配信先ベース URL</label>
+        </div>
+
+        <div class="field label border small no-margin">
+          <input
+            id="watch-base-url"
+            type="text"
+            bind:value={streamSettings.watchBaseUrl}
+            onchange={() => onsavestreamsettings?.()}
+          />
+          <label for="watch-base-url">視聴用ベース URL</label>
+        </div>
+
+        <div class="row wrap compact-row">
+          <div class="field label border small max no-margin">
+            <input
+              id="stream-key-input"
+              type="text"
+              bind:value={streamSettings.streamKey}
+              onchange={() => onsavestreamsettings?.()}
+            />
+            <label for="stream-key-input">ストリームキー</label>
+          </div>
+          <button
+            type="button"
+            class="border small action-btn"
+            disabled={streamStatus.isStreaming}
+            onclick={() =>
+              settingsState.regenerateStreamKey(
+                streamSettings,
+                onsavestreamsettings,
+              )}
+          >
+            <i>autorenew</i>
+            <span>キー再生成</span>
+          </button>
+        </div>
+
+        <hr class="small-divider" />
+
+        <div class="small-text muted">
+          OBS Studio ブラウザソース用 URL（従来方式）:
+        </div>
+        <div class="row wrap compact-row">
+          <code class="url-box surface-container round max truncate">
+            {settingsState.obsUrl}
+          </code>
+          <button
+            type="button"
+            class="border small action-btn"
+            onclick={async () => {
+              const ok = await settingsState.copyObsUrl();
+              if (!ok) onnotice?.("クリップボードへのコピーに失敗しました");
+            }}
+          >
+            <i>{settingsState.obsUrlCopied ? "check" : "content_copy"}</i>
+            <span
+              >{settingsState.obsUrlCopied ? "コピー完了" : "URLをコピー"}</span
+            >
+          </button>
+        </div>
+      </div>
+    </details>
+  </article>
+
+  <!-- 3. マイク割り込み放送（補助モード）カード -->
+  <MicInjectCard
+    bind:settings={micInjectSettings}
+    status={micInjectStatus}
+    targets={micInjectTargets}
+    isToggling={isTogglingMicInject}
+    isRefreshing={isRefreshingMicInject}
+    ontoggle={ontogglemicinject}
+    onrefresh={onrefreshmicinject}
+    onsavesettings={onsavemicinjectsettings}
+    onupdatevolumes={onupdatemicinjectvolumes}
+    onplaytesttone={onplaymicinjecttesttone}
+    onopenurl={(url) => void infoHelper.openExternalUrl(url)}
+  />
+
+  <!-- 4. VR 手首オーバーレイカード -->
+  <VrOverlayCard
+    bind:config={vrOverlayConfig}
+    bind:openvrDllPathInput={vrOpenvrDllPathInput}
+    status={vrOverlayStatus}
+    previewDataUrl={vrPreviewDataUrl}
+    isAvailable={isVrOverlayAvailable}
+    isBusy={isVrOverlayBusy}
+    isRenderingPreview={isVrRenderingPreview}
+    isRunning={isVrOverlayRunning}
+    {isSteamVrConnected}
+    statusBadgeLabel={vrStatusBadgeLabel}
+    hasExternalConflicts={hasVrExternalConflicts}
+    ontogglerunning={ontogglevroverlay}
+    onselectmountpreset={onselectvrmountpreset}
+    onselectcoexistencemode={onselectvrcoexistencemode}
+    ontogglewatchgesture={ontogglevrwatchgesture}
+    onapplyconfig={onapplyvroverlayconfig}
+    onresetoffset={onresetvroffset}
+    onswitchpeer={onswitchvrpeer}
+    onrefreshpreview={onrefreshvrpreview}
+  />
+</section>
+
+<style>
+  .action-btn {
+    margin: 0;
+  }
+
+  .color-swatch {
+    flex-shrink: 0;
+    margin: 0;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .compact-row {
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .description-text {
+    line-height: 1.55;
+    margin-top: 0.85rem;
+  }
+
+  .info-card {
+    margin: 0;
+    padding: 1.3rem 1.45rem;
+  }
+
+  .min-zero {
+    min-width: 0;
+  }
+
+  .muted {
+    opacity: 0.78;
+  }
+
+  .preset-color-row {
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+  }
+
+  .release-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding: 0.2rem 1.1rem 1.1rem;
+  }
+
+  .release-summary {
+    align-items: center;
+    cursor: pointer;
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.85rem 1.1rem;
+    user-select: none;
+  }
+
+  .section-body {
+    margin-top: 1rem;
+  }
+
+  .section-heading {
+    align-items: center;
+    display: inline-flex;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .settings-container {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+    margin: 0 auto;
+    max-inline-size: 64rem;
+    padding-bottom: 2.5rem;
+  }
+
+  .small-divider {
+    margin: 0.25rem 0;
+    opacity: 0.22;
+  }
+
+  .status-panel {
+    line-height: 1.5;
+    padding: 0.95rem 1.15rem;
+  }
+
+  .stream-details {
+    overflow: hidden;
+  }
+
+  .theme-block {
+    padding: 0.85rem 1rem;
+  }
+
+  .theme-grid {
+    display: grid;
+    gap: 0.85rem;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  }
+
+  .top-margin {
+    margin-top: 0.3rem;
+  }
+
+  .top-margin-sm {
+    margin-top: 0.45rem;
+  }
+
+  .truncate {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .url-box {
+    padding: 0.55rem 0.85rem;
+  }
+</style>

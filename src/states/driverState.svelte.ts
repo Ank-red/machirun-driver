@@ -25,7 +25,7 @@ import type {
 import { UpdaterService } from "../core/updater";
 
 /** 車載器アプリの表示ビュー種別 */
-export type DriverViewMode = "driver" | "editor" | "info";
+export type DriverViewMode = "driver" | "editor" | "settings" | "info";
 
 /**
  * 車載器アプリケーション全体の状態管理・運行ロジック・Tauri連携を担うクラス
@@ -988,8 +988,12 @@ export class DriverState {
    */
   async handleCopyWatchUrl(): Promise<void> {
     const url = StreamService.buildWatchUrl(this.streamSettings);
-    await navigator.clipboard.writeText(url);
-    this.showNotice("VRChat視聴用URLをコピーしました");
+    try {
+      await navigator.clipboard.writeText(url);
+      this.showNotice("VRChat視聴用URLをコピーしました");
+    } catch {
+      this.showNotice(`クリップボードへのコピーに失敗しました (URL: ${url})`);
+    }
   }
 
   /**
