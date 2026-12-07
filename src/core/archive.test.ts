@@ -1,0 +1,145 @@
+import { describe, expect, test } from "bun:test";
+import { strToU8, zipSync } from "fflate";
+import {
+  ArchiveService,
+  MAX_ZIP_ENTRY_COUNT,
+  MAX_ZIP_ENTRY_SIZE_BYTES,
+  MAX_ZIP_TOTAL_SIZE_BYTES,
+  validateSafeAssetFileName,
+  validateZipEntryPath,
+} from "./archive";
+
+describe("ArchiveService Zip Slip / Zip Bomb 対策", () => {
+  test("既定上限値が単一 64MB / 合計 512MB / 2,000 件に設定されている", () => {
+    expect(MAX_ZIP_ENTRY_SIZE_BYTES).toBe(64 * 1024 * 1024);
+    expect(MAX_ZIP_TOTAL_SIZE_BYTES).toBe(512 * 1024 * 1024);
+    expect(MAX_ZIP_ENTRY_COUNT).toBe(2_000);
+  });
+
+  test("validateZipEntryPath が Zip Slip・絶対パス・ドライブ文字・制御文字を拒否する", () => {
+    expect(validateZipEntryPath("preset.json")).toBe(true);
+    expect(validateZipEntryPath("image/slide_01.avif")).toBe(true);
+    expect(validateZipEntryPath("audio/voice_01.opus")).toBe(true);
+
+    expect(validateZipEntryPath("")).toBe(false);
+    expect(validateZipEntryPath("../preset.json")).toBe(false);
+    expect(validateZipEntryPath("image/../../secret.txt")).toBe(false);
+    expect(validateZipEntryPath("/etc/passwd")).toBe(false);
+    expect(validateZipEntryPath("\\windows\\win.ini")).toBe(false);
+    expect(validateZipEntryPath("image\\bad.avif")).toBe(false);
+    expect(validateZipEntryPath("C:bad.txt")).toBe(false);
+    expect(validateZipEntryPath("image/bad\x00.avif")).toBe(false);
+    expect(validateZipEntryPath("image/./bad.avif")).toBe(false);
+  });
+
+  test("validateSafeAssetFileName がディレクトリトラバーサルを含むアセット名を拒否する", () => {
+    expect(validateSafeAssetFileName("slide_01.avif")).toBe(true);
+    expect(validateSafeAssetFileName("")).toBe(false);
+    expect(validateSafeAssetFileName("..")).toBe(false);
+    expect(validateSafeAssetFileName("../evil.avif")).toBe(false);
+    expect(validateSafeAssetFileName("sub/evil.avif")).toBe(false);
+    expect(validateSafeAssetFileName("sub\\evil.avif")).toBe(false);
+    expect(validateSafeAssetFileName("bad\x00.avif")).toBe(false);
+  });
+
+  test("正常な .mchrn アーカイブを安全に展開できる", () => {
+    const zipBytes = zipSync({
+      "preset.json": strToU8(
+        JSON.stringify({
+          meta: { name: "テスト路線", routeName: "101系統" },
+          images: { img1: { fileName: "bg.avif", originalName: "bg.png" } },
+          audios: {},
+        }),
+      ),
+      "timetable.csv": strToU8("便名,発車\n1便,08:00"),
+      "image/bg.avif": new Uint8Array([1, 2, 3, 4]),
+    });
+
+    const loaded = ArchiveService.importFromBytes(zipBytes);
+    try {
+      expect(loaded.preset.meta.name).toBe("テスト路線");
+      expect(loaded.preset.meta.routeName).toBe("101系統");
+      expect(loaded.imageBlobs["bg.avif"]).toEqual(
+        new Uint8Array([1, 2, 3, 4]),
+      );
+      expect(typeof loaded.imageUrls["img1"]).toBe("string");
+    } finally {
+      for (const u of Object.values(loaded.imageUrls)) URL.revokeObjectURL(u);
+      for (const u of Object.values(loaded.audioUrls)) URL.revokeObjectURL(u);
+    }
+  });
+
+  test("Zip Slip を含むアーカイブの展開を拒否する", () => {
+    const zipBytes = zipSync({
+      "preset.json": strToU8("{}"),
+      "../escape.txt": strToU8("pwn"),
+    });
+
+    expect(() => ArchiveService.importFromBytes(zipBytes)).toThrow(
+      "不正なファイルパス",
+    );
+  });
+
+  test("preset.json 内の不正なアセットファイル名を参照するアーカイブを拒否する", () => {
+    const zipBytes = zipSync({
+      "preset.json": strToU8(
+        JSON.stringify({
+          images: {
+            img1: { fileName: "../escape.avif", originalName: "x.png" },
+          },
+        }),
+      ),
+    });
+
+    expect(() => ArchiveService.importFromBytes(zipBytes)).toThrow(
+      "画像アセットのファイル名が不正です",
+    );
+  });
+
+  test("単一エントリサイズ上限 (64MB) を超える Zip Bomb を拒否する", () => {
+    const oversize = new Uint8Array(MAX_ZIP_ENTRY_SIZE_BYTES + 1);
+    const zipBytes = zipSync({
+      "preset.json": strToU8("{}"),
+      "image/bomb.avif": [oversize, { level: 9 }],
+    });
+
+    expect(() => ArchiveService.importFromBytes(zipBytes)).toThrow(
+      "エントリサイズが上限",
+    );
+  });
+
+  test("エントリ数上限 (2,000 件) の境界では許可し、+1 件 (2,001 件) で拒否する", () => {
+    const justRightEntries: Record<string, Uint8Array> = {
+      "preset.json": strToU8("{}"),
+    };
+    for (let i = 1; i < MAX_ZIP_ENTRY_COUNT; i++) {
+      justRightEntries[`extra/${i}.txt`] = new Uint8Array(0);
+    }
+    const okZip = zipSync(justRightEntries);
+    expect(() => ArchiveService.importFromBytes(okZip)).not.toThrow();
+
+    const overEntries: Record<string, Uint8Array> = {
+      ...justRightEntries,
+      "extra/overflow.txt": new Uint8Array(0),
+    };
+    const badZip = zipSync(overEntries);
+    expect(() => ArchiveService.importFromBytes(badZip)).toThrow(
+      "エントリ数が上限",
+    );
+  });
+
+  test("合計展開サイズ上限の境界では許可し、+1 バイト超過で拒否する", () => {
+    const zipBytes = zipSync({
+      "preset.json": strToU8("{}"),
+      "timetable.csv": new Uint8Array(10),
+      "image/a.avif": new Uint8Array(18),
+    });
+
+    expect(() =>
+      ArchiveService.importFromBytes(zipBytes, { maxTotalBytes: 30 }),
+    ).not.toThrow();
+    expect(() =>
+      ArchiveService.importFromBytes(zipBytes, { maxTotalBytes: 29 }),
+    ).toThrow("アーカイブ全体の展開サイズが上限");
+  });
+});

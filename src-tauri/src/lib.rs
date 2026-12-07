@@ -14,7 +14,25 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
-use tiny_http::{Header, Response, Server};
+use tiny_http::{Header, Method, Response, Server, StatusCode};
+
+/// OBS向けローカルHTTPサーバーの待ち受けアドレス
+const LCD_HTTP_BIND_ADDR: &str = "127.0.0.1:14280";
+
+/// OBS向けローカルHTTPサーバーの稼働状態変更イベント名
+const EVENT_LCD_SERVER_STATUS: &str = "machirun://lcd-server-status";
+
+/// OBS向けローカルHTTPサーバーの稼働状態
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LcdHttpServerStatus {
+    /// サーバーが正常にバインドされ待ち受け中かどうか
+    pub is_running: bool,
+    /// バインド先アドレス
+    pub bind_address: String,
+    /// バインド失敗時のエラーメッセージ（正常時は null）
+    pub last_error: Option<String>,
+}
 
 /// OBSブラウザソースへ配信するクライアントHTMLテンプレート
 const OBS_LCD_HTML: &str = r#"<!DOCTYPE html>
@@ -119,10 +137,14 @@ const OBS_LCD_HTML: &str = r#"<!DOCTYPE html>
                 }
 
                 const stage = document.getElementById('lcd-stage');
+                const clearStage = () => {
+                    stage.replaceChildren();
+                    delete stage.dataset.lastSrcKey;
+                };
                 const preset = data.preset;
 
                 if (!preset || !preset.lcdGroups) {
-                    stage.innerHTML = '';
+                    clearStage();
                     return;
                 }
 
@@ -140,15 +162,15 @@ const OBS_LCD_HTML: &str = r#"<!DOCTYPE html>
 
                 const group = preset.lcdGroups[groupNo];
                 if (!group || !group.slides || !group.slides[slideIdx]) {
-                    stage.innerHTML = '';
+                    clearStage();
                     return;
                 }
                 const slide = group.slides[slideIdx];
-                let html = '';
+                const layerPaths = [];
 
                 if (slide.baseImageId && preset.images?.[slide.baseImageId]) {
                     const imgAsset = preset.images[slide.baseImageId];
-                    html += `<img src="/image/${encodeURIComponent(imgAsset.fileName)}?rev=${rev}" class="lcd-layer" />`;
+                    layerPaths.push(`/image/${encodeURIComponent(imgAsset.fileName)}?rev=${rev}`);
                 }
 
                 if (slide.visibleLayers && preset.layerSlots) {
@@ -175,14 +197,22 @@ const OBS_LCD_HTML: &str = r#"<!DOCTYPE html>
 
                         if (hashId && preset.images?.[hashId]) {
                             const layerAsset = preset.images[hashId];
-                            html += `<img src="/image/${encodeURIComponent(layerAsset.fileName)}?rev=${rev}" class="lcd-layer" />`;
+                            layerPaths.push(`/image/${encodeURIComponent(layerAsset.fileName)}?rev=${rev}`);
                         }
                     }
                 }
 
-                if (stage.dataset.lastHtml !== html) {
-                    stage.innerHTML = html;
-                    stage.dataset.lastHtml = html;
+                const nextSrcKey = layerPaths.join('\n');
+                if (stage.dataset.lastSrcKey !== nextSrcKey) {
+                    const nodes = layerPaths.map((src) => {
+                        const img = document.createElement('img');
+                        img.className = 'lcd-layer';
+                        img.alt = '';
+                        img.src = src;
+                        return img;
+                    });
+                    stage.replaceChildren(...nodes);
+                    stage.dataset.lastSrcKey = nextSrcKey;
                 }
             } catch (e) {
                 console.error("LCD Sync Error:", e);
@@ -265,6 +295,12 @@ lazy_static! {
         Arc::new(Mutex::new(HashMap::new()));
     pub(crate) static ref AUDIO_BLOBS_CACHE: Arc<Mutex<HashMap<String, Vec<u8>>>> =
         Arc::new(Mutex::new(HashMap::new()));
+    /// OBS向けローカルHTTPサーバーの最新ステータス
+    static ref LCD_HTTP_SERVER_STATUS: Mutex<LcdHttpServerStatus> = Mutex::new(LcdHttpServerStatus {
+        is_running: false,
+        bind_address: LCD_HTTP_BIND_ADDR.to_string(),
+        last_error: None,
+    });
 }
 
 /// フロントエンドのLCD状態をRust側のメモリへ同期するTauriコマンド
@@ -472,10 +508,107 @@ async fn confirm_unsaved_dialog(message: String) -> bool {
         == rfd::MessageDialogResult::Yes
 }
 
-/// CORSヘッダーとContent-Typeおよびキャッシュ無効化を付与したHTTPレスポンスを生成する
-fn build_response(data: Vec<u8>, content_type: &[u8]) -> Response<Cursor<Vec<u8>>> {
-    let mut res = Response::from_data(data);
+/// ローカルHTTPサーバーの稼働状態を更新し、フロントエンドへ通知する
+fn update_lcd_server_status(app_handle: &AppHandle, status: LcdHttpServerStatus) {
+    if let Ok(mut locked) = LCD_HTTP_SERVER_STATUS.lock() {
+        *locked = status.clone();
+    }
+    let _ = app_handle.emit(EVENT_LCD_SERVER_STATUS, status);
+}
+
+/// OBS向けローカルHTTPサーバー (`127.0.0.1:14280`) の現在の稼働状態を取得する
+#[tauri::command]
+fn get_lcd_server_status() -> LcdHttpServerStatus {
+    LCD_HTTP_SERVER_STATUS
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_else(|e| e.into_inner().clone())
+}
+
+/// ローカルHTTPサーバーのレスポンス記述子（テスト容易性のため純粋構造体として定義）
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct HttpReply {
+    status: u16,
+    content_type: &'static [u8],
+    body: Vec<u8>,
+    allow: Option<&'static [u8]>,
+}
+
+/// 16進文字1桁を数値へ変換する
+fn parse_hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// パスセグメントを厳格にパーセントデコードする（不正エスケープ・NUL バイト・制御文字は拒否）
+fn decode_percent_strict(input: &str) -> Option<String> {
+    let raw = input.as_bytes();
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+
+    while i < raw.len() {
+        if raw[i] == b'%' {
+            if i + 2 >= raw.len() {
+                return None;
+            }
+            let hi = parse_hex_nibble(raw[i + 1])?;
+            let lo = parse_hex_nibble(raw[i + 2])?;
+            let decoded = (hi << 4) | lo;
+            if decoded == 0 || decoded < 0x20 || decoded == 0x7f {
+                return None;
+            }
+            out.push(decoded);
+            i += 3;
+        } else {
+            let b = raw[i];
+            if b == 0 || b < 0x20 || b == 0x7f {
+                return None;
+            }
+            out.push(b);
+            i += 1;
+        }
+    }
+
+    String::from_utf8(out).ok()
+}
+
+/// URLデコード後の単一ファイル名を厳格検証する（パストラバーサル・区切り文字・制御文字を拒否）
+fn validate_safe_single_filename(raw_segment: &str) -> Option<String> {
+    if raw_segment.is_empty() {
+        return None;
+    }
+
+    let decoded = decode_percent_strict(raw_segment)?;
+    if decoded.is_empty() || decoded == "." || decoded == ".." {
+        return None;
+    }
+    if decoded.contains('/')
+        || decoded.contains('\\')
+        || decoded.contains("..")
+        || decoded.contains(':')
+        || decoded.contains('\0')
+        || decoded.chars().any(|c| c.is_control())
+    {
+        return None;
+    }
+
+    Some(decoded)
+}
+
+/// HTTPレスポンスヘッダー (`Content-Type`, `X-Content-Type-Options: nosniff` 等) を付与する
+fn append_security_headers<R: std::io::Read>(
+    res: &mut Response<R>,
+    content_type: &[u8],
+    allow: Option<&[u8]>,
+) {
     if let Ok(header) = Header::from_bytes(&b"Content-Type"[..], content_type) {
+        res.add_header(header);
+    }
+    if let Ok(header) = Header::from_bytes(&b"X-Content-Type-Options"[..], &b"nosniff"[..]) {
         res.add_header(header);
     }
     if let Ok(header) = Header::from_bytes(&b"Access-Control-Allow-Origin"[..], &b"*"[..]) {
@@ -487,58 +620,147 @@ fn build_response(data: Vec<u8>, content_type: &[u8]) -> Response<Cursor<Vec<u8>
     ) {
         res.add_header(header);
     }
+    if let Some(allow_value) = allow
+        && let Ok(header) = Header::from_bytes(&b"Allow"[..], allow_value)
+    {
+        res.add_header(header);
+    }
+}
+
+/// `HttpReply` から `tiny_http::Response` を構築する（HEAD リクエスト時はボディを空にする）
+fn build_http_response(reply: HttpReply, is_head: bool) -> Response<Cursor<Vec<u8>>> {
+    let body = if is_head { Vec::new() } else { reply.body };
+    let mut res = Response::from_data(body).with_status_code(StatusCode(reply.status));
+    append_security_headers(&mut res, reply.content_type, reply.allow);
     res
 }
 
+/// プレーンテキストエラー用の `HttpReply` を生成する
+fn text_error_reply(
+    status: u16,
+    message: &'static [u8],
+    allow: Option<&'static [u8]>,
+) -> HttpReply {
+    HttpReply {
+        status,
+        content_type: b"text/plain; charset=utf-8",
+        body: message.to_vec(),
+        allow,
+    }
+}
+
+/// HTTPリクエストのメソッド・パス・単一ファイル名検証・ルーティングを実行する
+fn route_lcd_http_request(method: &Method, raw_url: &str) -> HttpReply {
+    if !matches!(method, Method::Get | Method::Head) {
+        return text_error_reply(405, b"Method Not Allowed", Some(b"GET, HEAD"));
+    }
+
+    let clean_path = raw_url.split('?').next().unwrap_or("");
+
+    if clean_path == "/" {
+        return HttpReply {
+            status: 200,
+            content_type: b"text/html; charset=utf-8",
+            body: OBS_LCD_HTML.as_bytes().to_vec(),
+            allow: None,
+        };
+    }
+
+    if clean_path == "/api/state" {
+        let json = {
+            let mut locked = LCD_STATE.lock().unwrap_or_else(|e| e.into_inner());
+            locked.asset_revision = ASSET_REVISION.load(Ordering::SeqCst);
+            serde_json::to_vec(&*locked).unwrap_or_else(|_| b"{}".to_vec())
+        };
+        return HttpReply {
+            status: 200,
+            content_type: b"application/json; charset=utf-8",
+            body: json,
+            allow: None,
+        };
+    }
+
+    if let Some(raw_filename) = clean_path.strip_prefix("/image/") {
+        let Some(filename) = validate_safe_single_filename(raw_filename) else {
+            return text_error_reply(400, b"Bad Request", None);
+        };
+        let bytes_opt = {
+            let locked = IMAGE_BLOBS_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+            locked.get(&filename).cloned()
+        };
+        return match bytes_opt {
+            Some(bytes) => HttpReply {
+                status: 200,
+                content_type: b"image/avif",
+                body: bytes,
+                allow: None,
+            },
+            None => text_error_reply(404, b"Not Found", None),
+        };
+    }
+
+    if let Some(raw_filename) = clean_path.strip_prefix("/audio/") {
+        let Some(filename) = validate_safe_single_filename(raw_filename) else {
+            return text_error_reply(400, b"Bad Request", None);
+        };
+        let bytes_opt = {
+            let locked = AUDIO_BLOBS_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+            locked.get(&filename).cloned()
+        };
+        return match bytes_opt {
+            Some(bytes) => HttpReply {
+                status: 200,
+                content_type: b"audio/ogg",
+                body: bytes,
+                allow: None,
+            },
+            None => text_error_reply(404, b"Not Found", None),
+        };
+    }
+
+    text_error_reply(404, b"Not Found", None)
+}
+
 /// OBSブラウザソース向けのローカルHTTPサーバー (`127.0.0.1:14280`) を別スレッドで起動する
-fn spawn_lcd_http_server() {
-    thread::spawn(|| {
-        let server = match Server::http("127.0.0.1:14280") {
-            Ok(s) => s,
+fn spawn_lcd_http_server(app_handle: AppHandle) {
+    thread::spawn(move || {
+        let server = match Server::http(LCD_HTTP_BIND_ADDR) {
+            Ok(s) => {
+                update_lcd_server_status(
+                    &app_handle,
+                    LcdHttpServerStatus {
+                        is_running: true,
+                        bind_address: LCD_HTTP_BIND_ADDR.to_string(),
+                        last_error: None,
+                    },
+                );
+                s
+            }
             Err(e) => {
+                let msg = format!(
+                    "ローカルHTTPサーバー ({}) の起動に失敗しました: {}",
+                    LCD_HTTP_BIND_ADDR, e
+                );
                 eprintln!("[LCD Server] Bind error: {}", e);
+                update_lcd_server_status(
+                    &app_handle,
+                    LcdHttpServerStatus {
+                        is_running: false,
+                        bind_address: LCD_HTTP_BIND_ADDR.to_string(),
+                        last_error: Some(msg),
+                    },
+                );
                 return;
             }
         };
 
         for request in server.incoming_requests() {
             thread::spawn(move || {
+                let method = request.method().clone();
                 let url = request.url().to_string();
-                let clean_path = url.split('?').next().unwrap_or("");
-
-                if clean_path == "/api/state" {
-                    let json = {
-                        let mut locked = LCD_STATE.lock().unwrap_or_else(|e| e.into_inner());
-                        locked.asset_revision = ASSET_REVISION.load(Ordering::SeqCst);
-                        serde_json::to_vec(&*locked).unwrap_or_else(|_| b"{}".to_vec())
-                    };
-                    let _ = request.respond(build_response(json, b"application/json"));
-                } else if let Some(filename) = clean_path.strip_prefix("/image/") {
-                    let bytes_opt = {
-                        let locked = IMAGE_BLOBS_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-                        locked.get(filename).cloned()
-                    };
-                    if let Some(bytes) = bytes_opt {
-                        let _ = request.respond(build_response(bytes, b"image/avif"));
-                    } else {
-                        let _ = request.respond(Response::empty(404));
-                    }
-                } else if let Some(filename) = clean_path.strip_prefix("/audio/") {
-                    let bytes_opt = {
-                        let locked = AUDIO_BLOBS_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-                        locked.get(filename).cloned()
-                    };
-                    if let Some(bytes) = bytes_opt {
-                        let _ = request.respond(build_response(bytes, b"audio/ogg"));
-                    } else {
-                        let _ = request.respond(Response::empty(404));
-                    }
-                } else {
-                    let _ = request.respond(build_response(
-                        OBS_LCD_HTML.as_bytes().to_vec(),
-                        b"text/html; charset=utf-8",
-                    ));
-                }
+                let is_head = method == Method::Head;
+                let reply = route_lcd_http_request(&method, &url);
+                let _ = request.respond(build_http_response(reply, is_head));
             });
         }
     });
@@ -592,8 +814,6 @@ fn spawn_global_key_listener(app_handle: AppHandle) {
 /// Tauriアプリケーションを初期化して実行するエントリーポイント
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    spawn_lcd_http_server();
-
     tauri::Builder::default()
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -603,6 +823,7 @@ pub fn run() {
                         .build(),
                 )?;
             }
+            spawn_lcd_http_server(app.handle().clone());
             spawn_global_key_listener(app.handle().clone());
             Ok(())
         })
@@ -635,6 +856,7 @@ pub fn run() {
             sync_lcd_to_rust,
             register_image_blobs,
             register_audio_blobs,
+            get_lcd_server_status,
             save_mchrn_file,
             open_mchrn_files_dialog,
             read_mchrn_files_by_paths,
@@ -664,4 +886,132 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn find_header(res: &Response<Cursor<Vec<u8>>>, name: &str) -> Option<String> {
+        res.headers()
+            .iter()
+            .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name))
+            .map(|h| h.value.as_str().to_string())
+    }
+
+    #[test]
+    fn obs_lcd_html_avoids_inner_html_and_uses_dom_apis() {
+        assert!(!OBS_LCD_HTML.contains("innerHTML"));
+        assert!(!OBS_LCD_HTML.contains("outerHTML"));
+        assert!(!OBS_LCD_HTML.contains("insertAdjacentHTML"));
+        assert!(OBS_LCD_HTML.contains("document.createElement('img')"));
+        assert!(OBS_LCD_HTML.contains("replaceChildren"));
+    }
+
+    #[test]
+    fn validate_safe_single_filename_decodes_and_rejects_traversal() {
+        assert_eq!(
+            validate_safe_single_filename("slide%2001.avif"),
+            Some("slide 01.avif".to_string())
+        );
+        assert_eq!(
+            validate_safe_single_filename("日本語_音声.opus"),
+            Some("日本語_音声.opus".to_string())
+        );
+
+        assert_eq!(validate_safe_single_filename(""), None);
+        assert_eq!(validate_safe_single_filename("."), None);
+        assert_eq!(validate_safe_single_filename(".."), None);
+        assert_eq!(validate_safe_single_filename("a/b.avif"), None);
+        assert_eq!(validate_safe_single_filename("a%2fb.avif"), None);
+        assert_eq!(validate_safe_single_filename("a%5cb.avif"), None);
+        assert_eq!(validate_safe_single_filename("%2e%2e/secret.txt"), None);
+        assert_eq!(validate_safe_single_filename("foo..bar.avif"), None);
+        assert_eq!(validate_safe_single_filename("foo%00bar.avif"), None);
+        assert_eq!(validate_safe_single_filename("C:test.avif"), None);
+        assert_eq!(validate_safe_single_filename("%ZZbad.avif"), None);
+    }
+
+    #[test]
+    fn http_router_rejects_non_get_head_with_405_and_allows_only_known_paths() {
+        let post_reply = route_lcd_http_request(&Method::Post, "/api/state");
+        assert_eq!(post_reply.status, 405);
+        assert_eq!(post_reply.allow, Some(&b"GET, HEAD"[..]));
+
+        let root_reply = route_lcd_http_request(&Method::Get, "/");
+        assert_eq!(root_reply.status, 200);
+        assert_eq!(root_reply.content_type, b"text/html; charset=utf-8");
+
+        let api_reply = route_lcd_http_request(&Method::Get, "/api/state?t=123");
+        assert_eq!(api_reply.status, 200);
+        assert_eq!(api_reply.content_type, b"application/json; charset=utf-8");
+
+        let unknown_reply = route_lcd_http_request(&Method::Get, "/unknown/path");
+        assert_eq!(unknown_reply.status, 404);
+        assert_eq!(unknown_reply.content_type, b"text/plain; charset=utf-8");
+
+        let bad_img = route_lcd_http_request(&Method::Get, "/image/%2e%2e%2fetc%2fpasswd");
+        assert_eq!(bad_img.status, 400);
+
+        let bad_audio = route_lcd_http_request(&Method::Get, "/audio/foo%00.opus");
+        assert_eq!(bad_audio.status, 400);
+    }
+
+    #[test]
+    fn http_router_serves_cached_assets_with_percent_decoding_and_nosniff() {
+        let image_name = "http test 画像_01.avif";
+        let audio_name = "http test 音声_01.opus";
+        {
+            let mut img_cache = IMAGE_BLOBS_CACHE.lock().unwrap();
+            img_cache.insert(image_name.to_string(), vec![1, 2, 3, 4]);
+        }
+        {
+            let mut audio_cache = AUDIO_BLOBS_CACHE.lock().unwrap();
+            audio_cache.insert(audio_name.to_string(), vec![5, 6, 7, 8]);
+        }
+
+        let img_reply = route_lcd_http_request(
+            &Method::Get,
+            "/image/http%20test%20%E7%94%BB%E5%83%8F_01.avif?rev=9",
+        );
+        assert_eq!(img_reply.status, 200);
+        assert_eq!(img_reply.content_type, b"image/avif");
+        assert_eq!(img_reply.body, vec![1, 2, 3, 4]);
+
+        let audio_reply = route_lcd_http_request(
+            &Method::Head,
+            "/audio/http%20test%20%E9%9F%B3%E5%A3%B0_01.opus",
+        );
+        assert_eq!(audio_reply.status, 200);
+        assert_eq!(audio_reply.content_type, b"audio/ogg");
+
+        let head_res = build_http_response(audio_reply, true);
+        assert_eq!(head_res.status_code(), StatusCode(200));
+        assert_eq!(
+            find_header(&head_res, "X-Content-Type-Options").as_deref(),
+            Some("nosniff")
+        );
+        assert_eq!(
+            find_header(&head_res, "Content-Type").as_deref(),
+            Some("audio/ogg")
+        );
+        assert_eq!(head_res.data_length(), Some(0));
+
+        let err_res = build_http_response(route_lcd_http_request(&Method::Delete, "/"), false);
+        assert_eq!(err_res.status_code(), StatusCode(405));
+        assert_eq!(
+            find_header(&err_res, "X-Content-Type-Options").as_deref(),
+            Some("nosniff")
+        );
+        assert_eq!(find_header(&err_res, "Allow").as_deref(), Some("GET, HEAD"));
+
+        {
+            let mut img_cache = IMAGE_BLOBS_CACHE.lock().unwrap();
+            img_cache.remove(image_name);
+        }
+        {
+            let mut audio_cache = AUDIO_BLOBS_CACHE.lock().unwrap();
+            audio_cache.remove(audio_name);
+        }
+    }
 }

@@ -41,20 +41,6 @@
     />
     <!-- TITLE -->
     <title>{APP_TITLE} - {APP_VERSION}</title>
-    <script>
-      // すでに登録されているService Workerをすべて取得して解除する
-      if ("serviceWorker" in navigator) {
-        navigator.serviceWorker.getRegistrations().then((registrations) => {
-          for (let i = 0; i < registrations.length; i++) {
-            registrations[i].unregister().then((boolean) => {
-              if (boolean) {
-                console.log("Service Workerの解除に成功しました");
-              }
-            });
-          }
-        });
-      }
-    </script>
   </head>
 
   <body class="dark">

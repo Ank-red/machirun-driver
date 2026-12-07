@@ -8,6 +8,7 @@
   import { StreamService } from "../core/stream";
   import type {
     CoexistenceMode,
+    LcdHttpServerStatus,
     MicInjectDeviceOption,
     MicInjectSettings,
     MicInjectStatus,
@@ -34,6 +35,11 @@
       ffmpegAvailable: false,
     },
     isTogglingStream = false,
+    lcdServerStatus = {
+      isRunning: true,
+      bindAddress: "127.0.0.1:14280",
+      lastError: null,
+    },
     micInjectSettings = $bindable<MicInjectSettings>(
       MicInjectService.loadSettings(),
     ),
@@ -77,6 +83,7 @@
     streamSettings?: StreamSettings;
     streamStatus?: StreamStatus;
     isTogglingStream?: boolean;
+    lcdServerStatus?: LcdHttpServerStatus;
     micInjectSettings?: MicInjectSettings;
     micInjectStatus?: MicInjectStatus;
     micInjectTargets?: MicInjectDeviceOption[];
@@ -335,6 +342,12 @@
         <div class="small-text muted">
           OBS Studio ブラウザソース用 URL（従来方式）:
         </div>
+        {#if lcdServerStatus.lastError}
+          <div class="row compact-row fill round small-padding error-text">
+            <i>warning</i>
+            <span class="small-text max">{lcdServerStatus.lastError}</span>
+          </div>
+        {/if}
         <div class="row wrap compact-row">
           <code class="url-box surface-container round max truncate">
             {settingsState.obsUrl}

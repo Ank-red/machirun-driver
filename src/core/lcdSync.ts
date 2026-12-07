@@ -1,14 +1,21 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { LcdSyncPayload } from "./types";
+import type { LcdHttpServerStatus, LcdSyncPayload } from "./types";
 
 /** Tauriデスクトップ環境で動作しているかどうかの判定フラグ（Header.svelte共用） */
-export const IS_TAURI = "__TAURI_INTERNALS__" in window;
+export const IS_TAURI =
+  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+/** OBS 向けローカル HTTP サーバー稼働状態通知イベント名 */
+export const EVENT_LCD_SERVER_STATUS = "machirun://lcd-server-status";
 
 /** ブラウザ間・PassengerApp連携用のBroadcastChannel名（将来拡張用） */
 export const LCD_BROADCAST_CHANNEL_NAME = "machirun_lcd_sync";
 
 /** ブラウザ間同期用のBroadcastChannelインスタンス */
-export const lcdChannel = new BroadcastChannel(LCD_BROADCAST_CHANNEL_NAME);
+export const lcdChannel =
+  typeof BroadcastChannel !== "undefined"
+    ? new BroadcastChannel(LCD_BROADCAST_CHANNEL_NAME)
+    : null;
 
 /**
  * Rust側ローカルHTTPサーバー（OBSブラウザソース配信用）との同期を担うサービスクラス
@@ -73,6 +80,28 @@ export class LcdSyncService {
       });
     } catch (err) {
       console.error("Failed to sync LCD state:", err);
+    }
+  }
+
+  /**
+   * OBS向けローカルHTTPサーバー（127.0.0.1:14280）の起動状態を取得する
+   */
+  static async getServerStatus(): Promise<LcdHttpServerStatus> {
+    if (!IS_TAURI) {
+      return {
+        isRunning: false,
+        bindAddress: "127.0.0.1:14280",
+        lastError: null,
+      };
+    }
+    try {
+      return await invoke<LcdHttpServerStatus>("get_lcd_server_status");
+    } catch (err) {
+      return {
+        isRunning: false,
+        bindAddress: "127.0.0.1:14280",
+        lastError: String(err),
+      };
     }
   }
 }

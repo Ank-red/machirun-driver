@@ -20,6 +20,77 @@ const RECENT_PATHS_STORAGE_KEY = "machirun_recent_mchrn_paths";
 /** localStorage に保持する最後に使用したディレクトリパスのキー */
 const LAST_DIR_STORAGE_KEY = "machirun_last_directory";
 
+/** ZIP/mchrn アーカイブの1エントリあたりの展開後最大サイズ (64 MiB) */
+export const MAX_ZIP_ENTRY_SIZE_BYTES = 64 * 1024 * 1024;
+
+/** ZIP/mchrn アーカイブ全体の展開後合計最大サイズ (512 MiB) */
+export const MAX_ZIP_TOTAL_SIZE_BYTES = 512 * 1024 * 1024;
+
+/** ZIP/mchrn アーカイブの最大エントリ数 */
+export const MAX_ZIP_ENTRY_COUNT = 2_000;
+
+/** ZIP展開時のセキュリティ上限制約オプション */
+export interface ZipImportLimits {
+  maxEntryBytes?: number;
+  maxTotalBytes?: number;
+  maxEntries?: number;
+}
+
+/**
+ * 制御文字または NUL バイトを含む文字列かどうかを判定する
+ */
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * ZIPエントリパスが Zip Slip / 不正パスを含まない安全な相対パスかを検証する
+ * @param entryPath ZIPエントリ名
+ * @returns 安全な場合は true
+ */
+export function validateZipEntryPath(entryPath: string): boolean {
+  if (!entryPath || hasControlChar(entryPath)) return false;
+  if (entryPath.startsWith("/") || entryPath.startsWith("\\")) return false;
+  if (entryPath.includes("\\")) return false;
+  if (/^[A-Za-z]:/.test(entryPath)) return false;
+
+  const trimmed = entryPath.endsWith("/") ? entryPath.slice(0, -1) : entryPath;
+  if (!trimmed) return false;
+
+  const segments = trimmed.split("/");
+  for (const seg of segments) {
+    if (!seg || seg === "." || seg === "..") {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * プリセット内アセットの単一ファイル名として安全かを検証する
+ * @param fileName アセットファイル名
+ * @returns 安全な場合は true
+ */
+export function validateSafeAssetFileName(fileName: string): boolean {
+  if (!fileName || fileName === "." || fileName === "..") return false;
+  if (hasControlChar(fileName)) return false;
+  if (
+    fileName.includes("/") ||
+    fileName.includes("\\") ||
+    fileName.includes("..") ||
+    fileName.includes(":")
+  ) {
+    return false;
+  }
+  return true;
+}
+
 /**
  * アセットのAVIF/Opus変換および `.mchrn` アーカイブの入出力を担うサービスクラス
  */
@@ -379,11 +450,75 @@ export class ArchiveService {
 
   /**
    * バイト配列（Uint8Array）からアーカイブを展開する
+   * （Zip Slip / Zip Bomb 対策としてエントリパス・個別サイズ・合計サイズ・エントリ数上限を検証する）
    * @param buffer ZIP/mchrn のバイナリ配列
+   * @param limits 上限オーバーライド（テスト・境界検証用）
    * @returns 展開されたプリセット・CSV・バイナリ・Object URL一式
    */
-  static importFromBytes(buffer: Uint8Array): LoadedArchive {
-    const unzipped = unzipSync(buffer);
+  static importFromBytes(
+    buffer: Uint8Array,
+    limits: ZipImportLimits = {},
+  ): LoadedArchive {
+    const maxEntryBytes = limits.maxEntryBytes ?? MAX_ZIP_ENTRY_SIZE_BYTES;
+    const maxTotalBytes = limits.maxTotalBytes ?? MAX_ZIP_TOTAL_SIZE_BYTES;
+    const maxEntries = limits.maxEntries ?? MAX_ZIP_ENTRY_COUNT;
+
+    let entryCount = 0;
+    let declaredTotalBytes = 0;
+    const unzipped = unzipSync(buffer, {
+      filter: (file) => {
+        entryCount += 1;
+        if (entryCount > maxEntries) {
+          throw new Error(
+            `アーカイブのエントリ数が上限 (${maxEntries}) を超えています`,
+          );
+        }
+        if (!validateZipEntryPath(file.name)) {
+          throw new Error(
+            `アーカイブ内に不正なファイルパスが含まれています: ${file.name}`,
+          );
+        }
+        if (file.originalSize > maxEntryBytes) {
+          throw new Error(
+            `アーカイブ内のエントリサイズが上限 (${maxEntryBytes} バイト) を超えています: ${file.name}`,
+          );
+        }
+        declaredTotalBytes += file.originalSize;
+        if (declaredTotalBytes > maxTotalBytes) {
+          throw new Error(
+            `アーカイブ全体の展開サイズが上限 (${maxTotalBytes} バイト) を超えています`,
+          );
+        }
+        return true;
+      },
+    });
+
+    // ヘッダ偽装された ZIP でも実展開後のバイト数・件数・パスを再検証する
+    const unzippedEntries = Object.entries(unzipped);
+    if (unzippedEntries.length > maxEntries) {
+      throw new Error(
+        `アーカイブの実エントリ数が上限 (${maxEntries}) を超えています`,
+      );
+    }
+    let actualTotalBytes = 0;
+    for (const [entryPath, entryBytes] of unzippedEntries) {
+      if (!validateZipEntryPath(entryPath)) {
+        throw new Error(
+          `アーカイブ内に不正なファイルパスが含まれています: ${entryPath}`,
+        );
+      }
+      if (entryBytes.byteLength > maxEntryBytes) {
+        throw new Error(
+          `アーカイブ内のエントリ実サイズが上限 (${maxEntryBytes} バイト) を超えています: ${entryPath}`,
+        );
+      }
+      actualTotalBytes += entryBytes.byteLength;
+      if (actualTotalBytes > maxTotalBytes) {
+        throw new Error(
+          `アーカイブ全体の実展開サイズが上限 (${maxTotalBytes} バイト) を超えています`,
+        );
+      }
+    }
 
     const presetJson = unzipped["preset.json"]
       ? strFromU8(unzipped["preset.json"])
@@ -402,6 +537,11 @@ export class ArchiveService {
     const audioUrls: Record<string, string> = {};
 
     for (const [hashId, asset] of Object.entries(preset.images || {})) {
+      if (!validateSafeAssetFileName(asset.fileName)) {
+        throw new Error(
+          `画像アセットのファイル名が不正です: ${asset.fileName}`,
+        );
+      }
       const path = `image/${asset.fileName}`;
       if (unzipped[path]) {
         imageBlobs[asset.fileName] = unzipped[path];
@@ -412,6 +552,11 @@ export class ArchiveService {
     }
 
     for (const [hashId, asset] of Object.entries(preset.audios || {})) {
+      if (!validateSafeAssetFileName(asset.fileName)) {
+        throw new Error(
+          `音声アセットのファイル名が不正です: ${asset.fileName}`,
+        );
+      }
       const path = `audio/${asset.fileName}`;
       if (unzipped[path]) {
         audioBlobs[asset.fileName] = unzipped[path];

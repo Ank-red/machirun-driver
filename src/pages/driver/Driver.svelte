@@ -444,6 +444,7 @@
       bind:streamSettings={driver.streamSettings}
       streamStatus={driver.streamStatus}
       isTogglingStream={driver.isTogglingStream}
+      lcdServerStatus={driver.lcdServerStatus}
       bind:micInjectSettings={driver.micInjectSettings}
       micInjectStatus={driver.micInjectStatus}
       micInjectTargets={driver.micInjectTargets}

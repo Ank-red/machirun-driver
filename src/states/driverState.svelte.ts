@@ -1,7 +1,11 @@
 import { listen } from "@tauri-apps/api/event";
 import { ArchiveService } from "../core/archive";
 import { AudioPlayerService } from "../core/audioPlayer";
-import { IS_TAURI, LcdSyncService } from "../core/lcdSync";
+import {
+  EVENT_LCD_SERVER_STATUS,
+  IS_TAURI,
+  LcdSyncService,
+} from "../core/lcdSync";
 import { MicInjectService } from "../core/micInject";
 import { PresetService } from "../core/preset";
 import { StreamService } from "../core/stream";
@@ -12,6 +16,7 @@ import type {
   BusTrip,
   DriverVrPanelState,
   LayerOperationValue,
+  LcdHttpServerStatus,
   LoadedPresetItem,
   MicInjectDeviceOption,
   MicInjectSettings,
@@ -111,6 +116,13 @@ export class DriverState {
 
   /** 配信開始・停止の切り替え中フラグ */
   isTogglingStream = $state(false);
+
+  /** OBS向けローカルHTTPサーバー（127.0.0.1:14280）の稼働状態 */
+  lcdServerStatus = $state<LcdHttpServerStatus>({
+    isRunning: !IS_TAURI ? false : true,
+    bindAddress: "127.0.0.1:14280",
+    lastError: null,
+  });
 
   /** マイク割り込み放送（補助モード）の設定 */
   micInjectSettings = $state<MicInjectSettings>(
@@ -420,6 +432,7 @@ export class DriverState {
 
     let disposed = false;
     let unlistenKey: (() => void) | null = null;
+    let unlistenLcdServer: (() => void) | null = null;
     if (IS_TAURI) {
       listen<string>("global-key", (event) => {
         if (this.currentView !== "driver") return;
@@ -435,6 +448,29 @@ export class DriverState {
           }
         })
         .catch(() => {});
+
+      listen<LcdHttpServerStatus>(EVENT_LCD_SERVER_STATUS, (event) => {
+        this.lcdServerStatus = event.payload;
+        if (event.payload.lastError) {
+          this.showNotice(event.payload.lastError);
+        }
+      })
+        .then((fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlistenLcdServer = fn;
+          }
+        })
+        .catch(() => {});
+
+      void LcdSyncService.getServerStatus().then((status) => {
+        if (disposed) return;
+        this.lcdServerStatus = status;
+        if (status.lastError) {
+          this.showNotice(status.lastError);
+        }
+      });
     }
 
     StreamService.getStatus().then((s) => {
@@ -489,6 +525,7 @@ export class DriverState {
       clearInterval(timer);
       clearInterval(streamPoll);
       unlistenKey?.();
+      unlistenLcdServer?.();
     };
   }
 
