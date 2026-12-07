@@ -164,9 +164,10 @@ export class VrOverlayState {
     registerUnlisten(
       VrOverlayService.listenConfigChanged((nextConfig) => {
         if (disposed) return;
-        this.config = nextConfig;
-        this.openvrDllPathInput = nextConfig.openvrDllPath ?? "";
-        VrOverlayService.saveConfig(nextConfig);
+        const normalized = VrOverlayService.normalizeConfig(nextConfig);
+        this.config = normalized;
+        this.openvrDllPathInput = normalized.openvrDllPath ?? "";
+        VrOverlayService.saveConfig(normalized);
         this.schedulePreviewRefresh();
       }),
     );
@@ -393,6 +394,15 @@ export class VrOverlayState {
         pitchDeg: clampNumber(raw.customOffset.pitchDeg, -180, 180, 0),
         yawDeg: clampNumber(raw.customOffset.yawDeg, -180, 180, 0),
         rollDeg: clampNumber(raw.customOffset.rollDeg, -180, 180, 0),
+      },
+      touch: {
+        ...raw.touch,
+        pressMinDepthM: clampNumber(
+          raw.touch.pressMinDepthM,
+          -0.2,
+          0.0,
+          -0.045,
+        ),
       },
       openvrDllPath: dllTrimmed.length > 0 ? dllTrimmed : null,
     };

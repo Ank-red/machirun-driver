@@ -38,6 +38,69 @@ pub const BTN_SKIP_STOP: &str = "skip_stop";
 /// VR パネルボタン ID：プリセット切替
 pub const BTN_CYCLE_PRESET: &str = "cycle_preset";
 
+/// 反対側コントローラ先端による物理タッチ判定の既定裏抜け下限距離 [m]
+fn default_press_min_depth_m() -> f32 {
+    -0.045
+}
+
+/// 反対側コントローラ先端による物理タッチ判定パラメータ（TS 側 `VrTouchConfig` と 1:1 対応）
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VrTouchConfig {
+    /// ホバー状態に入るパネル前面距離 [m]
+    pub hover_depth_m: f32,
+    /// 押下イベントを発火するパネル前面距離 [m]
+    pub press_depth_m: f32,
+    /// 押下判定を許容するパネル裏抜け下限距離 [m]（負値、既定 `-0.045`）
+    #[serde(default = "default_press_min_depth_m")]
+    pub press_min_depth_m: f32,
+    /// 押下ラッチを解除して再押下可能にする離脱距離 [m]
+    pub release_depth_m: f32,
+    /// 連続押下を防ぐデバウンス時間 [ms]
+    pub debounce_ms: u64,
+    /// 押下時のコントローラ振動パルス時間 [us]
+    pub haptic_pulse_us: u16,
+    /// 反対側コントローラ基準の仮想指先オフセット [m] (X, Y, Z)
+    pub fingertip_offset_m: [f32; 3],
+}
+
+impl Default for VrTouchConfig {
+    fn default() -> Self {
+        Self {
+            hover_depth_m: 0.045,
+            press_depth_m: 0.012,
+            press_min_depth_m: default_press_min_depth_m(),
+            release_depth_m: 0.025,
+            debounce_ms: 350,
+            haptic_pulse_us: 1800,
+            fingertip_offset_m: [0.0, 0.0, -0.055],
+        }
+    }
+}
+
+/// フロントエンドから受け取る VR オーバーレイ動作設定ペイロード
+///
+/// `toolkit-vr` のタグ更新前後双方との後方互換を保つため、`touch` を `VrTouchConfig` で
+/// 明示検証・既定値補完した上で残余フィールドを透過変換する。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VrOverlayConfigPayload {
+    /// 物理タッチ判定設定
+    pub touch: VrTouchConfig,
+    /// その他 `OverlayConfig` フィールド群
+    #[serde(flatten)]
+    pub rest: serde_json::Map<String, serde_json::Value>,
+}
+
+impl VrOverlayConfigPayload {
+    /// `toolkit-vr` の `OverlayConfig` へ変換する
+    pub fn to_toolkit_config(&self) -> Result<OverlayConfig, String> {
+        let value = serde_json::to_value(self)
+            .map_err(|e| format!("VR オーバーレイ設定の変換に失敗しました: {e}"))?;
+        serde_json::from_value(value).map_err(|e| format!("VR オーバーレイ設定が不正です: {e}"))
+    }
+}
+
 /// フロントエンドから同期される車載器パネル表示用の状態スナップショット
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -285,6 +348,7 @@ pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec {
 /// グローバルに保持する VR オーバーレイ管理状態
 struct VrOverlayService {
     config: OverlayConfig,
+    touch_config: VrTouchConfig,
     panel_state: DriverVrPanelState,
     handle: Option<VrOverlayHandle>,
 }
@@ -293,6 +357,7 @@ impl VrOverlayService {
     fn new() -> Self {
         Self {
             config: OverlayConfig::default(),
+            touch_config: VrTouchConfig::default(),
             panel_state: DriverVrPanelState::default(),
             handle: None,
         }
@@ -322,9 +387,25 @@ impl VrOverlayService {
         self.handle.take()
     }
 
-    fn set_running(&mut self, config: OverlayConfig, handle: VrOverlayHandle) {
+    fn set_running(
+        &mut self,
+        config: OverlayConfig,
+        touch_config: VrTouchConfig,
+        handle: VrOverlayHandle,
+    ) {
         self.config = config;
+        self.touch_config = touch_config;
         self.handle = Some(handle);
+    }
+
+    fn config_event_payload(&self) -> serde_json::Value {
+        let mut val = serde_json::to_value(&self.config).unwrap_or(serde_json::Value::Null);
+        if let serde_json::Value::Object(ref mut map) = val
+            && let Ok(touch_val) = serde_json::to_value(self.touch_config)
+        {
+            map.insert("touch".to_string(), touch_val);
+        }
+        val
     }
 
     fn update_panel_if_running(&self, spec: PanelSpec) {
@@ -386,7 +467,7 @@ fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
             tauri::async_runtime::spawn(async move {
                 if let Ok(mut guard) = service().lock() {
                     guard.config.mount_preset = preset;
-                    let cfg = guard.config.clone();
+                    let cfg = guard.config_event_payload();
                     drop(guard);
                     let _ = app_clone.emit(EVENT_VR_OVERLAY_CONFIG_CHANGED, cfg);
                 }
@@ -397,7 +478,7 @@ fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
             tauri::async_runtime::spawn(async move {
                 if let Ok(mut guard) = service().lock() {
                     guard.config.coexistence_mode = mode;
-                    let cfg = guard.config.clone();
+                    let cfg = guard.config_event_payload();
                     drop(guard);
                     let _ = app_clone.emit(EVENT_VR_OVERLAY_CONFIG_CHANGED, cfg);
                 }
@@ -416,8 +497,11 @@ fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
 #[tauri::command]
 pub fn start_vr_overlay(
     app: AppHandle,
-    config: OverlayConfig,
+    config: VrOverlayConfigPayload,
 ) -> Result<OverlayRuntimeStatus, String> {
+    let touch_config = config.touch;
+    let toolkit_config = config.to_toolkit_config()?;
+
     // 既に稼働中ならロック外で旧スレッドを安全に終了させる
     let (prev, initial_panel) = {
         let mut guard = lock_service()?;
@@ -429,14 +513,19 @@ pub fn start_vr_overlay(
 
     let identity = driver_identity();
     let app_for_cb = app.clone();
-    let handle = VrOverlayManager::start(identity, initial_panel, config.clone(), move |event| {
-        handle_overlay_event(&app_for_cb, event);
-    })
+    let handle = VrOverlayManager::start(
+        identity,
+        initial_panel,
+        toolkit_config.clone(),
+        move |event| {
+            handle_overlay_event(&app_for_cb, event);
+        },
+    )
     .map_err(|e| e.to_string())?;
 
     let status = {
         let mut guard = lock_service()?;
-        guard.set_running(config, handle);
+        guard.set_running(toolkit_config, touch_config, handle);
         guard.status()
     };
 
@@ -460,11 +549,18 @@ pub fn stop_vr_overlay(app: AppHandle) -> Result<OverlayRuntimeStatus, String> {
 
 /// VR オーバーレイの動作設定を更新する Tauri コマンド（稼働中は即時反映）
 #[tauri::command]
-pub fn update_vr_overlay_config(config: OverlayConfig) -> Result<OverlayRuntimeStatus, String> {
+pub fn update_vr_overlay_config(
+    config: VrOverlayConfigPayload,
+) -> Result<OverlayRuntimeStatus, String> {
+    let touch_config = config.touch;
+    let toolkit_config = config.to_toolkit_config()?;
     let mut guard = lock_service()?;
-    guard.config = config.clone();
+    guard.touch_config = touch_config;
+    guard.config = toolkit_config.clone();
     if let Some(handle) = &guard.handle {
-        handle.update_config(config).map_err(|e| e.to_string())?;
+        handle
+            .update_config(toolkit_config)
+            .map_err(|e| e.to_string())?;
     }
     Ok(guard.status())
 }
@@ -487,8 +583,9 @@ pub fn get_vr_overlay_status() -> Result<OverlayRuntimeStatus, String> {
 
 /// 手首パネルの現在表示を PNG Data URL としてレンダリングして返す Tauri コマンド
 #[tauri::command]
-pub fn render_vr_overlay_preview(config: Option<OverlayConfig>) -> Result<String, String> {
-    let png_bytes = lock_service()?.render_preview_png(config)?;
+pub fn render_vr_overlay_preview(config: Option<VrOverlayConfigPayload>) -> Result<String, String> {
+    let toolkit_override = config.map(|c| c.to_toolkit_config()).transpose()?;
+    let png_bytes = lock_service()?.render_preview_png(toolkit_override)?;
     Ok(encode_png_data_url(&png_bytes))
 }
 
@@ -562,5 +659,92 @@ mod tests {
             .expect("static preview should render");
         // PNG マジックヘッダを検証
         assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+    }
+
+    #[test]
+    fn vr_touch_config_syncs_press_min_depth_m_with_default_fallback() {
+        // pressMinDepthM が欠落した旧 JSON でも既定値 -0.045 へフォールバックすること
+        let legacy_json = r#"{
+            "widthM": 0.145,
+            "alpha": 0.94,
+            "sortOrder": 50,
+            "mountPreset": "leftInnerWrist",
+            "coexistenceMode": "exclusiveTab",
+            "customOffset": {
+                "xM": 0.0,
+                "yM": 0.0,
+                "zM": 0.0,
+                "pitchDeg": 0.0,
+                "yawDeg": 0.0,
+                "rollDeg": 0.0
+            },
+            "watchGesture": {
+                "enabled": true,
+                "showNormalAngleDeg": 55.0,
+                "hideNormalAngleDeg": 65.0,
+                "showGazeAngleDeg": 45.0,
+                "hideGazeAngleDeg": 55.0,
+                "minDistanceM": 0.15,
+                "maxDistanceM": 0.85
+            },
+            "touch": {
+                "hoverDepthM": 0.045,
+                "pressDepthM": 0.012,
+                "releaseDepthM": 0.025,
+                "debounceMs": 350,
+                "hapticPulseUs": 1800,
+                "fingertipOffsetM": [0.0, 0.0, -0.055]
+            },
+            "openvrDllPath": null,
+            "peerDir": null,
+            "extraExternalKeys": []
+        }"#;
+
+        let payload: VrOverlayConfigPayload =
+            serde_json::from_str(legacy_json).expect("legacy payload should deserialize");
+        assert!((payload.touch.press_min_depth_m - (-0.045)).abs() < 1e-6);
+        assert!(payload.to_toolkit_config().is_ok());
+
+        // pressMinDepthM が明示指定された場合も保持して変換できること
+        let custom_json = r#"{
+            "widthM": 0.15,
+            "alpha": 0.9,
+            "sortOrder": 50,
+            "mountPreset": "leftInnerWrist",
+            "coexistenceMode": "exclusiveTab",
+            "customOffset": {
+                "xM": 0.0,
+                "yM": 0.0,
+                "zM": 0.0,
+                "pitchDeg": 0.0,
+                "yawDeg": 0.0,
+                "rollDeg": 0.0
+            },
+            "watchGesture": {
+                "enabled": true,
+                "showNormalAngleDeg": 55.0,
+                "hideNormalAngleDeg": 65.0,
+                "showGazeAngleDeg": 45.0,
+                "hideGazeAngleDeg": 55.0,
+                "minDistanceM": 0.15,
+                "maxDistanceM": 0.85
+            },
+            "touch": {
+                "hoverDepthM": 0.045,
+                "pressDepthM": 0.012,
+                "pressMinDepthM": -0.06,
+                "releaseDepthM": 0.025,
+                "debounceMs": 350,
+                "hapticPulseUs": 1800,
+                "fingertipOffsetM": [0.0, 0.0, -0.055]
+            },
+            "openvrDllPath": null,
+            "peerDir": null,
+            "extraExternalKeys": []
+        }"#;
+        let custom_payload: VrOverlayConfigPayload =
+            serde_json::from_str(custom_json).expect("custom payload should deserialize");
+        assert!((custom_payload.touch.press_min_depth_m - (-0.06)).abs() < 1e-6);
+        assert!(custom_payload.to_toolkit_config().is_ok());
     }
 }

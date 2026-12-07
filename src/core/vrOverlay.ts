@@ -68,6 +68,7 @@ export class VrOverlayService {
       touch: {
         hoverDepthM: 0.045,
         pressDepthM: 0.012,
+        pressMinDepthM: -0.045,
         releaseDepthM: 0.025,
         debounceMs: 350,
         hapticPulseUs: 1800,
@@ -103,6 +104,34 @@ export class VrOverlayService {
   }
 
   /**
+   * 部分的な設定オブジェクトへ既定値を補完し、正規化済みオーバーレイ設定を返す
+   * @param parsed 任意の部分設定オブジェクト
+   * @returns 補完済みオーバーレイ設定
+   */
+  static normalizeConfig(parsed: Partial<VrOverlayConfig>): VrOverlayConfig {
+    const defaults = VrOverlayService.defaultConfig();
+    return {
+      ...defaults,
+      ...parsed,
+      customOffset: {
+        ...defaults.customOffset,
+        ...(parsed.customOffset ?? {}),
+      },
+      watchGesture: {
+        ...defaults.watchGesture,
+        ...(parsed.watchGesture ?? {}),
+      },
+      touch: {
+        ...defaults.touch,
+        ...(parsed.touch ?? {}),
+      },
+      extraExternalKeys: Array.isArray(parsed.extraExternalKeys)
+        ? parsed.extraExternalKeys
+        : defaults.extraExternalKeys,
+    };
+  }
+
+  /**
    * localStorage から保存済みオーバーレイ設定を読み込み、不足項目を既定値で補完する
    * @returns 補完済みオーバーレイ設定
    */
@@ -112,25 +141,7 @@ export class VrOverlayService {
       const raw = localStorage.getItem(OVERLAY_CONFIG_STORAGE_KEY);
       if (!raw) return defaults;
       const parsed = JSON.parse(raw) as Partial<VrOverlayConfig>;
-      return {
-        ...defaults,
-        ...parsed,
-        customOffset: {
-          ...defaults.customOffset,
-          ...(parsed.customOffset ?? {}),
-        },
-        watchGesture: {
-          ...defaults.watchGesture,
-          ...(parsed.watchGesture ?? {}),
-        },
-        touch: {
-          ...defaults.touch,
-          ...(parsed.touch ?? {}),
-        },
-        extraExternalKeys: Array.isArray(parsed.extraExternalKeys)
-          ? parsed.extraExternalKeys
-          : defaults.extraExternalKeys,
-      };
+      return VrOverlayService.normalizeConfig(parsed);
     } catch {
       return defaults;
     }

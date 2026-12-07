@@ -394,6 +394,8 @@ export interface VrTouchConfig {
   hoverDepthM: number;
   /** 押下イベントを発火するパネル前面距離 [m] */
   pressDepthM: number;
+  /** 押下判定を許容するパネル裏抜け下限距離 [m]（負値、既定 -0.045） */
+  pressMinDepthM: number;
   /** 押下ラッチを解除する離脱距離 [m] */
   releaseDepthM: number;
   /** 連続押下を防ぐデバウンス時間 [ms] */
