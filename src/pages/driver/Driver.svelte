@@ -214,26 +214,24 @@
     </button>
   {/if}
   {#if driver.activeTrips.length > 0 && driver.currentView === "driver"}
-    <Dropdown
-      bind:value={driver.selectedTripIdx}
-      ariaLabel="運行便"
-      onchange={() => driver.applyStepAt(-1, false)}
-      options={driver.activeTrips.map((trip, idx) => ({
-        value: idx,
-        label: `${trip.trainNumber}便 (${trip.operationNumber}) ${trip.destination}行`,
-      }))}
-    />
+    <div class="toolbar-dropdown">
+      <Dropdown
+        bind:value={driver.selectedTripIdx}
+        ariaLabel="運行便"
+        onchange={() => driver.applyStepAt(-1, false)}
+        options={driver.tripOptions}
+      />
+    </div>
   {/if}
   {#if driver.loadedPresets.length > 0}
-    <Dropdown
-      value={driver.activePresetId}
-      ariaLabel="プリセット"
-      options={driver.loadedPresets.map((p) => ({
-        value: p.id,
-        label: p.fileName,
-      }))}
-      onchange={(id) => driver.handlePresetChange(id)}
-    />
+    <div class="toolbar-dropdown">
+      <Dropdown
+        value={driver.activePresetId}
+        ariaLabel="プリセット"
+        options={driver.presetOptions}
+        onchange={(id) => driver.handlePresetChange(id)}
+      />
+    </div>
   {/if}
   <button
     type="button"
@@ -378,5 +376,20 @@
 
   .pane-inner {
     inline-size: 100%;
+  }
+
+  .toolbar-dropdown {
+    max-inline-size: 16rem;
+    min-width: 0;
+  }
+
+  @media (max-width: 780px) {
+    .driver-main {
+      padding-top: calc(var(--machirun-titlebar-height, 2.25rem) + 7.5rem);
+    }
+
+    .toolbar-dropdown {
+      max-inline-size: 11.5rem;
+    }
   }
 </style>

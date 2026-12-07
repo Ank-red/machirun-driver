@@ -108,7 +108,7 @@
     </p>
   {:else}
     <ul class="list no-space">
-      {#each state.effectiveActions as step, i (`${step.stepNo}-${step.label}`)}
+      {#each state.effectiveActions as step, i (`${i}-${step.stepNo}-${step.label}`)}
         <li>
           <a
             href="#step-{i}"

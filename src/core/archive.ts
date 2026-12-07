@@ -2,6 +2,7 @@ import { encode as encodeAvif } from "@jsquash/avif";
 import { invoke } from "@tauri-apps/api/core";
 import { strFromU8, strToU8, unzipSync, type Zippable, zipSync } from "fflate";
 import { createOggEncoder } from "wasm-media-encoders";
+import { IS_TAURI } from "./lcdSync";
 import { PresetService } from "./preset";
 import type {
   AudioAsset,
@@ -204,6 +205,7 @@ export class ArchiveService {
    * @param dirty 未保存の変更がある場合はtrue
    */
   static async syncUnsavedState(dirty: boolean): Promise<void> {
+    if (!IS_TAURI) return;
     try {
       await invoke("set_unsaved_changes", { dirty });
     } catch (err) {
@@ -243,6 +245,9 @@ export class ArchiveService {
   static async confirmDiscardChanges(
     message: string = "保存されていない変更があります。破棄して移動しますか？",
   ): Promise<boolean> {
+    if (!IS_TAURI) {
+      return window.confirm(message);
+    }
     return invoke<boolean>("confirm_unsaved_dialog", { message });
   }
 
@@ -275,6 +280,7 @@ export class ArchiveService {
    * @returns 読み込まれた生ファイルデータの配列
    */
   static async openFilesNative(): Promise<RawFilePayload[]> {
+    if (!IS_TAURI) return [];
     const defaultDir = ArchiveService.getLastDirectory();
     return invoke<RawFilePayload[]>("open_mchrn_files_dialog", { defaultDir });
   }
@@ -285,7 +291,7 @@ export class ArchiveService {
    * @returns 読み込めたファイル配列と、移動・削除されたパス配列
    */
   static async readFilesByPaths(paths: string[]): Promise<StartupLoadPayload> {
-    if (paths.length === 0) {
+    if (!IS_TAURI || paths.length === 0) {
       return { loaded: [], missing: [] };
     }
     return invoke<StartupLoadPayload>("read_mchrn_files_by_paths", { paths });
@@ -322,6 +328,10 @@ export class ArchiveService {
 
     const zippedBytes = zipSync(files);
     const defaultName = `${data.preset.meta.name || "preset"}.mchrn`;
+
+    if (!IS_TAURI) {
+      return null;
+    }
 
     const byteArray = Array.from(zippedBytes);
 

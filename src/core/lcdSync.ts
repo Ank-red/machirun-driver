@@ -21,6 +21,7 @@ export class LcdSyncService {
   static async registerImageBlobs(
     imageBlobs: Record<string, Uint8Array>,
   ): Promise<void> {
+    if (!IS_TAURI) return;
     const blobs: Record<string, number[]> = {};
     for (const [name, bytes] of Object.entries(imageBlobs)) {
       blobs[name] = Array.from(bytes);
@@ -40,6 +41,7 @@ export class LcdSyncService {
   static async registerAudioBlobs(
     audioBlobs: Record<string, Uint8Array>,
   ): Promise<void> {
+    if (!IS_TAURI) return;
     const blobs: Record<string, number[]> = {};
     for (const [name, bytes] of Object.entries(audioBlobs)) {
       blobs[name] = Array.from(bytes);
@@ -57,6 +59,7 @@ export class LcdSyncService {
    * @param payload 同期するLCD状態ペイロード
    */
   static async syncState(payload: LcdSyncPayload): Promise<void> {
+    if (!IS_TAURI) return;
     try {
       await invoke("sync_lcd_to_rust", {
         state: {

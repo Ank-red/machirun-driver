@@ -22,27 +22,81 @@
   // --- Local UI State ---
 
   let containerEl = $state<HTMLDivElement | null>(null);
+  let buttonEl = $state<HTMLButtonElement | null>(null);
+  let panelEl = $state<HTMLDivElement | null>(null);
   let isOpen = $state<boolean>(false);
-  let openUpward = $state<boolean>(false);
+  let panelStyle = $state<string>("");
 
   /** 現在選択されている項目の表示ラベル */
   let selectedLabel = $derived(
     options.find((opt) => opt.value === value)?.label ?? String(value ?? ""),
   );
 
-  // --- Handlers ---
+  // --- Portal Action & Positioning ---
 
-  function updateDirection(): void {
-    if (!containerEl) return;
-    const rect = containerEl.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    openUpward = spaceBelow < 240 && rect.top > spaceBelow;
+  /**
+   * モーダル内 overflow-y: auto 等によるクリップを回避するためパネルを body 直下へ配置する
+   */
+  function portal(node: HTMLElement): { destroy: () => void } {
+    document.body.appendChild(node);
+    return {
+      destroy() {
+        node.remove();
+      },
+    };
   }
+
+  function updatePanelPosition(): void {
+    if (!buttonEl) return;
+    const rect = buttonEl.getBoundingClientRect();
+    const viewportW = window.innerWidth;
+    const viewportH = window.innerHeight;
+    const gap = 5;
+    const spaceBelow = viewportH - rect.bottom - gap;
+    const spaceAbove = rect.top - gap;
+    const shouldOpenUp = spaceBelow < 240 && spaceAbove > spaceBelow;
+    const availableHeight = shouldOpenUp ? spaceAbove : spaceBelow;
+    const maxHeight = Math.max(96, Math.min(256, availableHeight - 8));
+    const minWidth = Math.min(rect.width, Math.max(120, viewportW - 16));
+    const maxWidth = Math.max(minWidth, viewportW - 16);
+    const left = Math.max(8, Math.min(rect.left, viewportW - minWidth - 8));
+    const verticalRule = shouldOpenUp
+      ? `bottom: ${Math.max(8, viewportH - rect.top + gap)}px; top: auto;`
+      : `top: ${Math.max(8, rect.bottom + gap)}px; bottom: auto;`;
+
+    panelStyle = `${verticalRule} left: ${left}px; min-width: ${minWidth}px; max-width: ${maxWidth}px; max-height: ${maxHeight}px;`;
+  }
+
+  $effect(() => {
+    if (!isOpen) return;
+    updatePanelPosition();
+
+    const handleViewportChange = (event: Event): void => {
+      if (
+        event.type === "scroll" &&
+        event.target instanceof Node &&
+        panelEl?.contains(event.target)
+      ) {
+        return;
+      }
+      updatePanelPosition();
+    };
+
+    window.addEventListener("scroll", handleViewportChange, true);
+    window.addEventListener("resize", handleViewportChange);
+
+    return () => {
+      window.removeEventListener("scroll", handleViewportChange, true);
+      window.removeEventListener("resize", handleViewportChange);
+    };
+  });
+
+  // --- Handlers ---
 
   function toggleOpen(): void {
     if (disabled) return;
     if (!isOpen) {
-      updateDirection();
+      updatePanelPosition();
     }
     isOpen = !isOpen;
   }
@@ -57,7 +111,10 @@
   function handleWindowPointerDown(event: PointerEvent): void {
     if (!isOpen) return;
     const target = event.target;
-    if (target instanceof Node && containerEl?.contains(target)) {
+    if (
+      target instanceof Node &&
+      (containerEl?.contains(target) || panelEl?.contains(target))
+    ) {
       return;
     }
     isOpen = false;
@@ -82,6 +139,7 @@
   {/if}
 
   <button
+    bind:this={buttonEl}
     type="button"
     class="border small dropdown-button"
     aria-label={ariaLabel ?? label}
@@ -101,8 +159,10 @@
 
   {#if isOpen}
     <div
+      bind:this={panelEl}
+      use:portal
       class="dropdown-panel surface-container elevate"
-      class:open-up={openUpward}
+      style={panelStyle}
       role="listbox"
       aria-label={ariaLabel ?? label}
     >
@@ -219,22 +279,14 @@
   .dropdown-panel {
     border: 1px solid rgba(128, 128, 128, 0.26);
     border-radius: 0.55rem;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     gap: 0.15rem;
-    inset-block-start: calc(100% + 0.3rem);
-    inset-inline-start: 0;
-    max-block-size: 16rem;
-    min-inline-size: 100%;
     overflow-y: auto;
     padding: 0.35rem;
-    position: absolute;
-    z-index: 150;
-  }
-
-  .dropdown-panel.open-up {
-    inset-block-end: calc(100% + 0.3rem);
-    inset-block-start: auto;
+    position: fixed;
+    z-index: 2000;
   }
 
   .dropdown-sizer {

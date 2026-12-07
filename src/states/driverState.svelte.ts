@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { ArchiveService } from "../core/archive";
 import { AudioPlayerService } from "../core/audioPlayer";
-import { LcdSyncService } from "../core/lcdSync";
+import { IS_TAURI, LcdSyncService } from "../core/lcdSync";
 import { MicInjectService } from "../core/micInject";
 import { PresetService } from "../core/preset";
 import { StreamService } from "../core/stream";
@@ -181,6 +181,12 @@ export class DriverState {
     tooltip: string;
   };
 
+  /** 運行便選択ドロップダウン用の選択肢一覧 */
+  readonly tripOptions: { value: number; label: string }[];
+
+  /** 読み込み済みプリセット選択ドロップダウン用の選択肢一覧 */
+  readonly presetOptions: { value: string; label: string }[];
+
   constructor() {
     this.activeItem = $derived(
       this.loadedPresets.find((p) => p.id === this.activePresetId) ??
@@ -261,6 +267,20 @@ export class DriverState {
         tooltip: "マイク割り込み放送: OFF — クリックで設定を開く",
       };
     });
+
+    this.tripOptions = $derived(
+      this.activeTrips.map((trip, idx) => ({
+        value: idx,
+        label: `${trip.trainNumber}便 (${trip.operationNumber}) ${trip.destination}行`,
+      })),
+    );
+
+    this.presetOptions = $derived(
+      this.loadedPresets.map((p) => ({
+        value: p.id,
+        label: p.fileName,
+      })),
+    );
   }
 
   // --- Lifecycle ---
@@ -319,15 +339,24 @@ export class DriverState {
       this.now = new Date();
     }, 1000);
 
+    let disposed = false;
     let unlistenKey: (() => void) | null = null;
-    listen<string>("global-key", (event) => {
-      if (this.currentView !== "driver") return;
-      if (event.payload === "ArrowRight") this.advanceStep();
-      else if (event.payload === "ArrowLeft") this.retreatStep();
-      else this.triggerInterruptByKey(event.payload);
-    }).then((fn) => {
-      unlistenKey = fn;
-    });
+    if (IS_TAURI) {
+      listen<string>("global-key", (event) => {
+        if (this.currentView !== "driver") return;
+        if (event.payload === "ArrowRight") this.advanceStep();
+        else if (event.payload === "ArrowLeft") this.retreatStep();
+        else this.triggerInterruptByKey(event.payload);
+      })
+        .then((fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlistenKey = fn;
+          }
+        })
+        .catch(() => {});
+    }
 
     StreamService.getStatus().then((s) => {
       this.streamStatus = s;
@@ -376,6 +405,7 @@ export class DriverState {
     }, 3000);
 
     return () => {
+      disposed = true;
       window.removeEventListener("keydown", handleKeyDown);
       clearInterval(timer);
       clearInterval(streamPoll);

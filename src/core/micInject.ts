@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { IS_TAURI } from "./lcdSync";
 import type {
   MicDuckingMode,
   MicInjectDeviceOption,
@@ -97,6 +98,9 @@ export class MicInjectService {
    * @returns ステータス情報
    */
   static async getStatus(): Promise<MicInjectStatus> {
+    if (!IS_TAURI) {
+      return MicInjectService.createInitialStatus();
+    }
     return invoke<MicInjectStatus>("get_mic_inject_status");
   }
 
@@ -105,6 +109,7 @@ export class MicInjectService {
    * @returns ターゲット選択肢の配列
    */
   static async listTargets(): Promise<MicInjectDeviceOption[]> {
+    if (!IS_TAURI) return [];
     return invoke<MicInjectDeviceOption[]>("list_mic_inject_targets");
   }
 
@@ -114,6 +119,11 @@ export class MicInjectService {
    * @returns 開始後のステータス情報
    */
   static async start(settings: MicInjectSettings): Promise<MicInjectStatus> {
+    if (!IS_TAURI) {
+      throw new Error(
+        "マイク割り込み放送はデスクトップアプリ版でのみ利用できます",
+      );
+    }
     return invoke<MicInjectStatus>("start_mic_inject", {
       config: {
         targetId: settings.targetId,
@@ -129,6 +139,11 @@ export class MicInjectService {
    * @returns 停止後のステータス情報
    */
   static async stop(): Promise<MicInjectStatus> {
+    if (!IS_TAURI) {
+      throw new Error(
+        "マイク割り込み放送はデスクトップアプリ版でのみ利用できます",
+      );
+    }
     return invoke<MicInjectStatus>("stop_mic_inject");
   }
 
@@ -143,6 +158,7 @@ export class MicInjectService {
     micVolume: number,
     duckingMode: MicDuckingMode,
   ): Promise<void> {
+    if (!IS_TAURI) return;
     await invoke("set_mic_inject_volumes", {
       broadcastVolume,
       micVolume,
@@ -154,6 +170,11 @@ export class MicInjectService {
    * 動作確認用のテストチャイム音をマイク割り込みへ送出する
    */
   static async playTestTone(): Promise<void> {
+    if (!IS_TAURI) {
+      throw new Error(
+        "マイク割り込み放送はデスクトップアプリ版でのみ利用できます",
+      );
+    }
     await invoke("play_mic_inject_test_tone");
   }
 
@@ -161,6 +182,7 @@ export class MicInjectService {
    * マイク割り込み側で再生中の放送音声キューを停止・クリアする
    */
   static async clearAudio(): Promise<void> {
+    if (!IS_TAURI) return;
     await invoke("clear_mic_inject_audio");
   }
 }

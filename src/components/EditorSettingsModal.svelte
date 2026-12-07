@@ -827,6 +827,7 @@
   .modal-body {
     max-block-size: 65vh;
     overflow-y: auto;
+    padding-block-end: 0.75rem;
     padding-inline-end: 0.25rem;
   }
 

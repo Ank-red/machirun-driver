@@ -33,6 +33,10 @@ export class WindowState {
    * @returns アンマウント時に実行するクリーンアップ関数
    */
   mount(): () => void {
+    document.documentElement.style.setProperty(
+      "--machirun-titlebar-height",
+      IS_TAURI ? "2.25rem" : "0px",
+    );
     this.restoreColorMode();
 
     let disposed = false;

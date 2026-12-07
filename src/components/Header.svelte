@@ -39,13 +39,21 @@
   }
 
   .app-toolbar {
+    align-items: center;
     align-self: center;
-    gap: 0.5rem;
+    block-size: auto;
+    flex-wrap: wrap;
+    gap: 0.45rem;
     max-inline-size: 75rem;
+    min-block-size: 3.5rem;
+    min-width: 0;
+    padding: 0.45rem 0.75rem;
     width: 100%;
   }
 
   .title-label {
+    flex-shrink: 1;
+    max-inline-size: 12rem;
     user-select: none;
   }
 
@@ -54,5 +62,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  @media (max-width: 860px) {
+    .title-label {
+      display: none;
+    }
   }
 </style>

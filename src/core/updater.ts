@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { IS_TAURI } from "./lcdSync";
 import type {
   AvailableUpdateInfo,
   UpdateChannel,
@@ -116,6 +117,14 @@ export class UpdaterService {
     channel: UpdateChannel = UpdaterService.getChannel(),
     throwOnError: boolean = false,
   ): Promise<AvailableUpdateInfo | null> {
+    if (!IS_TAURI) {
+      if (throwOnError) {
+        throw new Error(
+          "自動アップデートはデスクトップアプリ版でのみ利用できます",
+        );
+      }
+      return null;
+    }
     try {
       const endpoint = await UpdaterService.resolveEndpoint(channel);
       if (!endpoint) return null;
@@ -152,6 +161,11 @@ export class UpdaterService {
   static async downloadAndInstall(
     onProgress?: (progress: UpdateProgressEvent) => void,
   ): Promise<void> {
+    if (!IS_TAURI) {
+      throw new Error(
+        "自動アップデートはデスクトップアプリ版でのみ利用できます",
+      );
+    }
     if (!UpdaterService.pendingEndpoint) {
       await UpdaterService.checkForUpdates(UpdaterService.getChannel(), true);
     }

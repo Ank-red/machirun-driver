@@ -49,16 +49,23 @@
     <div class="padding">
       <h5>.mchrn プリセットファイルが読み込まれていません</h5>
       <p class="small-text">
-        上部の「mchrn追加読込」ボタンから運行プリセットファイルを選択してください。
+        タイトルバーの「ファイル → 追加読込
+        (.mchrn)」から運行プリセットファイルを選択してください。
       </p>
     </div>
   {:else if currentTrip && currentStop}
-    <div class="row center-align">
-      <div class="small-width bold padding fill round center-align large-text">
+    <div class="row center-align stop-header-row">
+      <div
+        class="small-width bold padding fill round center-align large-text stop-side-card"
+      >
         停留所 <br />({currentStopIdx + 1} / {currentTrip.stops.length})
       </div>
-      <h1 class="max bold center-align">{currentStop.name}</h1>
-      <h3 class="small-width bold padding fill round center-align">
+      <h1 class="max bold center-align stop-name-heading">
+        {currentStop.name}
+      </h1>
+      <h3
+        class="small-width bold padding fill round center-align stop-side-card"
+      >
         {now.toLocaleTimeString("ja-JP", { hour12: false })}
       </h3>
     </div>
@@ -69,7 +76,7 @@
           <h3 class="amber-text">運行準備中</h3>
         </div>
       {:else if currentActionStep}
-        <span class="large-text">
+        <span class="large-text step-status-text">
           ステップ ({currentActionIdx + 1} / {actions.length}):
           <b>{currentActionStep.label}</b>
         </span>
@@ -95,11 +102,11 @@
       {/if}
     </div>
 
-    <nav>
+    <nav class="action-nav">
       {#if currentActionIdx < 0}
         <button
           type="button"
-          class="max extra large-text"
+          class="max extra large-text advance-btn"
           onclick={onadvance}
           disabled={hasPresetActions && currentActionIdx >= actions.length - 1}
         >
@@ -108,10 +115,10 @@
       {:else}
         <button
           type="button"
-          class="extra"
+          class="extra retreat-btn"
           onclick={onretreat}
           disabled={hasPresetActions
-            ? currentActionIdx === 0
+            ? currentActionIdx < 0
             : currentStopIdx === 0}
         >
           ◀ 前へ
@@ -119,11 +126,14 @@
 
         <button
           type="button"
-          class="max extra large-text"
+          class="max extra large-text advance-btn"
           onclick={onadvance}
           disabled={hasPresetActions && currentActionIdx >= actions.length - 1}
         >
-          {actions[currentActionIdx + 1]?.label ?? "終点"} ▶
+          <span class="advance-btn-label">
+            {actions[currentActionIdx + 1]?.label ?? "終点"}
+          </span>
+          <span class="advance-btn-arrow" aria-hidden="true">▶</span>
         </button>
       {/if}
     </nav>
@@ -131,3 +141,53 @@
     <p class="empty">本日の運行便はありません</p>
   {/if}
 </article>
+
+<style>
+  .action-nav {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .advance-btn {
+    min-width: 0;
+  }
+
+  .advance-btn-arrow {
+    flex-shrink: 0;
+  }
+
+  .advance-btn-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .retreat-btn {
+    flex-shrink: 0;
+  }
+
+  .step-status-text {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding-inline: 0.5rem;
+  }
+
+  .stop-header-row {
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .stop-name-heading {
+    font-size: clamp(1.35rem, 3.2vw, 2.5rem);
+    line-height: 1.25;
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .stop-side-card {
+    flex-shrink: 0;
+  }
+</style>

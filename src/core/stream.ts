@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { IS_TAURI } from "./lcdSync";
 import type { StreamSettings, StreamStatus } from "./types";
 
 /** 配信設定を永続化する localStorage キー */
@@ -86,6 +87,14 @@ export class StreamService {
    * @returns 配信ステータス
    */
   static async getStatus(): Promise<StreamStatus> {
+    if (!IS_TAURI) {
+      return {
+        isStreaming: false,
+        rtmpUrl: "",
+        lastError: "",
+        ffmpegAvailable: false,
+      };
+    }
     return invoke<StreamStatus>("get_stream_status");
   }
 
@@ -95,6 +104,9 @@ export class StreamService {
    * @returns 開始後の配信ステータス
    */
   static async start(settings: StreamSettings): Promise<StreamStatus> {
+    if (!IS_TAURI) {
+      throw new Error("RTMP直接配信はデスクトップアプリ版でのみ利用できます");
+    }
     const rtmpUrl = StreamService.buildRtmpUrl(settings);
     return invoke<StreamStatus>("start_rtmp_stream", { rtmpUrl });
   }
@@ -104,6 +116,9 @@ export class StreamService {
    * @returns 停止後の配信ステータス
    */
   static async stop(): Promise<StreamStatus> {
+    if (!IS_TAURI) {
+      throw new Error("RTMP直接配信はデスクトップアプリ版でのみ利用できます");
+    }
     return invoke<StreamStatus>("stop_rtmp_stream");
   }
 
@@ -111,6 +126,7 @@ export class StreamService {
    * RTMP配信およびマイク割り込み双方の放送音声キューと進行中デコードを一括停止・クリアする
    */
   static async clearAudio(): Promise<void> {
+    if (!IS_TAURI) return;
     await invoke("clear_broadcast_audio");
   }
 }
