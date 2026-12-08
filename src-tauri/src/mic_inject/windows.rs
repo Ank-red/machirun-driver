@@ -814,7 +814,7 @@ mod tests {
         // 24kHz -> 48kHz (2倍), 1ch -> 2ch (2倍) なのでおおよそ 4 * 2 * 2 = 16 サンプル
         assert_eq!(out.len(), 16);
         // ステレオ複製されていること (L == R)
-        for pair in out.chunks_exact(2) {
+        for pair in out.as_chunks::<2>().0 {
             assert!((pair[0] - pair[1]).abs() < 1e-6);
         }
     }

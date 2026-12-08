@@ -19,6 +19,16 @@ use tiny_http::{Header, Method, Response, Server, StatusCode};
 /// OBS向けローカルHTTPサーバーの待ち受けアドレス
 const LCD_HTTP_BIND_ADDR: &str = "127.0.0.1:14280";
 
+/// OBS向けローカルHTTPサーバーの固定ワーカースレッド数
+const LCD_HTTP_WORKER_COUNT: usize = 4;
+
+/// `read_raw_file` で許可する1ファイルあたりの最大読み込みサイズ (256 MiB)
+const MAX_RAW_FILE_BYTES: u64 = 256 * 1024 * 1024;
+
+/// `/` (OBS_LCD_HTML) へ付与する Content-Security-Policy ヘッダー値
+/// （音声キュー再生で同一オリジン生成の Blob URL を使用するため `media-src` に `blob:` を許可）
+const OBS_LCD_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self' blob:; connect-src 'self'";
+
 /// OBS向けローカルHTTPサーバーの稼働状態変更イベント名
 const EVENT_LCD_SERVER_STATUS: &str = "machirun://lcd-server-status";
 
@@ -39,6 +49,7 @@ const OBS_LCD_HTML: &str = r#"<!DOCTYPE html>
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self' blob:; connect-src 'self'">
     <title>Machirun OBS LCD</title>
     <style>
         body, html {
@@ -77,19 +88,20 @@ const OBS_LCD_HTML: &str = r#"<!DOCTYPE html>
     <audio id="obs-audio" style="display:none;"></audio>
 
     <script>
-        const audioUrlCache = {};
+        const audioUrlCache = new Map();
         let lastAudioNonce = 0;
         let audioPlayToken = 0;
         let lastAssetRevision = 0;
 
         async function getAudioBlobUrl(fileName) {
-            if (audioUrlCache[fileName]) return audioUrlCache[fileName];
+            const cached = audioUrlCache.get(fileName);
+            if (cached) return cached;
             const res = await fetch(`/audio/${encodeURIComponent(fileName)}`, { cache: 'no-store' });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const buf = await res.arrayBuffer();
             const blob = new Blob([buf], { type: 'audio/ogg; codecs=opus' });
             const url = URL.createObjectURL(blob);
-            audioUrlCache[fileName] = url;
+            audioUrlCache.set(fileName, url);
             return url;
         }
 
@@ -127,12 +139,10 @@ const OBS_LCD_HTML: &str = r#"<!DOCTYPE html>
                 const data = await res.json();
                 const rev = data.asset_revision || 0;
                 if (rev !== lastAssetRevision) {
-                    for (const url of Object.values(audioUrlCache)) {
+                    for (const url of audioUrlCache.values()) {
                         URL.revokeObjectURL(url);
                     }
-                    for (const key of Object.keys(audioUrlCache)) {
-                        delete audioUrlCache[key];
-                    }
+                    audioUrlCache.clear();
                     lastAssetRevision = rev;
                 }
 
@@ -186,11 +196,19 @@ const OBS_LCD_HTML: &str = r#"<!DOCTYPE html>
                         if (slot.linkedToCsvStop === false) {
                             hashId = slot.items[String(activeIdx)] || slot.defaultItemId || "";
                         } else {
-                            for (let i = Number(activeIdx); i >= 0; i--) {
-                                if (slot.items[String(i)]) {
-                                    hashId = slot.items[String(i)];
-                                    break;
+                            const targetIdx = Number(activeIdx);
+                            if (Number.isFinite(targetIdx) && targetIdx >= 0) {
+                                let bestKey = -1;
+                                let bestId = "";
+                                for (const [k, v] of Object.entries(slot.items)) {
+                                    if (!v || !/^\d+$/.test(k)) continue;
+                                    const n = Number(k);
+                                    if (Number.isSafeInteger(n) && n >= 0 && n <= targetIdx && n > bestKey) {
+                                        bestKey = n;
+                                        bestId = v;
+                                    }
                                 }
+                                hashId = bestId;
                             }
                             if (!hashId) hashId = slot.defaultItemId || "";
                         }
@@ -359,6 +377,64 @@ fn register_audio_blobs(blobs: HashMap<String, Vec<u8>>) {
     }
 }
 
+/// OS 禁止文字・制御文字・Windows 予約名を無害化して安全な `.mchrn` ファイル名を生成する
+fn sanitize_mchrn_filename(raw_name: &str) -> String {
+    let trimmed_ext =
+        if raw_name.len() >= 6 && raw_name[raw_name.len() - 6..].eq_ignore_ascii_case(".mchrn") {
+            &raw_name[..raw_name.len() - 6]
+        } else {
+            raw_name
+        };
+
+    let mut cleaned = String::with_capacity(trimmed_ext.len());
+    for ch in trimmed_ext.chars() {
+        if ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+            cleaned.push('_');
+        } else {
+            cleaned.push(ch);
+        }
+    }
+
+    let trimmed = cleaned.trim().trim_matches(|c: char| c == '.' || c == ' ');
+    let mut base = if trimmed.is_empty() {
+        "preset".to_string()
+    } else {
+        trimmed.to_string()
+    };
+
+    let upper = base.to_ascii_uppercase();
+    let is_reserved = matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    );
+    if is_reserved {
+        base = format!("_{base}");
+    }
+
+    format!("{base}.mchrn")
+}
+
 /// ネイティブのファイル保存ダイアログを開き、`.mchrn` バイナリを書き出すTauriコマンド
 /// （前回ディレクトリまたは OS 標準のドキュメントフォルダを初期表示する）
 #[tauri::command]
@@ -368,28 +444,35 @@ async fn save_mchrn_file(
     default_dir: Option<String>,
     data: Vec<u8>,
 ) -> Result<String, String> {
-    let mut dialog = rfd::FileDialog::new()
-        .set_file_name(&default_name)
-        .add_filter("Machirun Preset", &["mchrn"]);
+    let safe_name = sanitize_mchrn_filename(&default_name);
+    let doc_dir = app.path().document_dir().ok();
 
-    let mut dir_set = false;
-    if let Some(dir) = default_dir.filter(|d| !d.is_empty()) {
-        let dir_path = std::path::PathBuf::from(dir);
-        if dir_path.exists() {
-            dialog = dialog.set_directory(dir_path);
-            dir_set = true;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dialog = rfd::FileDialog::new()
+            .set_file_name(&safe_name)
+            .add_filter("Machirun Preset", &["mchrn"]);
+
+        let mut dir_set = false;
+        if let Some(dir) = default_dir.filter(|d| !d.is_empty()) {
+            let dir_path = std::path::PathBuf::from(dir);
+            if dir_path.exists() {
+                dialog = dialog.set_directory(dir_path);
+                dir_set = true;
+            }
         }
-    }
-    if !dir_set && let Ok(doc_dir) = app.path().document_dir() {
-        dialog = dialog.set_directory(doc_dir);
-    }
+        if !dir_set && let Some(dir) = doc_dir {
+            dialog = dialog.set_directory(dir);
+        }
 
-    match dialog.save_file() {
-        Some(path) => fs::write(&path, data)
-            .map(|_| path.to_string_lossy().to_string())
-            .map_err(|e| e.to_string()),
-        None => Err("Cancelled".to_string()),
-    }
+        match dialog.save_file() {
+            Some(path) => fs::write(&path, data)
+                .map(|_| path.to_string_lossy().to_string())
+                .map_err(|e| e.to_string()),
+            None => Err("Cancelled".to_string()),
+        }
+    })
+    .await
+    .map_err(|e| format!("ファイル保存処理の実行に失敗しました: {e}"))?
 }
 
 /// 読み込んだファイルのパス・ファイル名・バイナリデータを返す構造体
@@ -409,15 +492,36 @@ struct StartupLoadResult {
     missing: Vec<String>,
 }
 
-/// 1つのファイルパスから RawFileResult を生成する内部ヘルパー
+/// 1つのファイルパスから非シンボリックリンクの通常ファイルかつ上限サイズ以下であることを検証して読み込む
 fn read_raw_file(path: std::path::PathBuf) -> Result<RawFileResult, String> {
+    let full_path = path.to_string_lossy().to_string();
+    let meta = fs::symlink_metadata(&path).map_err(|e| format!("{}: {}", full_path, e))?;
+    let file_type = meta.file_type();
+    if file_type.is_symlink() || !file_type.is_file() {
+        return Err(format!(
+            "{}: シンボリックリンクまたは通常ファイル以外は読み込めません",
+            full_path
+        ));
+    }
+    if meta.len() > MAX_RAW_FILE_BYTES {
+        return Err(format!(
+            "{}: ファイルサイズが上限 ({} バイト) を超えています",
+            full_path, MAX_RAW_FILE_BYTES
+        ));
+    }
+
     let file_name = path
         .file_name()
         .unwrap_or_default()
         .to_string_lossy()
         .to_string();
-    let full_path = path.to_string_lossy().to_string();
     let data = fs::read(&path).map_err(|e| format!("{}: {}", full_path, e))?;
+    if data.len() as u64 > MAX_RAW_FILE_BYTES {
+        return Err(format!(
+            "{}: ファイルサイズが上限 ({} バイト) を超えています",
+            full_path, MAX_RAW_FILE_BYTES
+        ));
+    }
 
     Ok(RawFileResult {
         path: full_path,
@@ -432,61 +536,78 @@ async fn open_mchrn_files_dialog(
     app: AppHandle,
     default_dir: Option<String>,
 ) -> Result<Vec<RawFileResult>, String> {
-    let mut dialog = rfd::FileDialog::new().add_filter("Machirun Preset", &["mchrn", "zip"]);
+    let doc_dir = app.path().document_dir().ok();
 
-    if let Some(dir) = default_dir.filter(|d| !d.is_empty()) {
-        let dir_path = std::path::PathBuf::from(dir);
-        if dir_path.exists() {
-            dialog = dialog.set_directory(dir_path);
-        }
-    } else if let Ok(doc_dir) = app.path().document_dir() {
-        dialog = dialog.set_directory(doc_dir);
-    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dialog = rfd::FileDialog::new().add_filter("Machirun Preset", &["mchrn", "zip"]);
 
-    match dialog.pick_files() {
-        Some(paths) => {
-            let mut results = Vec::new();
-            for path in paths {
-                if let Ok(res) = read_raw_file(path) {
-                    results.push(res);
-                }
+        if let Some(dir) = default_dir.filter(|d| !d.is_empty()) {
+            let dir_path = std::path::PathBuf::from(dir);
+            if dir_path.exists() {
+                dialog = dialog.set_directory(dir_path);
             }
-            Ok(results)
+        } else if let Some(dir) = doc_dir {
+            dialog = dialog.set_directory(dir);
         }
-        None => Ok(Vec::new()),
-    }
+
+        match dialog.pick_files() {
+            Some(paths) => {
+                let mut results = Vec::new();
+                for path in paths {
+                    if let Ok(res) = read_raw_file(path) {
+                        results.push(res);
+                    }
+                }
+                Ok(results)
+            }
+            None => Ok(Vec::new()),
+        }
+    })
+    .await
+    .map_err(|e| format!("ファイル選択処理の実行に失敗しました: {e}"))?
 }
 
 /// 指定されたファイルパス配列から `.mchrn` ファイルを読み込むTauriコマンド（移動・削除されたパスも検出）
 #[tauri::command]
 async fn read_mchrn_files_by_paths(paths: Vec<String>) -> StartupLoadResult {
-    let mut loaded = Vec::new();
-    let mut missing = Vec::new();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut loaded = Vec::new();
+        let mut missing = Vec::new();
 
-    for p in paths {
-        let path_buf = std::path::PathBuf::from(&p);
-        match read_raw_file(path_buf) {
-            Ok(res) => loaded.push(res),
-            Err(_) => missing.push(p),
+        for p in paths {
+            let path_buf = std::path::PathBuf::from(&p);
+            match read_raw_file(path_buf) {
+                Ok(res) => loaded.push(res),
+                Err(_) => missing.push(p),
+            }
         }
-    }
 
-    StartupLoadResult { loaded, missing }
+        StartupLoadResult { loaded, missing }
+    })
+    .await
+    .unwrap_or(StartupLoadResult {
+        loaded: Vec::new(),
+        missing: Vec::new(),
+    })
 }
 
 /// 指定されたファイルパスへ `.mchrn` バイナリを直接上書き保存するTauriコマンド
 /// （元ファイルが移動・削除されて親ディレクトリが存在しない場合はエラーを返す）
 #[tauri::command]
 async fn write_mchrn_file_direct(path: String, data: Vec<u8>) -> Result<String, String> {
-    let path_buf = std::path::PathBuf::from(&path);
-    if let Some(parent) = path_buf.parent()
-        && !parent.exists()
-    {
-        return Err("Parent directory does not exist".to_string());
-    }
-    fs::write(&path_buf, data)
-        .map(|_| path)
-        .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        let path_buf = std::path::PathBuf::from(&path);
+        if let Some(parent) = path_buf.parent()
+            && !parent.exists()
+        {
+            return Err("Parent directory does not exist".to_string());
+        }
+        fs::write(&path_buf, data)
+            .map(|_| path)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("上書き保存処理の実行に失敗しました: {e}"))?
 }
 
 /// 未保存の変更が存在するかどうかのフラグ（ウィンドウ終了時の警告判定用）
@@ -500,12 +621,16 @@ fn set_unsaved_changes(dirty: bool) {
 /// ネイティブのYes/No確認ダイアログを表示するTauriコマンド（別スレッド実行でUIロックを防止）
 #[tauri::command]
 async fn confirm_unsaved_dialog(message: String) -> bool {
-    rfd::MessageDialog::new()
-        .set_title("未保存の変更")
-        .set_description(&message)
-        .set_buttons(rfd::MessageButtons::YesNo)
-        .show()
-        == rfd::MessageDialogResult::Yes
+    tauri::async_runtime::spawn_blocking(move || {
+        rfd::MessageDialog::new()
+            .set_title("未保存の変更")
+            .set_description(&message)
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show()
+            == rfd::MessageDialogResult::Yes
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// ローカルHTTPサーバーの稼働状態を更新し、フロントエンドへ通知する
@@ -532,6 +657,31 @@ struct HttpReply {
     content_type: &'static [u8],
     body: Vec<u8>,
     allow: Option<&'static [u8]>,
+    csp: Option<&'static [u8]>,
+}
+
+/// DNS Rebinding およびクロスオリジンリクエストを遮断するため `Host` / `Origin` ヘッダーを検証する
+fn validate_local_http_headers(host: Option<&str>, origin: Option<&str>) -> bool {
+    let Some(raw_host) = host else {
+        return false;
+    };
+    let trimmed_host = raw_host.trim();
+    if !trimmed_host.eq_ignore_ascii_case("127.0.0.1:14280")
+        && !trimmed_host.eq_ignore_ascii_case("localhost:14280")
+    {
+        return false;
+    }
+
+    if let Some(raw_origin) = origin {
+        let trimmed_origin = raw_origin.trim();
+        if !trimmed_origin.eq_ignore_ascii_case("http://127.0.0.1:14280")
+            && !trimmed_origin.eq_ignore_ascii_case("http://localhost:14280")
+        {
+            return false;
+        }
+    }
+
+    true
 }
 
 /// 16進文字1桁を数値へ変換する
@@ -599,19 +749,17 @@ fn validate_safe_single_filename(raw_segment: &str) -> Option<String> {
     Some(decoded)
 }
 
-/// HTTPレスポンスヘッダー (`Content-Type`, `X-Content-Type-Options: nosniff` 等) を付与する
+/// HTTPレスポンスヘッダー (`Content-Type`, `X-Content-Type-Options: nosniff`, `CSP` 等) を付与する
 fn append_security_headers<R: std::io::Read>(
     res: &mut Response<R>,
     content_type: &[u8],
     allow: Option<&[u8]>,
+    csp: Option<&[u8]>,
 ) {
     if let Ok(header) = Header::from_bytes(&b"Content-Type"[..], content_type) {
         res.add_header(header);
     }
     if let Ok(header) = Header::from_bytes(&b"X-Content-Type-Options"[..], &b"nosniff"[..]) {
-        res.add_header(header);
-    }
-    if let Ok(header) = Header::from_bytes(&b"Access-Control-Allow-Origin"[..], &b"*"[..]) {
         res.add_header(header);
     }
     if let Ok(header) = Header::from_bytes(
@@ -625,13 +773,18 @@ fn append_security_headers<R: std::io::Read>(
     {
         res.add_header(header);
     }
+    if let Some(csp_value) = csp
+        && let Ok(header) = Header::from_bytes(&b"Content-Security-Policy"[..], csp_value)
+    {
+        res.add_header(header);
+    }
 }
 
 /// `HttpReply` から `tiny_http::Response` を構築する（HEAD リクエスト時はボディを空にする）
 fn build_http_response(reply: HttpReply, is_head: bool) -> Response<Cursor<Vec<u8>>> {
     let body = if is_head { Vec::new() } else { reply.body };
     let mut res = Response::from_data(body).with_status_code(StatusCode(reply.status));
-    append_security_headers(&mut res, reply.content_type, reply.allow);
+    append_security_headers(&mut res, reply.content_type, reply.allow, reply.csp);
     res
 }
 
@@ -646,6 +799,7 @@ fn text_error_reply(
         content_type: b"text/plain; charset=utf-8",
         body: message.to_vec(),
         allow,
+        csp: None,
     }
 }
 
@@ -663,6 +817,7 @@ fn route_lcd_http_request(method: &Method, raw_url: &str) -> HttpReply {
             content_type: b"text/html; charset=utf-8",
             body: OBS_LCD_HTML.as_bytes().to_vec(),
             allow: None,
+            csp: Some(OBS_LCD_CSP.as_bytes()),
         };
     }
 
@@ -677,6 +832,7 @@ fn route_lcd_http_request(method: &Method, raw_url: &str) -> HttpReply {
             content_type: b"application/json; charset=utf-8",
             body: json,
             allow: None,
+            csp: None,
         };
     }
 
@@ -694,6 +850,7 @@ fn route_lcd_http_request(method: &Method, raw_url: &str) -> HttpReply {
                 content_type: b"image/avif",
                 body: bytes,
                 allow: None,
+                csp: None,
             },
             None => text_error_reply(404, b"Not Found", None),
         };
@@ -713,6 +870,7 @@ fn route_lcd_http_request(method: &Method, raw_url: &str) -> HttpReply {
                 content_type: b"audio/ogg",
                 body: bytes,
                 allow: None,
+                csp: None,
             },
             None => text_error_reply(404, b"Not Found", None),
         };
@@ -721,7 +879,7 @@ fn route_lcd_http_request(method: &Method, raw_url: &str) -> HttpReply {
     text_error_reply(404, b"Not Found", None)
 }
 
-/// OBSブラウザソース向けのローカルHTTPサーバー (`127.0.0.1:14280`) を別スレッドで起動する
+/// OBSブラウザソース向けのローカルHTTPサーバー (`127.0.0.1:14280`) を固定ワーカープールで起動する
 fn spawn_lcd_http_server(app_handle: AppHandle) {
     thread::spawn(move || {
         let server = match Server::http(LCD_HTTP_BIND_ADDR) {
@@ -734,7 +892,7 @@ fn spawn_lcd_http_server(app_handle: AppHandle) {
                         last_error: None,
                     },
                 );
-                s
+                Arc::new(s)
             }
             Err(e) => {
                 let msg = format!(
@@ -754,13 +912,30 @@ fn spawn_lcd_http_server(app_handle: AppHandle) {
             }
         };
 
-        for request in server.incoming_requests() {
+        for _ in 0..LCD_HTTP_WORKER_COUNT {
+            let srv = Arc::clone(&server);
             thread::spawn(move || {
-                let method = request.method().clone();
-                let url = request.url().to_string();
-                let is_head = method == Method::Head;
-                let reply = route_lcd_http_request(&method, &url);
-                let _ = request.respond(build_http_response(reply, is_head));
+                while let Ok(request) = srv.recv() {
+                    let host = request
+                        .headers()
+                        .iter()
+                        .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case("host"))
+                        .map(|h| h.value.as_str());
+                    let origin = request
+                        .headers()
+                        .iter()
+                        .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case("origin"))
+                        .map(|h| h.value.as_str());
+
+                    let method = request.method().clone();
+                    let is_head = method == Method::Head;
+                    let reply = if !validate_local_http_headers(host, origin) {
+                        text_error_reply(403, b"Forbidden", None)
+                    } else {
+                        route_lcd_http_request(&method, request.url())
+                    };
+                    let _ = request.respond(build_http_response(reply, is_head));
+                }
             });
         }
     });
@@ -906,6 +1081,66 @@ mod tests {
         assert!(!OBS_LCD_HTML.contains("insertAdjacentHTML"));
         assert!(OBS_LCD_HTML.contains("document.createElement('img')"));
         assert!(OBS_LCD_HTML.contains("replaceChildren"));
+        assert!(OBS_LCD_HTML.contains("new Map()"));
+        assert!(OBS_LCD_HTML.contains("Content-Security-Policy"));
+        assert!(!OBS_LCD_HTML.contains("for (let i = Number(activeIdx); i >= 0; i--)"));
+    }
+
+    #[test]
+    fn validates_local_http_host_and_origin_headers_strictly() {
+        assert!(validate_local_http_headers(Some("127.0.0.1:14280"), None));
+        assert!(validate_local_http_headers(Some("localhost:14280"), None));
+        assert!(validate_local_http_headers(Some("LOCALHOST:14280"), None));
+        assert!(validate_local_http_headers(
+            Some("127.0.0.1:14280"),
+            Some("http://127.0.0.1:14280")
+        ));
+        assert!(validate_local_http_headers(
+            Some("localhost:14280"),
+            Some("http://LOCALHOST:14280")
+        ));
+
+        // DNS Rebinding / 欠落 Host / 外部 Origin はすべて拒否
+        assert!(!validate_local_http_headers(None, None));
+        assert!(!validate_local_http_headers(
+            Some("evil.example:14280"),
+            None
+        ));
+        assert!(!validate_local_http_headers(Some("127.0.0.1:8080"), None));
+        assert!(!validate_local_http_headers(Some("127.0.0.1"), None));
+        assert!(!validate_local_http_headers(
+            Some("127.0.0.1:14280"),
+            Some("https://evil.example")
+        ));
+        assert!(!validate_local_http_headers(
+            Some("127.0.0.1:14280"),
+            Some("http://127.0.0.1:5173")
+        ));
+        assert!(!validate_local_http_headers(
+            Some("127.0.0.1:14280"),
+            Some("null")
+        ));
+    }
+
+    #[test]
+    fn sanitize_mchrn_filename_removes_forbidden_chars_and_reserved_names() {
+        assert_eq!(sanitize_mchrn_filename("町林循環線"), "町林循環線.mchrn");
+        assert_eq!(
+            sanitize_mchrn_filename("a/b\\c:d*e?f\"g<h>i|j\x00"),
+            "a_b_c_d_e_f_g_h_i_j_.mchrn"
+        );
+        assert_eq!(sanitize_mchrn_filename("CON"), "_CON.mchrn");
+        assert_eq!(sanitize_mchrn_filename("...   "), "preset.mchrn");
+        assert_eq!(sanitize_mchrn_filename("demo.mchrn"), "demo.mchrn");
+    }
+
+    #[test]
+    fn read_raw_file_rejects_directories_and_non_existent_paths() {
+        let dir = std::env::temp_dir();
+        let err = read_raw_file(dir)
+            .err()
+            .expect("directory should be rejected");
+        assert!(err.contains("通常ファイル以外"));
     }
 
     #[test]
@@ -941,6 +1176,12 @@ mod tests {
         let root_reply = route_lcd_http_request(&Method::Get, "/");
         assert_eq!(root_reply.status, 200);
         assert_eq!(root_reply.content_type, b"text/html; charset=utf-8");
+        let root_res = build_http_response(root_reply, false);
+        assert_eq!(
+            find_header(&root_res, "Content-Security-Policy").as_deref(),
+            Some(OBS_LCD_CSP)
+        );
+        assert_eq!(find_header(&root_res, "Access-Control-Allow-Origin"), None);
 
         let api_reply = route_lcd_http_request(&Method::Get, "/api/state?t=123");
         assert_eq!(api_reply.status, 200);
