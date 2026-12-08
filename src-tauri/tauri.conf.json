@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Machirun Driver",
   "mainBinaryName": "machirun-driver",
-  "version": "1.3.2-pre.4",
+  "version": "1.3.2-pre.5",
   "identifier": "city.machibayashi.machirun-driver",
   "build": {
     "frontendDist": "../dist",
@@ -64,9 +64,6 @@
         "release": "1",
         "desktopTemplate": "linux/machirun-driver.desktop"
       }
-    },
-    "android": {
-      "debugApplicationIdSuffix": ".debug"
     }
   },
   "plugins": {

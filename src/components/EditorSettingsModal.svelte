@@ -136,17 +136,22 @@
       <!-- 基本設定・時刻表CSV -->
       <div class="general-meta-grid">
         <div class="field label border no-margin">
-          <input type="text" bind:value={preset.meta.name} />
-          <label>プリセット名</label>
+          <input
+            id="editor-preset-name"
+            type="text"
+            bind:value={preset.meta.name}
+          />
+          <label for="editor-preset-name">プリセット名</label>
         </div>
 
         <div class="field label border no-margin">
           <input
+            id="editor-preset-route-name"
             type="text"
             bind:value={preset.meta.routeName}
             placeholder="例: 町林循環線"
           />
-          <label>路線名（routeName）</label>
+          <label for="editor-preset-route-name">路線名（routeName）</label>
         </div>
 
         <div
@@ -179,6 +184,7 @@
             <div class="field border small max no-margin">
               <input
                 type="text"
+                aria-label="路線カラー HEX コード"
                 bind:value={preset.meta.routeColor}
                 onchange={() => {
                   preset.meta.routeColor = PresetService.normalizeHexColor(
@@ -230,6 +236,7 @@
             <div class="field border small max no-margin">
               <input
                 type="text"
+                aria-label="カスタムテーマカラー HEX コード"
                 bind:value={preset.meta.customColor}
                 onchange={() => {
                   preset.meta.customColor = PresetService.normalizeHexColor(
@@ -271,6 +278,7 @@
       <div class="field textarea border">
         <textarea
           rows="8"
+          aria-label="時刻表 CSV"
           bind:value={timetableCsv}
           placeholder="OptDia形式のCSVを貼り付け、または上のボタンから読込"
         ></textarea>
@@ -800,7 +808,7 @@
                 class="circle transparent small"
                 title="複製"
                 aria-label="複製"
-                onclick={() => PresetService.duplicateActionStep(preset, idx)}
+                onclick={() => state.duplicateActionStep(idx)}
               >
                 <i>content_copy</i>
               </button>

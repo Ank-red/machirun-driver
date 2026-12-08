@@ -38,6 +38,16 @@ pub const BTN_SKIP_STOP: &str = "skip_stop";
 /// VR パネルボタン ID：プリセット切替
 pub const BTN_CYCLE_PRESET: &str = "cycle_preset";
 
+/// 外部オーバーレイ自動退避の既定有効フラグ
+fn default_auto_evade_external() -> bool {
+    true
+}
+
+/// 外部オーバーレイ自動退避時の描画優先度ブースト既定値
+fn default_evade_sort_order_boost() -> u32 {
+    200
+}
+
 /// 反対側コントローラ先端による物理タッチ判定の既定裏抜け下限距離 [m]
 fn default_press_min_depth_m() -> f32 {
     -0.045
@@ -87,6 +97,18 @@ impl Default for VrTouchConfig {
 pub struct VrOverlayConfigPayload {
     /// 物理タッチ判定設定
     pub touch: VrTouchConfig,
+    /// 外部オーバーレイ競合検知時に左前腕へ自動退避するか（既定 `true`）
+    #[serde(default = "default_auto_evade_external")]
+    pub auto_evade_external: bool,
+    /// 外部競合・自動退避時に `sortOrder` へ加算する描画優先度ブースト値（既定 `200`）
+    #[serde(default = "default_evade_sort_order_boost")]
+    pub evade_sort_order_boost: u32,
+    /// 実機デバッグ診断モードを有効化するか（既定 `false`）
+    #[serde(default)]
+    pub diagnostics_enabled: bool,
+    /// 実機デバッグ診断ログの出力先ファイルパス
+    #[serde(default)]
+    pub diagnostics_log_path: Option<String>,
     /// その他 `OverlayConfig` フィールド群
     #[serde(flatten)]
     pub rest: serde_json::Map<String, serde_json::Value>,
@@ -755,5 +777,67 @@ mod tests {
             .to_toolkit_config()
             .expect("custom payload should convert to OverlayConfig");
         assert!((custom_cfg.touch.press_min_depth_m - (-0.06)).abs() < 1e-6);
+        assert!(custom_cfg.auto_evade_external);
+        assert_eq!(custom_cfg.evade_sort_order_boost, 200);
+        assert!(!custom_cfg.diagnostics_enabled);
+        assert_eq!(custom_cfg.diagnostics_log_path, None);
+    }
+
+    #[test]
+    fn vr_overlay_payload_exposes_auto_evade_and_diagnostics_fields() {
+        let json = r#"{
+            "widthM": 0.145,
+            "alpha": 0.94,
+            "sortOrder": 50,
+            "mountPreset": "leftInnerWrist",
+            "coexistenceMode": "exclusiveTab",
+            "customOffset": {
+                "xM": 0.0,
+                "yM": 0.0,
+                "zM": 0.0,
+                "pitchDeg": 0.0,
+                "yawDeg": 0.0,
+                "rollDeg": 0.0
+            },
+            "watchGesture": {
+                "enabled": true,
+                "showNormalAngleDeg": 55.0,
+                "hideNormalAngleDeg": 65.0,
+                "showGazeAngleDeg": 45.0,
+                "hideGazeAngleDeg": 55.0,
+                "minDistanceM": 0.15,
+                "maxDistanceM": 0.85
+            },
+            "touch": {
+                "hoverDepthM": 0.045,
+                "pressDepthM": 0.012,
+                "pressMinDepthM": -0.055,
+                "releaseDepthM": 0.025,
+                "debounceMs": 350,
+                "hapticPulseUs": 1800,
+                "fingertipOffsetM": [0.0, 0.0, -0.055]
+            },
+            "openvrDllPath": null,
+            "peerDir": null,
+            "extraExternalKeys": [],
+            "autoEvadeExternal": false,
+            "evadeSortOrderBoost": 320,
+            "diagnosticsEnabled": true,
+            "diagnosticsLogPath": "/tmp/vr-diag.log"
+        }"#;
+
+        let payload: VrOverlayConfigPayload =
+            serde_json::from_str(json).expect("v1.0.0-pre.5 payload should deserialize");
+        let cfg = payload
+            .to_toolkit_config()
+            .expect("v1.0.0-pre.5 payload should convert to OverlayConfig");
+        assert!(!cfg.auto_evade_external);
+        assert_eq!(cfg.evade_sort_order_boost, 320);
+        assert!(cfg.diagnostics_enabled);
+        assert_eq!(
+            cfg.diagnostics_log_path.as_deref(),
+            Some("/tmp/vr-diag.log")
+        );
+        assert!((cfg.touch.press_min_depth_m - (-0.055)).abs() < 1e-6);
     }
 }

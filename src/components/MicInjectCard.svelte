@@ -1,6 +1,7 @@
 <script lang="ts">
   // --- Imports ---
 
+  import { IS_TAURI } from "../core/lcdSync";
   import { MIC_INJECT_NO_MIC_ID, MicInjectService } from "../core/micInject";
   import type {
     MicInjectDeviceOption,
@@ -111,7 +112,7 @@
     のマイク入力へ直接流し込みます（モニター音声のミュートとは独立して動作します）。
   </p>
 
-  {#if !status.ffmpegAvailable}
+  {#if IS_TAURI && !status.ffmpegAvailable}
     <div class="section-body">
       <div class="status-panel error-container round small-text bold">
         FFmpeg

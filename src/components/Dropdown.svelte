@@ -25,6 +25,7 @@
   let buttonEl = $state<HTMLButtonElement | null>(null);
   let panelEl = $state<HTMLDivElement | null>(null);
   let isOpen = $state<boolean>(false);
+  let activeIndex = $state<number>(0);
   let panelStyle = $state<string>("");
 
   /** 現在選択されている項目の表示ラベル */
@@ -71,6 +72,15 @@
     if (!isOpen) return;
     updatePanelPosition();
 
+    const selectedIdx = options.findIndex((opt) => opt.value === value);
+    activeIndex = selectedIdx >= 0 ? selectedIdx : 0;
+
+    const focusActiveOption = (): void => {
+      const buttons =
+        panelEl?.querySelectorAll<HTMLButtonElement>('[role="option"]');
+      buttons?.[activeIndex]?.focus();
+    };
+
     const handleViewportChange = (event: Event): void => {
       if (
         event.type === "scroll" &&
@@ -82,12 +92,54 @@
       updatePanelPosition();
     };
 
+    // メニュー展開中のキー操作が背後の車載器ステップ進行等と競合しないようキャプチャ段階で捕捉する
+    const handleCaptureKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        isOpen = false;
+        buttonEl?.focus();
+        return;
+      }
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (options.length > 0) {
+          activeIndex = (activeIndex + 1) % options.length;
+          focusActiveOption();
+        }
+        return;
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (options.length > 0) {
+          activeIndex = (activeIndex - 1 + options.length) % options.length;
+          focusActiveOption();
+        }
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+        const chosen = options[activeIndex];
+        if (chosen !== undefined) {
+          selectItem(chosen.value);
+        } else {
+          isOpen = false;
+        }
+        buttonEl?.focus();
+      }
+    };
+
     window.addEventListener("scroll", handleViewportChange, true);
     window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("keydown", handleCaptureKeyDown, true);
 
     return () => {
       window.removeEventListener("scroll", handleViewportChange, true);
       window.removeEventListener("resize", handleViewportChange);
+      window.removeEventListener("keydown", handleCaptureKeyDown, true);
     };
   });
 
@@ -119,18 +171,9 @@
     }
     isOpen = false;
   }
-
-  function handleWindowKeyDown(event: KeyboardEvent): void {
-    if (event.key === "Escape" && isOpen) {
-      isOpen = false;
-    }
-  }
 </script>
 
-<svelte:window
-  onpointerdown={handleWindowPointerDown}
-  onkeydown={handleWindowKeyDown}
-/>
+<svelte:window onpointerdown={handleWindowPointerDown} />
 
 <!-- カスタムドロップダウン（BeerCSS 統一デザイン & a11y 準拠） -->
 <div bind:this={containerEl} class="dropdown-container" class:full-width={full}>
@@ -173,6 +216,7 @@
           class:selected={opt.value === value}
           role="option"
           aria-selected={opt.value === value}
+          onmouseenter={() => (activeIndex = i)}
           onclick={() => selectItem(opt.value)}
         >
           <span class="max truncate">{opt.label}</span>

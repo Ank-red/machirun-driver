@@ -438,6 +438,14 @@ export interface VrOverlayConfig {
   peerDir: string | null;
   /** 追加で干渉検知したい外部 OpenVR オーバーレイキー一覧 */
   extraExternalKeys: string[];
+  /** 外部オーバーレイ競合検知時に `leftInnerWrist` から `leftForearm` へ自動退避するか（既定 `true`） */
+  autoEvadeExternal: boolean;
+  /** 外部競合・自動退避時に `sortOrder` へ加算する描画優先度ブースト値（既定 `200`） */
+  evadeSortOrderBoost: number;
+  /** 実機デバッグ診断モードを有効化するか（既定 `false`） */
+  diagnosticsEnabled: boolean;
+  /** 実機デバッグ診断ログの出力先ファイルパス（未指定時は null） */
+  diagnosticsLogPath: string | null;
 }
 
 /** 共有レジストリ上で検出された同一手の対応ピア情報 */

@@ -44,6 +44,9 @@ export class VrOverlayState {
   /** 入力フィールド用: 任意 openvr_api.dll パス文字列 */
   openvrDllPathInput = $state<string>("");
 
+  /** 入力フィールド用: 診断ログ出力先ファイルパス文字列 */
+  diagnosticsLogPathInput = $state<string>("");
+
   /** 外部依存コールバック */
   private readonly deps: VrOverlayStateDeps;
 
@@ -80,6 +83,7 @@ export class VrOverlayState {
   constructor(deps: VrOverlayStateDeps) {
     this.deps = deps;
     this.openvrDllPathInput = this.config.openvrDllPath ?? "";
+    this.diagnosticsLogPathInput = this.config.diagnosticsLogPath ?? "";
 
     this.isRunning = $derived(this.status.running);
     this.isSteamVrConnected = $derived(this.status.steamvrConnected);
@@ -167,6 +171,7 @@ export class VrOverlayState {
         const normalized = VrOverlayService.normalizeConfig(nextConfig);
         this.config = normalized;
         this.openvrDllPathInput = normalized.openvrDllPath ?? "";
+        this.diagnosticsLogPathInput = normalized.diagnosticsLogPath ?? "";
         VrOverlayService.saveConfig(normalized);
         this.schedulePreviewRefresh();
       }),
@@ -307,6 +312,32 @@ export class VrOverlayState {
   }
 
   /**
+   * 外部オーバーレイ競合時の自動退避の ON/OFF を切り替えて反映する
+   * @param enabled 自動退避を有効にする場合は true
+   */
+  async handleToggleAutoEvadeExternal(enabled: boolean): Promise<void> {
+    this.config.autoEvadeExternal = enabled;
+    await this.handleApplyConfig(
+      enabled
+        ? "外部オーバーレイ検知時の自動退避を ON にしました"
+        : "外部オーバーレイ検知時の自動退避を OFF にしました",
+    );
+  }
+
+  /**
+   * 実機デバッグ診断モードの ON/OFF を切り替えて反映する
+   * @param enabled 診断モードを有効にする場合は true
+   */
+  async handleToggleDiagnostics(enabled: boolean): Promise<void> {
+    this.config.diagnosticsEnabled = enabled;
+    await this.handleApplyConfig(
+      enabled
+        ? "VR オーバーレイ診断モードを ON にしました"
+        : "VR オーバーレイ診断モードを OFF にしました",
+    );
+  }
+
+  /**
    * フォーム上の微調整設定を含めて保存・バックエンドへ反映する
    * @param noticeText 完了時に表示する通知文言（省略時は既定文言）
    */
@@ -382,6 +413,7 @@ export class VrOverlayState {
   private buildNormalizedConfigSnapshot(): VrOverlayConfig {
     const raw = $state.snapshot(this.config);
     const dllTrimmed = this.openvrDllPathInput.trim();
+    const diagTrimmed = this.diagnosticsLogPathInput.trim();
     return {
       ...raw,
       widthM: clampNumber(raw.widthM, 0.08, 0.35, 0.145),
@@ -405,6 +437,12 @@ export class VrOverlayState {
         ),
       },
       openvrDllPath: dllTrimmed.length > 0 ? dllTrimmed : null,
+      autoEvadeExternal: Boolean(raw.autoEvadeExternal),
+      evadeSortOrderBoost: Math.round(
+        clampNumber(raw.evadeSortOrderBoost, 0, 10000, 200),
+      ),
+      diagnosticsEnabled: Boolean(raw.diagnosticsEnabled),
+      diagnosticsLogPath: diagTrimmed.length > 0 ? diagTrimmed : null,
     };
   }
 }

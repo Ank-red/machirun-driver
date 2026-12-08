@@ -25,6 +25,7 @@
     rightPane = $bindable<Snippet | null>(null),
     leftOpen = $bindable(false),
     rightOpen = $bindable(false),
+    onnotice,
   }: {
     preset: RoutePreset;
     timetableCsv: string;
@@ -38,6 +39,7 @@
     rightPane?: Snippet | null;
     leftOpen?: boolean;
     rightOpen?: boolean;
+    onnotice?: (message: string) => void;
   } = $props();
 
   // --- State ---
@@ -56,6 +58,7 @@
     setAudioUrls: (val) => (audioUrls = val),
     setLeftOpen: (val) => (leftOpen = val),
     setRightOpen: (val) => (rightOpen = val),
+    onNotice: (msg) => onnotice?.(msg),
   });
 
   // --- Effects & Lifecycle ---
@@ -226,12 +229,21 @@
         <div class="small-space"></div>
         <div class="field label border small">
           <input
+            id="editor-slide-duration-sec"
             type="number"
             min="1"
             max="300"
-            bind:value={state.currentSlide.durationSec}
+            value={state.currentSlide.durationSec}
+            oninput={(e) =>
+              state.updateCurrentSlideDuration(e.currentTarget.value, false)}
+            onchange={(e) => {
+              state.updateCurrentSlideDuration(e.currentTarget.value, true);
+              if (state.currentSlide) {
+                e.currentTarget.value = String(state.currentSlide.durationSec);
+              }
+            }}
           />
-          <label>表示秒数（秒）</label>
+          <label for="editor-slide-duration-sec">表示秒数（秒）</label>
         </div>
 
         <!-- このスライドで重ねるレイヤーのON/OFF -->
@@ -291,6 +303,8 @@
           {#if slot && idxKey}
             <div
               class="small-padding round"
+              role="region"
+              aria-label={`${slot.name} の画像ドロップ領域`}
               ondragover={(e) => e.preventDefault()}
               ondrop={(e) =>
                 state.handleFileDrop(e, (files) =>
@@ -363,6 +377,8 @@
                 : (slot.items[stopKey] ?? "")}
             <div
               class="small-padding round"
+              role="region"
+              aria-label={`${slot.name} の音声ドロップ領域`}
               ondragover={(e) => e.preventDefault()}
               ondrop={(e) =>
                 state.handleFileDrop(e, (files) =>
@@ -401,6 +417,8 @@
             state.currentExceptionAction.playAudioId ?? ""}
           <div
             class="small-padding round"
+            role="region"
+            aria-label="直接指定音声のドロップ領域"
             ondragover={(e) => e.preventDefault()}
             ondrop={(e) =>
               state.handleFileDrop(e, (files) =>

@@ -380,6 +380,117 @@ fn blend_rgba_layer(dst: &mut [u8], src: &[u8]) {
     }
 }
 
+/// テキスト内に含まれる RTMP / RTMPS URL のストリームキー・クエリ・認証情報をマスクする
+/// （例: `rtmp://host/app/secret?token=1` -> `rtmp://host/app/***`）
+pub(crate) fn mask_rtmp_url(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut cursor = 0;
+
+    while cursor < text.len() {
+        let rest = &text[cursor..];
+        let next_pos = find_rtmp_scheme_offset(rest);
+        let Some(rel_start) = next_pos else {
+            out.push_str(rest);
+            break;
+        };
+
+        out.push_str(&rest[..rel_start]);
+        let url_start = cursor + rel_start;
+        let url_slice = &text[url_start..];
+        let url_len = url_slice
+            .find(|c: char| {
+                c.is_whitespace()
+                    || matches!(c, '\'' | '"' | ')' | ']' | '}' | ',' | ';' | '<' | '>')
+            })
+            .unwrap_or(url_slice.len());
+        let raw_url = &url_slice[..url_len];
+        out.push_str(&mask_single_rtmp_url(raw_url));
+        cursor = url_start + url_len;
+    }
+
+    out
+}
+
+/// 文字列内で最初の `rtmp://` または `rtmps://`（大小文字無視）の開始バイト位置を返す
+fn find_rtmp_scheme_offset(s: &str) -> Option<usize> {
+    let bytes = s.as_bytes();
+    for i in 0..bytes.len() {
+        if i + 7 <= bytes.len() && bytes[i..i + 7].eq_ignore_ascii_case(b"rtmp://") {
+            return Some(i);
+        }
+        if i + 8 <= bytes.len() && bytes[i..i + 8].eq_ignore_ascii_case(b"rtmps://") {
+            return Some(i);
+        }
+    }
+    None
+}
+
+/// 単一の RTMP / RTMPS URL を `scheme://host/app/***` 形式へマスクする
+fn mask_single_rtmp_url(url: &str) -> String {
+    let Some(scheme_sep) = url.find("://") else {
+        return url.to_string();
+    };
+    let scheme = &url[..scheme_sep];
+    let after_scheme = &url[scheme_sep + 3..];
+
+    // パス・クエリ・フラグメント開始位置を探す
+    let path_or_query_start = after_scheme
+        .find(['/', '?', '#'])
+        .unwrap_or(after_scheme.len());
+    let raw_authority = &after_scheme[..path_or_query_start];
+    let remainder = &after_scheme[path_or_query_start..];
+
+    // user:pass@host の資格情報が含まれる場合はホスト部のみ残す
+    let host = match raw_authority.rsplit_once('@') {
+        Some((_, h)) => h,
+        None => raw_authority,
+    };
+
+    if remainder.is_empty() {
+        return format!("{scheme}://{host}");
+    }
+
+    let path_only = remainder.split(['?', '#']).next().unwrap_or("");
+    let segments: Vec<&str> = path_only.split('/').filter(|s| !s.is_empty()).collect();
+
+    if segments.len() >= 2 {
+        format!("{scheme}://{host}/{}/***", segments[0])
+    } else if segments.len() == 1 {
+        if remainder.contains('?') || remainder.contains('#') {
+            format!("{scheme}://{host}/{}/***", segments[0])
+        } else {
+            format!("{scheme}://{host}/***")
+        }
+    } else {
+        format!("{scheme}://{host}/***")
+    }
+}
+
+/// 停留所連動レイヤーの items マップから `0 <= k <= active_idx` を満たす最大整数キーの画像 ID を O(items.len()) で探索する
+fn resolve_linked_layer_item(items: &serde_json::Value, active_idx: i64) -> Option<String> {
+    if active_idx < 0 {
+        return None;
+    }
+    let map = items.as_object()?;
+    let mut best: Option<(i64, &str)> = None;
+    for (raw_key, val) in map {
+        let Some(id) = val.as_str() else {
+            continue;
+        };
+        if id.is_empty() || raw_key.is_empty() || !raw_key.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        let Ok(key_idx) = raw_key.parse::<i64>() else {
+            continue;
+        };
+        if key_idx >= 0 && key_idx <= active_idx && best.is_none_or(|(best_k, _)| key_idx > best_k)
+        {
+            best = Some((key_idx, id));
+        }
+    }
+    best.map(|(_, id)| id.to_string())
+}
+
 /// JSON値（数値または数値文字列）からレイヤー番号を抽出する
 /// （増分操作の予約語 `"+1"` は描画用インデックスではないため除外する）
 fn parse_layer_index(val: Option<&serde_json::Value>) -> Option<i64> {
@@ -475,13 +586,8 @@ fn resolve_visible_image_files(state: &LcdServerState) -> Vec<String> {
                     hash_id = default_id.to_string();
                 }
             } else {
-                for i in (0..=active_idx).rev() {
-                    if let Some(id) = items.get(i.to_string()).and_then(|v| v.as_str())
-                        && !id.is_empty()
-                    {
-                        hash_id = id.to_string();
-                        break;
-                    }
+                if let Some(id) = resolve_linked_layer_item(items, active_idx) {
+                    hash_id = id;
                 }
                 if hash_id.is_empty() {
                     hash_id = default_id.to_string();
@@ -775,7 +881,7 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("FFmpegの起動に失敗しました: {}", e))?;
+        .map_err(|e| mask_rtmp_url(&format!("FFmpegの起動に失敗しました: {}", e)))?;
 
     let video_stdin = child.stdin.take();
 
@@ -792,7 +898,7 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
                     Ok(0) | Err(_) => break,
                     Ok(_) => {
                         if let Ok(mut guard) = tail_buf.lock() {
-                            guard.push_str(&line);
+                            guard.push_str(&mask_rtmp_url(&line));
                             if guard.len() > STDERR_TAIL_LIMIT_BYTES {
                                 let mut cut = guard.len() - STDERR_TAIL_LIMIT_BYTES;
                                 while !guard.is_char_boundary(cut) {
@@ -921,18 +1027,19 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
                     && !err_msg.trim().is_empty()
                     && let Ok(mut err) = watch_error.lock()
                 {
-                    *err = err_msg.trim().to_string();
+                    *err = mask_rtmp_url(err_msg.trim());
                 }
                 break;
             }
         }
     });
 
+    let masked_url = mask_rtmp_url(&trimmed);
     if let Ok(mut session) = SESSION.lock() {
         *session = Some(StreamSession {
             running,
             child: child_arc,
-            rtmp_url: trimmed,
+            rtmp_url: masked_url,
             last_error,
             video_handle: Some(video_handle),
             audio_handle: Some(audio_handle),
@@ -975,11 +1082,11 @@ pub fn get_stream_status_internal() -> StreamStatus {
         let last_error = sess
             .last_error
             .lock()
-            .map(|e| e.clone())
+            .map(|e| mask_rtmp_url(&e))
             .unwrap_or_default();
         return StreamStatus {
             is_streaming,
-            rtmp_url: sess.rtmp_url.clone(),
+            rtmp_url: mask_rtmp_url(&sess.rtmp_url),
             last_error,
             ffmpeg_available,
         };
@@ -1127,5 +1234,70 @@ mod tests {
         assert!(rebuild_frame_from_state(&empty_state, fresh_gen));
         let updated_frame = CURRENT_FRAME.lock().unwrap();
         assert_eq!(&updated_frame[0..4], &[0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn resolves_huge_active_idx_in_constant_items_time() {
+        let preset = json!({
+            "images": {
+                "s0": { "fileName": "stop0.avif" },
+                "s42": { "fileName": "stop42.avif" }
+            },
+            "layerSlots": {
+                "stop": {
+                    "linkedToCsvStop": true,
+                    "defaultItemId": "",
+                    "items": { "0": "s0", "42": "s42" }
+                }
+            },
+            "lcdGroups": {
+                "1": {
+                    "slides": [{
+                        "baseImageId": "",
+                        "visibleLayers": ["stop"]
+                    }]
+                }
+            }
+        });
+
+        let mut layer_indices = HashMap::new();
+        layer_indices.insert("stop".to_string(), json!(1_000_000_000i64));
+        let state = LcdServerState {
+            preset: Some(preset),
+            group_no: "1".to_string(),
+            slide_idx: 0,
+            layer_indices,
+            playing_audio_files: vec![],
+            audio_nonce: 0,
+            asset_revision: 1,
+        };
+
+        let start = Instant::now();
+        let files = resolve_visible_image_files(&state);
+        assert_eq!(files, vec!["stop42.avif"]);
+        assert!(start.elapsed() < Duration::from_millis(100));
+    }
+
+    #[test]
+    fn masks_rtmp_stream_keys_queries_and_credentials() {
+        assert_eq!(
+            mask_rtmp_url("rtmp://topaz.chat/live/machirun_secret_key"),
+            "rtmp://topaz.chat/live/***"
+        );
+        assert_eq!(
+            mask_rtmp_url("rtmps://ingest.example.com:1935/app/key123?token=abc"),
+            "rtmps://ingest.example.com:1935/app/***"
+        );
+        assert_eq!(
+            mask_rtmp_url("rtmp://user:pass@topaz.chat/live/secret"),
+            "rtmp://topaz.chat/live/***"
+        );
+        assert_eq!(
+            mask_rtmp_url(
+                "[flv @ 0x1] Failed to open 'rtmp://topaz.chat/live/super_secret?k=1': I/O error"
+            ),
+            "[flv @ 0x1] Failed to open 'rtmp://topaz.chat/live/***': I/O error"
+        );
+        assert_eq!(mask_rtmp_url("plain error message"), "plain error message");
     }
 }

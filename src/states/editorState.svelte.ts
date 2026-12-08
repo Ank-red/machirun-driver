@@ -25,6 +25,7 @@ export interface EditorDeps {
   setAudioUrls: (val: Record<string, string>) => void;
   setLeftOpen: (val: boolean) => void;
   setRightOpen: (val: boolean) => void;
+  onNotice?: (message: string) => void;
 }
 
 /**
@@ -228,15 +229,20 @@ export class EditorState {
    * ステップ数やスライド数が減った場合にインデックスを安全範囲へ丸める
    */
   clampIndices(): void {
-    if (
-      this.effectiveActions.length > 0 &&
-      this.selectedStepIndex >= this.effectiveActions.length
-    ) {
+    if (this.effectiveActions.length === 0) {
+      this.selectedStepIndex = 0;
+    } else if (this.selectedStepIndex < 0) {
+      this.selectedStepIndex = 0;
+    } else if (this.selectedStepIndex >= this.effectiveActions.length) {
       this.selectedStepIndex = this.effectiveActions.length - 1;
     }
     const slideCount = this.currentLcdGroup?.slides.length ?? 0;
-    if (slideCount > 0 && this.selectedSlideIndex >= slideCount) {
+    if (slideCount === 0) {
       this.selectedSlideIndex = 0;
+    } else if (this.selectedSlideIndex < 0) {
+      this.selectedSlideIndex = 0;
+    } else if (this.selectedSlideIndex >= slideCount) {
+      this.selectedSlideIndex = slideCount - 1;
     }
   }
 
@@ -340,6 +346,35 @@ export class EditorState {
       }
     }
     this.selectedSlideIndex = 0;
+    this.clampIndices();
+  }
+
+  /**
+   * 現在スライドの表示秒数（durationSec）を安全に正規化して反映する
+   * （入力途中の空欄・NaN による破損を防ぎ、確定時は 1〜300 の整数へ丸める）
+   */
+  updateCurrentSlideDuration(rawValue: string, commit: boolean = false): void {
+    if (!this.currentSlide) return;
+    const trimmed = rawValue.trim();
+    if (!trimmed) {
+      if (commit) {
+        this.currentSlide.durationSec = PresetService.normalizeSlideDurationSec(
+          trimmed,
+          this.currentSlide.durationSec || 8,
+        );
+      }
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      if (commit) {
+        this.currentSlide.durationSec =
+          PresetService.normalizeSlideDurationSec(parsed);
+      }
+      return;
+    }
+    this.currentSlide.durationSec =
+      PresetService.normalizeSlideDurationSec(parsed);
   }
 
   /**
@@ -459,6 +494,9 @@ export class EditorState {
       return res.hashId;
     } catch (err) {
       console.error("Image conversion failed:", err);
+      this.deps.onNotice?.(
+        `画像の変換に失敗しました (${file.name}): ${err instanceof Error ? err.message : String(err)}`,
+      );
       return null;
     } finally {
       this.convertingCount = Math.max(0, this.convertingCount - 1);
@@ -484,6 +522,9 @@ export class EditorState {
       return res.hashId;
     } catch (err) {
       console.error("Audio conversion failed:", err);
+      this.deps.onNotice?.(
+        `音声の変換に失敗しました (${file.name}): ${err instanceof Error ? err.message : String(err)}`,
+      );
       return null;
     } finally {
       this.convertingCount = Math.max(0, this.convertingCount - 1);
@@ -559,9 +600,16 @@ export class EditorState {
   async loadTimetableCsvFile(files: FileList): Promise<void> {
     const file = files[0];
     if (!file) return;
-    this.deps.setTimetableCsv(await file.text());
-    this.selectedStepIndex = 0;
-    this.selectedSlideIndex = 0;
+    try {
+      this.deps.setTimetableCsv(await file.text());
+      this.selectedStepIndex = 0;
+      this.selectedSlideIndex = 0;
+    } catch (err) {
+      console.error("Timetable CSV load failed:", err);
+      this.deps.onNotice?.(
+        `時刻表 CSV の読み込みに失敗しました (${file.name}): ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   /**

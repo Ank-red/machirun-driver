@@ -3,6 +3,7 @@
 
   import MicInjectCard from "../components/MicInjectCard.svelte";
   import VrOverlayCard from "../components/VrOverlayCard.svelte";
+  import { IS_TAURI } from "../core/lcdSync";
   import { MicInjectService } from "../core/micInject";
   import { DEFAULT_CUSTOM_COLOR } from "../core/preset";
   import { StreamService } from "../core/stream";
@@ -49,6 +50,7 @@
     isRefreshingMicInject = false,
     vrOverlayConfig = $bindable<VrOverlayConfig>(VrOverlayService.loadConfig()),
     vrOpenvrDllPathInput = $bindable(""),
+    vrDiagnosticsLogPathInput = $bindable(""),
     vrOverlayStatus = VrOverlayService.defaultStatus(
       VrOverlayService.loadConfig(),
     ),
@@ -72,6 +74,8 @@
     onselectvrmountpreset,
     onselectvrcoexistencemode,
     ontogglevrwatchgesture,
+    ontogglevrautoevade,
+    ontogglevrdiagnostics,
     onapplyvroverlayconfig,
     onresetvroffset,
     onswitchvrpeer,
@@ -91,6 +95,7 @@
     isRefreshingMicInject?: boolean;
     vrOverlayConfig?: VrOverlayConfig;
     vrOpenvrDllPathInput?: string;
+    vrDiagnosticsLogPathInput?: string;
     vrOverlayStatus?: VrOverlayStatus;
     vrPreviewDataUrl?: string;
     isVrOverlayAvailable?: boolean;
@@ -112,6 +117,8 @@
     onselectvrmountpreset?: (preset: MountPreset) => void;
     onselectvrcoexistencemode?: (mode: CoexistenceMode) => void;
     ontogglevrwatchgesture?: (enabled: boolean) => void;
+    ontogglevrautoevade?: (enabled: boolean) => void;
+    ontogglevrdiagnostics?: (enabled: boolean) => void;
     onapplyvroverlayconfig?: () => void;
     onresetvroffset?: () => void;
     onswitchvrpeer?: (appId: string) => void;
@@ -122,6 +129,8 @@
   // --- State & Derived ---
 
   const infoHelper = new InfoState();
+  let showRtmpBaseUrl = $state(false);
+  let showStreamKey = $state(false);
   let watchUrl = $derived(settingsState.getWatchUrl(streamSettings));
   let themeHexInput = $derived(settingsState.defaultThemeColor);
 </script>
@@ -239,7 +248,7 @@
       映像と放送音声が再生されます。
     </p>
 
-    {#if !streamStatus.ffmpegAvailable}
+    {#if IS_TAURI && !streamStatus.ffmpegAvailable}
       <div class="section-body">
         <div class="status-panel error-container round small-text bold">
           FFmpeg が検出されていません。同梱バイナリまたはシステムの PATH
@@ -292,14 +301,28 @@
       </summary>
 
       <div class="release-body">
-        <div class="field label border small no-margin">
-          <input
-            id="rtmp-base-url"
-            type="text"
-            bind:value={streamSettings.rtmpBaseUrl}
-            onchange={() => onsavestreamsettings?.()}
-          />
-          <label for="rtmp-base-url">RTMP 配信先ベース URL</label>
+        <div class="row wrap compact-row">
+          <div class="field label border small max no-margin">
+            <input
+              id="rtmp-base-url"
+              type={showRtmpBaseUrl ? "text" : "password"}
+              autocomplete="off"
+              bind:value={streamSettings.rtmpBaseUrl}
+              onchange={() => onsavestreamsettings?.()}
+            />
+            <label for="rtmp-base-url">RTMP 配信先ベース URL</label>
+          </div>
+          <button
+            type="button"
+            class="border small circle action-btn"
+            aria-label={showRtmpBaseUrl
+              ? "RTMP 配信先ベース URL を非表示にする"
+              : "RTMP 配信先ベース URL を表示する"}
+            title={showRtmpBaseUrl ? "非表示にする" : "表示する"}
+            onclick={() => (showRtmpBaseUrl = !showRtmpBaseUrl)}
+          >
+            <i>{showRtmpBaseUrl ? "visibility_off" : "visibility"}</i>
+          </button>
         </div>
 
         <div class="field label border small no-margin">
@@ -316,12 +339,24 @@
           <div class="field label border small max no-margin">
             <input
               id="stream-key-input"
-              type="text"
+              type={showStreamKey ? "text" : "password"}
+              autocomplete="off"
               bind:value={streamSettings.streamKey}
               onchange={() => onsavestreamsettings?.()}
             />
             <label for="stream-key-input">ストリームキー</label>
           </div>
+          <button
+            type="button"
+            class="border small circle action-btn"
+            aria-label={showStreamKey
+              ? "ストリームキーを非表示にする"
+              : "ストリームキーを表示する"}
+            title={showStreamKey ? "非表示にする" : "表示する"}
+            onclick={() => (showStreamKey = !showStreamKey)}
+          >
+            <i>{showStreamKey ? "visibility_off" : "visibility"}</i>
+          </button>
           <button
             type="button"
             class="border small action-btn"
@@ -389,6 +424,7 @@
   <VrOverlayCard
     bind:config={vrOverlayConfig}
     bind:openvrDllPathInput={vrOpenvrDllPathInput}
+    bind:diagnosticsLogPathInput={vrDiagnosticsLogPathInput}
     status={vrOverlayStatus}
     previewDataUrl={vrPreviewDataUrl}
     isAvailable={isVrOverlayAvailable}
@@ -402,6 +438,8 @@
     onselectmountpreset={onselectvrmountpreset}
     onselectcoexistencemode={onselectvrcoexistencemode}
     ontogglewatchgesture={ontogglevrwatchgesture}
+    ontoggleautoevade={ontogglevrautoevade}
+    ontogglediagnostics={ontogglevrdiagnostics}
     onapplyconfig={onapplyvroverlayconfig}
     onresetoffset={onresetvroffset}
     onswitchpeer={onswitchvrpeer}

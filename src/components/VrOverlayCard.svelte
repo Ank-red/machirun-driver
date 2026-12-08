@@ -7,6 +7,7 @@
     VrOverlayConfig,
     VrOverlayStatus,
   } from "../core/types";
+  import { VrOverlayService } from "../core/vrOverlay";
 
   // --- Constants ---
 
@@ -34,6 +35,7 @@
   let {
     config = $bindable(),
     openvrDllPathInput = $bindable(""),
+    diagnosticsLogPathInput = $bindable(""),
     status,
     previewDataUrl = "",
     isAvailable = true,
@@ -47,6 +49,8 @@
     onselectmountpreset,
     onselectcoexistencemode,
     ontogglewatchgesture,
+    ontoggleautoevade,
+    ontogglediagnostics,
     onapplyconfig,
     onresetoffset,
     onswitchpeer,
@@ -54,6 +58,7 @@
   }: {
     config: VrOverlayConfig;
     openvrDllPathInput: string;
+    diagnosticsLogPathInput?: string;
     status: VrOverlayStatus;
     previewDataUrl?: string;
     isAvailable?: boolean;
@@ -67,6 +72,8 @@
     onselectmountpreset?: (preset: MountPreset) => void;
     onselectcoexistencemode?: (mode: CoexistenceMode) => void;
     ontogglewatchgesture?: (enabled: boolean) => void;
+    ontoggleautoevade?: (enabled: boolean) => void;
+    ontogglediagnostics?: (enabled: boolean) => void;
     onapplyconfig?: () => void;
     onresetoffset?: () => void;
     onswitchpeer?: (appId: string) => void;
@@ -91,6 +98,20 @@
       >
         {statusBadgeLabel}
       </span>
+
+      {#if status.autoEvaded}
+        <span
+          class="chip small secondary bold no-margin"
+          title="外部オーバーレイとの干渉を検知したため自動で退避表示しています"
+        >
+          <i>swap_horiz</i>
+          <span>
+            自動退避中{status.effectiveMountPreset
+              ? `（${VrOverlayService.mountPresetLabel(status.effectiveMountPreset)}）`
+              : ""}
+          </span>
+        </span>
+      {/if}
 
       <button
         type="button"
@@ -163,8 +184,23 @@
               </strong>
             </div>
             <p class="no-margin muted">
-              重なる場合は装着位置を「左前腕・肘寄り」または「右手首・内側」へ切り替えてください。
+              {#if status.autoEvaded}
+                外部オーバーレイを検知したため「{VrOverlayService.mountPresetLabel(
+                  status.effectiveMountPreset ?? "leftForearm",
+                )}」へ自動退避中です。
+              {:else}
+                重なる場合は「外部オーバーレイ自動退避」を ON
+                にするか、装着位置を「左前腕・肘寄り」「右手首・内側」へ切り替えてください。
+              {/if}
             </p>
+          </div>
+        {/if}
+
+        {#if status.diagnosticsSummary}
+          <div class="diag-box fill round small-padding small-text">
+            <div class="bold">診断サマリー</div>
+            <pre
+              class="diag-summary no-margin">{status.diagnosticsSummary}</pre>
           </div>
         {/if}
 
@@ -274,6 +310,28 @@
               checked={config.watchGesture.enabled}
               disabled={isBusy}
               onchange={(e) => ontogglewatchgesture?.(e.currentTarget.checked)}
+            />
+            <span></span>
+          </label>
+        </div>
+
+        <!-- 外部オーバーレイ自動退避スイッチ -->
+        <div class="row gesture-row fill round small-padding">
+          <div class="max gesture-meta">
+            <div class="small-text bold">外部オーバーレイ競合時の自動退避</div>
+            <div class="small-text muted">
+              ON 時は VRCX / XSOverlay
+              等を検知した際に左前腕へ自動退避し描画優先度を引き上げます。
+            </div>
+          </div>
+          <label class="switch">
+            <input
+              id="driver-vr-auto-evade-toggle"
+              type="checkbox"
+              aria-label="外部オーバーレイ競合時の自動退避のON/OFF"
+              checked={config.autoEvadeExternal}
+              disabled={isBusy}
+              onchange={(e) => ontoggleautoevade?.(e.currentTarget.checked)}
             />
             <span></span>
           </label>
@@ -404,6 +462,73 @@
                 />
                 <label for="driver-vr-roll-input">回転 Roll (度)</label>
               </div>
+
+              <div class="field label border small no-margin">
+                <input
+                  id="driver-vr-press-min-depth-input"
+                  type="number"
+                  min="-0.2"
+                  max="0"
+                  step="0.005"
+                  bind:value={config.touch.pressMinDepthM}
+                  disabled={isBusy}
+                  onchange={() => onapplyconfig?.()}
+                />
+                <label for="driver-vr-press-min-depth-input">
+                  タッチ裏抜け下限 (m)
+                </label>
+              </div>
+
+              <div class="field label border small no-margin">
+                <input
+                  id="driver-vr-evade-boost-input"
+                  type="number"
+                  min="0"
+                  max="10000"
+                  step="10"
+                  bind:value={config.evadeSortOrderBoost}
+                  disabled={isBusy}
+                  onchange={() => onapplyconfig?.()}
+                />
+                <label for="driver-vr-evade-boost-input">
+                  自動退避時 優先度ブースト
+                </label>
+              </div>
+            </div>
+
+            <div class="row gesture-row surface-container round small-padding">
+              <div class="max gesture-meta">
+                <div class="small-text bold">実機デバッグ診断モード</div>
+                <div class="small-text muted">
+                  ON 時は OpenVR
+                  接続・ジェスチャー・タッチ判定の診断サマリーを記録します。
+                </div>
+              </div>
+              <label class="switch">
+                <input
+                  id="driver-vr-diagnostics-toggle"
+                  type="checkbox"
+                  aria-label="実機デバッグ診断モードのON/OFF"
+                  checked={config.diagnosticsEnabled}
+                  disabled={isBusy}
+                  onchange={(e) =>
+                    ontogglediagnostics?.(e.currentTarget.checked)}
+                />
+                <span></span>
+              </label>
+            </div>
+
+            <div class="field label border small no-margin">
+              <input
+                id="driver-vr-diagnostics-log-path-input"
+                type="text"
+                bind:value={diagnosticsLogPathInput}
+                disabled={isBusy}
+                onchange={() => onapplyconfig?.()}
+              />
+              <label for="driver-vr-diagnostics-log-path-input">
+                診断ログ出力先ファイルパス（空欄時はファイル出力なし）
+              </label>
             </div>
 
             <div class="field label border small no-margin">
@@ -485,6 +610,21 @@
   .description-text {
     line-height: 1.55;
     margin-top: 0.85rem;
+  }
+
+  .diag-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .diag-summary {
+    font-size: 0.72rem;
+    line-height: 1.4;
+    max-block-size: 8rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
   }
 
   .gesture-meta {

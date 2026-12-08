@@ -1,6 +1,14 @@
 import { encode as encodeAvif } from "@jsquash/avif";
 import { invoke } from "@tauri-apps/api/core";
-import { strFromU8, strToU8, unzipSync, type Zippable, zipSync } from "fflate";
+import {
+  strFromU8,
+  strToU8,
+  Unzip,
+  UnzipInflate,
+  UnzipPassThrough,
+  type Zippable,
+  zipSync,
+} from "fflate";
 import { createOggEncoder } from "wasm-media-encoders";
 import { IS_TAURI } from "./lcdSync";
 import { PresetService } from "./preset";
@@ -29,6 +37,35 @@ export const MAX_ZIP_TOTAL_SIZE_BYTES = 512 * 1024 * 1024;
 /** ZIP/mchrn アーカイブの最大エントリ数 */
 export const MAX_ZIP_ENTRY_COUNT = 2_000;
 
+/** ストリーミング展開時に `Unzip.push` へ渡す入力チャンクサイズ (64 KiB) */
+const UNZIP_PUSH_CHUNK_BYTES = 64 * 1024;
+
+/** Windows でファイル名として予約されているデバイス名 */
+const WINDOWS_RESERVED_NAMES = new Set([
+  "CON",
+  "PRN",
+  "AUX",
+  "NUL",
+  "COM1",
+  "COM2",
+  "COM3",
+  "COM4",
+  "COM5",
+  "COM6",
+  "COM7",
+  "COM8",
+  "COM9",
+  "LPT1",
+  "LPT2",
+  "LPT3",
+  "LPT4",
+  "LPT5",
+  "LPT6",
+  "LPT7",
+  "LPT8",
+  "LPT9",
+]);
+
 /** ZIP展開時のセキュリティ上限制約オプション */
 export interface ZipImportLimits {
   maxEntryBytes?: number;
@@ -47,6 +84,43 @@ function hasControlChar(value: string): boolean {
     }
   }
   return false;
+}
+
+/**
+ * 値がプレーンオブジェクト（非 null・非配列の object）かどうかを判定する
+ */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * OS 禁止文字・制御文字を除去して安全な `.mchrn` 保存用ファイル名を生成する
+ * @param rawName プリセット名等の元ファイル名（拡張子あり／なし両対応）
+ * @returns サニタイズ済みファイル名（必ず `.mchrn` で終端）
+ */
+export function sanitizeMchrnFileName(rawName: string): string {
+  const withoutExt = rawName.replace(/\.mchrn$/i, "");
+  let cleaned = "";
+  for (let i = 0; i < withoutExt.length; i++) {
+    const ch = withoutExt[i];
+    const code = withoutExt.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f || '/\\:*?"<>|'.includes(ch)) {
+      cleaned += "_";
+    } else {
+      cleaned += ch;
+    }
+  }
+
+  cleaned = cleaned.trim().replace(/^[. ]+|[. ]+$/g, "");
+  if (!cleaned) {
+    cleaned = "preset";
+  }
+
+  if (WINDOWS_RESERVED_NAMES.has(cleaned.toUpperCase())) {
+    cleaned = `_${cleaned}`;
+  }
+
+  return `${cleaned}.mchrn`;
 }
 
 /**
@@ -89,6 +163,216 @@ export function validateSafeAssetFileName(fileName: string): boolean {
     return false;
   }
   return true;
+}
+
+/**
+ * `preset.json` のパース結果が有効なオブジェクト構造であることを基本検証する
+ * @param raw `JSON.parse` の戻り値
+ * @returns 検証済みの部分プリセットオブジェクト
+ */
+function validateParsedPresetRoot(raw: unknown): Partial<RoutePreset> {
+  if (!isPlainObject(raw)) {
+    throw new Error(
+      "preset.json の構造が不正です（JSON オブジェクト形式である必要があります）",
+    );
+  }
+
+  const objectFields = [
+    "meta",
+    "images",
+    "layerSlots",
+    "audios",
+    "audioGroups",
+    "audioSlots",
+    "lcdGroups",
+    "stopLcdOverrides",
+  ] as const;
+  for (const field of objectFields) {
+    const val = raw[field];
+    if (val !== undefined && !isPlainObject(val)) {
+      throw new Error(
+        `preset.json の "${field}" フィールドはオブジェクト形式である必要があります`,
+      );
+    }
+  }
+
+  const arrayFields = ["progressionPhases", "actions", "interrupts"] as const;
+  for (const field of arrayFields) {
+    const val = raw[field];
+    if (val !== undefined && !Array.isArray(val)) {
+      throw new Error(
+        `preset.json の "${field}" フィールドは配列形式である必要があります`,
+      );
+    }
+  }
+
+  return raw as Partial<RoutePreset>;
+}
+
+/**
+ * `fflate` のストリーミング展開 (`Unzip` + `UnzipInflate` / `UnzipPassThrough`) により、
+ * ヘッダ偽装 Zip Bomb を含めて毎チャンク実展開バイト数を監視しながら安全展開する
+ */
+function streamUnzipWithLimits(
+  buffer: Uint8Array,
+  maxEntryBytes: number,
+  maxTotalBytes: number,
+  maxEntries: number,
+): Record<string, Uint8Array> {
+  const unzipped = Object.create(null) as Record<string, Uint8Array>;
+  let entryCount = 0;
+  let declaredTotalBytes = 0;
+  let actualTotalBytes = 0;
+  let abortError: Error | null = null;
+
+  const unzipper = new Unzip((file) => {
+    if (abortError) {
+      file.terminate();
+      return;
+    }
+
+    entryCount += 1;
+    if (entryCount > maxEntries) {
+      abortError = new Error(
+        `アーカイブのエントリ数が上限 (${maxEntries}) を超えています`,
+      );
+      file.terminate();
+      return;
+    }
+
+    if (!validateZipEntryPath(file.name)) {
+      abortError = new Error(
+        `アーカイブ内に不正なファイルパスが含まれています: ${file.name}`,
+      );
+      file.terminate();
+      return;
+    }
+
+    // ディレクトリエントリは展開データを持たないためパス検証・件数カウントのみで終了
+    if (file.name.endsWith("/")) {
+      return;
+    }
+
+    if (
+      typeof file.originalSize === "number" &&
+      file.originalSize > maxEntryBytes
+    ) {
+      abortError = new Error(
+        `アーカイブ内のエントリサイズが上限 (${maxEntryBytes} バイト) を超えています: ${file.name}`,
+      );
+      file.terminate();
+      return;
+    }
+
+    if (typeof file.originalSize === "number" && file.originalSize > 0) {
+      declaredTotalBytes += file.originalSize;
+      if (declaredTotalBytes > maxTotalBytes) {
+        abortError = new Error(
+          `アーカイブ全体の展開サイズが上限 (${maxTotalBytes} バイト) を超えています`,
+        );
+        file.terminate();
+        return;
+      }
+    }
+
+    const chunks: Uint8Array[] = [];
+    let entryActualBytes = 0;
+    let entryAborted = false;
+
+    file.ondata = (err, chunk, final) => {
+      if (entryAborted || abortError) {
+        entryAborted = true;
+        file.terminate();
+        return;
+      }
+
+      if (err) {
+        entryAborted = true;
+        abortError = err instanceof Error ? err : new Error(String(err));
+        file.terminate();
+        return;
+      }
+
+      if (chunk && chunk.byteLength > 0) {
+        entryActualBytes += chunk.byteLength;
+        if (entryActualBytes > maxEntryBytes) {
+          entryAborted = true;
+          abortError = new Error(
+            `アーカイブ内のエントリサイズが上限 (${maxEntryBytes} バイト) を超えています: ${file.name}`,
+          );
+          file.terminate();
+          return;
+        }
+
+        actualTotalBytes += chunk.byteLength;
+        if (actualTotalBytes > maxTotalBytes) {
+          entryAborted = true;
+          abortError = new Error(
+            `アーカイブ全体の展開サイズが上限 (${maxTotalBytes} バイト) を超えています`,
+          );
+          file.terminate();
+          return;
+        }
+
+        chunks.push(chunk);
+      }
+
+      if (final) {
+        if (chunks.length === 0) {
+          unzipped[file.name] = new Uint8Array(0);
+        } else if (chunks.length === 1) {
+          unzipped[file.name] = chunks[0];
+        } else {
+          const merged = new Uint8Array(entryActualBytes);
+          let offset = 0;
+          for (const part of chunks) {
+            merged.set(part, offset);
+            offset += part.byteLength;
+          }
+          unzipped[file.name] = merged;
+        }
+      }
+    };
+
+    try {
+      file.start();
+    } catch (err) {
+      entryAborted = true;
+      abortError = err instanceof Error ? err : new Error(String(err));
+      file.terminate();
+    }
+  });
+
+  unzipper.register(UnzipPassThrough);
+  unzipper.register(UnzipInflate);
+
+  if (buffer.byteLength === 0) {
+    throw new Error("アーカイブデータが空です");
+  }
+
+  for (
+    let offset = 0;
+    offset < buffer.byteLength;
+    offset += UNZIP_PUSH_CHUNK_BYTES
+  ) {
+    const end = Math.min(offset + UNZIP_PUSH_CHUNK_BYTES, buffer.byteLength);
+    const isFinal = end >= buffer.byteLength;
+    try {
+      unzipper.push(buffer.subarray(offset, end), isFinal);
+    } catch (err) {
+      if (abortError) throw abortError;
+      throw err instanceof Error ? err : new Error(String(err));
+    }
+    if (abortError) {
+      throw abortError;
+    }
+  }
+
+  if (abortError) {
+    throw abortError;
+  }
+
+  return unzipped;
 }
 
 /**
@@ -382,6 +666,15 @@ export class ArchiveService {
     >,
     targetPath?: string,
   ): Promise<string | null> {
+    // 保存直前にスライド表示秒数の欠損・NaN 等を正規化しておく
+    for (const group of Object.values(data.preset.lcdGroups ?? {})) {
+      for (const slide of group.slides ?? []) {
+        slide.durationSec = PresetService.normalizeSlideDurationSec(
+          slide.durationSec,
+        );
+      }
+    }
+
     const files: Zippable = {
       "preset.json": [
         strToU8(JSON.stringify(data.preset, null, 2)),
@@ -398,7 +691,9 @@ export class ArchiveService {
     }
 
     const zippedBytes = zipSync(files);
-    const defaultName = `${data.preset.meta.name || "preset"}.mchrn`;
+    const defaultName = sanitizeMchrnFileName(
+      data.preset.meta.name || "preset",
+    );
 
     if (!IS_TAURI) {
       if (typeof document === "undefined") return null;
@@ -449,8 +744,8 @@ export class ArchiveService {
   }
 
   /**
-   * バイト配列（Uint8Array）からアーカイブを展開する
-   * （Zip Slip / Zip Bomb 対策としてエントリパス・個別サイズ・合計サイズ・エントリ数上限を検証する）
+   * バイト配列（Uint8Array）からアーカイブをストリーミング展開する
+   * （Zip Slip / 偽装ヘッダ Zip Bomb 対策として毎チャンク実展開バイト数・エントリ数・パス・JSONスキーマを厳格検証し、途中例外時は生成済み Object URL を確実に解放する）
    * @param buffer ZIP/mchrn のバイナリ配列
    * @param limits 上限オーバーライド（テスト・境界検証用）
    * @returns 展開されたプリセット・CSV・バイナリ・Object URL一式
@@ -463,62 +758,12 @@ export class ArchiveService {
     const maxTotalBytes = limits.maxTotalBytes ?? MAX_ZIP_TOTAL_SIZE_BYTES;
     const maxEntries = limits.maxEntries ?? MAX_ZIP_ENTRY_COUNT;
 
-    let entryCount = 0;
-    let declaredTotalBytes = 0;
-    const unzipped = unzipSync(buffer, {
-      filter: (file) => {
-        entryCount += 1;
-        if (entryCount > maxEntries) {
-          throw new Error(
-            `アーカイブのエントリ数が上限 (${maxEntries}) を超えています`,
-          );
-        }
-        if (!validateZipEntryPath(file.name)) {
-          throw new Error(
-            `アーカイブ内に不正なファイルパスが含まれています: ${file.name}`,
-          );
-        }
-        if (file.originalSize > maxEntryBytes) {
-          throw new Error(
-            `アーカイブ内のエントリサイズが上限 (${maxEntryBytes} バイト) を超えています: ${file.name}`,
-          );
-        }
-        declaredTotalBytes += file.originalSize;
-        if (declaredTotalBytes > maxTotalBytes) {
-          throw new Error(
-            `アーカイブ全体の展開サイズが上限 (${maxTotalBytes} バイト) を超えています`,
-          );
-        }
-        return true;
-      },
-    });
-
-    // ヘッダ偽装された ZIP でも実展開後のバイト数・件数・パスを再検証する
-    const unzippedEntries = Object.entries(unzipped);
-    if (unzippedEntries.length > maxEntries) {
-      throw new Error(
-        `アーカイブの実エントリ数が上限 (${maxEntries}) を超えています`,
-      );
-    }
-    let actualTotalBytes = 0;
-    for (const [entryPath, entryBytes] of unzippedEntries) {
-      if (!validateZipEntryPath(entryPath)) {
-        throw new Error(
-          `アーカイブ内に不正なファイルパスが含まれています: ${entryPath}`,
-        );
-      }
-      if (entryBytes.byteLength > maxEntryBytes) {
-        throw new Error(
-          `アーカイブ内のエントリ実サイズが上限 (${maxEntryBytes} バイト) を超えています: ${entryPath}`,
-        );
-      }
-      actualTotalBytes += entryBytes.byteLength;
-      if (actualTotalBytes > maxTotalBytes) {
-        throw new Error(
-          `アーカイブ全体の実展開サイズが上限 (${maxTotalBytes} バイト) を超えています`,
-        );
-      }
-    }
+    const unzipped = streamUnzipWithLimits(
+      buffer,
+      maxEntryBytes,
+      maxTotalBytes,
+      maxEntries,
+    );
 
     const presetJson = unzipped["preset.json"]
       ? strFromU8(unzipped["preset.json"])
@@ -526,9 +771,17 @@ export class ArchiveService {
     const timetableCsv = unzipped["timetable.csv"]
       ? strFromU8(unzipped["timetable.csv"])
       : "";
-    const preset: RoutePreset = PresetService.ensureMigrated(
-      JSON.parse(presetJson),
-    );
+
+    let parsedRaw: unknown;
+    try {
+      parsedRaw = JSON.parse(presetJson);
+    } catch (err) {
+      throw new Error(
+        `preset.json の解析に失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    const validatedRaw = validateParsedPresetRoot(parsedRaw);
+    const preset: RoutePreset = PresetService.ensureMigrated(validatedRaw);
     if (!preset.audioGroups) preset.audioGroups = {};
 
     const imageBlobs: Record<string, Uint8Array> = {};
@@ -536,34 +789,52 @@ export class ArchiveService {
     const audioBlobs: Record<string, Uint8Array> = {};
     const audioUrls: Record<string, string> = {};
 
-    for (const [hashId, asset] of Object.entries(preset.images || {})) {
-      if (!validateSafeAssetFileName(asset.fileName)) {
-        throw new Error(
-          `画像アセットのファイル名が不正です: ${asset.fileName}`,
-        );
+    try {
+      for (const [hashId, asset] of Object.entries(preset.images || {})) {
+        if (
+          !isPlainObject(asset) ||
+          typeof asset.fileName !== "string" ||
+          !validateSafeAssetFileName(asset.fileName)
+        ) {
+          throw new Error(
+            `画像アセットのファイル名が不正です: ${String(asset?.fileName ?? "")}`,
+          );
+        }
+        const path = `image/${asset.fileName}`;
+        if (unzipped[path]) {
+          imageBlobs[asset.fileName] = unzipped[path];
+          imageUrls[hashId] = URL.createObjectURL(
+            ArchiveService.toBlob(unzipped[path], "image/avif"),
+          );
+        }
       }
-      const path = `image/${asset.fileName}`;
-      if (unzipped[path]) {
-        imageBlobs[asset.fileName] = unzipped[path];
-        imageUrls[hashId] = URL.createObjectURL(
-          ArchiveService.toBlob(unzipped[path], "image/avif"),
-        );
-      }
-    }
 
-    for (const [hashId, asset] of Object.entries(preset.audios || {})) {
-      if (!validateSafeAssetFileName(asset.fileName)) {
-        throw new Error(
-          `音声アセットのファイル名が不正です: ${asset.fileName}`,
-        );
+      for (const [hashId, asset] of Object.entries(preset.audios || {})) {
+        if (
+          !isPlainObject(asset) ||
+          typeof asset.fileName !== "string" ||
+          !validateSafeAssetFileName(asset.fileName)
+        ) {
+          throw new Error(
+            `音声アセットのファイル名が不正です: ${String(asset?.fileName ?? "")}`,
+          );
+        }
+        const path = `audio/${asset.fileName}`;
+        if (unzipped[path]) {
+          audioBlobs[asset.fileName] = unzipped[path];
+          audioUrls[hashId] = URL.createObjectURL(
+            ArchiveService.toBlob(unzipped[path], "audio/ogg; codecs=opus"),
+          );
+        }
       }
-      const path = `audio/${asset.fileName}`;
-      if (unzipped[path]) {
-        audioBlobs[asset.fileName] = unzipped[path];
-        audioUrls[hashId] = URL.createObjectURL(
-          ArchiveService.toBlob(unzipped[path], "audio/ogg; codecs=opus"),
-        );
+    } catch (err) {
+      for (const url of Object.values(imageUrls)) {
+        URL.revokeObjectURL(url);
       }
+      for (const url of Object.values(audioUrls)) {
+        URL.revokeObjectURL(url);
+      }
+      throw err;
     }
 
     return {

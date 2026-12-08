@@ -85,6 +85,7 @@
 
   $effect(() => {
     if (driver.currentView !== "driver") return;
+    driver.clampLcdSlideIndex();
     const group = driver.preset.lcdGroups[driver.activeLcdGroupNo];
     if (!group || group.slides.length <= 1) return;
 
@@ -185,7 +186,7 @@
     onsaveas={() => void driver.handleSaveActivePreset(true)}
     onchangeview={(v) => driver.handleViewChange(v)}
     ontogglecolormode={() => win.toggleColorMode()}
-    onreload={() => win.reloadPage()}
+    onreload={() => win.reloadPage(driver.isDirty)}
     oncheckupdates={() => void handleCheckUpdatesFromMenu()}
     onopenrepository={() => void openExternalUrl(__APP_REPOSITORY_URL__)}
     onopenissues={() =>
@@ -301,11 +302,13 @@
     class={driver.streamStatus.isStreaming ? "error small" : "primary small"}
     disabled={driver.isTogglingStream || !driver.streamStatus.ffmpegAvailable}
     onclick={() => driver.handleToggleStream()}
-    title={driver.streamStatus.ffmpegAvailable
-      ? driver.streamStatus.isStreaming
-        ? "直接配信を停止"
-        : "VRChat向けに直接配信を開始"
-      : "FFmpegが見つかりません"}
+    title={!IS_TAURI
+      ? "直接配信はデスクトップアプリ版でのみ利用できます"
+      : driver.streamStatus.ffmpegAvailable
+        ? driver.streamStatus.isStreaming
+          ? "直接配信を停止"
+          : "VRChat向けに直接配信を開始"
+        : "FFmpegが見つかりません"}
   >
     <i>{driver.streamStatus.isStreaming ? "stop_circle" : "sensors"}</i>
     <span>{driver.streamStatus.isStreaming ? "配信停止" : "配信開始"}</span>
@@ -393,6 +396,7 @@
           bind:audioUrls={driver.activeItem.audioUrls}
           isWide={isWide.current}
           isMuted={driver.isMuted}
+          onnotice={(msg) => driver.showNotice(msg)}
         />
       {/key}
     {:else}
@@ -452,6 +456,7 @@
       isRefreshingMicInject={driver.isRefreshingMicInject}
       bind:vrOverlayConfig={vrOverlay.config}
       bind:vrOpenvrDllPathInput={vrOverlay.openvrDllPathInput}
+      bind:vrDiagnosticsLogPathInput={vrOverlay.diagnosticsLogPathInput}
       vrOverlayStatus={vrOverlay.status}
       vrPreviewDataUrl={vrOverlay.previewDataUrl}
       isVrOverlayAvailable={vrOverlay.isAvailable}
@@ -477,6 +482,10 @@
         void vrOverlay.handleSelectCoexistenceMode(mode)}
       ontogglevrwatchgesture={(enabled) =>
         void vrOverlay.handleToggleWatchGesture(enabled)}
+      ontogglevrautoevade={(enabled) =>
+        void vrOverlay.handleToggleAutoEvadeExternal(enabled)}
+      ontogglevrdiagnostics={(enabled) =>
+        void vrOverlay.handleToggleDiagnostics(enabled)}
       onapplyvroverlayconfig={() => void vrOverlay.handleApplyConfig()}
       onresetvroffset={() => void vrOverlay.handleResetOffset()}
       onswitchvrpeer={(appId) => void vrOverlay.handleSwitchPeer(appId)}

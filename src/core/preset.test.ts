@@ -4,7 +4,7 @@ import {
   DEFAULT_ROUTE_COLOR,
   PresetService,
 } from "./preset";
-import type { ActionStep } from "./types";
+import type { ActionStep, LayerOperationValue } from "./types";
 
 describe("PresetService 停留所スキップ算出ロジック", () => {
   const stops = ["町林駅", "市役所前", "中央公園", "港ターミナル"];
@@ -346,5 +346,139 @@ describe("PresetService スキーマ拡張・自然順ソート・グループ�
     expect(preset.actions[0]?.playAudioId).toBe("group:3");
     expect(preset.actions[1]?.playAudioId).toBe("direct_id");
     expect(preset.interrupts[0]?.playAudioId).toBe("group:1");
+  });
+});
+
+describe("PresetService Proxy安全複製・巨大インデックス耐性・データ整合性", () => {
+  test("duplicateActionStep が Proxy ラップされた ActionStep を DataCloneError なしで独立複製できる", () => {
+    const preset = PresetService.createDefault();
+    const rawStep: ActionStep = {
+      stepNo: 1,
+      label: "臨時案内",
+      insertAfterStopIdx: 2,
+      setLcdGroupNo: 1,
+      setLayers: new Proxy<Record<string, LayerOperationValue>>(
+        { stop: 1, fare: "+1" },
+        {},
+      ),
+      playAudioSlots: new Proxy(["announce"], {}),
+      playAudioId: "group:1",
+    };
+    const proxiedStep = new Proxy(rawStep, {});
+    preset.actions = [proxiedStep];
+
+    expect(() => PresetService.duplicateActionStep(preset, 0)).not.toThrow();
+    expect(preset.actions.length).toBe(2);
+    expect(preset.actions[1]?.stepNo).toBe(2);
+    expect(preset.actions[1]?.label).toBe("臨時案内");
+    expect(preset.actions[1]?.playAudioSlots).toEqual(["announce"]);
+    expect(preset.actions[1]?.setLayers).toEqual({ stop: 1, fare: "+1" });
+
+    // 複製先を変更しても複製元へ影響しないこと
+    preset.actions[1]?.playAudioSlots?.push("arrive");
+    expect(preset.actions[0]?.playAudioSlots).toEqual(["announce"]);
+  });
+
+  test("resolveLayerImageHash / resolveAudioSlotTargetId が巨大 activeIdx (1_000_000_000) でも即時完了する", () => {
+    const start = performance.now();
+    const hash = PresetService.resolveLayerImageHash(
+      {
+        name: "停留所名",
+        linkedToCsvStop: true,
+        defaultItemId: "def_img",
+        items: { "0": "img0", "5": "img5", "999999999": "imgMax" },
+      },
+      1_000_000_000,
+    );
+    const audio = PresetService.resolveAudioSlotTargetId(
+      {
+        name: "案内",
+        linkedToCsvStop: true,
+        inheritPrevious: true,
+        defaultItemId: "def_aud",
+        items: { "0": "aud0", "42": "aud42" },
+      },
+      1_000_000_000,
+    );
+    const elapsedMs = performance.now() - start;
+
+    expect(hash).toBe("imgMax");
+    expect(audio).toBe("aud42");
+    expect(elapsedMs).toBeLessThan(100);
+
+    // 継承途中で __NONE__ が直近なら無音になること
+    const muted = PresetService.resolveAudioSlotTargetId(
+      {
+        name: "案内",
+        linkedToCsvStop: true,
+        inheritPrevious: true,
+        defaultItemId: "def_aud",
+        items: { "0": "aud0", "10": "__NONE__" },
+      },
+      1_000_000_000,
+    );
+    expect(muted).toBe("");
+  });
+
+  test("removeLayerSlot が visibleLayers に加えて layerOverrides と actions.setLayers の孤立キーも削除する", () => {
+    const preset = PresetService.createDefault();
+    preset.layerSlots.custom = { name: "臨時", items: { "0": "img1" } };
+    preset.lcdGroups["1"] = {
+      name: "通常",
+      loop: true,
+      slides: [
+        {
+          baseImageId: "",
+          durationSec: 8,
+          visibleLayers: ["stop", "custom", "fare"],
+          layerOverrides: { custom: 3, fare: 1 },
+        },
+      ],
+    };
+    preset.actions = [
+      {
+        stepNo: 1,
+        label: "例外",
+        setLayers: { custom: 2, stop: 0 },
+        playAudioSlots: [],
+      },
+    ];
+
+    PresetService.removeLayerSlot(preset, "custom");
+
+    expect(preset.layerSlots.custom).toBeUndefined();
+    expect(preset.lcdGroups["1"].slides[0].visibleLayers).toEqual([
+      "stop",
+      "fare",
+    ]);
+    expect(preset.lcdGroups["1"].slides[0].layerOverrides).toEqual({ fare: 1 });
+    expect(preset.actions[0].setLayers).toEqual({ stop: 0 });
+  });
+
+  test("normalizeSlideDurationSec と ensureMigrated が空欄・null・NaN を安全な秒数へ正規化する", () => {
+    expect(PresetService.normalizeSlideDurationSec(null)).toBe(8);
+    expect(PresetService.normalizeSlideDurationSec(undefined)).toBe(8);
+    expect(PresetService.normalizeSlideDurationSec("")).toBe(8);
+    expect(PresetService.normalizeSlideDurationSec(Number.NaN)).toBe(8);
+    expect(PresetService.normalizeSlideDurationSec(0)).toBe(1);
+    expect(PresetService.normalizeSlideDurationSec(999)).toBe(300);
+    expect(PresetService.normalizeSlideDurationSec(12.6)).toBe(13);
+
+    const migrated = PresetService.ensureMigrated({
+      lcdGroups: {
+        "1": {
+          name: "テスト",
+          loop: true,
+          slides: [
+            {
+              baseImageId: "",
+              durationSec: null as unknown as number,
+              visibleLayers: [],
+            },
+          ],
+        },
+      },
+    });
+    expect(migrated.lcdGroups["1"].slides[0].durationSec).toBe(8);
   });
 });

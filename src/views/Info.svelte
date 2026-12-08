@@ -204,7 +204,22 @@
     </div>
   </article>
 
-  <!-- 3. ライセンス & サードパーティ帰属カード -->
+  <!-- 3. 使い方・概要ガイドカード（ビルド時に README.md から無害化生成） -->
+  {#if state.readmeHtml}
+    <article class="border round info-card">
+      <h6 class="no-margin section-heading">
+        <i>menu_book</i>
+        <span>使い方・概要ガイド</span>
+      </h6>
+
+      <div class="section-body readme-content">
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+        {@html state.readmeHtml}
+      </div>
+    </article>
+  {/if}
+
+  <!-- 4. ライセンス & サードパーティ帰属カード -->
   <article class="border round info-card">
     <h6 class="no-margin section-heading">
       <i>gavel</i>
@@ -414,6 +429,86 @@
 
   .muted {
     opacity: 0.78;
+  }
+
+  .readme-content {
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+  }
+
+  .readme-content :global(h1),
+  .readme-content :global(h2),
+  .readme-content :global(h3),
+  .readme-content :global(h4) {
+    font-weight: 700;
+    line-height: 1.35;
+    margin: 1.15rem 0 0.5rem;
+  }
+
+  .readme-content :global(h1) {
+    font-size: 1.25rem;
+    margin-top: 0;
+  }
+
+  .readme-content :global(h2) {
+    border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+    font-size: 1.08rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .readme-content :global(h3) {
+    font-size: 0.96rem;
+  }
+
+  .readme-content :global(p) {
+    margin: 0.5rem 0;
+  }
+
+  .readme-content :global(ul),
+  .readme-content :global(ol) {
+    margin: 0.5rem 0;
+    padding-left: 1.35rem;
+  }
+
+  .readme-content :global(pre) {
+    background-color: rgba(0, 0, 0, 0.22);
+    border-radius: 0.5rem;
+    overflow-x: auto;
+    padding: 0.85rem 1rem;
+  }
+
+  .readme-content :global(code) {
+    font-size: 0.84rem;
+  }
+
+  .readme-content :global(img) {
+    border-radius: 0.5rem;
+    display: block;
+    height: auto;
+    margin: 0.75rem 0;
+    max-width: 100%;
+  }
+
+  .readme-content :global(table) {
+    border-collapse: collapse;
+    display: block;
+    margin: 0.75rem 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .readme-content :global(th),
+  .readme-content :global(td) {
+    border: 1px solid rgba(128, 128, 128, 0.28);
+    padding: 0.4rem 0.65rem;
+    text-align: left;
+  }
+
+  .readme-content :global(blockquote),
+  .readme-content :global(.markdown-alert) {
+    border-left: 3px solid var(--primary);
+    margin: 0.75rem 0;
+    padding: 0.35rem 0.85rem;
   }
 
   .release-body {

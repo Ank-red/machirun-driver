@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { clonePlainObject } from "./preset";
 import type { LcdHttpServerStatus, LcdSyncPayload } from "./types";
 
 /** Tauriデスクトップ環境で動作しているかどうかの判定フラグ（Header.svelte共用） */
@@ -70,10 +71,10 @@ export class LcdSyncService {
     try {
       await invoke("sync_lcd_to_rust", {
         state: {
-          preset: payload.preset ? structuredClone(payload.preset) : null,
+          preset: payload.preset ? clonePlainObject(payload.preset) : null,
           group_no: String(payload.groupNo),
           slide_idx: Number(payload.slideIdx),
-          layer_indices: structuredClone(payload.layerIndices),
+          layer_indices: clonePlainObject(payload.layerIndices),
           playing_audio_files: payload.playingAudioFiles ?? [],
           audio_nonce: payload.audioNonce ?? 0,
         },

@@ -78,6 +78,10 @@ export class VrOverlayService {
       openvrDllPath: null,
       peerDir: null,
       extraExternalKeys: [],
+      autoEvadeExternal: true,
+      evadeSortOrderBoost: 200,
+      diagnosticsEnabled: false,
+      diagnosticsLogPath: null,
     };
   }
 
@@ -131,6 +135,24 @@ export class VrOverlayService {
       extraExternalKeys: Array.isArray(parsed.extraExternalKeys)
         ? parsed.extraExternalKeys
         : defaults.extraExternalKeys,
+      autoEvadeExternal:
+        typeof parsed.autoEvadeExternal === "boolean"
+          ? parsed.autoEvadeExternal
+          : defaults.autoEvadeExternal,
+      evadeSortOrderBoost:
+        typeof parsed.evadeSortOrderBoost === "number" &&
+        Number.isFinite(parsed.evadeSortOrderBoost)
+          ? Math.max(0, Math.round(parsed.evadeSortOrderBoost))
+          : defaults.evadeSortOrderBoost,
+      diagnosticsEnabled:
+        typeof parsed.diagnosticsEnabled === "boolean"
+          ? parsed.diagnosticsEnabled
+          : defaults.diagnosticsEnabled,
+      diagnosticsLogPath:
+        typeof parsed.diagnosticsLogPath === "string" &&
+        parsed.diagnosticsLogPath.trim().length > 0
+          ? parsed.diagnosticsLogPath.trim()
+          : null,
     };
   }
 
