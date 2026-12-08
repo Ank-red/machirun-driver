@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-label="Machirun Driver 全体構成図">
+  <defs>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#106f10" />
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0277bd" />
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#455a64" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#b45309" />
+    </marker>
+  </defs>
+
+  <rect x="2" y="2" width="956" height="556" rx="20" fill="#f6faf6" stroke="#c8dec8" stroke-width="2" />
+
+  <rect x="20" y="18" width="920" height="66" rx="14" fill="#106f10" />
+  <text x="44" y="48" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="22" font-weight="700" fill="#ffffff">Machirun Driver</text>
+  <text x="44" y="70" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="12.5" fill="#dcfce7">VRChat「町林市 - ドライブ＆フライト」バス運転手向け 車載器・停留所エディタ・LCD同期・放送配信フロー</text>
+  <rect x="758" y="35" width="164" height="32" rx="16" fill="#1b841b" stroke="#86efac" stroke-width="1.2" />
+  <text x="840" y="55" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="12" font-weight="700" fill="#ffffff">Tauri v2 / Rust / Svelte 5</text>
+
+  <rect x="24" y="104" width="252" height="196" rx="14" fill="#ffffff" stroke="#2e7d32" stroke-width="2" />
+  <rect x="36" y="114" width="228" height="28" rx="8" fill="#e8f5e9" />
+  <text x="150" y="133" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="13.5" font-weight="700" fill="#106f10">停留所エディタ (.mchrn)</text>
+  <text x="40" y="164" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• 時刻表 CSV (timetable.csv)</text>
+  <text x="40" y="186" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• 透過レイヤー画像 (AVIF 自動変換)</text>
+  <text x="40" y="208" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• 車内放送音声 (Opus 48kHz 変換)</text>
+  <text x="40" y="230" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• 進行フェーズ・割り込みキー定義</text>
+  <rect x="40" y="250" width="220" height="34" rx="8" fill="#f0f7f0" stroke="#b7d9b7" stroke-width="1.2" />
+  <text x="150" y="271" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" font-weight="700" fill="#106f10">単一アーカイブ .mchrn で保存・共有</text>
+
+  <rect x="24" y="318" width="252" height="156" rx="14" fill="#ffffff" stroke="#0277bd" stroke-width="2" />
+  <rect x="36" y="328" width="228" height="28" rx="8" fill="#e1f5fe" />
+  <text x="150" y="347" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="13.5" font-weight="700" fill="#01579b">操作入力 &amp; VR 手首オーバーレイ</text>
+  <text x="40" y="378" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• グローバルキー (→ / ← / 割込キー)</text>
+  <text x="40" y="400" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• SteamVR / OpenVR 手首パネル</text>
+  <text x="48" y="421" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11" fill="#475569">チラ見ジェスチャー・物理タッチ操作</text>
+  <text x="40" y="446" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• 停留所スキップ / プリセット切替</text>
+
+  <rect x="324" y="104" width="292" height="370" rx="16" fill="#ffffff" stroke="#106f10" stroke-width="2.5" />
+  <rect x="338" y="116" width="264" height="34" rx="10" fill="#106f10" />
+  <text x="470" y="138" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="14.5" font-weight="700" fill="#ffffff">Machirun Driver 車載器コア</text>
+
+  <rect x="342" y="164" width="256" height="96" rx="10" fill="#f4faf4" stroke="#a5d6a7" stroke-width="1.2" />
+  <text x="356" y="186" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="12.5" font-weight="700" fill="#106f10">車載器・運行制御</text>
+  <text x="356" y="207" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">次停留所・予定着発時刻・現在時刻</text>
+  <text x="356" y="226" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">進行ステップ連動 &amp; 降車ボタン割込</text>
+  <text x="356" y="245" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">複数 .mchrn 切替・未保存保護</text>
+
+  <rect x="342" y="274" width="256" height="106" rx="10" fill="#111827" stroke="#374151" stroke-width="1.2" />
+  <rect x="354" y="284" width="232" height="22" rx="5" fill="#106f10" />
+  <text x="364" y="299" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11" font-weight="700" fill="#ffffff">次は 町林市役所前   NEXT</text>
+  <rect x="354" y="312" width="144" height="56" rx="5" fill="#1f2937" stroke="#4b5563" stroke-width="1" />
+  <text x="426" y="336" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11" font-weight="700" fill="#f9fafb">車内 LCD 合成表示</text>
+  <text x="426" y="355" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="10" fill="#86efac">ベース + 透過レイヤー</text>
+  <rect x="506" y="312" width="80" height="56" rx="5" fill="#1f2937" stroke="#4b5563" stroke-width="1" />
+  <text x="546" y="335" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="10.5" fill="#d1d5db">運賃・音声</text>
+  <text x="546" y="355" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11" font-weight="700" fill="#fde68a">自動同期</text>
+
+  <rect x="342" y="394" width="256" height="66" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" />
+  <text x="356" y="415" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="12" font-weight="700" fill="#1e293b">Rust バックエンド &amp; 自動更新</text>
+  <text x="356" y="434" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11" fill="#334155">同梱 FFmpeg / ローカル HTTP / OpenVR</text>
+  <text x="356" y="450" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11" fill="#334155">音声共通デコード供給 &amp; 署名付更新</text>
+
+  <rect x="664" y="104" width="272" height="114" rx="14" fill="#ffffff" stroke="#106f10" stroke-width="2" />
+  <rect x="676" y="114" width="248" height="26" rx="8" fill="#e8f5e9" />
+  <text x="800" y="132" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="12.5" font-weight="700" fill="#106f10">① VRChat 直接配信 (OBS 不要)</text>
+  <text x="680" y="159" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• 同梱 FFmpeg で RTMP 直接送出</text>
+  <text x="680" y="179" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• 視聴 URL を動画プレイヤーへ貼付</text>
+  <text x="680" y="199" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• 車内 LCD 映像 + 放送音声を配信</text>
+
+  <rect x="664" y="232" width="272" height="110" rx="14" fill="#ffffff" stroke="#455a64" stroke-width="2" />
+  <rect x="676" y="242" width="248" height="26" rx="8" fill="#eceff1" />
+  <text x="800" y="260" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="12.5" font-weight="700" fill="#263238">② OBS ブラウザソース連携</text>
+  <text x="680" y="287" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• ローカル HTTP (127.0.0.1:14280)</text>
+  <text x="680" y="307" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• OBS へ高画質 LCD 画面を取り込み</text>
+  <text x="680" y="327" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• 従来配信・映像合成ワークフロー対応</text>
+
+  <rect x="664" y="356" width="272" height="118" rx="14" fill="#ffffff" stroke="#b45309" stroke-width="2" />
+  <rect x="676" y="366" width="248" height="26" rx="8" fill="#fef3c7" />
+  <text x="800" y="384" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="12.5" font-weight="700" fill="#92400e">③ マイク割り込み放送 (補助モード)</text>
+  <text x="680" y="411" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• Windows: VB-CABLE + 自動ダッキング</text>
+  <text x="680" y="431" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• Linux: PipeWire 直接リンク接続</text>
+  <text x="680" y="451" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">• 動画プレイヤー非対応ワールドでも放送</text>
+
+  <line x1="278" y1="202" x2="320" y2="202" stroke="#106f10" stroke-width="2.4" marker-end="url(#arrow-green)" />
+  <line x1="280" y1="396" x2="320" y2="396" stroke="#0277bd" stroke-width="2.4" marker-start="url(#arrow-blue)" marker-end="url(#arrow-blue)" />
+  <line x1="618" y1="162" x2="660" y2="162" stroke="#106f10" stroke-width="2.4" marker-end="url(#arrow-green)" />
+  <line x1="618" y1="288" x2="660" y2="288" stroke="#455a64" stroke-width="2.4" marker-end="url(#arrow-slate)" />
+  <line x1="618" y1="416" x2="660" y2="416" stroke="#b45309" stroke-width="2.4" marker-end="url(#arrow-amber)" />
+
+  <rect x="24" y="492" width="912" height="48" rx="12" fill="#eef6ee" stroke="#b7d9b7" stroke-width="1.4" />
+  <rect x="38" y="504" width="112" height="24" rx="12" fill="#106f10" />
+  <text x="94" y="520" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" font-weight="700" fill="#ffffff">エコシステム分担</text>
+  <text x="166" y="520" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="11.5" fill="#1f2937">運転手向けアプリ・公式配布ページ: Machirun Driver（本リポジトリ）  ｜  乗客向け運行案内・マップ: Machirun</text>
+</svg>
