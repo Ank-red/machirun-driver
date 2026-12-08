@@ -2,26 +2,40 @@ name: Release Machirun Driver
 
 on:
   push:
+    branches:
+      - prime
     tags:
       - "v*"
   workflow_dispatch:
     inputs:
       prerelease:
-        description: "Pre-release として公開する"
+        description: "Pre-release 種別（auto: タグから自動判定 / true: Pre-release / false: 安定版）"
         required: false
-        default: false
-        type: boolean
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - "true"
+          - "false"
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-machirun-driver-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  # 1. リリース前のフロントエンド・Rust 品質検証ゲートとリリース種別の確定
+  # 1. リリース対象判定・フロントエンド／Rust 品質検証ゲートとリリース種別の確定
   verify:
     name: Verify (Frontend & Rust)
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     outputs:
-      tag_name: ${{ steps.release_meta.outputs.tag_name }}
+      should_release: ${{ steps.detect.outputs.should_release }}
+      needs_tag_create: ${{ steps.detect.outputs.needs_tag_create }}
+      tag_name: ${{ steps.detect.outputs.tag_name }}
       is_prerelease: ${{ steps.release_meta.outputs.is_prerelease }}
     steps:
       - name: Checkout repository
@@ -29,8 +43,53 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+          persist-credentials: false
+
+      - name: Detect release target and tag creation requirement
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHOULD_RELEASE="false"
+          NEEDS_TAG_CREATE="false"
+          TAG_NAME=""
+
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            SHOULD_RELEASE="true"
+            TAG_NAME="${GITHUB_REF_NAME}"
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            PKG_VER=$(jq -r '.version // empty' package.json)
+            if [[ -z "${PKG_VER}" ]]; then
+              echo "package.json の version を取得できませんでした" >&2
+              exit 1
+            fi
+            TAG_NAME="v${PKG_VER}"
+            SHOULD_RELEASE="true"
+            if [[ "${PKG_VER}" =~ ^[0-9]+\.[0-9]+\.[0-9]+-pre\.[0-9A-Za-z.-]+$ ]] \
+              && ! git rev-parse -q --verify "refs/tags/${TAG_NAME}" >/dev/null; then
+              NEEDS_TAG_CREATE="true"
+            fi
+          elif [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" == "refs/heads/prime" ]]; then
+            PKG_VER=$(jq -r '.version // empty' package.json)
+            TAG_NAME="v${PKG_VER}"
+            if [[ "${PKG_VER}" =~ ^[0-9]+\.[0-9]+\.[0-9]+-pre\.[0-9A-Za-z.-]+$ ]]; then
+              if ! git rev-parse -q --verify "refs/tags/${TAG_NAME}" >/dev/null; then
+                SHOULD_RELEASE="true"
+                NEEDS_TAG_CREATE="true"
+              else
+                echo "タグ ${TAG_NAME} は既に作成済みのためリリース処理をスキップします"
+              fi
+            else
+              echo "バージョン ${PKG_VER} は自動プレリリース対象 (*-pre.*) ではないためスキップします"
+            fi
+          fi
+
+          echo "should_release=${SHOULD_RELEASE}" >> "${GITHUB_OUTPUT}"
+          echo "needs_tag_create=${NEEDS_TAG_CREATE}" >> "${GITHUB_OUTPUT}"
+          echo "tag_name=${TAG_NAME}" >> "${GITHUB_OUTPUT}"
 
       - name: Install Linux dependencies
+        if: steps.detect.outputs.should_release == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -44,62 +103,111 @@ jobs:
             build-essential
 
       - name: Setup Bun
+        if: steps.detect.outputs.should_release == 'true'
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
 
       - name: Setup Rust stable
+        if: steps.detect.outputs.should_release == 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
 
       - name: Rust cache
+        if: steps.detect.outputs.should_release == 'true'
         uses: swatinem/rust-cache@v2
         with:
           workspaces: "./src-tauri -> target"
 
       - name: Install frontend dependencies
+        if: steps.detect.outputs.should_release == 'true'
         run: bun install --frozen-lockfile
 
-      - name: Resolve release tag and prerelease flag
+      - name: Resolve prerelease flag
         id: release_meta
+        if: steps.detect.outputs.should_release == 'true'
         shell: bash
+        env:
+          TAG_NAME: ${{ steps.detect.outputs.tag_name }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
         run: |
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            TAG_NAME="${GITHUB_REF_NAME}"
-          else
-            PKG_VER=$(bun -e 'const pkg = await Bun.file("package.json").json(); console.log(pkg.version);')
-            TAG_NAME="v${PKG_VER}"
-          fi
-
-          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            IS_PRE="${{ inputs.prerelease }}"
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && "${INPUT_PRERELEASE}" == "true" ]]; then
+            IS_PRE="true"
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && "${INPUT_PRERELEASE}" == "false" ]]; then
+            IS_PRE="false"
           else
             IS_PRE=$(bunx ank-release-notes --check-prerelease "${TAG_NAME}")
           fi
 
-          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
-          echo "is_prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRE}" >> "${GITHUB_OUTPUT}"
 
       - name: Frontend type, Svelte & format check
+        if: steps.detect.outputs.should_release == 'true'
         run: bun run check:ci
+
+      - name: Run frontend unit tests
+        if: steps.detect.outputs.should_release == 'true'
+        run: bun test
+
+      - name: Build desktop frontend
+        if: steps.detect.outputs.should_release == 'true'
+        run: bun run build
 
       # Driver 固有: Tauri コンテキスト検証用 FFmpeg サイドカーの取得
       - name: Prepare FFmpeg sidecar for Tauri context validation
+        if: steps.detect.outputs.should_release == 'true'
         run: bun run fetch:ffmpeg
 
       - name: Rust format, clippy, and unit tests
-        working-directory: src-tauri
+        if: steps.detect.outputs.should_release == 'true'
         run: |
-          cargo fmt --check
-          cargo clippy -- -D warnings
-          cargo test --lib
+          cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path src-tauri/Cargo.toml --lib
 
-  # 2. マトリクスビルド前に単一の Draft Release を作成し、release_id を確定させる
+  # 2. prime マージ時の未タグ *-pre.* に対して注釈付きタグ v<version> を自動作成・push
+  create-tag:
+    name: Create Annotated Pre-release Tag
+    needs: verify
+    if: needs.verify.outputs.should_release == 'true' && needs.verify.outputs.needs_tag_create == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: true
+
+      - name: Create and push annotated tag
+        shell: bash
+        env:
+          TAG_NAME: ${{ needs.verify.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          git fetch --tags origin --quiet
+          if git rev-parse -q --verify "refs/tags/${TAG_NAME}" >/dev/null; then
+            echo "タグ ${TAG_NAME} は既に存在するため作成をスキップします"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${TAG_NAME}" -m "Release ${TAG_NAME}" "${GITHUB_SHA}"
+          git push origin "refs/tags/${TAG_NAME}"
+
+  # 3. マトリクスビルド前に単一の Draft Release を作成し、release_id を確定させる
   create-draft:
     name: Create Draft Release
-    needs: verify
-    runs-on: ubuntu-22.04
+    needs: [verify, create-tag]
+    if: ${{ !failure() && !cancelled() && needs.verify.result == 'success' && needs.verify.outputs.should_release == 'true' && (needs.create-tag.result == 'success' || needs.create-tag.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     outputs:
       release_id: ${{ steps.create_release.outputs.release_id }}
     steps:
@@ -108,6 +216,7 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+          persist-credentials: false
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -122,10 +231,11 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
           TAG_NAME: ${{ needs.verify.outputs.tag_name }}
           IS_PRE: ${{ needs.verify.outputs.is_prerelease }}
         run: |
-          git fetch --tags --quiet || true
+          set -euo pipefail
           BODY=$(bunx ank-release-notes --tag "${TAG_NAME}")
           if [[ "${IS_PRE}" == "true" ]]; then
             PRE_JSON=true
@@ -135,25 +245,27 @@ jobs:
 
           PAYLOAD=$(jq -n \
             --arg tag "${TAG_NAME}" \
+            --arg target "${GITHUB_SHA}" \
             --arg name "Machirun Driver ${TAG_NAME}" \
             --arg body "${BODY}" \
             --argjson draft true \
             --argjson prerelease "${PRE_JSON}" \
-            '{tag_name: $tag, name: $name, body: $body, draft: $draft, prerelease: $prerelease}')
+            '{tag_name: $tag, target_commitish: $target, name: $name, body: $body, draft: $draft, prerelease: $prerelease}')
 
-          EXISTING_ID=$(gh api "/repos/${{ github.repository }}/releases?per_page=100" \
-            --jq ".[] | select(.tag_name == \"${TAG_NAME}\" and .draft == true) | .id" | head -n1 || true)
+          EXISTING_ID=$(gh api "/repos/${REPOSITORY}/releases?per_page=100" \
+            | jq -r --arg tag "${TAG_NAME}" '.[] | select(.tag_name == $tag and .draft == true) | .id' \
+            | head -n1 || true)
 
           if [[ -n "${EXISTING_ID}" ]]; then
             RELEASE_ID=$(printf '%s' "${PAYLOAD}" | gh api \
               -X PATCH \
-              "/repos/${{ github.repository }}/releases/${EXISTING_ID}" \
+              "/repos/${REPOSITORY}/releases/${EXISTING_ID}" \
               --input - \
               --jq '.id')
           else
             RELEASE_ID=$(printf '%s' "${PAYLOAD}" | gh api \
               -X POST \
-              "/repos/${{ github.repository }}/releases" \
+              "/repos/${REPOSITORY}/releases" \
               --input - \
               --jq '.id')
           fi
@@ -163,12 +275,15 @@ jobs:
             exit 1
           fi
 
-          echo "release_id=${RELEASE_ID}" >> "$GITHUB_OUTPUT"
+          echo "release_id=${RELEASE_ID}" >> "${GITHUB_OUTPUT}"
 
-  # 3. Windows / Linux 両 OS のインストーラ・アップデータ成果物ビルド＆共通ドラフトへのアップロード
+  # 4. Windows / Linux 両 OS のインストーラ・アップデータ成果物ビルド＆共通ドラフトへのアップロード
   publish-tauri:
     name: Build & Publish (${{ matrix.label }})
     needs: [verify, create-draft]
+    if: needs.verify.outputs.should_release == 'true'
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -176,7 +291,7 @@ jobs:
           - platform: windows-latest
             label: Windows (x64 NSIS)
             args: "--target x86_64-pc-windows-msvc"
-          - platform: ubuntu-22.04
+          - platform: ubuntu-24.04
             label: Linux (x64 deb/rpm/AppImage)
             args: ""
 
@@ -187,9 +302,10 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+          persist-credentials: false
 
       - name: Install Linux system dependencies (for Tauri & device_query)
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.platform == 'ubuntu-24.04'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -236,22 +352,28 @@ jobs:
           includeUpdaterJson: true
           args: ${{ matrix.args }}
 
-  # 4. Windows / Linux 両方の成果物と統合 latest.json が揃ってから同一 release_id をアトミック公開
+  # 5. Windows / Linux 両方の成果物と統合 latest.json が揃ってから同一 release_id をアトミック公開
   finalize-release:
     name: Publish GitHub Release
     needs: [verify, create-draft, publish-tauri]
-    runs-on: ubuntu-latest
+    if: needs.verify.outputs.should_release == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - name: Publish draft release via REST API
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
           RELEASE_ID: ${{ needs.create-draft.outputs.release_id }}
         run: |
+          set -euo pipefail
           if [[ ! "${RELEASE_ID}" =~ ^[0-9]+$ ]]; then
             echo "Invalid draft release_id: ${RELEASE_ID}" >&2
             exit 1
           fi
           gh api \
             -X PATCH \
-            "/repos/${{ github.repository }}/releases/${RELEASE_ID}" \
+            "/repos/${REPOSITORY}/releases/${RELEASE_ID}" \
             -F draft=false
