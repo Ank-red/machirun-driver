@@ -126,6 +126,15 @@ export class InfoState {
   /** ホームページ URL */
   readonly homepageUrl = __APP_HOMEPAGE__;
 
+  /** ビルド時にルート README.md から安全生成されたガイド HTML */
+  readonly readmeHtml =
+    typeof __APP_README_HTML__ === "string" ? __APP_README_HTML__ : "";
+
+  /** ビルド時にルート README.md から抽出された見出し目次 */
+  readonly readmeToc = Array.isArray(__APP_README_TOC__)
+    ? __APP_README_TOC__
+    : [];
+
   /** ライセンス・OSS 帰属一覧 */
   readonly licenseAttributions: LicenseAttribution[] = LICENSE_ATTRIBUTIONS;
 

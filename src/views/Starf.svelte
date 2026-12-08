@@ -107,17 +107,17 @@
       </div>
     {/if}
 
-    <div class="row center-align stop-header-row">
+    <div class="stop-header-row">
       <div
-        class="small-width bold padding fill round center-align large-text stop-side-card"
+        class="bold padding fill round center-align large-text stop-side-card stop-count-card"
       >
         停留所 <br />({currentStopIdx + 1} / {currentTrip.stops.length})
       </div>
-      <h1 class="max bold center-align stop-name-heading">
+      <h1 class="bold center-align stop-name-heading">
         {currentStop.name}
       </h1>
       <h3
-        class="small-width bold padding fill round center-align stop-side-card"
+        class="bold padding fill round center-align stop-side-card stop-clock-card"
       >
         {now.toLocaleTimeString("ja-JP", { hour12: false })}
       </h3>
@@ -157,7 +157,7 @@
       </div>
     {/if}
 
-    <div class="row center-align">
+    <div class="row center-align schedule-cards-row">
       {#if currentStop.arrival}
         <article class="max small fill center-align middle-align">
           <div>
@@ -304,9 +304,19 @@
     margin-block: 0.65rem;
   }
 
+  .schedule-cards-row {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
   .stop-header-row {
     align-items: center;
+    display: grid;
     gap: 0.75rem;
+    grid-template-columns: minmax(7.5rem, 10rem) minmax(12rem, 1fr) minmax(
+        7.5rem,
+        10rem
+      );
   }
 
   .stop-name-heading {
@@ -314,10 +324,35 @@
     line-height: 1.25;
     margin: 0;
     min-width: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: keep-all;
   }
 
   .stop-side-card {
-    flex-shrink: 0;
+    margin: 0;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 780px) {
+    .stop-header-row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .stop-name-heading {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      padding-block: 0.25rem;
+    }
+
+    .stop-count-card {
+      grid-column: 1;
+      grid-row: 2;
+    }
+
+    .stop-clock-card {
+      grid-column: 2;
+      grid-row: 2;
+    }
   }
 </style>
