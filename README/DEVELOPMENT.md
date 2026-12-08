@@ -1,0 +1,150 @@
+# Machirun Driver 開発ガイド
+
+本ドキュメントでは、`Machirun Driver` のローカル開発環境構築、ビルド・テストコマンド、FFmpeg サイドカー取得、独立公式配布サイトのビルド、検証ゲートおよびリリース運用手順をまとめます。  
+ディレクトリ構成と実装ルールは [コーディング規約 (`CODING_STANDARDS.md`)](./CODING_STANDARDS.md) を参照してください。
+
+---
+
+## 1. 開発環境の前提
+
+| ツール       | 要件                              | 備考                                                                       |
+| :----------- | :-------------------------------- | :------------------------------------------------------------------------- |
+| **Bun**      | 最新安定版                        | パッケージ管理・テスト・フォーマット・Vite / `svelte-check` 実行ランタイム |
+| **Rust**     | `1.90` 以上（`edition = "2024"`） | `rustfmt` / `clippy` コンポーネントを含む安定版ツールチェーン              |
+| **Tauri v2** | `@tauri-apps/cli` 2.x             | デスクトップアプリ開発・バンドルビルド                                     |
+
+### Linux（Ubuntu 24.04）開発時のシステム依存パッケージ
+
+Tauri v2 とグローバルキー監視（`device_query`）のビルドに以下が必要です。
+
+```bash
+sudo apt-get update
+sudo apt-get install -y \
+  libwebkit2gtk-4.1-dev \
+  libayatana-appindicator3-dev \
+  librsvg2-dev \
+  patchelf \
+  libx11-dev \
+  libssl-dev \
+  libgtk-3-dev \
+  build-essential
+```
+
+パッケージバンドル（`.rpm` / AppImage 等）をローカルで生成する場合は、加えて `curl`, `wget`, `file`, `rpm` を導入します。
+
+---
+
+## 2. 主要コマンド一覧（`bun --bun` 統一）
+
+Node.js が共存する CI / 開発環境で `vite` や `svelte-check` が意図せず Node.js 側で起動するのを防ぐため、フロントエンド系スクリプトは **`bun --bun`** ランタイム固定で実行します。
+
+```bash
+# 依存パッケージのインストール（CI では --frozen-lockfile を使用）
+bun install
+
+# FFmpeg サイドカーの取得（固定タグ・SHA-256 検証付き）
+bun run fetch:ffmpeg
+
+# フロントエンド開発サーバー起動（非 Tauri ブラウザ UI 検証用）
+bun run dev
+
+# デスクトップアプリ開発起動 (Tauri v2)
+bun tauri dev
+
+# フロントエンド本番ビルド（出力先: dist/）
+bun run build
+
+# 独立公式ダウンロード＆使い方サイトのビルド（出力先: dist-site/）
+bun run build:site
+
+# 独立公式ダウンロード＆使い方サイトのローカルプレビュー
+bun run preview:site
+
+# ローカル向け NSIS 単体ビルド（アップデータ署名なし）
+bun run tauri:build:local
+
+# フロントエンド型・Svelte・フォーマット検証（自動整形あり）
+bun run check
+
+# CI 検証用チェック（ファイル書き込みなし）
+bun run check:ci
+
+# フロントエンドユニットテスト
+bun test
+
+# Rust フォーマット・Clippy・ユニットテスト
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+
+# 各種ユーティリティ（@ankred/toolkit-dev）
+bun run update      # 自社タグ依存追従 ＋ 依存パッケージ更新
+bun run changelog   # README/CHANGELOG.md 再生成
+bun run context     # AI コンテキスト用 Markdown 出力
+```
+
+---
+
+## 3. SHA-256 検証付き FFmpeg サイドカー取得
+
+直接 RTMP 配信・マイク割り込み放送の音声デコード用 FFmpeg バイナリは、リポジトリにコミットせず `src-tauri/binaries/`（`.gitignore` 対象）へオンデマンド配置します。
+
+- 取得コマンド: `bun run fetch:ffmpeg`（既存配置済みの再取得時は `bun run fetch:ffmpeg -- --force`）
+- 配置ファイル名:
+  - Windows (x64): `src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe`
+  - Linux (x64): `src-tauri/binaries/ffmpeg-x86_64-unknown-linux-gnu`
+- サプライチェーン保護のため、スクリプト（`bunScript/fetchffmpeg.ts`）は固定リリースタグのアーカイブを取得し、ダウンロード後に期待する **SHA-256 ハッシュ値を照合** してから展開・配置します。
+- `tauri::generate_context!()` はコンパイル時に `src-tauri/binaries/ffmpeg*` の存在を検査するため、`cargo clippy` / `cargo test` や `bun tauri build` の前に必ず `bun run fetch:ffmpeg` を実行してください。
+
+---
+
+## 4. 独立公式ダウンロード＆使い方サイト（GitHub Pages）
+
+乗客ポータル（`machirun`）は運行案内・マップを担当し、**`Machirun Driver` の公式ダウンロード＆使い方ページは本リポジトリ自身が配信責務を持ちます**。
+
+- **ビルド設定**: `vite.site.config.ts`
+- **ビルドコマンド**: `bun run build:site`（出力先: `dist-site/`、`.gitignore` 対象）
+- **ローカル確認**: `bun run preview:site`
+- **自動デプロイ**: `.github/workflows/deploy-site.yml` により、`prime` への push・GitHub Release 公開（`release: published`）・手動実行（`workflow_dispatch`）をトリガーとして `https://ank-red.github.io/machirun-driver/`（GitHub Pages）へ自動公開されます。
+
+---
+
+## 5. 検証ゲートと UI 実測確認
+
+変更完了・PR 提出前に、以下すべてがエラー・警告ゼロで通過することを確認します。
+
+1. **フロントエンド静的検証・テスト・ビルド**:
+   - `bun run check:ci`
+   - `bun test`
+   - `bun run build`
+   - `bun run build:site`
+2. **Rust バックエンド検証**:
+   - `bun run fetch:ffmpeg`
+   - `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`
+   - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`
+   - `cargo test --manifest-path src-tauri/Cargo.toml --lib`
+3. **UI 変更時の実ブラウザ実測（`chrome-devtools` MCP）**:
+   - デスクトップ UI（`bun run dev` / `bun run preview`）または公式配布サイト（`bun run preview:site`）を起動し、`chrome-devtools` MCP（`bunx` 構成・直列実行）で PC 幅（`1280×800`）・モバイル幅（`390×844`）・ライト／ダークテーマ切替・コンソールエラー 0 件を確認します。
+   - Tauri アプリは `window.__TAURI_INTERNALS__` 不在時にも安全にモック／フォールバック動作する構成を維持します。検証後は起動したサーバーを必ず終了します。
+
+---
+
+## 6. PR 運用と自動プレリリースフロー
+
+### ブランチ・Worktree・PR 運用
+
+- **`prime` ブランチへの直接コミット／push は禁止**です（1 変更 1 ブランチ 1 PR）。
+- 目的別の作業ブランチ（`feat/*`, `fix/*`, `sec/*`, `docs/*`）を作成し、並列作業時は `.worktrees/<branch>`（`.gitignore` 対象）で作業ディレクトリを分離します。
+- PR 作成時は `.github/workflows/ci.yml` が自動実行され、フロント・配布サイト・Rust 全ゲートを検証します。
+- コミットメッセージ先頭は `Add: ` / `Change: ` / `Fix: ` / `Remove: ` / `Dev: ` の 5 プレフィックスで統一します。
+
+### 自動プレリリース・安定版リリース（`.github/workflows/release.yml`）
+
+- **自動プレリリース（`prime` マージ連動）**:
+  1. PR 内で `bun run release:pre -- --no-push` 等を用いて `package.json`・`src-tauri/Cargo.toml`・`src-tauri/tauri.conf.json` を `X.Y.Z-pre.N` へ更新し、`README/CHANGELOG.md` を含めてマージします。
+  2. `prime` へのマージ時に `release.yml` が未タグの `*-pre.*` バージョンを自動検知し、`verify`（`contents: read`）通過後に注釈付きタグ `vX.Y.Z-pre.N` を自動作成・push します。
+  3. そのまま同一ワークフロー実行内で単一 Draft Release 作成 → Windows（x64 NSIS）＆ Linux（x64 `.deb`/`.rpm`/AppImage）署名付き並列ビルド（`includeUpdaterJson: true`）→ アトミック公開まで完走します。
+- **安定版リリース（承認必須）**:
+  - 安定版（`vX.Y.Z`）は明示承認後に注釈付きタグを作成・push して公開します。
+- **手動再実行（`workflow_dispatch`）**:
+  - `prerelease` 入力は `auto`（既定・タグ名から自動判定）/ `true` / `false` の選択式で、既存プレリリースが誤って安定版へ昇格することを防止しています。
