@@ -362,6 +362,18 @@ export class EditorSettingsState {
   // --- Exception & Interrupt Handlers ---
 
   /**
+   * 指定インデックスの例外ステップを `$state.snapshot()` 経由で安全に複製する
+   */
+  duplicateActionStep(idx: number): void {
+    const preset = this.deps.getPreset();
+    const source = preset.actions[idx];
+    if (!source) return;
+    const plain = $state.snapshot(source);
+    preset.actions.splice(idx + 1, 0, structuredClone(plain));
+    PresetService.renumberSteps(preset.actions);
+  }
+
+  /**
    * 例外ステップの直接指定音声をファイルから登録して割り当てる
    */
   async replaceActionDirectAudio(idx: number, files: FileList): Promise<void> {

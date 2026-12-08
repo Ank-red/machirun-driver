@@ -216,10 +216,17 @@ export class WindowState {
   }
 
   /**
-   * フロントエンド画面を再読み込みする
+   * フロントエンド画面を再読み込みする（未保存の変更がある場合は確認ダイアログを表示）
+   * @param isDirty 未保存の変更がある場合は true
    */
-  reloadPage(): void {
+  reloadPage(isDirty: boolean = false): void {
     this.openMenu = null;
+    if (isDirty) {
+      const ok = window.confirm(
+        "保存されていない変更があります。破棄して画面を再読み込みしますか？",
+      );
+      if (!ok) return;
+    }
     window.location.reload();
   }
 

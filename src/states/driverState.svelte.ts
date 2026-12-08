@@ -399,6 +399,13 @@ export class DriverState {
     };
     window.addEventListener("keydown", handleKeyDown);
 
+    const handleBeforeUnload = (e: BeforeUnloadEvent): void => {
+      if (!this.isDirty) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
     UpdaterService.checkForUpdates().then((info) => {
       this.availableUpdate = info;
     });
@@ -522,6 +529,7 @@ export class DriverState {
     return () => {
       disposed = true;
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
       clearInterval(timer);
       clearInterval(streamPoll);
       unlistenKey?.();
@@ -672,6 +680,23 @@ export class DriverState {
   }
 
   /**
+   * 現在の LCD グループに合わせてスライドインデックスを安全な範囲内へクランプする
+   */
+  clampLcdSlideIndex(): void {
+    const group = this.preset.lcdGroups[this.activeLcdGroupNo];
+    const slideCount = group?.slides.length ?? 0;
+    if (slideCount === 0) {
+      this.activeLcdSlideIdx = 0;
+      return;
+    }
+    if (this.activeLcdSlideIdx < 0) {
+      this.activeLcdSlideIdx = 0;
+    } else if (this.activeLcdSlideIdx >= slideCount) {
+      this.activeLcdSlideIdx = slideCount - 1;
+    }
+  }
+
+  /**
    * Rustから受け取った生ファイル配列をプリセット一覧へ追加し、パス履歴を更新する
    */
   registerRawFiles(
@@ -679,6 +704,9 @@ export class DriverState {
     replaceActive: boolean = false,
   ): void {
     if (rawFiles.length === 0) return;
+
+    let loadedCount = 0;
+    const failedDetails: string[] = [];
 
     for (const raw of rawFiles) {
       try {
@@ -723,13 +751,24 @@ export class DriverState {
           }
           if (!this.activePresetId) this.activePresetId = id;
         }
+        loadedCount += 1;
       } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
         console.error(`プリセット読込失敗 (${raw.fileName}):`, err);
+        failedDetails.push(`${raw.fileName}: ${reason}`);
       }
     }
 
-    ArchiveService.saveRecentPaths(this.loadedPresets.map((p) => p.filePath));
-    this.resetOperationState();
+    if (loadedCount > 0) {
+      ArchiveService.saveRecentPaths(this.loadedPresets.map((p) => p.filePath));
+      this.resetOperationState();
+    }
+
+    if (failedDetails.length > 0) {
+      this.showNotice(
+        `プリセットの読み込みに失敗しました (${failedDetails.join(" / ")})`,
+      );
+    }
   }
 
   /**
@@ -744,6 +783,9 @@ export class DriverState {
     try {
       const rawFiles = await ArchiveService.openFilesNative();
       this.registerRawFiles(rawFiles, replaceActive);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      this.showNotice(`ファイルの読み込みに失敗しました: ${reason}`);
     } finally {
       this.isLoadingPresets = false;
     }
@@ -773,6 +815,9 @@ export class DriverState {
         })),
       );
       this.registerRawFiles(rawFiles, replaceActive);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      this.showNotice(`ファイルの読み込みに失敗しました: ${reason}`);
     } finally {
       this.isLoadingPresets = false;
     }
@@ -914,6 +959,7 @@ export class DriverState {
       this.activeLcdGroupNo = resolved.lcdGroupNo;
       this.activeLcdSlideIdx = 0;
     }
+    this.clampLcdSlideIndex();
     this.activeLayerIndices = resolved.layerIndices;
 
     if (shouldPlayAudio) {
@@ -1015,6 +1061,7 @@ export class DriverState {
           this.activeLcdGroupNo = nextGroupNo;
           this.activeLcdSlideIdx = 0;
         }
+        this.clampLcdSlideIndex();
       }
       this.playStepAudio(intr.playAudioSlots, intr.playAudioId);
     }

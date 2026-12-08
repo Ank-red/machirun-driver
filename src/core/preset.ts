@@ -23,6 +23,43 @@ const NATURAL_NAME_COLLATOR = new Intl.Collator("ja", {
   sensitivity: "base",
 });
 
+/** スライド表示秒数の既定値（秒） */
+export const DEFAULT_SLIDE_DURATION_SEC = 8;
+
+/**
+ * Svelte 5 `$state` Proxy を含むオブジェクトでも `DataCloneError` を起こさず安全にディープコピーする
+ * @param value 複製元のオブジェクト
+ * @returns プレーンな複製オブジェクト
+ */
+export function clonePlainObject<T>(value: T): T {
+  try {
+    return structuredClone(value);
+  } catch {
+    return JSON.parse(JSON.stringify(value)) as T;
+  }
+}
+
+/**
+ * スライド表示秒数（durationSec）の入力値を 1〜300 の整数秒へ正規化する
+ * （空欄・null・NaN・無限大・0以下の混入を防止する）
+ * @param raw 入力値
+ * @param fallback 不正値時のフォールバック秒数
+ * @returns 正規化済み秒数
+ */
+function normalizeSlideDuration(
+  raw: unknown,
+  fallback: number = DEFAULT_SLIDE_DURATION_SEC,
+): number {
+  if (raw === null || raw === undefined || raw === "") {
+    return fallback;
+  }
+  const num = Number(raw);
+  if (!Number.isFinite(num)) {
+    return fallback;
+  }
+  return Math.min(300, Math.max(1, Math.round(num)));
+}
+
 /**
  * プリセットの生成・マイグレーション・状態解決・編集操作を一元管理するサービスクラス
  */
@@ -76,6 +113,19 @@ export class PresetService {
         applyAtLastStop: false,
       },
     ];
+  }
+
+  /**
+   * スライド表示秒数（durationSec）を 1〜300 の安全な整数秒へ正規化する
+   * @param raw 入力値
+   * @param fallback 不正値時のフォールバック秒数
+   * @returns 正規化済み秒数
+   */
+  static normalizeSlideDurationSec(
+    raw: unknown,
+    fallback: number = DEFAULT_SLIDE_DURATION_SEC,
+  ): number {
+    return normalizeSlideDuration(raw, fallback);
   }
 
   /**
@@ -201,6 +251,18 @@ export class PresetService {
     for (const step of preset.actions) {
       if (!step.playAudioSlots) {
         step.playAudioSlots = [];
+      }
+    }
+
+    for (const group of Object.values(preset.lcdGroups)) {
+      if (!Array.isArray(group.slides)) {
+        group.slides = [];
+      }
+      for (const slide of group.slides) {
+        slide.durationSec = normalizeSlideDuration(slide.durationSec);
+        if (!Array.isArray(slide.visibleLayers)) {
+          slide.visibleLayers = [];
+        }
       }
     }
 
@@ -485,16 +547,37 @@ export class PresetService {
       return "";
     }
 
+    const numericIdx = Number(activeIdx);
+    if (!Number.isFinite(numericIdx)) {
+      return slot.defaultItemId || "";
+    }
+
     if (slot.linkedToCsvStop === false) {
-      return slot.items[String(activeIdx)] || slot.defaultItemId || "";
+      return slot.items[String(numericIdx)] || slot.defaultItemId || "";
     }
 
-    for (let i = activeIdx; i >= 0; i--) {
-      const candidate = slot.items[String(i)];
-      if (candidate) return candidate;
+    if (numericIdx < 0) {
+      return slot.defaultItemId || "";
     }
 
-    return slot.defaultItemId || "";
+    let bestKey = -1;
+    let bestHash = "";
+    for (const [rawKey, candidate] of Object.entries(slot.items)) {
+      if (!candidate) continue;
+      if (!/^\d+$/.test(rawKey)) continue;
+      const keyNum = Number(rawKey);
+      if (
+        Number.isSafeInteger(keyNum) &&
+        keyNum >= 0 &&
+        keyNum <= numericIdx &&
+        keyNum > bestKey
+      ) {
+        bestKey = keyNum;
+        bestHash = candidate;
+      }
+    }
+
+    return bestHash || slot.defaultItemId || "";
   }
 
   /**
@@ -588,12 +671,27 @@ export class PresetService {
     }
 
     if (slot.inheritPrevious) {
-      for (let i = stopIndex; i >= 0; i--) {
-        const candidate = slot.items[String(i)];
-        if (candidate === "__NONE__") return "";
-        if (candidate) return candidate;
+      if (!Number.isFinite(stopIndex) || stopIndex < 0) {
+        return slot.defaultItemId || "";
       }
-      return slot.defaultItemId || "";
+      let bestKey = -1;
+      let bestVal = "";
+      for (const [rawKey, candidate] of Object.entries(slot.items)) {
+        if (!candidate) continue;
+        if (!/^\d+$/.test(rawKey)) continue;
+        const keyNum = Number(rawKey);
+        if (
+          Number.isSafeInteger(keyNum) &&
+          keyNum >= 0 &&
+          keyNum <= stopIndex &&
+          keyNum > bestKey
+        ) {
+          bestKey = keyNum;
+          bestVal = candidate;
+        }
+      }
+      if (bestVal === "__NONE__") return "";
+      return bestVal || slot.defaultItemId || "";
     }
 
     const direct = slot.items[String(stopIndex)];
@@ -840,7 +938,8 @@ export class PresetService {
   }
 
   /**
-   * 画像レイヤースロットを削除し、全スライドの可視レイヤー配列からも除外する
+   * 画像レイヤースロットを削除し、全スライドの可視レイヤー配列・個別上書き (`layerOverrides`)・
+   * アクションステップのレイヤー操作 (`setLayers`) からも孤立キーを除外する
    * @param preset 対象のプリセット
    * @param slotKey 削除するスロットのキー
    */
@@ -849,6 +948,14 @@ export class PresetService {
     for (const group of Object.values(preset.lcdGroups)) {
       for (const slide of group.slides) {
         slide.visibleLayers = slide.visibleLayers.filter((k) => k !== slotKey);
+        if (slide.layerOverrides && slotKey in slide.layerOverrides) {
+          delete slide.layerOverrides[slotKey];
+        }
+      }
+    }
+    for (const step of preset.actions) {
+      if (step.setLayers && slotKey in step.setLayers) {
+        delete step.setLayers[slotKey];
       }
     }
   }
@@ -990,13 +1097,14 @@ export class PresetService {
 
   /**
    * 指定インデックスのアクションステップを複製して直後に挿入する
+   * （Svelte 5 `$state` Proxy が渡されても `DataCloneError` を起こさない）
    * @param preset 対象のプリセット
    * @param idx 複製元ステップのインデックス
    */
   static duplicateActionStep(preset: RoutePreset, idx: number): void {
     const source = preset.actions[idx];
     if (!source) return;
-    const clone: ActionStep = structuredClone(source);
+    const clone: ActionStep = clonePlainObject(source);
     preset.actions.splice(idx + 1, 0, clone);
     PresetService.renumberSteps(preset.actions);
   }

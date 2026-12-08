@@ -1,15 +1,62 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { strToU8, zipSync } from "fflate";
 import {
   ArchiveService,
   MAX_ZIP_ENTRY_COUNT,
   MAX_ZIP_ENTRY_SIZE_BYTES,
   MAX_ZIP_TOTAL_SIZE_BYTES,
+  sanitizeMchrnFileName,
   validateSafeAssetFileName,
   validateZipEntryPath,
 } from "./archive";
 
-describe("ArchiveService Zip Slip / Zip Bomb 対策", () => {
+/**
+ * 指定エントリ名の Local File Header / Central Directory Header の uncompressed size を
+ * 0 へ書き換えた偽装ヘッダ ZIP バイト列を生成する（Zip Bomb 偽装テスト用）
+ */
+function forgeUncompressedSizeZero(
+  source: Uint8Array,
+  targetEntryName: string,
+): Uint8Array {
+  const bytes = new Uint8Array(source);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const nameBytes = strToU8(targetEntryName);
+
+  let patchedLocal = 0;
+  let patchedCentral = 0;
+
+  for (let i = 0; i + 30 <= bytes.length; i++) {
+    const sig = view.getUint32(i, true);
+    // Local File Header (PK\x03\x04)
+    if (sig === 0x04034b50) {
+      const nameLen = view.getUint16(i + 26, true);
+      if (nameLen === nameBytes.length && i + 30 + nameLen <= bytes.length) {
+        const matched = nameBytes.every((b, idx) => bytes[i + 30 + idx] === b);
+        if (matched) {
+          view.setUint32(i + 22, 0, true);
+          patchedLocal += 1;
+        }
+      }
+    }
+    // Central Directory Header (PK\x01\x02)
+    if (sig === 0x02014b50 && i + 46 <= bytes.length) {
+      const nameLen = view.getUint16(i + 28, true);
+      if (nameLen === nameBytes.length && i + 46 + nameLen <= bytes.length) {
+        const matched = nameBytes.every((b, idx) => bytes[i + 46 + idx] === b);
+        if (matched) {
+          view.setUint32(i + 24, 0, true);
+          patchedCentral += 1;
+        }
+      }
+    }
+  }
+
+  expect(patchedLocal).toBe(1);
+  expect(patchedCentral).toBe(1);
+  return bytes;
+}
+
+describe("ArchiveService Zip Slip / Zip Bomb 対策・読込堅牢化", () => {
   test("既定上限値が単一 64MB / 合計 512MB / 2,000 件に設定されている", () => {
     expect(MAX_ZIP_ENTRY_SIZE_BYTES).toBe(64 * 1024 * 1024);
     expect(MAX_ZIP_TOTAL_SIZE_BYTES).toBe(512 * 1024 * 1024);
@@ -40,6 +87,16 @@ describe("ArchiveService Zip Slip / Zip Bomb 対策", () => {
     expect(validateSafeAssetFileName("sub/evil.avif")).toBe(false);
     expect(validateSafeAssetFileName("sub\\evil.avif")).toBe(false);
     expect(validateSafeAssetFileName("bad\x00.avif")).toBe(false);
+  });
+
+  test("sanitizeMchrnFileName が OS 禁止文字・制御文字・Windows 予約名を安全化する", () => {
+    expect(sanitizeMchrnFileName("町林循環線")).toBe("町林循環線.mchrn");
+    expect(sanitizeMchrnFileName('A/B\\C:D*E?F"G<H>I|J\x01')).toBe(
+      "A_B_C_D_E_F_G_H_I_J_.mchrn",
+    );
+    expect(sanitizeMchrnFileName("CON")).toBe("_CON.mchrn");
+    expect(sanitizeMchrnFileName("...   ...")).toBe("preset.mchrn");
+    expect(sanitizeMchrnFileName("line1.mchrn")).toBe("line1.mchrn");
   });
 
   test("正常な .mchrn アーカイブを安全に展開できる", () => {
@@ -80,20 +137,47 @@ describe("ArchiveService Zip Slip / Zip Bomb 対策", () => {
     );
   });
 
-  test("preset.json 内の不正なアセットファイル名を参照するアーカイブを拒否する", () => {
+  test("preset.json 内の不正なアセットファイル名を参照するアーカイブを拒否し、先行生成済み Object URL を解放する", () => {
+    const revokeSpy = spyOn(URL, "revokeObjectURL");
     const zipBytes = zipSync({
       "preset.json": strToU8(
         JSON.stringify({
           images: {
-            img1: { fileName: "../escape.avif", originalName: "x.png" },
+            img1: { fileName: "valid.avif", originalName: "ok.png" },
+            img2: { fileName: "../escape.avif", originalName: "x.png" },
           },
         }),
       ),
+      "image/valid.avif": new Uint8Array([1, 2, 3, 4]),
     });
 
-    expect(() => ArchiveService.importFromBytes(zipBytes)).toThrow(
-      "画像アセットのファイル名が不正です",
-    );
+    try {
+      expect(() => ArchiveService.importFromBytes(zipBytes)).toThrow(
+        "画像アセットのファイル名が不正です",
+      );
+      expect(revokeSpy).toHaveBeenCalled();
+    } finally {
+      revokeSpy.mockRestore();
+    }
+  });
+
+  test("preset.json が配列・null・プリミティブ・不正フィールド型の場合は拒否する", () => {
+    for (const badJson of [
+      "[]",
+      "null",
+      "123",
+      '"text"',
+      "true",
+      '{"meta": []}',
+      '{"actions": {}}',
+      '{"images": "invalid"}',
+      "{broken-json",
+    ]) {
+      const zipBytes = zipSync({
+        "preset.json": strToU8(badJson),
+      });
+      expect(() => ArchiveService.importFromBytes(zipBytes)).toThrow();
+    }
   });
 
   test("単一エントリサイズ上限 (64MB) を超える Zip Bomb を拒否する", () => {
@@ -106,6 +190,30 @@ describe("ArchiveService Zip Slip / Zip Bomb 対策", () => {
     expect(() => ArchiveService.importFromBytes(zipBytes)).toThrow(
       "エントリサイズが上限",
     );
+  });
+
+  test("ZIP ヘッダの originalSize を 0 に偽装した圧縮 Zip Bomb をストリーミング展開途中で即遮断する", () => {
+    // 256 KiB のゼロ配列を高圧縮し、ヘッダ上の展開後サイズを 0 に改ざん
+    const payload = new Uint8Array(256 * 1024);
+    const rawZip = zipSync({
+      "preset.json": strToU8("{}"),
+      "image/forged.avif": [payload, { level: 9 }],
+    });
+    const forgedZip = forgeUncompressedSizeZero(rawZip, "image/forged.avif");
+
+    expect(() =>
+      ArchiveService.importFromBytes(forgedZip, {
+        maxEntryBytes: 32 * 1024,
+        maxTotalBytes: 64 * 1024,
+      }),
+    ).toThrow("エントリサイズが上限");
+
+    expect(() =>
+      ArchiveService.importFromBytes(forgedZip, {
+        maxEntryBytes: 512 * 1024,
+        maxTotalBytes: 64 * 1024,
+      }),
+    ).toThrow("アーカイブ全体の展開サイズが上限");
   });
 
   test("エントリ数上限 (2,000 件) の境界では許可し、+1 件 (2,001 件) で拒否する", () => {
