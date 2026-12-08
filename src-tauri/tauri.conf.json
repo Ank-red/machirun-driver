@@ -64,9 +64,6 @@
         "release": "1",
         "desktopTemplate": "linux/machirun-driver.desktop"
       }
-    },
-    "android": {
-      "debugApplicationIdSuffix": ".debug"
     }
   },
   "plugins": {
