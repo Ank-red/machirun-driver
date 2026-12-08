@@ -1,39 +1,51 @@
 # Machirun Driver 固有コーディング規約
 
-本プロジェクト（バス運転手向け車載器・LCD 同期・放送配信デスクトップアプリ）に固有のディレクトリ構成と設計ルールを定めます。
+本プロジェクト（バス運転手向け車載器・LCD 同期・放送配信デスクトップアプリおよび公式ダウンロード＆使い方ページ）に固有のディレクトリ構成と設計ルールを定めます。
 
 ## 適用する共通規約
 
-共通の運用ルールおよび各技術スタックの基本原則は、以下を参照してください：
+共通の運用ルールおよび各技術スタックの基本原則は、ワークスペース並列配置の共通規約ファイルを参照してください（リポジトリルート基準・ローカル並列配置時のみ参照）：
 
-- 全プロジェクト共通規約: [`../ankred-handler-one/standards/common.md`](../ankred-handler-one/standards/common.md)
-- Svelte 5 / TypeScript / BeerCSS 規約: [`../ankred-handler-one/standards/stack-svelte-ts.md`](../ankred-handler-one/standards/stack-svelte-ts.md)
-- Rust / Tauri v2 規約: [`../ankred-handler-one/standards/stack-rust-tauri.md`](../ankred-handler-one/standards/stack-rust-tauri.md)
+- 行動・運用ルール: `../ankred-handler-one/COMMON_AGENTS.md`（ローカル並列配置時のみ参照）
+- 全プロジェクト共通規約: `../ankred-handler-one/standards/common.md`（ローカル並列配置時のみ参照）
+- Svelte 5 / TypeScript / BeerCSS 規約: `../ankred-handler-one/standards/stack-svelte-ts.md`（ローカル並列配置時のみ参照）
+- Rust / Tauri v2 規約: `../ankred-handler-one/standards/stack-rust-tauri.md`（ローカル並列配置時のみ参照）
+
+※開発手順・コマンド・リリースフローの詳細は [開発ガイド (`DEVELOPMENT.md`)](./DEVELOPMENT.md) を参照してください。
 
 ---
 
 ## 1. ディレクトリ構成と責務（Driver 固有）
 
-### 1.1 フロントエンド（`src/`：Vite SPA）
+### 1.1 フロントエンド（`src/`：Vite SPA & 独立配布サイト）
 
-- `src/core/`: ドメイン型定義（`types.ts`）および用途別サービスクラス群（`PresetService`, `TimetableService`, `ArchiveService`, `AudioPlayerService`, `LcdSyncService`, `StreamService` 等）。
-- `src/states/`: Svelte 5 Runes を用いた画面・機能別状態管理（`editorState.svelte.ts`, `driverState.svelte.ts`, `windowState.svelte.ts`, `settingsState.svelte.ts`, `infoState.svelte.ts` 等）。
-- `src/components/`: 汎用 UI パーツ（タイトルバー、ヘッダー、ドロップダウン、LCD スクリーン等）。
-- `src/views/`: 画面単位コンポーネント（車載器画面、エディタ画面、設定画面、ソフトウェア情報画面等）。
-- `src/pages/driver/`: デスクトップアプリのエントリーポイントおよびルートコンポーネント（ビルド出力先 `dist/`）。
+- `src/core/`: ドメイン型定義（`types.ts`）および用途別サービスクラス群（`PresetService`, `TimetableService`, `ArchiveService`, `AudioPlayerService`, `LcdSyncService`, `StreamService`, `MicInjectService`, `VrOverlayService`, `UpdaterService` 等）。
+- `src/states/`: Svelte 5 Runes を用いた画面・機能別状態管理（`editorState.svelte.ts`, `driverState.svelte.ts`, `windowState.svelte.ts`, `settingsState.svelte.ts`, `infoState.svelte.ts`, `vrOverlayState.svelte.ts` 等）。
+- `src/components/`: 汎用 UI パーツ（タイトルバー、ヘッダー、ドロップダウン、LCD スクリーン、マイク割り込みカード、VR オーバーレイカード等）。
+- `src/views/`: 画面単位コンポーネント（車載器画面、停留所エディタ画面、設定画面、ソフトウェア情報画面等）。
+- `src/pages/driver/`: デスクトップアプリのエントリーポイントおよびルートコンポーネント（ビルド設定 `vite.config.ts` / 出力先 `dist/`）。
+- 公式ダウンロード＆使い方ページ: 本リポジトリ自身が配信責務を持ち、`vite.site.config.ts`（`bun run build:site`）により静的サイトを `dist-site/` へ生成し、`.github/workflows/deploy-site.yml` で GitHub Pages（`https://ank-red.github.io/machirun-driver/`）へ公開する（乗客ポータル `machirun` は運行案内・マップを担当）。
 - `bunScript/`:
-  - `fetchffmpeg.ts`: OS 別 FFmpeg 静的ビルドの取得（`src-tauri/binaries/` へ配置）
+  - `fetchffmpeg.ts`: 固定リリースタグ＆ SHA-256 検証付きで OS 別 FFmpeg 静的ビルドを取得し `src-tauri/binaries/` へ配置
   - `buildMigrationManifest.ts`: 旧リポジトリ（`Ank-red/machirun`）からの移行用 `latest.json` 再署名スクリプト
 
 ### 1.2 バックエンド（`src-tauri/`）
 
-- `src/`: Tauri コマンド・配信（`stream`）・アップデータ検証（`updater`）・グローバル入力・ローカル HTTP 配信などのネイティブ処理。
+- `src/`: Tauri コマンド・配信（`stream`）・マイク割り込み放送（`mic_inject`）・VR 手首オーバーレイ（`vr_overlay`）・アップデータ検証（`updater`）・グローバル入力・ローカル HTTP 配信（`127.0.0.1:14280`）などのネイティブ処理。
 - `linux/machirun-driver.desktop`: Linux `.deb` / `.rpm` 用デスクトップエントリテンプレート。
 
 ---
 
 ## 2. プロジェクト固有ルール
 
+- **Bun ランタイム固定（`bun --bun`）**: フロントエンドの `vite`・`svelte-check` 等はすべて `bun --bun` 経由で実行し、Node.js 共存環境での設定読込差異を防ぐ。
+- **Svelte 5 `$state.snapshot()` 徹底**: `$state` Proxy をそのまま `structuredClone()` や Tauri IPC 境界へ渡すと実ブラウザで `DataCloneError` を起こすため、複製・IPC 送信・永続化前に必ず `$state.snapshot()` でプレーン値へ変換する。
 - **WASM 依存の Vite 設定**: `@jsquash/avif` および `wasm-media-encoders` は `vite.config.ts` の `optimizeDeps.exclude` を維持し、バンドル破損を防ぐ。
+- **セキュリティ境界の維持**:
+  - `.mchrn` アーカイブ展開では Zip Slip 検証とストリーミング実バイト上限検証（Zip Bomb 対策）を徹底する。
+  - ローカル HTTP サーバー（`127.0.0.1:14280`）はループバック限定・適切な `Host` 検証・過剰な CORS 開放禁止を維持する。
+  - RTMP ストリームキー等の秘匿値はエラーメッセージや平文表示で露出させない。
 - **将来予定定数の明示保持**: 拡張予定として置かれている `BroadcastChannel` 名等の定数は未使用警告対応などで安易に削除しない。
+- **非 Tauri ブラウザ検証の維持**: `window.__TAURI_INTERNALS__` 不在時にも安全なモック／フォールバックで描画できるよう維持し、UI 変更時は `chrome-devtools` MCP で実ブラウザ検収を行う。
 - **ローカル検証用ビルド**: 署名なし・NSIS のみでローカル動作確認を行う場合は `bun run tauri:build:local` を使用する（通常の開発起動は `bun tauri dev`）。
+- **ドキュメントのリンク規約**: 本リポジトリは Public（`GPL-3.0-only`）のため、`../ankred-handler-one/` 等リポジトリ外パスは Markdown リンクにせずインラインコード表記とする。

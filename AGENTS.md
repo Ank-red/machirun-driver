@@ -2,33 +2,59 @@
 
 ## 1. 共通規約の参照（作業開始前に必読）
 
-本リポジトリでは、ワークスペース先頭の共通フォルダ `ankred-handler-one`（並列パス `../ankred-handler-one/`）の以下ルールを適用する。
+本リポジトリでは、ワークスペース先頭の共通フォルダ `ankred-handler-one`（ローカル並列配置時のみ参照）の以下ルールを適用する。  
 ※個別ルールと競合する場合は、本ファイルおよび本リポジトリ内の仕様書を優先する。
 
-- 行動・運用ルール: [`../ankred-handler-one/COMMON_AGENTS.md`](../ankred-handler-one/COMMON_AGENTS.md)
-- 共通コーディング規約: [`../ankred-handler-one/standards/common.md`](../ankred-handler-one/standards/common.md)
+- 行動・運用ルール: `../ankred-handler-one/COMMON_AGENTS.md`（ローカル並列配置時のみ参照）
+- 共通コーディング規約: `../ankred-handler-one/standards/common.md`（ローカル並列配置時のみ参照）
 - 適用スタック規約:
-  - [`../ankred-handler-one/standards/stack-svelte-ts.md`](../ankred-handler-one/standards/stack-svelte-ts.md)
-  - [`../ankred-handler-one/standards/stack-rust-tauri.md`](../ankred-handler-one/standards/stack-rust-tauri.md)
+  - `../ankred-handler-one/standards/stack-svelte-ts.md`（ローカル並列配置時のみ参照）
+  - `../ankred-handler-one/standards/stack-rust-tauri.md`（ローカル並列配置時のみ参照）
 
-※単体リポジトリのみを開いており `../ankred-handler-one/` が存在しない場合は、本ファイルと [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md) に従って作業すること。
+※単体リポジトリのみを開いており `../ankred-handler-one/` が存在しない場合は、本ファイル・[`README/DEVELOPMENT.md`](./README/DEVELOPMENT.md)・[`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md) に従って作業すること。
 
 ## 2. プロジェクト概要・固有ドキュメント
 
 **Machirun Driver** は、VRChat ワールド「町林市 - ドライブ＆フライト」のバス運転手向け車載器・停留所エディタ・LCD 同期・放送配信デスクトップアプリ（Tauri v2 + Rust / Svelte 5 + Vite + TypeScript + Bun）。
 
-- 概要・開発コマンド: [`README.md`](./README.md)
+- エンドユーザー向け概要・使い方（アプリ内蔵ガイド兼用）: [`README.md`](./README.md)
+- 開発手順・ビルド・検証・リリース運用: [`README/DEVELOPMENT.md`](./README/DEVELOPMENT.md)
 - 固有コーディング規約: [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md)
 
 ## 3. リポジトリ固有の境界制約
 
-- **乗客向けポータルとの分離**: 乗客向け運行案内・マップ・配布ページ機能は別リポジトリ `machirun` へ分離済みのため、本リポジトリへ持ち込まない。
-- **FFmpeg サイドカーの扱い**: `src-tauri/binaries/` は `.gitignore` 対象とし、必要時に `bun run fetch:ffmpeg` で取得する（バイナリを Git 管理しない）。
+- **乗客向けポータルとの責務分離と公式配布ページの自前配信**:
+  - 乗客向けポータル（`machirun`）は **運行案内・マップ** を担当し、それらを本リポジトリへ持ち込まない。
+  - 一方、**`Machirun Driver` 公式ダウンロード＆使い方ページ（`dist-site/` → GitHub Pages `https://ank-red.github.io/machirun-driver/`）は本リポジトリ自身が配信責務を持つ**（ビルド設定 `vite.site.config.ts` / デプロイ `.github/workflows/deploy-site.yml`）。
+- **ドキュメント責務の分離**: ルート `README.md` はエンドユーザー向けガイド（アプリ内蔵表示兼用）とし、ビルド手順や開発環境情報は `README/DEVELOPMENT.md` および `README/CODING_STANDARDS.md` へ分離維持する。
+- **FFmpeg サイドカーの扱い**: `src-tauri/binaries/` は `.gitignore` 対象とし、バイナリを Git 管理しない。必要時に `bun run fetch:ffmpeg`（固定リリースタグ・SHA-256 検証付き）で取得する。
 - **将来予定定数の保持**: `BroadcastChannel` 名など将来使用予定として明示されている定数を勝手に削除しない。
+- **Public (`GPL-3.0-only`) 境界厳守**: 本リポジトリのコード・ビルド・CI から Private リポジトリへ依存してはならない。また公開 Markdown 内に `../ankred-handler-one/` への Markdown リンク記法（404 原因）を書かず、非リンクのインラインコード表記とする。
 
-## 4. 検証ゲート（完了報告前に必須実行）
+## 4. ブランチ・Worktree・開発運用
 
-コードを変更したら、完了報告前に以下がエラー・警告ゼロで通過することを確認する：
+- **1 変更 1 ブランチ 1 PR（`prime` 直コミット／直 push 禁止）**:
+  - 機能追加・バグ修正・セキュリティ修正・ドキュメント更新を問わず、`prime` への直接コミットおよび直接 push を禁止する。
+  - 必ず目的別の作業ブランチ（`feat/*`, `fix/*`, `sec/*`, `docs/*`）を切り、全検証ゲート通過後に Pull Request（`--base prime`）を発行する。
+- **`.worktrees/` による並列作業分離**:
+  - 単一リポジトリ内で複数ブランチを並列実装する場合は `.worktrees/<branch>`（`.gitignore` 対象）で物理ディレクトリを分離し、PR 統合後に不要な Worktree を整理する。
+- **Bun ランタイム固定（`bun --bun`）**:
+  - Node.js が共存する CI / 開発環境での実行差異を防ぐため、`vite` / `svelte-check` 等のフロントエンドスクリプトは `bun --bun` 経由で実行する。
 
-- フロントエンド: `bun run check`（CI 同等検証: `bun run check:ci`）
-- バックエンド（`src-tauri/`）: `cargo fmt --check` / `cargo clippy -- -D warnings` / `cargo test --lib`
+## 5. 検証ゲート（完了報告前に必須実行）
+
+コード・ワークフロー・UI・ドキュメントを変更したら、完了報告前に以下がエラー・警告ゼロで通過することを確認する：
+
+- **フロントエンド & 独立公式配布サイト**:
+  - `bun run check`（CI 同等検証: `bun run check:ci`）
+  - `bun test`
+  - `bun run build`
+  - `bun run build:site`
+- **バックエンド（`src-tauri/`）**:
+  - `bun run fetch:ffmpeg`（未配置時）
+  - `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`
+  - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`
+  - `cargo test --manifest-path src-tauri/Cargo.toml --lib`
+- **UI 変更時の実ブラウザ検証（`chrome-devtools` MCP 必須ゲート）**:
+  - Svelte / CSS 等の UI（デスクトップ本体または公式配布サイト）を変更した場合は、`bun run dev` / `bun run preview` / `bun run preview:site` を起動し、**`chrome-devtools` MCP（`bunx` 構成・ポート競合回避のため直列実行）** で PC 幅（`1280×800`）・モバイル幅（`390×844`）の実描画崩れ有無・ライト／ダークテーマ切替・コンソールエラー 0 件を実測確認すること。
+  - `window.__TAURI_INTERNALS__` 不在時の安全なブラウザモックフォールバックを維持し、検証完了後は起動したサーバープロセスを必ず終了させること。
