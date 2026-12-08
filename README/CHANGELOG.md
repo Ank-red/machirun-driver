@@ -1,5 +1,22 @@
 # 更新履歴
 
+## [1.3.2-pre.5] - 2026-12-08
+
+### ✨ 追加
+
+- 独立公式ダウンロードおよび運転手向け使い方ガイド静的サイトを構築 ([`081c32e`](https://github.com/Ank-red/machirun-driver/commit/081c32e))
+
+### 🛠️ 変更・改善
+
+- toolkit-vr v1.0.0-pre.5へ追従し自動退避・診断・タッチ設定をUIへ露出 ([`aecb793`](https://github.com/Ank-red/machirun-driver/commit/aecb793))
+- FFmpeg取得を固定タグとSHA-256検証必須へ移行しビルドスクリプトと設定を整理 ([`36f56e9`](https://github.com/Ank-red/machirun-driver/commit/36f56e9))
+
+### 🐛 修正
+
+- A11y警告ゼロ化・Dropdownキー競合防止・狭幅表示改善・内蔵使い方ガイドを追加 ([`bce93c5`](https://github.com/Ank-red/machirun-driver/commit/bce93c5))
+- ローカルHTTP保護・RTMP秘匿・ブロッキングI/O回避・巨大activeIdx対策を実装 ([`cc9edd3`](https://github.com/Ank-red/machirun-driver/commit/cc9edd3))
+- mchrn展開のストリーミングZip Bomb遮断・読込堅牢化・Proxy安全複製・整合性修正を実施 ([`a15e06e`](https://github.com/Ank-red/machirun-driver/commit/a15e06e))
+
 ## [1.3.2-pre.4] - 2026-12-08
 
 ### ✨ 追加
