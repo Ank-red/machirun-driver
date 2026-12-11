@@ -1,0 +1,21 @@
+use crate::error::AppResult;
+use crate::services::updater::{self, UpdateCheckInfo, UpdateInstallResult};
+use tauri::AppHandle;
+
+/// 指定エンドポイントで更新を確認する
+#[tauri::command]
+pub(crate) async fn check_update_with_endpoint(
+    app: AppHandle,
+    endpoint: String,
+) -> AppResult<UpdateCheckInfo> {
+    Ok(updater::check_update_with_endpoint(app, endpoint).await?)
+}
+
+/// 指定エンドポイントの更新をダウンロードして適用する
+#[tauri::command]
+pub(crate) async fn install_update_with_endpoint(
+    app: AppHandle,
+    endpoint: String,
+) -> AppResult<UpdateInstallResult> {
+    Ok(updater::install_update_with_endpoint(app, endpoint).await?)
+}

@@ -3,7 +3,7 @@ use super::pipewire_parse::{
     select_target_node,
 };
 use super::{MicInjectDeviceOption, MicInjectStartConfig, MicInjectStatus, broadcast_volume};
-use crate::stream::{AUDIO_CHUNK_MS, AUDIO_CHUNK_SAMPLES, resolve_ffmpeg_path};
+use crate::services::stream::{AUDIO_CHUNK_MS, AUDIO_CHUNK_SAMPLES, resolve_ffmpeg_path};
 use lazy_static::lazy_static;
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};

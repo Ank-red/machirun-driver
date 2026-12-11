@@ -7,7 +7,7 @@ mod linux;
 #[cfg(target_os = "windows")]
 mod windows;
 
-use crate::stream::AUDIO_SAMPLE_RATE;
+use crate::services::stream::AUDIO_SAMPLE_RATE;
 use serde::{Deserialize, Serialize};
 use std::f32::consts::PI;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -231,13 +231,12 @@ pub fn stop_internal() -> MicInjectStatus {
 fn unsupported_status() -> MicInjectStatus {
     MicInjectStatus {
         platform: "unsupported".to_string(),
-        ffmpeg_available: crate::stream::resolve_ffmpeg_path().is_some(),
+        ffmpeg_available: crate::services::stream::resolve_ffmpeg_path().is_some(),
         ..Default::default()
     }
 }
 
-/// 現在のマイク割り込みステータスを取得する Tauri コマンド
-#[tauri::command]
+/// 現在のマイク割り込みステータスを取得する
 pub fn get_mic_inject_status() -> MicInjectStatus {
     #[cfg(target_os = "linux")]
     {
@@ -253,8 +252,7 @@ pub fn get_mic_inject_status() -> MicInjectStatus {
     }
 }
 
-/// OS に応じた選択肢（Windows: 物理マイク / Linux: PipeWire 入力ノード）一覧を取得する Tauri コマンド
-#[tauri::command]
+/// OS に応じた選択肢（Windows: 物理マイク / Linux: PipeWire 入力ノード）一覧を取得する
 pub fn list_mic_inject_targets() -> Vec<MicInjectDeviceOption> {
     #[cfg(target_os = "linux")]
     {
@@ -270,8 +268,7 @@ pub fn list_mic_inject_targets() -> Vec<MicInjectDeviceOption> {
     }
 }
 
-/// マイク割り込み放送を開始する Tauri コマンド
-#[tauri::command]
+/// マイク割り込み放送を開始する
 pub fn start_mic_inject(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
     store_volumes(config.broadcast_volume, config.mic_volume);
     store_ducking_mode(&config.ducking_mode);
@@ -291,14 +288,12 @@ pub fn start_mic_inject(config: MicInjectStartConfig) -> Result<MicInjectStatus,
     }
 }
 
-/// マイク割り込み放送を停止する Tauri コマンド
-#[tauri::command]
+/// マイク割り込み放送を停止する
 pub fn stop_mic_inject() -> MicInjectStatus {
     stop_internal()
 }
 
-/// 放送音量・マイク音量およびダッキング設定をリアルタイム更新する Tauri コマンド
-#[tauri::command]
+/// 放送音量・マイク音量およびダッキング設定をリアルタイム更新する
 pub fn set_mic_inject_volumes(
     broadcast_volume: f32,
     mic_volume: f32,
@@ -310,8 +305,7 @@ pub fn set_mic_inject_volumes(
     }
 }
 
-/// 動作確認用のテストチャイム音をマイク割り込みへ流し込む Tauri コマンド
-#[tauri::command]
+/// 動作確認用のテストチャイム音をマイク割り込みへ流し込む
 pub fn play_mic_inject_test_tone() -> Result<(), String> {
     if !is_active() {
         return Err("マイク割り込み放送が有効になっていません。".to_string());
@@ -321,10 +315,9 @@ pub fn play_mic_inject_test_tone() -> Result<(), String> {
     Ok(())
 }
 
-/// マイク割り込みで再生中の放送音声キューを停止・クリアする Tauri コマンド
-#[tauri::command]
+/// マイク割り込みで再生中の放送音声キューを停止・クリアする
 pub fn clear_mic_inject_audio() {
-    crate::invalidate_audio_dispatch();
+    crate::services::lcd_sync::invalidate_audio_dispatch();
     clear_pcm_queue();
 }
 

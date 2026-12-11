@@ -20,7 +20,7 @@ export default defineConfig(() => {
   });
 
   return {
-    root: resolve(import.meta.dirname, "src/pages/driver"),
+    root: import.meta.dirname,
     publicDir: resolve(import.meta.dirname, "public"),
     define: createAppDefines({
       packageJson,
@@ -64,7 +64,7 @@ export default defineConfig(() => {
       outDir: resolve(import.meta.dirname, "dist"),
       emptyOutDir: true,
       rollupOptions: {
-        input: resolve(import.meta.dirname, "src/pages/driver/index.html"),
+        input: resolve(import.meta.dirname, "index.html"),
         output: {
           entryFileNames: "assets/[name].[hash].js",
           chunkFileNames: "assets/[name].[hash].js",

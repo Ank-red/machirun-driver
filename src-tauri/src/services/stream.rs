@@ -1,4 +1,5 @@
-use crate::{ASSET_REVISION, AUDIO_BLOBS_CACHE, IMAGE_BLOBS_CACHE, LCD_STATE, LcdServerState};
+use super::lcd_sync::{ASSET_REVISION, AUDIO_BLOBS_CACHE, IMAGE_BLOBS_CACHE, LCD_STATE};
+use crate::models::lcd::LcdServerState;
 use lazy_static::lazy_static;
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
