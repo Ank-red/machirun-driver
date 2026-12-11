@@ -528,13 +528,3 @@ export interface DriverVrPanelState {
   loadedPresetCount: number;
   inDriverView: boolean;
 }
-
-/** Rust 側 OBS 向けローカル HTTP サーバーの稼働状態 */
-export interface LcdHttpServerStatus {
-  /** サーバーが正常にバインドされ待ち受け中かどうか */
-  isRunning: boolean;
-  /** バインド先アドレス */
-  bindAddress: string;
-  /** バインド失敗時のエラーメッセージ（正常時は null） */
-  lastError: string | null;
-}

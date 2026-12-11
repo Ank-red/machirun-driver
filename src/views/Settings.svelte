@@ -9,7 +9,6 @@
   import { StreamService } from "../core/stream";
   import type {
     CoexistenceMode,
-    LcdHttpServerStatus,
     MicInjectDeviceOption,
     MicInjectSettings,
     MicInjectStatus,
@@ -36,11 +35,6 @@
       ffmpegAvailable: false,
     },
     isTogglingStream = false,
-    lcdServerStatus = {
-      isRunning: true,
-      bindAddress: "127.0.0.1:14280",
-      lastError: null,
-    },
     micInjectSettings = $bindable<MicInjectSettings>(
       MicInjectService.loadSettings(),
     ),
@@ -87,7 +81,6 @@
     streamSettings?: StreamSettings;
     streamStatus?: StreamStatus;
     isTogglingStream?: boolean;
-    lcdServerStatus?: LcdHttpServerStatus;
     micInjectSettings?: MicInjectSettings;
     micInjectStatus?: MicInjectStatus;
     micInjectTargets?: MicInjectDeviceOption[];
@@ -296,9 +289,7 @@
     </div>
 
     <details class="section-body stream-details fill round">
-      <summary class="release-summary small-text bold">
-        配信詳細設定・OBS ブラウザソース URL
-      </summary>
+      <summary class="release-summary small-text bold"> 配信詳細設定 </summary>
 
       <div class="release-body">
         <div class="row wrap compact-row">
@@ -369,36 +360,6 @@
           >
             <i>autorenew</i>
             <span>キー再生成</span>
-          </button>
-        </div>
-
-        <hr class="small-divider" />
-
-        <div class="small-text muted">
-          OBS Studio ブラウザソース用 URL（従来方式）:
-        </div>
-        {#if lcdServerStatus.lastError}
-          <div class="row compact-row fill round small-padding error-text">
-            <i>warning</i>
-            <span class="small-text max">{lcdServerStatus.lastError}</span>
-          </div>
-        {/if}
-        <div class="row wrap compact-row">
-          <code class="url-box surface-container round max truncate">
-            {settingsState.obsUrl}
-          </code>
-          <button
-            type="button"
-            class="border small action-btn"
-            onclick={async () => {
-              const ok = await settingsState.copyObsUrl();
-              if (!ok) onnotice?.("クリップボードへのコピーに失敗しました");
-            }}
-          >
-            <i>{settingsState.obsUrlCopied ? "check" : "content_copy"}</i>
-            <span
-              >{settingsState.obsUrlCopied ? "コピー完了" : "URLをコピー"}</span
-            >
           </button>
         </div>
       </div>
@@ -522,11 +483,6 @@
     margin: 0 auto;
     max-inline-size: 64rem;
     padding-bottom: 2.5rem;
-  }
-
-  .small-divider {
-    margin: 0.25rem 0;
-    opacity: 0.22;
   }
 
   .status-panel {

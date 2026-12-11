@@ -31,7 +31,7 @@
 
 ### 1.2 バックエンド（`src-tauri/`）
 
-- `src/`: Tauri コマンド・配信（`stream`）・マイク割り込み放送（`mic_inject`）・VR 手首オーバーレイ（`vr_overlay`）・アップデータ検証（`updater`）・グローバル入力・ローカル HTTP 配信（`127.0.0.1:14280`）などのネイティブ処理。
+- `src/`: Tauri コマンド・配信（`stream`）・マイク割り込み放送（`mic_inject`）・VR 手首オーバーレイ（`vr_overlay`）・アップデータ検証（`updater`）・グローバル入力などのネイティブ処理。
 - `linux/machirun-driver.desktop`: Linux `.deb` / `.rpm` 用デスクトップエントリテンプレート。
 
 ---
@@ -43,7 +43,7 @@
 - **WASM 依存の Vite 設定**: `@jsquash/avif` および `wasm-media-encoders` は `vite.config.ts` の `optimizeDeps.exclude` を維持し、バンドル破損を防ぐ。
 - **セキュリティ境界の維持**:
   - `.mchrn` アーカイブ展開では Zip Slip 検証とストリーミング実バイト上限検証（Zip Bomb 対策）を徹底する。
-  - ローカル HTTP サーバー（`127.0.0.1:14280`）はループバック限定・適切な `Host` 検証・過剰な CORS 開放禁止を維持する。
+  - ローカル HTTP サーバー等の待ち受けポートを開かない（LCD 映像・放送音声の外部出力は FFmpeg による RTMP 直接配信とマイク割り込み放送に限る）。
   - RTMP ストリームキー等の秘匿値はエラーメッセージや平文表示で露出させない。
 - **将来予定定数の明示保持**: 拡張予定として置かれている `BroadcastChannel` 名等の定数は未使用警告対応などで安易に削除しない。
 - **非 Tauri ブラウザ検証の維持**: `window.__TAURI_INTERNALS__` 不在時にも安全なモック／フォールバックで描画できるよう維持し、UI 変更時は `chrome-devtools` MCP で実ブラウザ検収を行う。

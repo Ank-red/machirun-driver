@@ -61,7 +61,7 @@ export class AudioPlayerService {
    * @param stopIndex 現在の停留所インデックス
    * @param playAudioSlots チェックされた音声スロットキーの配列
    * @param directAudioId 直接指定の音声IDまたは "group:番号"
-   * @returns 解決された先頭音声ファイル名（OBS同期トリガー用）
+   * @returns 解決された先頭音声ファイル名（配信・マイク割り込みの同期トリガー用）
    */
   playStepAudios(
     preset: RoutePreset,

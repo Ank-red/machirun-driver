@@ -1,13 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { clonePlainObject } from "./preset";
-import type { LcdHttpServerStatus, LcdSyncPayload } from "./types";
+import type { LcdSyncPayload } from "./types";
 
 /** Tauriデスクトップ環境で動作しているかどうかの判定フラグ（Header.svelte共用） */
 export const IS_TAURI =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-
-/** OBS 向けローカル HTTP サーバー稼働状態通知イベント名 */
-export const EVENT_LCD_SERVER_STATUS = "machirun://lcd-server-status";
 
 /** ブラウザ間・PassengerApp連携用のBroadcastChannel名（将来拡張用） */
 export const LCD_BROADCAST_CHANNEL_NAME = "machirun_lcd_sync";
@@ -19,7 +16,7 @@ export const lcdChannel =
     : null;
 
 /**
- * Rust側ローカルHTTPサーバー（OBSブラウザソース配信用）との同期を担うサービスクラス
+ * Rust 側（RTMP 配信・マイク割り込み放送・VR 手首パネル）への LCD 状態と素材の同期を担うサービスクラス
  */
 export class LcdSyncService {
   /**
@@ -63,7 +60,7 @@ export class LcdSyncService {
   }
 
   /**
-   * 現在のプリセット構造とLCD表示状態をRust側のローカルHTTPサーバーへ同期する
+   * 現在のプリセット構造とLCD表示状態をRust側へ同期する
    * @param payload 同期するLCD状態ペイロード
    */
   static async syncState(payload: LcdSyncPayload): Promise<void> {
@@ -81,28 +78,6 @@ export class LcdSyncService {
       });
     } catch (err) {
       console.error("Failed to sync LCD state:", err);
-    }
-  }
-
-  /**
-   * OBS向けローカルHTTPサーバー（127.0.0.1:14280）の起動状態を取得する
-   */
-  static async getServerStatus(): Promise<LcdHttpServerStatus> {
-    if (!IS_TAURI) {
-      return {
-        isRunning: false,
-        bindAddress: "127.0.0.1:14280",
-        lastError: null,
-      };
-    }
-    try {
-      return await invoke<LcdHttpServerStatus>("get_lcd_server_status");
-    } catch (err) {
-      return {
-        isRunning: false,
-        bindAddress: "127.0.0.1:14280",
-        lastError: String(err),
-      };
     }
   }
 }
