@@ -1,7 +1,12 @@
 [Desktop Entry]
-Categories=Utility;
+Type=Application
+Name=まちるん ドライバー
+Name[en]=Machirun Driver
+GenericName=バス運転手向け車載器
+GenericName[en]=Bus Driver Console
+Comment=VRChatワールド「町林市 - ドライブ＆フライト」バス運転手向け車載器・LCD・放送配信アプリ
 Exec=machirun-driver
 Icon=machirun-driver
-Name=Machirun Driver
 Terminal=false
-Type=Application
+Categories=Utility;
+StartupWMClass=machirun-driver
