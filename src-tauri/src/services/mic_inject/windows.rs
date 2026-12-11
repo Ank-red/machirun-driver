@@ -2,7 +2,7 @@ use super::{
     MicInjectDeviceOption, MicInjectStartConfig, MicInjectStatus, broadcast_volume,
     mic_ducking_gain, mic_volume,
 };
-use crate::stream::{AUDIO_CHANNELS, AUDIO_SAMPLE_RATE, resolve_ffmpeg_path};
+use crate::services::stream::{AUDIO_CHANNELS, AUDIO_SAMPLE_RATE, resolve_ffmpeg_path};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, Sample, SampleFormat, StreamConfig};
 use lazy_static::lazy_static;

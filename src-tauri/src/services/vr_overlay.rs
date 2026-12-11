@@ -518,8 +518,7 @@ fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
     }
 }
 
-/// SteamVR / OpenVR 腕時計型オーバーレイを開始する Tauri コマンド
-#[tauri::command]
+/// SteamVR / OpenVR 腕時計型オーバーレイを開始する
 pub fn start_vr_overlay(
     app: AppHandle,
     config: VrOverlayConfigPayload,
@@ -558,8 +557,7 @@ pub fn start_vr_overlay(
     Ok(status)
 }
 
-/// 稼働中の VR オーバーレイを停止する Tauri コマンド
-#[tauri::command]
+/// 稼働中の VR オーバーレイを停止する
 pub fn stop_vr_overlay(app: AppHandle) -> Result<OverlayRuntimeStatus, String> {
     let prev = {
         let mut guard = lock_service()?;
@@ -572,8 +570,7 @@ pub fn stop_vr_overlay(app: AppHandle) -> Result<OverlayRuntimeStatus, String> {
     Ok(status)
 }
 
-/// VR オーバーレイの動作設定を更新する Tauri コマンド（稼働中は即時反映）
-#[tauri::command]
+/// VR オーバーレイの動作設定を更新する（稼働中は即時反映）
 pub fn update_vr_overlay_config(
     config: VrOverlayConfigPayload,
 ) -> Result<OverlayRuntimeStatus, String> {
@@ -590,8 +587,7 @@ pub fn update_vr_overlay_config(
     Ok(guard.status())
 }
 
-/// 車載器の最新状態を VR パネルへ同期する Tauri コマンド
-#[tauri::command]
+/// 車載器の最新状態を VR パネルへ同期する
 pub fn sync_vr_overlay_panel(panel: DriverVrPanelState) -> Result<(), String> {
     let spec = build_driver_panel(&panel);
     let mut guard = lock_service()?;
@@ -600,22 +596,19 @@ pub fn sync_vr_overlay_panel(panel: DriverVrPanelState) -> Result<(), String> {
     Ok(())
 }
 
-/// 現在の VR オーバーレイ稼働状態を取得する Tauri コマンド
-#[tauri::command]
+/// 現在の VR オーバーレイ稼働状態を取得する
 pub fn get_vr_overlay_status() -> Result<OverlayRuntimeStatus, String> {
     Ok(lock_service()?.status())
 }
 
-/// 手首パネルの現在表示を PNG Data URL としてレンダリングして返す Tauri コマンド
-#[tauri::command]
+/// 手首パネルの現在表示を PNG Data URL としてレンダリングして返す
 pub fn render_vr_overlay_preview(config: Option<VrOverlayConfigPayload>) -> Result<String, String> {
     let toolkit_override = config.map(|c| c.to_toolkit_config()).transpose()?;
     let png_bytes = lock_service()?.render_preview_png(toolkit_override)?;
     Ok(encode_png_data_url(&png_bytes))
 }
 
-/// 同一手に競合する他アプリとのアクティブタブを切り替える Tauri コマンド
-#[tauri::command]
+/// 同一手に競合する他アプリとのアクティブタブを切り替える
 pub fn switch_vr_overlay_peer(target_app_id: String) -> Result<(), String> {
     let guard = lock_service()?;
     let Some(handle) = &guard.handle else {

@@ -90,8 +90,7 @@ pub fn parse_allowed_update_url(endpoint: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-/// 指定したエンドポイントで最新アップデートの有無を確認する Tauri コマンド
-#[tauri::command]
+/// 指定したエンドポイントで最新アップデートの有無を確認する
 pub async fn check_update_with_endpoint(
     app: AppHandle,
     endpoint: String,
@@ -128,8 +127,7 @@ pub async fn check_update_with_endpoint(
     }
 }
 
-/// 指定したエンドポイントのアップデートをダウンロード・インストールし進捗イベントを送出する Tauri コマンド
-#[tauri::command]
+/// 指定したエンドポイントのアップデートをダウンロード・インストールし進捗イベントを送出する
 pub async fn install_update_with_endpoint(
     app: AppHandle,
     endpoint: String,
@@ -164,9 +162,7 @@ pub async fn install_update_with_endpoint(
     let mut last_percent: Option<u8> = None;
 
     // アップデート適用前にバックグラウンド配信・マイク割り込み・VR オーバーレイを停止しリソースロックを解放する
-    crate::stream::stop_stream_internal();
-    crate::mic_inject::stop_internal();
-    crate::vr_overlay::stop_internal();
+    super::stop_background_outputs();
 
     update
         .download_and_install(

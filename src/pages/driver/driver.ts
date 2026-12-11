@@ -5,7 +5,8 @@ import { mount } from "svelte";
 import { IS_TAURI } from "../../core/lcdSync";
 import DriverApp from "./Driver.svelte";
 
-// すでに登録されているService Workerをすべて取得して解除する
+// 旧バージョンが登録した Service Worker とそのキャッシュが残っていると古い画面が表示され続けるため、
+// 起動時にすべて解除・削除する（本アプリは Service Worker を使用しない）
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker
     .getRegistrations()
@@ -18,6 +19,12 @@ if ("serviceWorker" in navigator) {
         });
       }
     })
+    .catch(() => {});
+}
+if ("caches" in globalThis) {
+  caches
+    .keys()
+    .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
     .catch(() => {});
 }
 
