@@ -11,7 +11,7 @@ VRChat ワールド「町林市 - ドライブ＆フライト」のバス運転�
 
 インストーラ（Windows / Linux）のダウンロードや導入ガイドは、公式ダウンロード＆使い方ページから入手できます。
 
-- **公式ダウンロード＆使い方ページ**: https://ank-red.github.io/machirun-driver/
+- **公式ダウンロード＆使い方ページ**: https://machirun-driver.ank.red/
 - **GitHub Releases**: https://github.com/Ank-red/machirun-driver/releases
 - **対応 OS**: Windows（x64 NSIS インストーラ） / Linux（x64 `.deb`・`.rpm`・AppImage）
 - **自動更新**: 起動時の自動確認および「ソフトウェア情報」画面からのワンクリック更新（安定版 / Pre-release チャンネル切替対応）
@@ -50,7 +50,7 @@ VRChat ワールド「町林市 - ドライブ＆フライト」のバス運転�
 ## 初期設定と基本的な使い方
 
 1. **アプリをインストールして起動する**  
-   [公式ダウンロードページ](https://ank-red.github.io/machirun-driver/) からお使いの OS 用インストーラを入手して起動します。
+   [公式ダウンロードページ](https://machirun-driver.ank.red/) からお使いの OS 用インストーラを入手して起動します。
 2. **`.mchrn` 路線プリセットを読み込む**  
    タイトルバーの「ファイル → 追加読込 (.mchrn)」または画面中央の「追加読込 (.mchrn)」から路線ファイルを選択します。読み込んだファイル一覧は記憶され、次回起動時に自動復元されます。
 3. **出力方法を選んで準備する**

@@ -105,7 +105,7 @@ bun run context     # AI コンテキスト用 Markdown 出力
 - **ビルド設定**: `vite.site.config.ts`
 - **ビルドコマンド**: `bun run build:site`（出力先: `dist-site/`、`.gitignore` 対象）
 - **ローカル確認**: `bun run preview:site`
-- **自動デプロイ**: `.github/workflows/deploy-site.yml` により、`prime` への push・GitHub Release 公開（`release: published`）・手動実行（`workflow_dispatch`）をトリガーとして `https://ank-red.github.io/machirun-driver/`（GitHub Pages）へ自動公開されます。
+- **自動デプロイ**: `.github/workflows/deploy-site.yml` により、安定版の GitHub Release 公開（`release: published`、プレリリースは対象外）と手動実行（`workflow_dispatch`）をトリガーとして `https://machirun-driver.ank.red/`（GitHub Pages・カスタムドメイン）へ公開されます。`prime` への push では公開しません。
 
 ---
 

@@ -25,7 +25,7 @@
 
 - **乗客向けポータルとの責務分離と公式配布ページの自前配信**:
   - 乗客向けポータル（`machirun`）は **運行案内・マップ** を担当し、それらを本リポジトリへ持ち込まない。
-  - 一方、**`Machirun Driver` 公式ダウンロード＆使い方ページ（`dist-site/` → GitHub Pages `https://ank-red.github.io/machirun-driver/`）は本リポジトリ自身が配信責務を持つ**（ビルド設定 `vite.site.config.ts` / デプロイ `.github/workflows/deploy-site.yml`）。
+  - 一方、**`Machirun Driver` 公式ダウンロード＆使い方ページ（`dist-site/` → GitHub Pages `https://machirun-driver.ank.red/`）は本リポジトリ自身が配信責務を持つ**（ビルド設定 `vite.site.config.ts` / デプロイ `.github/workflows/deploy-site.yml`）。
 - **ドキュメント責務の分離**: ルート `README.md` はエンドユーザー向けガイド（アプリ内蔵表示兼用）とし、ビルド手順や開発環境情報は `README/DEVELOPMENT.md` および `README/CODING_STANDARDS.md` へ分離維持する。
 - **FFmpeg サイドカーの扱い**: `src-tauri/binaries/` は `.gitignore` 対象とし、バイナリを Git 管理しない。必要時に `bun run fetch:ffmpeg`（固定リリースタグ・SHA-256 検証付き）で取得する。
 - **将来予定定数の保持**: `BroadcastChannel` 名など将来使用予定として明示されている定数を勝手に削除しない。

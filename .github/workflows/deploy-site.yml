@@ -1,9 +1,7 @@
 name: Deploy Official Site (GitHub Pages)
 
+# 公式ダウンロードページは安定版の公開時のみ更新する（プレリリースや prime への push では更新しない）
 on:
-  push:
-    branches:
-      - prime
   release:
     types:
       - published
@@ -21,6 +19,7 @@ concurrency:
 jobs:
   build:
     name: Build Official Download Site
+    if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
