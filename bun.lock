@@ -15,7 +15,7 @@
         "wasm-media-encoders": "^0.7.0",
       },
       "devDependencies": {
-        "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.8",
+        "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#prime",
         "@sveltejs/vite-plugin-svelte": "^7.3.3",
         "@tauri-apps/api": "^2.13.0",
         "@tauri-apps/cli": "^2.13.0",
@@ -32,7 +32,7 @@
     },
   },
   "packages": {
-    "@ankred/toolkit-dev": ["@ankred/toolkit-dev@github:Ank-red/toolkit-dev#90e189d", { "bin": { "toolkit-dev": "./cli.ts", "ank-dev": "./cli.ts", "ank-release": "./tools/release.ts", "ank-context": "./tools/context.ts", "ank-release-notes": "./tools/releaseNotes.ts", "ank-changelog": "./tools/changelog.ts", "ank-update": "./tools/update.ts" } }, "Ank-red-toolkit-dev-90e189d", "sha512-T8oPQY2jagwtZPGCfRfeIb8ly9dvnHfmU627EMvVAVr9zWhx+eifqAxt2RbPgzl9pihTfT0zHytp5ToKS3NN8w=="],
+    "@ankred/toolkit-dev": ["@ankred/toolkit-dev@github:Ank-red/toolkit-dev#7b550a1", { "bin": { "toolkit-dev": "./cli.ts", "ank-dev": "./cli.ts", "ank-release": "./tools/release.ts", "ank-context": "./tools/context.ts", "ank-release-notes": "./tools/releaseNotes.ts", "ank-changelog": "./tools/changelog.ts", "ank-update": "./tools/update.ts" } }, "Ank-red-toolkit-dev-7b550a1", "sha512-qr18+761RT+Ydwu05WCc5wGw6/k5DbJqgZGAKzfJzDLNwQZa68d2ic0Ax0GWJsC+/y3nHfh3GKc1QWM6OEAqXQ=="],
 
     "@jridgewell/gen-mapping": ["@jridgewell/gen-mapping@0.3.13", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.0", "@jridgewell/trace-mapping": "^0.3.24" } }, "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA=="],
 

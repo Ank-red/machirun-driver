@@ -30,7 +30,7 @@ device_query = "2.1"
 lazy_static = "1.4"
 rfd = "0.15"
 base64 = "0.22"
-toolkit-vr = { git = "https://github.com/Ank-red/toolkit-vr.git", tag = "v1.0.0-pre.6" }
+toolkit-vr = { git = "https://github.com/Ank-red/toolkit-vr.git", branch = "prime" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 cpal = "0.18"
