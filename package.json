@@ -68,23 +68,23 @@
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "beercss": "^5.0.3",
-    "fflate": "^0.8.3",
+    "fflate": "^0.8.4",
     "material-dynamic-colors": "^1.2.0",
     "wasm-media-encoders": "^0.7.0"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.7",
+    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.8",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/cli": "^2.13.0",
     "@tsconfig/svelte": "^5.0.9",
     "@types/bun": "^1.4.5",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@typescript/native": "npm:typescript@~7.0.2",
-    "sass": "^1.108.2",
+    "sass": "^1.109.0",
     "svelte": "^5.60.2",
     "svelte-check": "^4.7.9",
     "typescript": "^6.0.3",
-    "vite": "^8.4.1"
+    "vite": "^8.4.2"
   }
 }
