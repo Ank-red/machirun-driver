@@ -775,7 +775,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -2345,7 +2345,7 @@ checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 
 [[package]]
 name = "machirun-driver"
-version = "1.3.2-pre.5"
+version = "1.4.0-pre.1"
 dependencies = [
  "base64 0.22.1",
  "cpal",
@@ -4622,7 +4622,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 [[package]]
 name = "toolkit-vr"
 version = "1.0.0-pre.6"
-source = "git+https://github.com/Ank-red/toolkit-vr.git?tag=v1.0.0-pre.6#8dc1d448cd7c4a9967d8b956485b07653f1d01e3"
+source = "git+https://github.com/Ank-red/toolkit-vr.git?branch=prime#959b9088dcea0c2c0461e61a5da7caf3aeed1f9d"
 dependencies = [
  "fontdue",
  "libloading 0.8.9",

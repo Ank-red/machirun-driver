@@ -2,7 +2,7 @@
   "name": "machirun-driver",
   "appTitle": "Machirun Driver",
   "private": true,
-  "version": "1.3.2-pre.5",
+  "version": "1.4.0-pre.1",
   "type": "module",
   "description": "VRChatワールド「町林市 - ドライブ＆フライト」バス運転手向け車載器・LCD・放送配信アプリ",
   "author": {
@@ -35,7 +35,6 @@
     "update": "ank-update",
     "fetch:ffmpeg": "bun run bunScript/fetchffmpeg.ts",
     "build:migration": "bun run bunScript/buildMigrationManifest.ts",
-    "context": "ank-context",
     "changelog": "ank-changelog",
     "release:r": "ank-release release",
     "release:patch": "ank-release patch",
@@ -55,9 +54,6 @@
         ]
       ]
     },
-    "context": {
-      "outputFile": "context_machirun-driver.md"
-    },
     "releaseNotes": {
       "intro": "Windows向けおよびLinux向けの Machirun Driver リリースファイルです。"
     }
@@ -73,7 +69,7 @@
     "wasm-media-encoders": "^0.7.0"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.8",
+    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#prime",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/cli": "^2.13.0",
