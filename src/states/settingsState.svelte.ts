@@ -9,12 +9,9 @@ const DEFAULT_THEME_COLOR_STORAGE_KEY = "machirun_driver_default_theme_color";
 const USE_PRESET_COLOR_STORAGE_KEY = "machirun_driver_use_preset_color";
 
 /**
- * 設定画面（外観・配信・OBS連携・オーディオ・VRオーバーレイ連携）の状態管理クラス
+ * 設定画面（外観・配信・オーディオ・VRオーバーレイ連携）の状態管理クラス
  */
 export class SettingsState {
-  /** OBSブラウザソースに設定するローカルサーバーURL */
-  readonly obsUrl = "http://127.0.0.1:14280/";
-
   /** アプリ全体の既定テーマカラー */
   defaultThemeColor = $state<string>(SettingsState.loadDefaultThemeColor());
 
@@ -25,9 +22,6 @@ export class SettingsState {
 
   /** VRChat視聴用URLコピー完了フラグ */
   watchUrlCopied = $state(false);
-
-  /** OBS URLのクリップボードコピー完了フラグ */
-  obsUrlCopied = $state(false);
 
   /**
    * 保存済みのアプリ既定テーマカラーを読み込む
@@ -106,22 +100,6 @@ export class SettingsState {
       this.watchUrlCopied = true;
       setTimeout(() => {
         this.watchUrlCopied = false;
-      }, 2000);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  /**
-   * OBS連携用URLをクリップボードへコピーする
-   */
-  async copyObsUrl(): Promise<boolean> {
-    try {
-      await navigator.clipboard.writeText(this.obsUrl);
-      this.obsUrlCopied = true;
-      setTimeout(() => {
-        this.obsUrlCopied = false;
       }, 2000);
       return true;
     } catch {

@@ -34,7 +34,7 @@
   /** アプリケーション状態 */
   const driver = new DriverState();
 
-  /** 設定画面状態（外観・テーマ・配信・OBS） */
+  /** 設定画面状態（外観・テーマ・配信） */
   const settings = new SettingsState();
 
   /** VR 手首オーバーレイ状態 */
@@ -448,7 +448,6 @@
       bind:streamSettings={driver.streamSettings}
       streamStatus={driver.streamStatus}
       isTogglingStream={driver.isTogglingStream}
-      lcdServerStatus={driver.lcdServerStatus}
       bind:micInjectSettings={driver.micInjectSettings}
       micInjectStatus={driver.micInjectStatus}
       micInjectTargets={driver.micInjectTargets}
