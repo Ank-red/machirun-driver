@@ -1,5 +1,19 @@
 # 更新履歴
 
+## [1.4.0-pre.1] - 2026-12-12
+
+### 🛠️ 変更・改善
+
+- Linux のアプリ一覧での表示名を日本語にし、配布ファイル名を英字に統一 ([`b8c80fe`](https://github.com/Ank-red/machirun-driver/commit/b8c80fe))
+
+### 🐛 修正
+
+- 更新後も以前の画面が表示され続けることがある問題を修正 ([`4e22af3`](https://github.com/Ank-red/machirun-driver/commit/4e22af3))
+
+### 🗑️ 削除
+
+- OBS 向けのブラウザソース連携をなくし、配信を直接配信とマイク割り込み放送に一本化 ([`b7d98e0`](https://github.com/Ank-red/machirun-driver/commit/b7d98e0))
+
 ## [1.3.2-pre.5] - 2026-12-08
 
 ### ✨ 追加
