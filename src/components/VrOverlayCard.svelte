@@ -26,7 +26,7 @@
     {
       id: "rightInnerWrist",
       label: "右手首・内側",
-      hint: "左手でタッチ操作",
+      hint: "左手で指して操作",
     },
   ];
 
@@ -129,7 +129,7 @@
 
   <p class="small-text muted description-text no-margin">
     VR
-    内で手首を覗き込んで物理タッチするだけで、次へ進む・前へ戻る・停留所スキップ・プリセット切替を操作できます。
+    内で手首を覗き込み、反対の手のコントローラで指してトリガーを引くだけで、次へ進む・前へ戻る・停留所スキップ・プリセット切替を操作できます。
   </p>
 
   {#if !isAvailable}
@@ -299,7 +299,7 @@
           <div class="max gesture-meta">
             <div class="small-text bold">腕時計チラ見ジェスチャー連動</div>
             <div class="small-text muted">
-              ON 時は手首を顔へ向けたときだけ表示・物理タッチが有効になります。
+              ON 時は手首を顔へ向けたときだけ表示・操作が有効になります。
             </div>
           </div>
           <label class="switch">
@@ -465,17 +465,17 @@
 
               <div class="field label border small no-margin">
                 <input
-                  id="driver-vr-press-min-depth-input"
+                  id="driver-vr-ray-max-distance-input"
                   type="number"
-                  min="-0.2"
-                  max="0"
-                  step="0.005"
-                  bind:value={config.touch.pressMinDepthM}
+                  min="0.05"
+                  max="3"
+                  step="0.05"
+                  bind:value={config.touch.rayMaxDistanceM}
                   disabled={isBusy}
                   onchange={() => onapplyconfig?.()}
                 />
-                <label for="driver-vr-press-min-depth-input">
-                  タッチ裏抜け下限 (m)
+                <label for="driver-vr-ray-max-distance-input">
+                  指して操作できる距離 (m)
                 </label>
               </div>
 
@@ -501,7 +501,7 @@
                 <div class="small-text bold">実機デバッグ診断モード</div>
                 <div class="small-text muted">
                   ON 時は OpenVR
-                  接続・ジェスチャー・タッチ判定の診断サマリーを記録します。
+                  接続・ジェスチャー・操作判定の診断サマリーを記録します。
                 </div>
               </div>
               <label class="switch">
