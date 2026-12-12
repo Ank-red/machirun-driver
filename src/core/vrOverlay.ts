@@ -14,6 +14,9 @@ import type {
 /** VR オーバーレイ設定を永続化する localStorage キー */
 const OVERLAY_CONFIG_STORAGE_KEY = "machirun_driver_vr_overlay_config";
 
+/** VR オーバーレイを起動時に自動で開始するか（直近のオン／オフ選択）を保持する localStorage キー */
+const OVERLAY_ENABLED_STORAGE_KEY = "machirun_driver_vr_overlay_enabled";
+
 /** VR オーバーレイのボタン押下アクションイベント名 */
 const EVENT_VR_OVERLAY_ACTION = "machirun://vr-overlay-action";
 
@@ -209,6 +212,30 @@ export class VrOverlayService {
   static saveConfig(config: VrOverlayConfig): void {
     try {
       localStorage.setItem(OVERLAY_CONFIG_STORAGE_KEY, JSON.stringify(config));
+    } catch {
+      // 保存不可環境では無視
+    }
+  }
+
+  /**
+   * VR オーバーレイを起動時に自動で開始するかを返す（未選択時は開始する）
+   * @returns 直近の選択がオン、または未選択なら true
+   */
+  static loadEnabled(): boolean {
+    try {
+      return localStorage.getItem(OVERLAY_ENABLED_STORAGE_KEY) !== "false";
+    } catch {
+      return true;
+    }
+  }
+
+  /**
+   * VR オーバーレイのオン／オフの選択を保存する
+   * @param enabled オンにした場合は true
+   */
+  static saveEnabled(enabled: boolean): void {
+    try {
+      localStorage.setItem(OVERLAY_ENABLED_STORAGE_KEY, String(enabled));
     } catch {
       // 保存不可環境では無視
     }
