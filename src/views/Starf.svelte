@@ -315,7 +315,7 @@
     gap: 0.75rem;
     grid-template-columns: minmax(7.5rem, 10rem) minmax(12rem, 1fr) minmax(
         7.5rem,
-        10rem
+        max-content
       );
   }
 
@@ -332,6 +332,11 @@
     margin: 0;
     min-width: 0;
     white-space: nowrap;
+  }
+
+  .stop-clock-card {
+    font-size: clamp(1.25rem, 2.6vw, 2rem);
+    font-variant-numeric: tabular-nums;
   }
 
   @media (max-width: 780px) {
