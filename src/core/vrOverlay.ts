@@ -8,6 +8,7 @@ import type {
   VrOverlayActionId,
   VrOverlayConfig,
   VrOverlayStatus,
+  VrTouchConfig,
 } from "./types";
 
 /** VR オーバーレイ設定を永続化する localStorage キー */
@@ -66,13 +67,10 @@ export class VrOverlayService {
         maxDistanceM: 0.85,
       },
       touch: {
-        hoverDepthM: 0.045,
-        pressDepthM: 0.012,
-        pressMinDepthM: -0.045,
-        releaseDepthM: 0.025,
+        rayMaxDistanceM: 0.6,
         debounceMs: 350,
         hapticPulseUs: 1800,
-        fingertipOffsetM: [0, 0, -0.055],
+        pointerOffsetM: [0, 0, -0.055],
       },
       fontPath: null,
       openvrDllPath: null,
@@ -128,10 +126,7 @@ export class VrOverlayService {
         ...defaults.watchGesture,
         ...(parsed.watchGesture ?? {}),
       },
-      touch: {
-        ...defaults.touch,
-        ...(parsed.touch ?? {}),
-      },
+      touch: VrOverlayService.normalizeTouch(parsed.touch, defaults.touch),
       extraExternalKeys: Array.isArray(parsed.extraExternalKeys)
         ? parsed.extraExternalKeys
         : defaults.extraExternalKeys,
@@ -153,6 +148,41 @@ export class VrOverlayService {
         parsed.diagnosticsLogPath.trim().length > 0
           ? parsed.diagnosticsLogPath.trim()
           : null,
+    };
+  }
+
+  /**
+   * 操作判定設定へ既定値を補完する
+   *
+   * 旧版の押し込み距離系項目は破棄し、旧名の指先オフセットは光線起点オフセットとして引き継ぐ。
+   * @param raw 保存済みまたは部分的な操作判定設定
+   * @param defaults 既定の操作判定設定
+   * @returns 補完済みの操作判定設定
+   */
+  static normalizeTouch(raw: unknown, defaults: VrTouchConfig): VrTouchConfig {
+    const src = (
+      raw && typeof raw === "object" ? raw : {}
+    ) as Partial<VrTouchConfig> & {
+      fingertipOffsetM?: [number, number, number];
+    };
+    const isNum = (v: unknown): v is number =>
+      typeof v === "number" && Number.isFinite(v);
+    const isVec3 = (v: unknown): v is [number, number, number] =>
+      Array.isArray(v) && v.length === 3 && v.every(isNum);
+    const offset = isVec3(src.pointerOffsetM)
+      ? src.pointerOffsetM
+      : isVec3(src.fingertipOffsetM)
+        ? src.fingertipOffsetM
+        : defaults.pointerOffsetM;
+    return {
+      rayMaxDistanceM: isNum(src.rayMaxDistanceM)
+        ? src.rayMaxDistanceM
+        : defaults.rayMaxDistanceM,
+      debounceMs: isNum(src.debounceMs) ? src.debounceMs : defaults.debounceMs,
+      hapticPulseUs: isNum(src.hapticPulseUs)
+        ? src.hapticPulseUs
+        : defaults.hapticPulseUs,
+      pointerOffsetM: [offset[0], offset[1], offset[2]],
     };
   }
 

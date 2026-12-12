@@ -394,22 +394,16 @@ export interface VrWatchGestureConfig {
   maxDistanceM: number;
 }
 
-/** 反対側コントローラ先端による物理タッチ判定パラメータ */
+/** 反対側コントローラで指してトリガーで押す操作の判定パラメータ */
 export interface VrTouchConfig {
-  /** ホバー状態に入るパネル前面距離 [m] */
-  hoverDepthM: number;
-  /** 押下イベントを発火するパネル前面距離 [m] */
-  pressDepthM: number;
-  /** 押下判定を許容するパネル裏抜け下限距離 [m]（負値、既定 -0.045） */
-  pressMinDepthM: number;
-  /** 押下ラッチを解除する離脱距離 [m] */
-  releaseDepthM: number;
+  /** コントローラ先端からパネルまでの光線が届く最大距離 [m]（既定 0.6） */
+  rayMaxDistanceM: number;
   /** 連続押下を防ぐデバウンス時間 [ms] */
   debounceMs: number;
   /** 押下時のコントローラ振動パルス時間 [us] */
   hapticPulseUs: number;
-  /** 反対側コントローラ基準の仮想指先オフセット [m] (X, Y, Z) */
-  fingertipOffsetM: [number, number, number];
+  /** 反対側コントローラ基準の光線起点オフセット [m] (X, Y, Z) */
+  pointerOffsetM: [number, number, number];
 }
 
 /** VR オーバーレイ動作設定 */
@@ -428,7 +422,7 @@ export interface VrOverlayConfig {
   customOffset: VrCustomOffset;
   /** 腕時計チラ見ジェスチャー設定 */
   watchGesture: VrWatchGestureConfig;
-  /** 物理タッチ判定設定 */
+  /** 指してトリガーで押す操作の判定設定 */
   touch: VrTouchConfig;
   /** 任意のカスタムフォントファイルパス（未指定時は同梱フォント） */
   fontPath: string | null;

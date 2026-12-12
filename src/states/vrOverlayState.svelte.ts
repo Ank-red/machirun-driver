@@ -429,12 +429,7 @@ export class VrOverlayState {
       },
       touch: {
         ...raw.touch,
-        pressMinDepthM: clampNumber(
-          raw.touch.pressMinDepthM,
-          -0.2,
-          0.0,
-          -0.045,
-        ),
+        rayMaxDistanceM: clampNumber(raw.touch.rayMaxDistanceM, 0.05, 3.0, 0.6),
       },
       openvrDllPath: dllTrimmed.length > 0 ? dllTrimmed : null,
       autoEvadeExternal: Boolean(raw.autoEvadeExternal),

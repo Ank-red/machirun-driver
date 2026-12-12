@@ -48,42 +48,31 @@ fn default_evade_sort_order_boost() -> u32 {
     200
 }
 
-/// 反対側コントローラ先端による物理タッチ判定の既定裏抜け下限距離 [m]
-fn default_press_min_depth_m() -> f32 {
-    -0.045
-}
-
-/// 反対側コントローラ先端による物理タッチ判定パラメータ（TS 側 `VrTouchConfig` と 1:1 対応）
+/// 反対側コントローラで指してトリガーで押す操作の判定パラメータ（TS 側 `VrTouchConfig` と 1:1 対応）
+///
+/// 旧版の押し込み距離系フィールド（`hoverDepthM` 等）は読み込み時に無視し、
+/// 旧名 `fingertipOffsetM` は `pointerOffsetM` として引き継ぐ。
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct VrTouchConfig {
-    /// ホバー状態に入るパネル前面距離 [m]
-    pub hover_depth_m: f32,
-    /// 押下イベントを発火するパネル前面距離 [m]
-    pub press_depth_m: f32,
-    /// 押下判定を許容するパネル裏抜け下限距離 [m]（負値、既定 `-0.045`）
-    #[serde(default = "default_press_min_depth_m")]
-    pub press_min_depth_m: f32,
-    /// 押下ラッチを解除して再押下可能にする離脱距離 [m]
-    pub release_depth_m: f32,
+    /// コントローラ先端からパネルまでの光線が届く最大距離 [m]
+    pub ray_max_distance_m: f32,
     /// 連続押下を防ぐデバウンス時間 [ms]
     pub debounce_ms: u64,
     /// 押下時のコントローラ振動パルス時間 [us]
     pub haptic_pulse_us: u16,
-    /// 反対側コントローラ基準の仮想指先オフセット [m] (X, Y, Z)
-    pub fingertip_offset_m: [f32; 3],
+    /// 反対側コントローラ基準の光線起点オフセット [m] (X, Y, Z)
+    #[serde(alias = "fingertipOffsetM")]
+    pub pointer_offset_m: [f32; 3],
 }
 
 impl Default for VrTouchConfig {
     fn default() -> Self {
         Self {
-            hover_depth_m: 0.045,
-            press_depth_m: 0.012,
-            press_min_depth_m: default_press_min_depth_m(),
-            release_depth_m: 0.025,
+            ray_max_distance_m: 0.60,
             debounce_ms: 350,
             haptic_pulse_us: 1800,
-            fingertip_offset_m: [0.0, 0.0, -0.055],
+            pointer_offset_m: [0.0, 0.0, -0.055],
         }
     }
 }
@@ -95,7 +84,7 @@ impl Default for VrTouchConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VrOverlayConfigPayload {
-    /// 物理タッチ判定設定
+    /// 指してトリガーで押す操作の判定設定
     pub touch: VrTouchConfig,
     /// 外部オーバーレイ競合検知時に左前腕へ自動退避するか（既定 `true`）
     #[serde(default = "default_auto_evade_external")]
@@ -680,8 +669,8 @@ mod tests {
     }
 
     #[test]
-    fn vr_touch_config_syncs_press_min_depth_m_with_default_fallback() {
-        // pressMinDepthM が欠落した旧 JSON でも既定値 -0.045 へフォールバックすること
+    fn vr_touch_config_accepts_legacy_depth_fields_and_new_pointer_fields() {
+        // 旧版の押し込み距離系フィールドを含む JSON でも読み込め、旧名の指先オフセットを引き継ぐこと
         let legacy_json = r#"{
             "widthM": 0.145,
             "alpha": 0.94,
@@ -720,13 +709,15 @@ mod tests {
 
         let payload: VrOverlayConfigPayload =
             serde_json::from_str(legacy_json).expect("legacy payload should deserialize");
-        assert!((payload.touch.press_min_depth_m - (-0.045)).abs() < 1e-6);
+        assert!((payload.touch.ray_max_distance_m - 0.60).abs() < 1e-6);
+        assert_eq!(payload.touch.pointer_offset_m, [0.0, 0.0, -0.055]);
         let legacy_cfg = payload
             .to_toolkit_config()
             .expect("legacy payload should convert to OverlayConfig");
-        assert!((legacy_cfg.touch.press_min_depth_m - (-0.045)).abs() < 1e-6);
+        assert!((legacy_cfg.touch.ray_max_distance_m - 0.60).abs() < 1e-6);
+        assert_eq!(legacy_cfg.touch.pointer_offset_m, [0.0, 0.0, -0.055]);
 
-        // pressMinDepthM が明示指定された場合も保持して変換できること
+        // 新しいフィールドが明示指定された場合も保持して変換できること
         let custom_json = r#"{
             "widthM": 0.15,
             "alpha": 0.9,
@@ -751,13 +742,10 @@ mod tests {
                 "maxDistanceM": 0.85
             },
             "touch": {
-                "hoverDepthM": 0.045,
-                "pressDepthM": 0.012,
-                "pressMinDepthM": -0.06,
-                "releaseDepthM": 0.025,
-                "debounceMs": 350,
-                "hapticPulseUs": 1800,
-                "fingertipOffsetM": [0.0, 0.0, -0.055]
+                "rayMaxDistanceM": 0.9,
+                "debounceMs": 400,
+                "hapticPulseUs": 1500,
+                "pointerOffsetM": [0.0, 0.01, -0.06]
             },
             "openvrDllPath": null,
             "peerDir": null,
@@ -765,11 +753,14 @@ mod tests {
         }"#;
         let custom_payload: VrOverlayConfigPayload =
             serde_json::from_str(custom_json).expect("custom payload should deserialize");
-        assert!((custom_payload.touch.press_min_depth_m - (-0.06)).abs() < 1e-6);
+        assert!((custom_payload.touch.ray_max_distance_m - 0.9).abs() < 1e-6);
         let custom_cfg = custom_payload
             .to_toolkit_config()
             .expect("custom payload should convert to OverlayConfig");
-        assert!((custom_cfg.touch.press_min_depth_m - (-0.06)).abs() < 1e-6);
+        assert!((custom_cfg.touch.ray_max_distance_m - 0.9).abs() < 1e-6);
+        assert_eq!(custom_cfg.touch.debounce_ms, 400);
+        assert_eq!(custom_cfg.touch.haptic_pulse_us, 1500);
+        assert_eq!(custom_cfg.touch.pointer_offset_m, [0.0, 0.01, -0.06]);
         assert!(custom_cfg.auto_evade_external);
         assert_eq!(custom_cfg.evade_sort_order_boost, 200);
         assert!(!custom_cfg.diagnostics_enabled);
@@ -802,13 +793,10 @@ mod tests {
                 "maxDistanceM": 0.85
             },
             "touch": {
-                "hoverDepthM": 0.045,
-                "pressDepthM": 0.012,
-                "pressMinDepthM": -0.055,
-                "releaseDepthM": 0.025,
+                "rayMaxDistanceM": 0.6,
                 "debounceMs": 350,
                 "hapticPulseUs": 1800,
-                "fingertipOffsetM": [0.0, 0.0, -0.055]
+                "pointerOffsetM": [0.0, 0.0, -0.055]
             },
             "openvrDllPath": null,
             "peerDir": null,
@@ -831,6 +819,6 @@ mod tests {
             cfg.diagnostics_log_path.as_deref(),
             Some("/tmp/vr-diag.log")
         );
-        assert!((cfg.touch.press_min_depth_m - (-0.055)).abs() < 1e-6);
+        assert!((cfg.touch.ray_max_distance_m - 0.6).abs() < 1e-6);
     }
 }
