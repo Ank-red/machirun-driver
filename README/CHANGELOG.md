@@ -1,5 +1,18 @@
 # 更新履歴
 
+## [1.4.0-pre.4] - 2026-12-13
+
+### 🛠️ 変更・改善
+
+- インストーラーの「デスクトップにショートカットを作成」を最初はオフにする ([`ac72195`](https://github.com/Ank-red/machirun-driver/commit/ac72195))
+- 画面上部のマイクボタンでマイク割り込み放送をその場でオン／オフできるようにする ([`ac0411b`](https://github.com/Ank-red/machirun-driver/commit/ac0411b))
+- VR オーバーレイを最初からオンにし、オン／オフの選択を次回の起動時にも引き継ぐ ([`8427378`](https://github.com/Ank-red/machirun-driver/commit/8427378))
+
+### 🐛 修正
+
+- プレリリース版へ自動アップデートできない問題を修正 ([`b698f64`](https://github.com/Ank-red/machirun-driver/commit/b698f64))
+- VR の手首パネルのちらつき・更新停止と、カーソルの位置が指先からずれる問題を修正 ([`fd6b706`](https://github.com/Ank-red/machirun-driver/commit/fd6b706))
+
 ## [1.4.0-pre.3] - 2026-12-13
 
 ### 🐛 修正
