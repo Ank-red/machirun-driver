@@ -212,7 +212,34 @@ export class VrOverlayState {
     } catch {
       // 初期化失敗時は停止状態のままとする
     }
+    // 直近の選択がオン（未選択を含む）なら起動時に自動で開始する
+    if (IS_TAURI && !this.status.running && VrOverlayService.loadEnabled()) {
+      await this.startOverlay(false);
+    }
     await this.handleRefreshPreview();
+  }
+
+  /**
+   * VR オーバーレイを開始する（SteamVR 未起動時は自動で接続待機する）
+   * @param announce 開始した旨を通知する場合は true
+   */
+  private async startOverlay(announce: boolean): Promise<void> {
+    if (this.isBusy) return;
+    this.isBusy = true;
+    try {
+      const snapshot = this.buildNormalizedConfigSnapshot();
+      VrOverlayService.saveConfig(snapshot);
+      this.status = await VrOverlayService.start(snapshot);
+      if (announce) {
+        this.deps.onNotice(
+          "VR オーバーレイを開始しました（SteamVR 未起動時は自動で接続待機します）",
+        );
+      }
+    } catch (err) {
+      this.deps.onNotice(`VR オーバーレイエラー: ${extractErrorMessage(err)}`);
+    } finally {
+      this.isBusy = false;
+    }
   }
 
   // --- Panel Sync ---
@@ -255,19 +282,17 @@ export class VrOverlayState {
    */
   async handleToggleRunning(): Promise<void> {
     if (!IS_TAURI || this.isBusy) return;
+    if (!this.status.running) {
+      VrOverlayService.saveEnabled(true);
+      await this.startOverlay(true);
+      await this.handleRefreshPreview();
+      return;
+    }
     this.isBusy = true;
     try {
-      if (this.status.running) {
-        this.status = await VrOverlayService.stop();
-        this.deps.onNotice("VR オーバーレイを停止しました");
-      } else {
-        const snapshot = this.buildNormalizedConfigSnapshot();
-        VrOverlayService.saveConfig(snapshot);
-        this.status = await VrOverlayService.start(snapshot);
-        this.deps.onNotice(
-          "VR オーバーレイを開始しました（SteamVR 未起動時は自動で接続待機します）",
-        );
-      }
+      VrOverlayService.saveEnabled(false);
+      this.status = await VrOverlayService.stop();
+      this.deps.onNotice("VR オーバーレイを停止しました");
       await this.handleRefreshPreview();
     } catch (err) {
       this.deps.onNotice(`VR オーバーレイエラー: ${extractErrorMessage(err)}`);
