@@ -1,5 +1,13 @@
 # 更新履歴
 
+## [1.4.0-pre.3] - 2026-12-13
+
+### 🐛 修正
+
+- VR の手首パネルがちらつく・止まる問題と、カーソルを重ねただけでボタンが押される問題を修正 ([`6cc8908`](https://github.com/Ank-red/machirun-driver/commit/6cc8908))
+- 車載器画面の現在時刻が枠の左にはみ出す問題を修正 ([`b268c62`](https://github.com/Ank-red/machirun-driver/commit/b268c62))
+- 停留所スキップ時にスキップ先の停留所の音声が流れない問題を修正 ([`83f3d58`](https://github.com/Ank-red/machirun-driver/commit/83f3d58))
+
 ## [1.4.0-pre.2] - 2026-12-12
 
 ### 🐛 修正
