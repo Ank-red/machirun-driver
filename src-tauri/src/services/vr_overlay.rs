@@ -293,7 +293,7 @@ pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec {
     };
 
     let skip_sub = if panel.can_skip_stop && !panel.next_skip_stop_name.trim().is_empty() {
-        format!("次停留所: {}（無音）", panel.next_skip_stop_name)
+        format!("次停留所: {}", panel.next_skip_stop_name)
     } else {
         "スキップ可能な次停留所なし".to_string()
     };

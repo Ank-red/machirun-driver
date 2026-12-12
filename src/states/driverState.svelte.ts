@@ -954,8 +954,8 @@ export class DriverState {
   }
 
   /**
-   * 次の停留所の先頭アクションステップへ無音ジャンプする
-   * （再生中の音声・放送を停止し、LCD と停留所表示のみ即時同期する）
+   * 次の停留所の先頭アクションステップへジャンプする
+   * （LCD と停留所表示を即時同期し、ジャンプ先ステップの音声を再生する）
    */
   skipToNextStop(): void {
     if (!this.currentTrip || !this.hasPresetActions) return;
@@ -971,7 +971,7 @@ export class DriverState {
     );
     if (targetIdx < 0) return;
 
-    this.applyStepAt(targetIdx, false);
+    this.applyStepAt(targetIdx, true);
   }
 
   /**
