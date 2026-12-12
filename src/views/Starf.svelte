@@ -143,7 +143,7 @@
             disabled={!canSkipNextStop}
             onclick={onskipstop}
             title={canSkipNextStop
-              ? `音声を鳴らさず次の停留所「${nextSkipStopName}」の先頭へ移動します`
+              ? `次の停留所「${nextSkipStopName}」の先頭へ移動し、その停留所の音声を再生します`
               : "スキップ可能な次の停留所はありません"}
           >
             <i>skip_next</i>
