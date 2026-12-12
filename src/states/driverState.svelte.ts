@@ -266,7 +266,7 @@ export class DriverState {
         return {
           buttonClass: "primary circle",
           icon: "mic",
-          tooltip: `マイク割り込み放送: 稼働中${detail} — クリックで設定を開く`,
+          tooltip: `マイク割り込み放送: 稼働中${detail} — クリックで停止`,
         };
       }
       if (s.isActive) {
@@ -274,13 +274,13 @@ export class DriverState {
           buttonClass: "secondary circle",
           icon: "mic",
           tooltip:
-            "マイク割り込み放送: 待機中（VRChat の起動待ち）— クリックで設定を開く",
+            "マイク割り込み放送: 待機中（VRChat の起動待ち）— クリックで停止",
         };
       }
       return {
         buttonClass: "border circle",
         icon: "mic_off",
-        tooltip: "マイク割り込み放送: OFF — クリックで設定を開く",
+        tooltip: "マイク割り込み放送: OFF — クリックで開始",
       };
     });
 

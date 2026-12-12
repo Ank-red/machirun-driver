@@ -326,7 +326,9 @@
     type="button"
     class={driver.micInjectHeaderBadge.buttonClass}
     aria-label={driver.micInjectHeaderBadge.tooltip}
-    onclick={() => driver.handleViewChange("settings")}
+    aria-pressed={driver.micInjectStatus.isActive}
+    disabled={driver.isTogglingMicInject}
+    onclick={() => void driver.handleToggleMicInject()}
     title={driver.micInjectHeaderBadge.tooltip}
   >
     <i>{driver.micInjectHeaderBadge.icon}</i>
