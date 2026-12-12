@@ -361,6 +361,43 @@ jobs:
     permissions:
       contents: write
     steps:
+      # tauri-action は下書きリリースへ上げると latest.json の URL を releases/latest/download/... で書く。
+      # latest はプレリリースを指さないため、公開前にこのリリースのタグを指す URL へ書き換える。
+      - name: Point updater manifest at this release's files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.create-draft.outputs.release_id }}
+          TAG_NAME: ${{ needs.verify.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${RELEASE_ID}" =~ ^[0-9]+$ ]]; then
+            echo "Invalid draft release_id: ${RELEASE_ID}" >&2
+            exit 1
+          fi
+          ASSET_ID=$(gh api "/repos/${REPOSITORY}/releases/${RELEASE_ID}/assets?per_page=100" \
+            --jq '.[] | select(.name == "latest.json") | .id' | head -n1)
+          if [[ -z "${ASSET_ID}" ]]; then
+            echo "latest.json が下書きリリースに見つかりません" >&2
+            exit 1
+          fi
+          WORK=$(mktemp -d)
+          gh api -H "Accept: application/octet-stream" \
+            "/repos/${REPOSITORY}/releases/assets/${ASSET_ID}" > "${WORK}/latest.json"
+          jq --arg from "/releases/latest/download/" --arg to "/releases/download/${TAG_NAME}/" \
+            '.platforms |= with_entries(.value.url |= sub($from; $to))' \
+            "${WORK}/latest.json" > "${WORK}/fixed.json"
+          if grep -q "/releases/latest/download/" "${WORK}/fixed.json"; then
+            echo "latest.json の URL を書き換えられませんでした" >&2
+            exit 1
+          fi
+          jq -r '.platforms[].url' "${WORK}/fixed.json"
+          gh api -X DELETE "/repos/${REPOSITORY}/releases/assets/${ASSET_ID}"
+          gh api -X POST -H "Content-Type: application/json" \
+            "https://uploads.github.com/repos/${REPOSITORY}/releases/${RELEASE_ID}/assets?name=latest.json" \
+            --input "${WORK}/fixed.json" > /dev/null
+
       - name: Publish draft release via REST API
         shell: bash
         env:
