@@ -6,7 +6,7 @@ authors = ["ANKRED"]
 license = "GPL-3.0-only"
 repository = "https://github.com/Ank-red/machirun-driver.git"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.92"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
