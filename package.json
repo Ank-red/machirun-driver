@@ -79,7 +79,7 @@
     "@typescript/native": "npm:typescript@~7.0.2",
     "sass": "^1.109.0",
     "svelte": "^5.60.2",
-    "svelte-check": "^4.7.9",
+    "svelte-check": "^4.8.0",
     "typescript": "^6.0.3",
     "vite": "^8.4.2"
   }
