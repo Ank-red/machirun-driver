@@ -13,6 +13,7 @@
     MicInjectSettings,
     MicInjectStatus,
     MountPreset,
+    PanelPlacement,
     StreamSettings,
     StreamStatus,
     VrOverlayConfig,
@@ -72,6 +73,8 @@
     ontogglevrdiagnostics,
     onapplyvroverlayconfig,
     onresetvroffset,
+    onselectvrplacement,
+    onresetvrheadlocked,
     onswitchvrpeer,
     onrefreshvrpreview,
     onnotice,
@@ -114,6 +117,8 @@
     ontogglevrdiagnostics?: (enabled: boolean) => void;
     onapplyvroverlayconfig?: () => void;
     onresetvroffset?: () => void;
+    onselectvrplacement?: (placement: PanelPlacement) => void;
+    onresetvrheadlocked?: () => void;
     onswitchvrpeer?: (appId: string) => void;
     onrefreshvrpreview?: () => void;
     onnotice?: (message: string) => void;
@@ -381,7 +386,7 @@
     onopenurl={(url) => void infoHelper.openExternalUrl(url)}
   />
 
-  <!-- 4. VR 手首オーバーレイカード -->
+  <!-- 4. VR オーバーレイカード -->
   <VrOverlayCard
     bind:config={vrOverlayConfig}
     bind:openvrDllPathInput={vrOpenvrDllPathInput}
@@ -403,6 +408,8 @@
     ontogglediagnostics={ontogglevrdiagnostics}
     onapplyconfig={onapplyvroverlayconfig}
     onresetoffset={onresetvroffset}
+    onselectplacement={onselectvrplacement}
+    onresetheadlocked={onresetvrheadlocked}
     onswitchpeer={onswitchvrpeer}
     onrefreshpreview={onrefreshvrpreview}
   />

@@ -360,6 +360,44 @@ export type MountPreset =
 /** 同一手に複数対応アプリが起動した際の競合調停モード */
 export type CoexistenceMode = "exclusiveTab" | "stackedOffset";
 
+/** パネルを置く場所（手首 / 視界に固定） */
+export type PanelPlacement = "wrist" | "headLocked";
+
+/** 視界固定時にボタン群を置く側 */
+export type ScreenSide = "left" | "right";
+
+/** 視界固定時に情報欄を置く位置 */
+export type HudInfoPosition = "above" | "below" | "oppositeSide" | "hidden";
+
+/** 視界固定時にボタンを指して押す手 */
+export type PointerHand = "either" | "left" | "right";
+
+/** 視界固定時の置き方と見た目の設定 */
+export interface VrHeadLockedConfig {
+  /** ボタン群を置く側 */
+  side: ScreenSide;
+  /** 情報欄を置く位置 */
+  infoPosition: HudInfoPosition;
+  /** 正面からボタン群側へ振る角度 [deg]（0〜60） */
+  horizontalAngleDeg: number;
+  /** 正面からの上下角度 [deg]（上が正、-45〜45） */
+  verticalAngleDeg: number;
+  /** 目からパネルまでの距離 [m]（0.3〜3.0） */
+  distanceM: number;
+  /** ボタン群の横幅 [m] */
+  buttonsWidthM: number;
+  /** 情報欄の横幅 [m] */
+  infoWidthM: number;
+  /** カーソルが合っていないボタンの不透明度（0.1〜1.0） */
+  idleAlpha: number;
+  /** 情報欄の不透明度（0.1〜1.0） */
+  infoAlpha: number;
+  /** ボタンを押せる手 */
+  pointerHand: PointerHand;
+  /** 光線がボタン群へ届く最大距離 [m]（0.3〜3.0） */
+  rayMaxDistanceM: number;
+}
+
 /** マウント位置・角度の微調整オフセット */
 export interface VrCustomOffset {
   /** パネルローカル X オフセット [m] */
@@ -440,6 +478,10 @@ export interface VrOverlayConfig {
   diagnosticsEnabled: boolean;
   /** 実機デバッグ診断ログの出力先ファイルパス（未指定時は null） */
   diagnosticsLogPath: string | null;
+  /** パネルを置く場所（既定は手首） */
+  placement: PanelPlacement;
+  /** 視界固定時の置き方と見た目の設定 */
+  headLocked: VrHeadLockedConfig;
 }
 
 /** 共有レジストリ上で検出された同一手の対応ピア情報 */
@@ -521,4 +563,10 @@ export interface DriverVrPanelState {
   isMicConnected: boolean;
   loadedPresetCount: number;
   inDriverView: boolean;
+  /** 現在の停留所の到着予定時刻（ダイヤ記載どおり、無い場合は空文字） */
+  scheduledArrival: string;
+  /** 現在の停留所の発車予定時刻（ダイヤ記載どおり、無い場合は空文字） */
+  scheduledDeparture: string;
+  /** 現在時刻（HH:MM） */
+  currentTime: string;
 }
