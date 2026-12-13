@@ -4,7 +4,12 @@ import { IS_TAURI } from "./lcdSync";
 import type {
   CoexistenceMode,
   DriverVrPanelState,
+  HudInfoPosition,
   MountPreset,
+  PanelPlacement,
+  PointerHand,
+  ScreenSide,
+  VrHeadLockedConfig,
   VrOverlayActionId,
   VrOverlayConfig,
   VrOverlayStatus,
@@ -38,7 +43,7 @@ const VALID_ACTIONS = new Set<string>([
 ]);
 
 /**
- * SteamVR / OpenVR 腕時計型オーバーレイの Tauri 通信・設定永続化を担うサービスクラス
+ * SteamVR / OpenVR オーバーレイ（手首・視界固定）の Tauri 通信・設定永続化を担うサービスクラス
  */
 export class VrOverlayService {
   /**
@@ -83,6 +88,75 @@ export class VrOverlayService {
       evadeSortOrderBoost: 200,
       diagnosticsEnabled: false,
       diagnosticsLogPath: null,
+      placement: "wrist",
+      headLocked: VrOverlayService.defaultHeadLocked(),
+    };
+  }
+
+  /**
+   * 視界固定時の既定設定を生成する（toolkit-vr の既定値と同じ）
+   * @returns 視界固定時の既定設定
+   */
+  static defaultHeadLocked(): VrHeadLockedConfig {
+    return {
+      side: "right",
+      infoPosition: "above",
+      horizontalAngleDeg: 24,
+      verticalAngleDeg: -10,
+      distanceM: 0.9,
+      buttonsWidthM: 0.2,
+      infoWidthM: 0.2,
+      idleAlpha: 0.45,
+      infoAlpha: 0.85,
+      pointerHand: "either",
+      rayMaxDistanceM: 2.5,
+    };
+  }
+
+  /**
+   * 視界固定時の設定へ既定値を補完し、範囲外の値を丸める
+   * @param raw 保存済みまたは部分的な視界固定設定
+   * @returns 補完済みの視界固定設定
+   */
+  static normalizeHeadLocked(raw: unknown): VrHeadLockedConfig {
+    const d = VrOverlayService.defaultHeadLocked();
+    const src = (
+      raw && typeof raw === "object" ? raw : {}
+    ) as Partial<VrHeadLockedConfig>;
+    const num = (v: unknown, min: number, max: number, fallback: number) =>
+      typeof v === "number" && Number.isFinite(v)
+        ? Math.min(max, Math.max(min, v))
+        : fallback;
+    const pick = <T extends string>(
+      v: unknown,
+      allowed: readonly T[],
+      fallback: T,
+    ): T => (allowed.includes(v as T) ? (v as T) : fallback);
+    return {
+      side: pick<ScreenSide>(src.side, ["left", "right"], d.side),
+      infoPosition: pick<HudInfoPosition>(
+        src.infoPosition,
+        ["above", "below", "oppositeSide", "hidden"],
+        d.infoPosition,
+      ),
+      horizontalAngleDeg: num(
+        src.horizontalAngleDeg,
+        0,
+        60,
+        d.horizontalAngleDeg,
+      ),
+      verticalAngleDeg: num(src.verticalAngleDeg, -45, 45, d.verticalAngleDeg),
+      distanceM: num(src.distanceM, 0.3, 3, d.distanceM),
+      buttonsWidthM: num(src.buttonsWidthM, 0.05, 1, d.buttonsWidthM),
+      infoWidthM: num(src.infoWidthM, 0.05, 1, d.infoWidthM),
+      idleAlpha: num(src.idleAlpha, 0.1, 1, d.idleAlpha),
+      infoAlpha: num(src.infoAlpha, 0.1, 1, d.infoAlpha),
+      pointerHand: pick<PointerHand>(
+        src.pointerHand,
+        ["either", "left", "right"],
+        d.pointerHand,
+      ),
+      rayMaxDistanceM: num(src.rayMaxDistanceM, 0.3, 3, d.rayMaxDistanceM),
     };
   }
 
@@ -151,6 +225,8 @@ export class VrOverlayService {
         parsed.diagnosticsLogPath.trim().length > 0
           ? parsed.diagnosticsLogPath.trim()
           : null,
+      placement: parsed.placement === "headLocked" ? "headLocked" : "wrist",
+      headLocked: VrOverlayService.normalizeHeadLocked(parsed.headLocked),
     };
   }
 
@@ -398,6 +474,15 @@ export class VrOverlayService {
       case "rightInnerWrist":
         return "右手首・内側";
     }
+  }
+
+  /**
+   * パネルの置き場所の日本語表示ラベルを返す
+   * @param placement 置き場所
+   * @returns 表示ラベル
+   */
+  static placementLabel(placement: PanelPlacement): string {
+    return placement === "headLocked" ? "視界に固定" : "手首";
   }
 
   /**

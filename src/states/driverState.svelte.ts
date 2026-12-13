@@ -203,6 +203,9 @@ export class DriverState {
   /** Rust 側 VR 手首パネル描画へ同期するための状態スナップショット */
   readonly vrPanelState: DriverVrPanelState;
 
+  /** VR パネルへ渡す現在時刻（HH:MM、分が変わったときだけ更新される） */
+  readonly currentClockLabel: string;
+
   constructor() {
     this.activeItem = $derived(
       this.loadedPresets.find((p) => p.id === this.activePresetId) ??
@@ -324,6 +327,10 @@ export class DriverState {
         this.loadedPresets.length > 1,
     );
 
+    this.currentClockLabel = $derived(
+      `${String(this.now.getHours()).padStart(2, "0")}:${String(this.now.getMinutes()).padStart(2, "0")}`,
+    );
+
     this.vrPanelState = $derived.by((): DriverVrPanelState => {
       const totalActions = this.effectiveActions.length;
       const totalStops = this.currentTrip?.stops.length ?? 0;
@@ -358,6 +365,9 @@ export class DriverState {
         isMicConnected: this.micInjectStatus.isConnected,
         loadedPresetCount: this.loadedPresets.length,
         inDriverView: this.currentView === "driver",
+        scheduledArrival: this.currentStop?.arrival ?? "",
+        scheduledDeparture: this.currentStop?.departure ?? "",
+        currentTime: this.currentClockLabel,
       };
     });
   }

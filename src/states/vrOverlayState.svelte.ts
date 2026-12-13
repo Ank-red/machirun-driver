@@ -4,6 +4,7 @@ import type {
   CoexistenceMode,
   DriverVrPanelState,
   MountPreset,
+  PanelPlacement,
   VrOverlayActionId,
   VrOverlayConfig,
   VrOverlayStatus,
@@ -103,21 +104,20 @@ export class VrOverlayState {
         return {
           buttonClass: "primary circle",
           icon: "vrpano",
-          tooltip: `VR 手首オーバーレイ: ${this.status.visible ? "VR 表示中" : "接続中（チラ見待ち）"} — クリックで設定を開く`,
+          tooltip: `VR オーバーレイ: ${this.status.visible ? "VR 表示中" : "接続中（チラ見待ち）"} — クリックで設定を開く`,
         };
       }
       if (this.status.running) {
         return {
           buttonClass: "secondary circle",
           icon: "vrpano",
-          tooltip:
-            "VR 手首オーバーレイ: SteamVR 接続待ち — クリックで設定を開く",
+          tooltip: "VR オーバーレイ: SteamVR 接続待ち — クリックで設定を開く",
         };
       }
       return {
         buttonClass: "border circle",
         icon: "vrpano",
-        tooltip: "VR 手首オーバーレイ: OFF — クリックで設定を開く",
+        tooltip: "VR オーバーレイ: OFF — クリックで設定を開く",
       };
     });
   }
@@ -313,6 +313,31 @@ export class VrOverlayState {
   }
 
   /**
+   * パネルの置き場所（手首 / 視界に固定）を切り替えて保存・即時反映する
+   * @param placement 切替先の置き場所
+   */
+  async handleSelectPlacement(placement: PanelPlacement): Promise<void> {
+    this.config.placement = placement;
+    await this.handleApplyConfig(
+      `VR パネルの置き場所を「${VrOverlayService.placementLabel(placement)}」へ変更しました`,
+    );
+  }
+
+  /**
+   * 視界固定時の位置・角度・大きさ・透明度を既定値へ戻して反映する
+   */
+  async handleResetHeadLocked(): Promise<void> {
+    const { side, infoPosition, pointerHand } = this.config.headLocked;
+    this.config.headLocked = {
+      ...VrOverlayService.defaultHeadLocked(),
+      side,
+      infoPosition,
+      pointerHand,
+    };
+    await this.handleApplyConfig("視界固定の位置・大きさを既定値へ戻しました");
+  }
+
+  /**
    * 複数対応アプリの共存モードを切り替えて保存・即時反映する
    * @param mode 切替先の共存モード
    */
@@ -463,6 +488,8 @@ export class VrOverlayState {
       ),
       diagnosticsEnabled: Boolean(raw.diagnosticsEnabled),
       diagnosticsLogPath: diagTrimmed.length > 0 ? diagTrimmed : null,
+      placement: raw.placement === "headLocked" ? "headLocked" : "wrist",
+      headLocked: VrOverlayService.normalizeHeadLocked(raw.headLocked),
     };
   }
 }

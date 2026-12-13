@@ -11,7 +11,8 @@ use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
 use toolkit_vr::{
     AppIdentity, BadgeTone, ButtonStyle, OverlayButton, OverlayConfig, OverlayEvent,
-    OverlayRuntimeStatus, PanelSpec, StatusBadge, VrOverlayHandle, VrOverlayManager,
+    OverlayRuntimeStatus, PanelPlacement, PanelSpec, StatusBadge, VrOverlayHandle,
+    VrOverlayManager,
 };
 
 /// VR オーバーレイのボタン押下アクションをフロントエンドへ通知するイベント名
@@ -154,6 +155,15 @@ pub struct DriverVrPanelState {
     pub loaded_preset_count: usize,
     /// 現在車載器ビューを表示中か
     pub in_driver_view: bool,
+    /// 現在の停留所の到着予定時刻（ダイヤ記載どおりの文字列、無い場合は空文字）
+    #[serde(default)]
+    pub scheduled_arrival: String,
+    /// 現在の停留所の発車予定時刻（ダイヤ記載どおりの文字列、無い場合は空文字）
+    #[serde(default)]
+    pub scheduled_departure: String,
+    /// 現在時刻（`HH:MM`、無い場合は空文字）
+    #[serde(default)]
+    pub current_time: String,
 }
 
 impl Default for DriverVrPanelState {
@@ -178,6 +188,9 @@ impl Default for DriverVrPanelState {
             is_mic_connected: false,
             loaded_preset_count: 0,
             in_driver_view: true,
+            scheduled_arrival: String::new(),
+            scheduled_departure: String::new(),
+            current_time: String::new(),
         }
     }
 }
@@ -224,17 +237,7 @@ pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec {
         (panel.preset_name.clone(), BadgeTone::Neutral)
     };
 
-    let (broadcast_value, broadcast_tone) = match (
-        panel.is_streaming,
-        panel.is_mic_active,
-        panel.is_mic_connected,
-    ) {
-        (true, true, _) => ("配信 + マイク", BadgeTone::Success),
-        (true, false, _) => ("RTMP 配信中", BadgeTone::Success),
-        (false, true, true) => ("マイク稼働中", BadgeTone::Success),
-        (false, true, false) => ("マイク待機中", BadgeTone::Warning),
-        (false, false, _) => ("オフライン", BadgeTone::Neutral),
-    };
+    let (broadcast_value, broadcast_tone) = broadcast_badge(panel);
 
     let badges = vec![
         StatusBadge {
@@ -259,6 +262,189 @@ pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec {
         },
     ];
 
+    let buttons = driver_buttons(panel);
+
+    let footer_note = if panel.total_actions == 0 {
+        Some("プリセットを読み込むと操作可能になります".to_string())
+    } else if panel.action_index < 0 {
+        Some(format!("運行準備中 (0 / {})", panel.total_actions))
+    } else {
+        Some(format!(
+            "Step {}/{}: {}",
+            panel.action_index + 1,
+            panel.total_actions,
+            panel.current_step_label
+        ))
+    };
+
+    PanelSpec {
+        title: "Machirun Driver".to_string(),
+        subtitle,
+        accent_hex: "#106f10".to_string(),
+        badges,
+        buttons,
+        footer_note,
+    }
+}
+
+/// 置き方に応じた VR パネル定義を構築する（視界固定時は情報欄向けの内容にする）
+pub fn build_panel_for(panel: &DriverVrPanelState, placement: PanelPlacement) -> PanelSpec {
+    match placement {
+        PanelPlacement::Wrist => build_driver_panel(panel),
+        PanelPlacement::HeadLocked => build_head_locked_panel(panel),
+    }
+}
+
+/// 視界固定表示向けのパネル定義を構築する
+///
+/// 情報欄には停留所名（タイトル）・プリセットと停留所進捗（サブタイトル）・
+/// 予定時刻・現在時刻・予定との差・配信状態を表示し、ボタン群は手首パネルと共通にする。
+pub fn build_head_locked_panel(panel: &DriverVrPanelState) -> PanelSpec {
+    let title = if panel.stop_name.trim().is_empty() {
+        "運行便なし".to_string()
+    } else {
+        panel.stop_name.clone()
+    };
+
+    let preset_label = if panel.preset_name.trim().is_empty() {
+        "プリセット未読込".to_string()
+    } else if panel.is_dirty {
+        format!("{}*", panel.preset_name)
+    } else {
+        panel.preset_name.clone()
+    };
+    let subtitle = if panel.total_stops > 0 {
+        let current_no = (panel.stop_index + 1).min(panel.total_stops);
+        format!(
+            "{preset_label} ・ 停留所 {current_no} / {}",
+            panel.total_stops
+        )
+    } else {
+        preset_label
+    };
+
+    // 発車時刻がある停留所は発車、無い停留所（終点等）は到着を予定時刻とする
+    let scheduled = parse_clock_minutes(&panel.scheduled_departure)
+        .map(|m| ("予定（発）", m))
+        .or_else(|| parse_clock_minutes(&panel.scheduled_arrival).map(|m| ("予定（着）", m)));
+    let now = parse_clock_minutes(&panel.current_time);
+
+    let (scheduled_label, scheduled_value, scheduled_tone) = match scheduled {
+        Some((label, m)) => (label, format_clock_minutes(m), BadgeTone::Info),
+        None => ("予定時刻", "--".to_string(), BadgeTone::Neutral),
+    };
+    let (now_value, now_tone) = match now {
+        Some(m) => (format_clock_minutes(m), BadgeTone::Neutral),
+        None => ("--".to_string(), BadgeTone::Neutral),
+    };
+    let (diff_value, diff_tone) = match (scheduled, now) {
+        (Some((_, sched)), Some(now)) => schedule_diff_badge(now, sched),
+        _ => ("--".to_string(), BadgeTone::Neutral),
+    };
+
+    let (broadcast_value, broadcast_tone) = broadcast_badge(panel);
+
+    PanelSpec {
+        title,
+        subtitle,
+        accent_hex: "#106f10".to_string(),
+        badges: vec![
+            StatusBadge {
+                label: scheduled_label.to_string(),
+                value: scheduled_value,
+                tone: scheduled_tone,
+            },
+            StatusBadge {
+                label: "現在時刻".to_string(),
+                value: now_value,
+                tone: now_tone,
+            },
+            StatusBadge {
+                label: "予定との差".to_string(),
+                value: diff_value,
+                tone: diff_tone,
+            },
+            StatusBadge {
+                label: "配信 / マイク".to_string(),
+                value: broadcast_value.to_string(),
+                tone: broadcast_tone,
+            },
+        ],
+        buttons: driver_buttons(panel),
+        footer_note: None,
+    }
+}
+
+/// 配信・マイク割り込み放送の状態表示（値と色調）を返す
+fn broadcast_badge(panel: &DriverVrPanelState) -> (&'static str, BadgeTone) {
+    match (
+        panel.is_streaming,
+        panel.is_mic_active,
+        panel.is_mic_connected,
+    ) {
+        (true, true, _) => ("配信 + マイク", BadgeTone::Success),
+        (true, false, _) => ("RTMP 配信中", BadgeTone::Success),
+        (false, true, true) => ("マイク稼働中", BadgeTone::Success),
+        (false, true, false) => ("マイク待機中", BadgeTone::Warning),
+        (false, false, _) => ("オフライン", BadgeTone::Neutral),
+    }
+}
+
+/// 1 日の分数
+const MINUTES_PER_DAY: i32 = 24 * 60;
+
+/// ダイヤの時刻文字列（`H:MM` / `HH:MM` / `HH:MM:SS` / `HMM` / `HHMM` / `HHMMSS`）を
+/// 0 時からの分数へ変換する。24 時以降の表記は翌日として 0〜1439 へ丸める。
+pub fn parse_clock_minutes(raw: &str) -> Option<i32> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let (h, m) = if trimmed.contains(':') {
+        let mut parts = trimmed.split(':');
+        let h = parts.next()?.trim().parse::<i32>().ok()?;
+        let m = parts.next()?.trim().parse::<i32>().ok()?;
+        (h, m)
+    } else {
+        if !trimmed.chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let digits = match trimmed.len() {
+            3 | 4 => trimmed,
+            5 | 6 => &trimmed[..trimmed.len() - 2],
+            _ => return None,
+        };
+        let split = digits.len() - 2;
+        (digits[..split].parse().ok()?, digits[split..].parse().ok()?)
+    };
+    if !(0..48).contains(&h) || !(0..60).contains(&m) {
+        return None;
+    }
+    Some((h * 60 + m).rem_euclid(MINUTES_PER_DAY))
+}
+
+/// 0 時からの分数を `HH:MM` 形式へ整形する
+pub fn format_clock_minutes(minutes: i32) -> String {
+    let m = minutes.rem_euclid(MINUTES_PER_DAY);
+    format!("{:02}:{:02}", m / 60, m % 60)
+}
+
+/// 現在時刻と予定時刻の差を表示値と色調へ変換する（日付またぎは近い方の差として扱う）
+fn schedule_diff_badge(now: i32, scheduled: i32) -> (String, BadgeTone) {
+    let mut diff = (now - scheduled).rem_euclid(MINUTES_PER_DAY);
+    if diff >= MINUTES_PER_DAY / 2 {
+        diff -= MINUTES_PER_DAY;
+    }
+    match diff {
+        0 => ("定刻".to_string(), BadgeTone::Success),
+        d if d < 0 => (format!("あと {} 分", -d), BadgeTone::Info),
+        d if d < 5 => (format!("{d} 分遅れ"), BadgeTone::Warning),
+        d => (format!("{d} 分遅れ"), BadgeTone::Danger),
+    }
+}
+
+/// 車載器の操作ボタン（次へ進む・前へ戻る・停留所スキップ・プリセット切替）を構築する
+fn driver_buttons(panel: &DriverVrPanelState) -> Vec<OverlayButton> {
     let next_sub = if !panel.can_advance {
         if panel.total_actions == 0 {
             "運行データ未読込".to_string()
@@ -298,7 +484,7 @@ pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec {
         format!("読込済み {} 件を循環切替", panel.loaded_preset_count)
     };
 
-    let buttons = vec![
+    vec![
         OverlayButton {
             id: BTN_STEP_NEXT.to_string(),
             label: "次へ進む ▶".to_string(),
@@ -331,29 +517,7 @@ pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec {
             active: false,
             enabled: cycle_enabled,
         },
-    ];
-
-    let footer_note = if panel.total_actions == 0 {
-        Some("プリセットを読み込むと操作可能になります".to_string())
-    } else if panel.action_index < 0 {
-        Some(format!("運行準備中 (0 / {})", panel.total_actions))
-    } else {
-        Some(format!(
-            "Step {}/{}: {}",
-            panel.action_index + 1,
-            panel.total_actions,
-            panel.current_step_label
-        ))
-    };
-
-    PanelSpec {
-        title: "Machirun Driver".to_string(),
-        subtitle,
-        accent_hex: "#106f10".to_string(),
-        badges,
-        buttons,
-        footer_note,
-    }
+    ]
 }
 
 /// グローバルに保持する VR オーバーレイ管理状態
@@ -438,7 +602,7 @@ impl VrOverlayService {
             return handle.render_preview_png().map_err(|e| e.to_string());
         }
         let cfg = config_override.unwrap_or_else(|| self.config.clone());
-        let spec = build_driver_panel(&self.panel_state);
+        let spec = build_panel_for(&self.panel_state, cfg.placement);
         VrOverlayManager::render_static_preview(&spec, &cfg).map_err(|e| e.to_string())
     }
 }
@@ -519,7 +683,7 @@ pub fn start_vr_overlay(
     let (prev, initial_panel) = {
         let mut guard = lock_service()?;
         let prev = guard.take_handle();
-        let spec = build_driver_panel(&guard.panel_state);
+        let spec = build_panel_for(&guard.panel_state, toolkit_config.placement);
         (prev, spec)
     };
     drop(prev);
@@ -566,9 +730,15 @@ pub fn update_vr_overlay_config(
     let touch_config = config.touch;
     let toolkit_config = config.to_toolkit_config()?;
     let mut guard = lock_service()?;
+    let placement_changed = guard.config.placement != toolkit_config.placement;
     guard.touch_config = touch_config;
     guard.config = toolkit_config.clone();
     if let Some(handle) = &guard.handle {
+        // 置き方が変わった場合は、パネルの内容（手首向け / 視界固定向け）も差し替える
+        if placement_changed {
+            let spec = build_panel_for(&guard.panel_state, toolkit_config.placement);
+            handle.update_panel(spec).map_err(|e| e.to_string())?;
+        }
         handle
             .update_config(toolkit_config)
             .map_err(|e| e.to_string())?;
@@ -578,8 +748,8 @@ pub fn update_vr_overlay_config(
 
 /// 車載器の最新状態を VR パネルへ同期する
 pub fn sync_vr_overlay_panel(panel: DriverVrPanelState) -> Result<(), String> {
-    let spec = build_driver_panel(&panel);
     let mut guard = lock_service()?;
+    let spec = build_panel_for(&panel, guard.config.placement);
     guard.panel_state = panel;
     guard.update_panel_if_running(spec);
     Ok(())
@@ -643,6 +813,9 @@ mod tests {
             is_mic_connected: false,
             loaded_preset_count: 3,
             in_driver_view: true,
+            scheduled_arrival: "10:30".to_string(),
+            scheduled_departure: "10:31".to_string(),
+            current_time: "10:33".to_string(),
         };
 
         let panel = build_driver_panel(&state);
@@ -820,5 +993,143 @@ mod tests {
             Some("/tmp/vr-diag.log")
         );
         assert!((cfg.touch.ray_max_distance_m - 0.6).abs() < 1e-6);
+    }
+
+    #[test]
+    fn parses_timetable_clock_strings() {
+        assert_eq!(parse_clock_minutes("10:32"), Some(632));
+        assert_eq!(parse_clock_minutes(" 9:05 "), Some(545));
+        assert_eq!(parse_clock_minutes("10:32:45"), Some(632));
+        assert_eq!(parse_clock_minutes("1032"), Some(632));
+        assert_eq!(parse_clock_minutes("905"), Some(545));
+        assert_eq!(parse_clock_minutes("103200"), Some(632));
+        // 24 時以降の表記は翌日として扱う
+        assert_eq!(parse_clock_minutes("25:10"), Some(70));
+        assert_eq!(parse_clock_minutes(""), None);
+        assert_eq!(parse_clock_minutes("--"), None);
+        assert_eq!(parse_clock_minutes("10:75"), None);
+        assert_eq!(parse_clock_minutes("１０:３２"), None);
+        assert_eq!(format_clock_minutes(545), "09:05");
+        assert_eq!(format_clock_minutes(-10), "23:50");
+    }
+
+    #[test]
+    fn head_locked_panel_shows_stop_schedule_and_clock() {
+        let state = DriverVrPanelState {
+            preset_name: "町林循環線".to_string(),
+            stop_name: "市役所前".to_string(),
+            stop_index: 1,
+            total_stops: 5,
+            total_actions: 12,
+            action_index: 3,
+            can_advance: true,
+            scheduled_arrival: "1030".to_string(),
+            scheduled_departure: "10:31".to_string(),
+            current_time: "10:34".to_string(),
+            ..DriverVrPanelState::default()
+        };
+        let panel = build_panel_for(&state, PanelPlacement::HeadLocked);
+        assert_eq!(panel.title, "市役所前");
+        assert_eq!(panel.subtitle, "町林循環線 ・ 停留所 2 / 5");
+        assert_eq!(panel.badges.len(), 4);
+        assert_eq!(panel.badges[0].label, "予定（発）");
+        assert_eq!(panel.badges[0].value, "10:31");
+        assert_eq!(panel.badges[1].value, "10:34");
+        assert_eq!(panel.badges[2].value, "3 分遅れ");
+        assert_eq!(panel.badges[2].tone, BadgeTone::Warning);
+        // ボタン群は手首パネルと共通
+        let wrist = build_panel_for(&state, PanelPlacement::Wrist);
+        assert_eq!(panel.buttons, wrist.buttons);
+        assert_eq!(wrist.title, "Machirun Driver");
+    }
+
+    #[test]
+    fn head_locked_schedule_diff_covers_early_on_time_late_and_midnight() {
+        let diff = |now: &str, dep: &str| {
+            let state = DriverVrPanelState {
+                scheduled_departure: dep.to_string(),
+                current_time: now.to_string(),
+                ..DriverVrPanelState::default()
+            };
+            let badge = build_head_locked_panel(&state).badges[2].clone();
+            (badge.value, badge.tone)
+        };
+        assert_eq!(
+            diff("10:28", "10:31"),
+            ("あと 3 分".to_string(), BadgeTone::Info)
+        );
+        assert_eq!(
+            diff("10:31", "10:31"),
+            ("定刻".to_string(), BadgeTone::Success)
+        );
+        assert_eq!(
+            diff("10:40", "10:31"),
+            ("9 分遅れ".to_string(), BadgeTone::Danger)
+        );
+        assert_eq!(
+            diff("00:02", "23:58"),
+            ("4 分遅れ".to_string(), BadgeTone::Warning)
+        );
+        assert_eq!(diff("10:31", ""), ("--".to_string(), BadgeTone::Neutral));
+
+        // 発車時刻が無い停留所（終点など）は到着時刻を使う
+        let terminal = DriverVrPanelState {
+            stop_name: "町林駅".to_string(),
+            scheduled_arrival: "11:00".to_string(),
+            current_time: "10:55".to_string(),
+            ..DriverVrPanelState::default()
+        };
+        let panel = build_head_locked_panel(&terminal);
+        assert_eq!(panel.badges[0].label, "予定（着）");
+        assert_eq!(panel.badges[2].value, "あと 5 分");
+
+        // 運行便が無い場合
+        let empty = build_head_locked_panel(&DriverVrPanelState::default());
+        assert_eq!(empty.title, "運行便なし");
+        assert_eq!(empty.subtitle, "プリセット未読込");
+        assert_eq!(empty.badges[0].value, "--");
+    }
+
+    #[test]
+    fn head_locked_settings_pass_through_to_toolkit_config() {
+        let json = r#"{
+            "widthM": 0.145, "alpha": 0.94, "sortOrder": 50,
+            "mountPreset": "leftInnerWrist", "coexistenceMode": "exclusiveTab",
+            "customOffset": {"xM":0,"yM":0,"zM":0,"pitchDeg":0,"yawDeg":0,"rollDeg":0},
+            "watchGesture": {"enabled": true, "showNormalAngleDeg": 55, "hideNormalAngleDeg": 65,
+                "showGazeAngleDeg": 45, "hideGazeAngleDeg": 55, "minDistanceM": 0.15, "maxDistanceM": 0.85},
+            "touch": {"rayMaxDistanceM": 0.6, "debounceMs": 350, "hapticPulseUs": 1800, "pointerOffsetM": [0,0,-0.055]},
+            "openvrDllPath": null, "peerDir": null, "extraExternalKeys": [],
+            "placement": "headLocked",
+            "headLocked": {"side": "left", "infoPosition": "oppositeSide", "horizontalAngleDeg": 30,
+                "verticalAngleDeg": -5, "distanceM": 1.1, "buttonsWidthM": 0.25, "infoWidthM": 0.22,
+                "idleAlpha": 0.5, "infoAlpha": 0.9, "pointerHand": "right", "rayMaxDistanceM": 2.0}
+        }"#;
+        let payload: VrOverlayConfigPayload = serde_json::from_str(json).expect("payload");
+        let cfg = payload.to_toolkit_config().expect("config");
+        assert_eq!(cfg.placement, PanelPlacement::HeadLocked);
+        assert_eq!(cfg.head_locked.side, toolkit_vr::ScreenSide::Left);
+        assert_eq!(
+            cfg.head_locked.info_position,
+            toolkit_vr::HudInfoPosition::OppositeSide
+        );
+        assert_eq!(cfg.head_locked.pointer_hand, toolkit_vr::PointerHand::Right);
+        assert!((cfg.head_locked.distance_m - 1.1).abs() < 1e-6);
+
+        // 旧版の設定（置き場所の指定なし）は手首として読み込む
+        let mut legacy_value: serde_json::Value = serde_json::from_str(json).expect("json");
+        if let Some(map) = legacy_value.as_object_mut() {
+            map.remove("placement");
+            map.remove("headLocked");
+        }
+        let legacy: VrOverlayConfigPayload =
+            serde_json::from_value(legacy_value).expect("legacy payload");
+        let legacy_cfg = legacy.to_toolkit_config().expect("legacy config");
+        assert_eq!(legacy_cfg.placement, PanelPlacement::Wrist);
+
+        // 視界固定のプレビューも描画できる
+        let spec = build_panel_for(&DriverVrPanelState::default(), cfg.placement);
+        let png = VrOverlayManager::render_static_preview(&spec, &cfg).expect("preview");
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
     }
 }

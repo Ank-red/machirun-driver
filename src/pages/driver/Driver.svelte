@@ -37,7 +37,7 @@
   /** 設定画面状態（外観・テーマ・配信） */
   const settings = new SettingsState();
 
-  /** VR 手首オーバーレイ状態 */
+  /** VR オーバーレイ状態 */
   const vrOverlay = new VrOverlayState({
     onNotice: (message) => driver.showNotice(message),
     onAction: (action) => {
@@ -489,6 +489,9 @@
         void vrOverlay.handleToggleDiagnostics(enabled)}
       onapplyvroverlayconfig={() => void vrOverlay.handleApplyConfig()}
       onresetvroffset={() => void vrOverlay.handleResetOffset()}
+      onselectvrplacement={(placement) =>
+        void vrOverlay.handleSelectPlacement(placement)}
+      onresetvrheadlocked={() => void vrOverlay.handleResetHeadLocked()}
       onswitchvrpeer={(appId) => void vrOverlay.handleSwitchPeer(appId)}
       onrefreshvrpreview={() => void vrOverlay.handleRefreshPreview()}
       onnotice={(msg) => driver.showNotice(msg)}
