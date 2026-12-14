@@ -44,6 +44,7 @@
     block-size: auto;
     flex-wrap: wrap;
     gap: 0.4rem;
+    justify-content: space-between;
     max-inline-size: min(96vw, 108rem);
     min-block-size: 3.35rem;
     min-width: 0;

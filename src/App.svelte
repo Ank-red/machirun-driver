@@ -267,139 +267,136 @@
     {/each}
   </div>
 
-  <div class="max"></div>
-
-  {#if driver.availableUpdate}
-    <button
-      type="button"
-      class="primary small toolbar-btn"
-      disabled={driver.isUpdating}
-      onclick={() => driver.handleApplyUpdate()}
-      title={`最新バージョン v${driver.availableUpdate.version} が利用可能です`}
-    >
-      <i>system_update_alt</i>
-      <span>
-        {driver.isUpdating
-          ? `更新中 (${driver.updateProgress}%)`
-          : `v${driver.availableUpdate.version} に更新`}
-      </span>
-    </button>
-  {/if}
-  {#if driver.loadedPresets.length >= 2}
-    <div class="toolbar-dropdown">
-      <FieldDropdown
-        value={driver.activePresetId}
-        ariaLabel="プリセット"
-        options={driver.presetOptions}
-        onchange={(id) => driver.handlePresetChange(id)}
-      />
-    </div>
-  {/if}
-  {#if !IS_TAURI}
-    {#if driver.hasAnyDirtyPreset}
-      <span class="chip tiny dirty-header-chip" title="未保存の変更があります">
-        ● 未保存
-      </span>
-    {/if}
-    {#if driver.activeItem && driver.currentView === "editor"}
+  <div class="toolbar-right-group">
+    {#if driver.availableUpdate}
       <button
         type="button"
-        class="border small toolbar-btn"
-        aria-label=".mchrn としてダウンロード保存"
-        onclick={() => driver.handleSaveActivePreset(false)}
-        title=".mchrn としてダウンロード保存"
+        class="primary small toolbar-btn"
+        disabled={driver.isUpdating}
+        onclick={() => driver.handleApplyUpdate()}
+        title={`最新バージョン v${driver.availableUpdate.version} が利用可能です`}
       >
-        <i>save</i>
-        <span class="toolbar-btn-label">保存</span>
+        <i>system_update_alt</i>
+        <span>
+          {driver.isUpdating
+            ? `更新中 (${driver.updateProgress}%)`
+            : `v${driver.availableUpdate.version} に更新`}
+        </span>
       </button>
     {/if}
-  {/if}
-  <div class="toolbar-action-group">
-    <button
-      type="button"
-      class={driver.streamStatus.isStreaming
-        ? "error small toolbar-btn"
-        : "primary small toolbar-btn"}
-      aria-label={driver.streamStatus.isStreaming ? "配信停止" : "配信開始"}
-      disabled={driver.isTogglingStream || !driver.streamStatus.ffmpegAvailable}
-      onclick={() => driver.handleToggleStream()}
-      title={!IS_TAURI
-        ? "デスクトップ版専用"
-        : driver.streamStatus.ffmpegAvailable
-          ? driver.streamStatus.isStreaming
-            ? "直接配信を停止"
-            : "直接配信を開始"
-          : "FFmpeg が見つかりません"}
-    >
-      <i>{driver.streamStatus.isStreaming ? "stop_circle" : "sensors"}</i>
-      <span class="toolbar-btn-label"
-        >{driver.streamStatus.isStreaming ? "配信停止" : "配信開始"}</span
+    {#if driver.loadedPresets.length >= 2}
+      <div class="toolbar-dropdown">
+        <FieldDropdown
+          value={driver.activePresetId}
+          ariaLabel="プリセット"
+          options={driver.presetOptions}
+          onchange={(id) => driver.handlePresetChange(id)}
+        />
+      </div>
+    {/if}
+    {#if !IS_TAURI}
+      {#if driver.hasAnyDirtyPreset}
+        <span
+          class="chip tiny dirty-header-chip"
+          title="未保存の変更があります"
+        >
+          ● 未保存
+        </span>
+      {/if}
+      {#if driver.activeItem && driver.currentView === "editor"}
+        <button
+          type="button"
+          class="border small toolbar-btn"
+          aria-label=".mchrn としてダウンロード保存"
+          onclick={() => driver.handleSaveActivePreset(false)}
+          title=".mchrn としてダウンロード保存"
+        >
+          <i>save</i>
+          <span class="toolbar-btn-label">保存</span>
+        </button>
+      {/if}
+    {/if}
+    <div class="toolbar-action-group">
+      <button
+        type="button"
+        class={driver.streamStatus.isStreaming
+          ? "error small toolbar-btn"
+          : "primary small toolbar-btn"}
+        aria-label={driver.streamStatus.isStreaming ? "配信停止" : "配信開始"}
+        disabled={driver.isTogglingStream ||
+          !driver.streamStatus.ffmpegAvailable}
+        onclick={() => driver.handleToggleStream()}
+        title={!IS_TAURI
+          ? "デスクトップ版専用"
+          : driver.streamStatus.ffmpegAvailable
+            ? driver.streamStatus.isStreaming
+              ? "直接配信を停止"
+              : "直接配信を開始"
+            : "FFmpeg が見つかりません"}
       >
-    </button>
-    <button
-      type="button"
-      class="border small toolbar-btn"
-      aria-label="VRChat動画プレイヤー用の視聴URLをコピー"
-      onclick={() => driver.handleCopyWatchUrl()}
-      title="VRChat動画プレイヤー用の視聴URLをコピー"
-    >
-      <i>link</i>
-      <span class="toolbar-btn-label">URLコピー</span>
-    </button>
-    <button
-      type="button"
-      class={`${driver.micInjectHeaderBadge.buttonClass} toolbar-btn`}
-      aria-label={driver.micInjectHeaderBadge.tooltip}
-      aria-pressed={driver.micInjectStatus.isActive}
-      disabled={driver.isTogglingMicInject}
-      onclick={() => void driver.handleToggleMicInject()}
-      title={driver.micInjectHeaderBadge.tooltip}
-    >
-      <i>{driver.micInjectHeaderBadge.icon}</i>
-      <span class="toolbar-btn-label">マイク</span>
-    </button>
-    <button
-      type="button"
-      class={`${vrOverlay.headerBadge.buttonClass} toolbar-btn`}
-      aria-label={vrOverlay.headerBadge.tooltip}
-      aria-pressed={vrOverlay.isRunning}
-      disabled={!vrOverlay.isAvailable || vrOverlay.isBusy}
-      onclick={() => void vrOverlay.handleToggleRunning()}
-      title={!vrOverlay.isAvailable
-        ? "デスクトップ版専用"
-        : vrOverlay.headerBadge.tooltip}
-    >
-      <i>{vrOverlay.headerBadge.icon}</i>
-      <span class="toolbar-btn-label">VR表示</span>
-    </button>
-    <button
-      type="button"
-      class={`${driver.globalKeysHeaderBadge.buttonClass} toolbar-btn`}
-      aria-label={driver.globalKeysHeaderBadge.tooltip}
-      aria-pressed={IS_TAURI ? driver.globalKeysEnabled : undefined}
-      onclick={() => driver.toggleGlobalKeys()}
-      title={driver.globalKeysHeaderBadge.tooltip}
-    >
-      <i>{driver.globalKeysHeaderBadge.icon}</i>
-      <span class="toolbar-btn-label">キー監視</span>
-    </button>
-    <button
-      type="button"
-      class={driver.isMuted
-        ? "secondary small toolbar-btn"
-        : "border small toolbar-btn"}
-      aria-label={driver.isMuted
-        ? "モニター音声の消音を解除"
-        : "モニター音声を消音"}
-      aria-pressed={driver.isMuted}
-      onclick={() => driver.toggleMute()}
-      title={driver.isMuted ? "消音中" : "モニター音 ON"}
-    >
-      <i>{driver.isMuted ? "volume_off" : "volume_up"}</i>
-      <span class="toolbar-btn-label"
-        >{driver.isMuted ? "消音中" : "モニター音"}</span
+        <i>{driver.streamStatus.isStreaming ? "stop_circle" : "sensors"}</i>
+        <span class="toolbar-btn-label"
+          >{driver.streamStatus.isStreaming ? "配信停止" : "配信開始"}</span
+        >
+      </button>
+      <button
+        type="button"
+        class="border circle small toolbar-icon-btn"
+        aria-label="視聴URLをコピー"
+        onclick={() => driver.handleCopyWatchUrl()}
+        title="視聴URLをコピー"
       >
-    </button>
+        <i>link</i>
+      </button>
+      <button
+        type="button"
+        class={`${vrOverlay.headerBadge.buttonClass} toolbar-btn`}
+        aria-label={vrOverlay.headerBadge.tooltip}
+        aria-pressed={vrOverlay.isRunning}
+        disabled={!vrOverlay.isAvailable || vrOverlay.isBusy}
+        onclick={() => void vrOverlay.handleToggleRunning()}
+        title={!vrOverlay.isAvailable
+          ? "デスクトップ版専用"
+          : vrOverlay.headerBadge.tooltip}
+      >
+        <i>{vrOverlay.headerBadge.icon}</i>
+        <span class="toolbar-btn-label">VR表示</span>
+      </button>
+      <button
+        type="button"
+        class={`${driver.globalKeysHeaderBadge.buttonClass} toolbar-btn`}
+        aria-label={driver.globalKeysHeaderBadge.tooltip}
+        aria-pressed={IS_TAURI ? driver.globalKeysEnabled : undefined}
+        onclick={() => driver.toggleGlobalKeys()}
+        title={driver.globalKeysHeaderBadge.tooltip}
+      >
+        <i>{driver.globalKeysHeaderBadge.icon}</i>
+        <span class="toolbar-btn-label">キー監視</span>
+      </button>
+      <button
+        type="button"
+        class={`${driver.micInjectHeaderBadge.buttonClass} circle toolbar-icon-btn`}
+        aria-label={driver.micInjectHeaderBadge.tooltip}
+        aria-pressed={driver.micInjectStatus.isActive}
+        disabled={driver.isTogglingMicInject}
+        onclick={() => void driver.handleToggleMicInject()}
+        title={driver.micInjectHeaderBadge.tooltip}
+      >
+        <i>{driver.micInjectHeaderBadge.icon}</i>
+      </button>
+      <button
+        type="button"
+        class={driver.isMuted
+          ? "border circle small toolbar-icon-btn"
+          : "primary circle small toolbar-icon-btn"}
+        aria-label={driver.isMuted ? "消音中" : "モニター音 ON"}
+        aria-pressed={!driver.isMuted}
+        onclick={() => driver.toggleMute()}
+        title={driver.isMuted ? "消音中" : "モニター音 ON"}
+      >
+        <i>{driver.isMuted ? "volume_off" : "volume_up"}</i>
+      </button>
+    </div>
   </div>
 </BarHeader>
 
@@ -647,6 +644,10 @@
     gap: 0.35rem;
   }
 
+  .toolbar-action-group {
+    justify-content: flex-end;
+  }
+
   .toolbar-btn {
     margin: 0;
     padding-inline: 0.65rem;
@@ -654,7 +655,23 @@
   }
 
   .toolbar-dropdown {
-    max-inline-size: 15rem;
+    max-inline-size: 13.5rem;
+    min-width: 0;
+  }
+
+  .toolbar-icon-btn {
+    flex-shrink: 0;
+    margin: 0;
+  }
+
+  .toolbar-right-group {
+    align-items: center;
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    justify-content: flex-end;
+    margin-inline-start: auto;
     min-width: 0;
   }
 
