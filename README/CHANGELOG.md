@@ -1,5 +1,19 @@
 # 更新履歴
 
+## [1.4.1-pre.1] - 2026-12-14
+
+### 🛠️ 変更・改善
+
+- 車載器画面の最大化表示と上部ボタンや編集画面の操作性を改善 ([`76255b6`](https://github.com/Ank-red/machirun-driver/commit/76255b6))
+- VR表示を初回オフにしSteamVRが強制起動しないよう改善 ([`f3385e5`](https://github.com/Ank-red/machirun-driver/commit/f3385e5))
+
+### 🐛 修正
+
+- 更新確認の判定順とガイド内の画像・リンク表示を修正 ([`770675e`](https://github.com/Ank-red/machirun-driver/commit/770675e))
+- マイク割り込み放送の左右反転とマイク切断時の停止検知を修正 ([`12b1a07`](https://github.com/Ank-red/machirun-driver/commit/12b1a07))
+- 音声変換の取りこぼしと路線切替直後の放送再生漏れを修正 ([`35ff335`](https://github.com/Ank-red/machirun-driver/commit/35ff335))
+- 区間便や通過便で停留所表示と放送がずれる問題を修正 ([`eab2a12`](https://github.com/Ank-red/machirun-driver/commit/eab2a12))
+
 ## [1.4.0] - 2026-12-14
 
 ### 🐛 修正
