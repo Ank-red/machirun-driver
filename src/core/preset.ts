@@ -9,6 +9,7 @@ import type {
   ProgressionPhase,
   ResolvedActionState,
   RoutePreset,
+  StopSchedule,
 } from "./types";
 
 /** 路線カラーの既定値 */
@@ -58,6 +59,15 @@ function normalizeSlideDuration(
     return fallback;
   }
   return Math.min(300, Math.max(1, Math.round(num)));
+}
+
+/** 停留所数減少時に検出・整理される範囲外データの件数サマリー */
+export interface OutOfRangeStopDataSummary {
+  layerItemCount: number;
+  audioItemCount: number;
+  lcdOverrideCount: number;
+  ghostActionCount: number;
+  totalCount: number;
 }
 
 /**
@@ -581,17 +591,38 @@ export class PresetService {
   }
 
   /**
-   * マスター停留所一覧・進行フェーズ定義・例外差し込みステップから、
+   * マスター停留所一覧・便別停車リスト・進行フェーズ定義・例外差し込みステップから、
    * 実際に車載器で実行する全アクションステップ配列を自動構築する
    * @param preset 対象のプリセット
-   * @param masterStops CSVから抽出された停留所名配列
+   * @param masterStops CSVから抽出されたマスター停留所名配列
+   * @param tripStops 現在選択中の便の停車リスト（区間便・通過便対応。省略時は全マスター停留所を停車扱い）
    * @returns 実行用の ActionStep 配列
    */
   static buildEffectiveActions(
     preset: RoutePreset,
     masterStops: string[],
+    tripStops?: StopSchedule[],
   ): ActionStep[] {
-    if (masterStops.length === 0) {
+    const targets: { name: string; tripStopIdx: number; masterIdx: number }[] =
+      tripStops && tripStops.length > 0
+        ? tripStops.map((stop, idx) => {
+            const resolvedMaster =
+              typeof stop.masterIndex === "number" && stop.masterIndex >= 0
+                ? stop.masterIndex
+                : masterStops.indexOf(stop.name);
+            return {
+              name: stop.name,
+              tripStopIdx: idx,
+              masterIdx: resolvedMaster >= 0 ? resolvedMaster : idx,
+            };
+          })
+        : masterStops.map((name, idx) => ({
+            name,
+            tripStopIdx: idx,
+            masterIdx: idx,
+          }));
+
+    if (targets.length === 0) {
       return preset.actions;
     }
 
@@ -600,9 +631,9 @@ export class PresetService {
       .filter(([, slot]) => slot.linkedToCsvStop !== false)
       .map(([key]) => key);
 
-    const pushExceptionsFor = (stopIdx: number): void => {
+    const pushExceptionsFor = (masterStopIdx: number): void => {
       for (const ex of preset.actions) {
-        if (ex.insertAfterStopIdx === stopIdx) {
+        if (ex.insertAfterStopIdx === masterStopIdx) {
           result.push({ ...ex, stepNo: result.length + 1 });
         }
       }
@@ -611,10 +642,10 @@ export class PresetService {
     // 始発前の例外ステップ (-1)
     pushExceptionsFor(-1);
 
-    const lastIdx = masterStops.length - 1;
-    masterStops.forEach((stopName, sIdx) => {
-      const isFirst = sIdx === 0;
-      const isLast = sIdx === lastIdx && lastIdx > 0;
+    const lastIdx = targets.length - 1;
+    targets.forEach(({ name: stopName, tripStopIdx, masterIdx }) => {
+      const isFirst = tripStopIdx === 0;
+      const isLast = tripStopIdx === lastIdx && lastIdx > 0;
       const isMiddle = !isFirst && !isLast;
 
       const activePhases = preset.progressionPhases.filter(
@@ -630,25 +661,27 @@ export class PresetService {
 
         if (isFirstPhaseOfStop) {
           for (const key of linkedLayerKeys) {
-            setLayers[key] = sIdx;
+            setLayers[key] = masterIdx;
           }
         }
 
-        const overrideLcd = preset.stopLcdOverrides?.[String(sIdx)]?.[phase.id];
+        const overrideLcd =
+          preset.stopLcdOverrides?.[String(masterIdx)]?.[phase.id];
 
         result.push({
           stepNo: result.length + 1,
           label: `${stopName} - ${phase.label}`,
           phaseId: phase.id,
-          setStopIndex: isFirstPhaseOfStop ? sIdx : undefined,
+          setStopIndex: isFirstPhaseOfStop ? tripStopIdx : undefined,
+          masterStopIndex: isFirstPhaseOfStop ? masterIdx : undefined,
           setLcdGroupNo: overrideLcd ?? phase.lcdGroupNo,
           setLayers: isFirstPhaseOfStop ? setLayers : undefined,
           playAudioSlots: [...phase.playAudioSlots],
         });
       });
 
-      // 当該停留所の直後に差し込む例外ステップ
-      pushExceptionsFor(sIdx);
+      // 当該停留所の直後に差し込む例外ステップ（マスター停留所基準）
+      pushExceptionsFor(masterIdx);
     });
 
     return result;
@@ -667,12 +700,16 @@ export class PresetService {
     if (!slot) return "";
 
     if (!slot.linkedToCsvStop) {
-      return slot.defaultItemId || "";
+      return slot.defaultItemId && slot.defaultItemId !== "__NONE__"
+        ? slot.defaultItemId
+        : "";
     }
 
     if (slot.inheritPrevious) {
       if (!Number.isFinite(stopIndex) || stopIndex < 0) {
-        return slot.defaultItemId || "";
+        return slot.defaultItemId && slot.defaultItemId !== "__NONE__"
+          ? slot.defaultItemId
+          : "";
       }
       let bestKey = -1;
       let bestVal = "";
@@ -691,12 +728,77 @@ export class PresetService {
         }
       }
       if (bestVal === "__NONE__") return "";
-      return bestVal || slot.defaultItemId || "";
+      if (bestVal) return bestVal;
+      return slot.defaultItemId && slot.defaultItemId !== "__NONE__"
+        ? slot.defaultItemId
+        : "";
     }
 
     const direct = slot.items[String(stopIndex)];
     if (direct === "__NONE__") return "";
-    return direct || slot.defaultItemId || "";
+    if (direct) return direct;
+    return slot.defaultItemId && slot.defaultItemId !== "__NONE__"
+      ? slot.defaultItemId
+      : "";
+  }
+
+  /**
+   * ステップまたは割り込みに明示的な無音化（`"__NONE__"`）指定が含まれるか判定する
+   * @param preset 対象のプリセット
+   * @param stopIndex 現在のマスター停留所インデックス
+   * @param playAudioSlots チェックされた音声スロットキーの配列
+   * @param directAudioId 直接指定された音声IDまたはグループID
+   * @returns 明示的な無音化指定が1件でも解決される場合は true
+   */
+  static hasExplicitMuteTarget(
+    preset: RoutePreset,
+    stopIndex: number,
+    playAudioSlots?: string[],
+    directAudioId?: string,
+  ): boolean {
+    if (directAudioId === "__NONE__") return true;
+
+    for (const slotKey of playAudioSlots ?? []) {
+      const slot = preset.audioSlots?.[slotKey];
+      if (!slot) continue;
+
+      if (!slot.linkedToCsvStop) {
+        if (slot.defaultItemId === "__NONE__") return true;
+        continue;
+      }
+
+      if (slot.inheritPrevious) {
+        if (!Number.isFinite(stopIndex) || stopIndex < 0) {
+          if (slot.defaultItemId === "__NONE__") return true;
+          continue;
+        }
+        let bestKey = -1;
+        let bestVal = "";
+        for (const [rawKey, candidate] of Object.entries(slot.items)) {
+          if (!candidate) continue;
+          if (!/^\d+$/.test(rawKey)) continue;
+          const keyNum = Number(rawKey);
+          if (
+            Number.isSafeInteger(keyNum) &&
+            keyNum >= 0 &&
+            keyNum <= stopIndex &&
+            keyNum > bestKey
+          ) {
+            bestKey = keyNum;
+            bestVal = candidate;
+          }
+        }
+        if (bestVal === "__NONE__") return true;
+        if (!bestVal && slot.defaultItemId === "__NONE__") return true;
+        continue;
+      }
+
+      const direct = slot.items[String(stopIndex)];
+      if (direct === "__NONE__") return true;
+      if (!direct && slot.defaultItemId === "__NONE__") return true;
+    }
+
+    return false;
   }
 
   /**
@@ -716,13 +818,22 @@ export class PresetService {
   ): ResolvedActionState {
     const defaultGroupNo = Object.keys(preset.lcdGroups)[0] ?? "1";
     const layerIndices = PresetService.createInitialLayerIndices(preset);
+    const initialMasterStopIndex =
+      effectiveActions.find((step) => step.masterStopIndex !== undefined)
+        ?.masterStopIndex ?? 0;
 
     if (targetIdx < 0 || effectiveActions.length === 0) {
-      return { stopIndex: 0, lcdGroupNo: defaultGroupNo, layerIndices };
+      return {
+        stopIndex: 0,
+        masterStopIndex: initialMasterStopIndex,
+        lcdGroupNo: defaultGroupNo,
+        layerIndices,
+      };
     }
 
     const clampedIdx = Math.min(targetIdx, effectiveActions.length - 1);
     let stopIndex = 0;
+    let masterStopIndex = initialMasterStopIndex;
     let lcdGroupNo = defaultGroupNo;
 
     for (let i = 0; i <= clampedIdx; i++) {
@@ -734,6 +845,10 @@ export class PresetService {
           step.setStopIndex === "+1"
             ? Math.min(maxStopIdx, stopIndex + 1)
             : Math.min(maxStopIdx, step.setStopIndex);
+        masterStopIndex =
+          step.masterStopIndex !== undefined ? step.masterStopIndex : stopIndex;
+      } else if (step.masterStopIndex !== undefined) {
+        masterStopIndex = step.masterStopIndex;
       }
 
       if (step.setLcdGroupNo !== undefined) {
@@ -753,7 +868,7 @@ export class PresetService {
       }
     }
 
-    return { stopIndex, lcdGroupNo, layerIndices };
+    return { stopIndex, masterStopIndex, lcdGroupNo, layerIndices };
   }
 
   /**
@@ -1203,5 +1318,127 @@ export class PresetService {
     }
 
     return used;
+  }
+
+  /**
+   * 現在のマスター停留所数に対して範囲外となった停留所連動データ・幽霊例外ステップ件数を集計する
+   * （CSV 未読込時 `masterStopCount <= 0` は手組み作成中を保護するため 0 件扱いとする）
+   * @param preset 対象のプリセット
+   * @param masterStopCount 現在のマスター停留所数
+   * @returns 範囲外データの種別ごと・合計件数
+   */
+  static countOutOfRangeStopData(
+    preset: RoutePreset,
+    masterStopCount: number,
+  ): OutOfRangeStopDataSummary {
+    if (masterStopCount <= 0) {
+      return {
+        layerItemCount: 0,
+        audioItemCount: 0,
+        lcdOverrideCount: 0,
+        ghostActionCount: 0,
+        totalCount: 0,
+      };
+    }
+
+    let layerItemCount = 0;
+    for (const slot of Object.values(preset.layerSlots ?? {})) {
+      if (slot.linkedToCsvStop === false) continue;
+      for (const key of Object.keys(slot.items)) {
+        if (/^\d+$/.test(key) && Number(key) >= masterStopCount) {
+          layerItemCount += 1;
+        }
+      }
+    }
+
+    let audioItemCount = 0;
+    for (const slot of Object.values(preset.audioSlots ?? {})) {
+      if (slot.linkedToCsvStop === false) continue;
+      for (const key of Object.keys(slot.items)) {
+        if (/^\d+$/.test(key) && Number(key) >= masterStopCount) {
+          audioItemCount += 1;
+        }
+      }
+    }
+
+    let lcdOverrideCount = 0;
+    for (const key of Object.keys(preset.stopLcdOverrides ?? {})) {
+      if (/^\d+$/.test(key) && Number(key) >= masterStopCount) {
+        lcdOverrideCount += 1;
+      }
+    }
+
+    let ghostActionCount = 0;
+    for (const step of preset.actions ?? []) {
+      if (
+        typeof step.insertAfterStopIdx === "number" &&
+        step.insertAfterStopIdx >= masterStopCount
+      ) {
+        ghostActionCount += 1;
+      }
+    }
+
+    return {
+      layerItemCount,
+      audioItemCount,
+      lcdOverrideCount,
+      ghostActionCount,
+      totalCount:
+        layerItemCount + audioItemCount + lcdOverrideCount + ghostActionCount,
+    };
+  }
+
+  /**
+   * 現在のマスター停留所数に対して範囲外となった停留所連動データ・幽霊例外ステップを一括削除する
+   * @param preset 対象のプリセット
+   * @param masterStopCount 現在のマスター停留所数
+   * @returns 削除された件数サマリー
+   */
+  static cleanupOutOfRangeStopData(
+    preset: RoutePreset,
+    masterStopCount: number,
+  ): OutOfRangeStopDataSummary {
+    const summary = PresetService.countOutOfRangeStopData(
+      preset,
+      masterStopCount,
+    );
+    if (summary.totalCount === 0) return summary;
+
+    for (const slot of Object.values(preset.layerSlots ?? {})) {
+      if (slot.linkedToCsvStop === false) continue;
+      for (const key of Object.keys(slot.items)) {
+        if (/^\d+$/.test(key) && Number(key) >= masterStopCount) {
+          delete slot.items[key];
+        }
+      }
+    }
+
+    for (const slot of Object.values(preset.audioSlots ?? {})) {
+      if (slot.linkedToCsvStop === false) continue;
+      for (const key of Object.keys(slot.items)) {
+        if (/^\d+$/.test(key) && Number(key) >= masterStopCount) {
+          delete slot.items[key];
+        }
+      }
+    }
+
+    if (preset.stopLcdOverrides) {
+      for (const key of Object.keys(preset.stopLcdOverrides)) {
+        if (/^\d+$/.test(key) && Number(key) >= masterStopCount) {
+          delete preset.stopLcdOverrides[key];
+        }
+      }
+    }
+
+    if (summary.ghostActionCount > 0) {
+      preset.actions = preset.actions.filter(
+        (step) =>
+          typeof step.insertAfterStopIdx !== "number" ||
+          step.insertAfterStopIdx < masterStopCount,
+      );
+      PresetService.renumberSteps(preset.actions);
+    }
+
+    return summary;
   }
 }

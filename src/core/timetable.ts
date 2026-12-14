@@ -14,10 +14,45 @@ const META_KEYS = [
 /** OptDia CSVのフッター行キー一覧 */
 const FOOTER_KEYS = ["連続する列車", "備考"];
 
+/** OptDia / OuDia CSV で非停車・通過・非経由を示すトークン一覧 */
+const NON_STOPPING_TOKENS = new Set([
+  "レ",
+  "↓",
+  "通過",
+  "||",
+  "｜",
+  "|",
+  "‖",
+  "‥",
+  "…",
+  "...",
+  "..",
+  "-",
+  "ー",
+  "−",
+  "―",
+  "／",
+  "/",
+  "＝",
+  "=",
+]);
+
 /**
  * 運行ダイヤ(OptDia形式CSV)の解析および当日運行便の抽出を行うサービスクラス
  */
 export class TimetableService {
+  /**
+   * セル文字列が非停車（空欄・通過記号・経由なし記号等）かどうかを判定する
+   * @param raw セルの生文字列
+   * @returns 非停車として扱う場合は true
+   */
+  static isNonStoppingToken(raw: string): boolean {
+    const trimmed = raw.trim();
+    if (!trimmed) return true;
+    const compact = trimmed.replace(/[\s\u3000]+/g, "");
+    return !compact || NON_STOPPING_TOKENS.has(compact);
+  }
+
   /**
    * OptDia形式のCSV文字列をパースし、便ごとの運行ダイヤ配列を返す
    * @param csvText OptDia形式のCSVテキスト
@@ -32,7 +67,14 @@ export class TimetableService {
       .map((line) => line.split(","));
 
     const rowMap = new Map<string, string[]>();
-    const stopRows: { name: string; type: string; times: string[] }[] = [];
+    const stopRows: {
+      name: string;
+      type: string;
+      times: string[];
+      masterIndex: number;
+    }[] = [];
+    let lastMasterStopName: string | null = null;
+    let currentMasterIndex = -1;
 
     for (const cols of lines) {
       const key = cols[0]?.replace(/^\uFEFF/, "").trim();
@@ -44,7 +86,16 @@ export class TimetableService {
       if (META_KEYS.includes(key)) {
         rowMap.set(key, values);
       } else {
-        stopRows.push({ name: key, type, times: values });
+        if (lastMasterStopName !== key) {
+          currentMasterIndex += 1;
+          lastMasterStopName = key;
+        }
+        stopRows.push({
+          name: key,
+          type,
+          times: values,
+          masterIndex: currentMasterIndex,
+        });
       }
     }
 
@@ -59,11 +110,12 @@ export class TimetableService {
 
         for (const row of stopRows) {
           const time = row.times[colIdx]?.trim() || "";
-          if (!time) continue;
+          if (TimetableService.isNonStoppingToken(time)) continue;
 
           const prevStop = stops[stops.length - 1];
           if (
             prevStop &&
+            prevStop.masterIndex === row.masterIndex &&
             prevStop.name === row.name &&
             row.type === "発" &&
             !prevStop.departure
@@ -74,6 +126,7 @@ export class TimetableService {
               name: row.name,
               arrival: row.type === "着" ? time : null,
               departure: row.type !== "着" ? time : null,
+              masterIndex: row.masterIndex,
             });
           }
         }

@@ -4,6 +4,7 @@ import {
   DEFAULT_ROUTE_COLOR,
   PresetService,
 } from "../src/core/preset";
+import { TimetableService } from "../src/core/timetable";
 import type { ActionStep, LayerOperationValue } from "../src/core/types";
 
 describe("PresetService 停留所スキップ算出ロジック", () => {
@@ -480,5 +481,277 @@ describe("PresetService Proxy安全複製・巨大インデックス耐性・デ
       },
     });
     expect(migrated.lcdGroups["1"].slides[0].durationSec).toBe(8);
+  });
+});
+
+describe("区間便・通過便の停留所インデックス整合性と OptDia 通過記号処理", () => {
+  const sampleCsv = [
+    "列車番号,,101,102,103",
+    "運転日,,毎日,毎日,毎日",
+    "運用番号,,A1,A2,A3",
+    "行き先,,港ターミナル,港ターミナル,中央公園",
+    "町林駅,発,08:00,09:00,",
+    "市役所前,着,08:05,レ,10:00",
+    "市役所前,発,08:06,レ,10:01",
+    "中央公園,着,08:12,09:10,10:08",
+    "中央公園,発,08:13,09:11,||",
+    "病院前,着,08:18,‥,",
+    "病院前,発,08:19,‥,",
+    "港ターミナル,着,08:25,09:20,",
+  ].join("\n");
+
+  test("parseOptDiaCsv が通過記号（レ・||・‥ 等）を非停車扱いとし各停車へ正しい masterIndex を付与する", () => {
+    const masterStops = TimetableService.extractMasterStops(sampleCsv);
+    expect(masterStops).toEqual([
+      "町林駅",
+      "市役所前",
+      "中央公園",
+      "病院前",
+      "港ターミナル",
+    ]);
+
+    const trips = TimetableService.parseOptDiaCsv(sampleCsv);
+    expect(trips.length).toBe(3);
+
+    // 101便: 各駅停車
+    expect(trips[0].stops.map((s) => [s.name, s.masterIndex])).toEqual([
+      ["町林駅", 0],
+      ["市役所前", 1],
+      ["中央公園", 2],
+      ["病院前", 3],
+      ["港ターミナル", 4],
+    ]);
+
+    // 102便: 通過便（市役所前=レ、病院前=‥ を除外）
+    expect(trips[1].stops.map((s) => [s.name, s.masterIndex])).toEqual([
+      ["町林駅", 0],
+      ["中央公園", 2],
+      ["港ターミナル", 4],
+    ]);
+
+    // 103便: 区間便（市役所前始発、中央公園は着時刻あり・発=||で終着扱い）
+    expect(trips[2].stops).toEqual([
+      {
+        name: "市役所前",
+        arrival: "10:00",
+        departure: "10:01",
+        masterIndex: 1,
+      },
+      { name: "中央公園", arrival: "10:08", departure: null, masterIndex: 2 },
+    ]);
+  });
+
+  test("通過便・区間便で setStopIndex は便内インデックス、setLayers・stopLcdOverrides・masterStopIndex・音声解決はマスター基準になる", () => {
+    const masterStops = TimetableService.extractMasterStops(sampleCsv);
+    const trips = TimetableService.parseOptDiaCsv(sampleCsv);
+    const expressTrip = trips[1]; // 102便: 町林駅(0) -> 中央公園(2) -> 港ターミナル(4)
+    const shortTurnTrip = trips[2]; // 103便: 市役所前(1) -> 中央公園(2)
+
+    const preset = PresetService.createDefault();
+    preset.lcdGroups["2"] = { name: "特別表示", loop: true, slides: [] };
+    preset.stopLcdOverrides = {
+      "2": { phase_announce: 2 },
+    };
+    preset.actions = [
+      {
+        stepNo: 1,
+        label: "通過駅の例外（差し込まれない）",
+        insertAfterStopIdx: 1,
+        playAudioSlots: [],
+      },
+      {
+        stepNo: 2,
+        label: "中央公園直後の例外",
+        insertAfterStopIdx: 2,
+        playAudioSlots: [],
+      },
+    ];
+
+    // 通過便 (102便)
+    const expressActions = PresetService.buildEffectiveActions(
+      preset,
+      masterStops,
+      expressTrip.stops,
+    );
+    expect(
+      expressActions.some((s) => s.label === "通過駅の例外（差し込まれない）"),
+    ).toBe(false);
+    expect(expressActions.some((s) => s.label === "中央公園直後の例外")).toBe(
+      true,
+    );
+
+    // 便内停留所 #1 = 中央公園 (masterIndex = 2) へスキップ可能
+    const skipStopIdx = PresetService.findNextStopIndex(
+      preset,
+      expressActions,
+      0,
+      0,
+      expressTrip.stops.length,
+    );
+    expect(skipStopIdx).toBe(1);
+    const jumpActionIdx = PresetService.findFirstActionIndexForStop(
+      preset,
+      expressActions,
+      1,
+      expressTrip.stops.length - 1,
+    );
+    expect(jumpActionIdx).toBeGreaterThan(0);
+
+    const resolvedExpress = PresetService.resolveStateUpTo(
+      preset,
+      jumpActionIdx,
+      expressTrip.stops.length - 1,
+      expressActions,
+    );
+    expect(resolvedExpress.stopIndex).toBe(1);
+    expect(resolvedExpress.masterStopIndex).toBe(2);
+    expect(resolvedExpress.layerIndices.stop).toBe(2);
+    expect(resolvedExpress.layerIndices.fare).toBe(2);
+    expect(resolvedExpress.lcdGroupNo).toBe("2");
+
+    // 区間便 (103便): 始発は市役所前(masterIndex=1)、終点は中央公園(masterIndex=2)
+    const shortActions = PresetService.buildEffectiveActions(
+      preset,
+      masterStops,
+      shortTurnTrip.stops,
+    );
+    // 始発(#0=市役所前)は 3段階テンプレートなので到着・発車の2ステップ
+    const resolvedShortStart = PresetService.resolveStateUpTo(
+      preset,
+      0,
+      shortTurnTrip.stops.length - 1,
+      shortActions,
+    );
+    expect(resolvedShortStart.stopIndex).toBe(0);
+    expect(resolvedShortStart.masterStopIndex).toBe(1);
+    expect(resolvedShortStart.layerIndices.stop).toBe(1);
+    expect(shortActions[0]?.label).toBe("市役所前 - 到着 (ドア開)");
+
+    // 終点(#1=中央公園)の案内ステップで stopLcdOverrides["2"] が適用される
+    const shortLastIdx = PresetService.findFirstActionIndexForStop(
+      preset,
+      shortActions,
+      1,
+      shortTurnTrip.stops.length - 1,
+    );
+    const resolvedShortLast = PresetService.resolveStateUpTo(
+      preset,
+      shortLastIdx,
+      shortTurnTrip.stops.length - 1,
+      shortActions,
+    );
+    expect(resolvedShortLast.stopIndex).toBe(1);
+    expect(resolvedShortLast.masterStopIndex).toBe(2);
+    expect(resolvedShortLast.lcdGroupNo).toBe("2");
+  });
+
+  test("hasExplicitMuteTarget が __NONE__ 無音化指定を正確に判別し、LCD切替のみと区別できる", () => {
+    const preset = PresetService.createDefault();
+    preset.audioSlots.announce = {
+      name: "案内",
+      linkedToCsvStop: true,
+      inheritPrevious: true,
+      defaultItemId: "a_def",
+      items: {
+        "0": "a0",
+        "1": "__NONE__",
+      },
+    };
+    preset.audioSlots.bgm = {
+      name: "BGM",
+      linkedToCsvStop: false,
+      defaultItemId: "__NONE__",
+      items: {},
+    };
+
+    // 直接指定 __NONE__
+    expect(PresetService.hasExplicitMuteTarget(preset, 0, [], "__NONE__")).toBe(
+      true,
+    );
+    // 音声スロット・直接指定とも空（LCD切替のみ）
+    expect(PresetService.hasExplicitMuteTarget(preset, 0, [], undefined)).toBe(
+      false,
+    );
+    // 停留所 #0 は a0 が鳴るため無音化ではない
+    expect(PresetService.hasExplicitMuteTarget(preset, 0, ["announce"])).toBe(
+      false,
+    );
+    // 停留所 #1 は __NONE__、停留所 #2 も inheritPrevious で __NONE__ 継承
+    expect(PresetService.hasExplicitMuteTarget(preset, 1, ["announce"])).toBe(
+      true,
+    );
+    expect(PresetService.hasExplicitMuteTarget(preset, 2, ["announce"])).toBe(
+      true,
+    );
+    // 非連動スロットの defaultItemId === __NONE__
+    expect(PresetService.hasExplicitMuteTarget(preset, 0, ["bgm"])).toBe(true);
+  });
+
+  test("cleanupOutOfRangeStopData が停留所減少時の範囲外データ・幽霊例外ステップのみを削除し非連動・始発前例外を保護する", () => {
+    const preset = PresetService.createDefault();
+    preset.layerSlots.stop.items = {
+      "0": "i0",
+      "1": "i1",
+      "3": "i3",
+      "5": "i5",
+    };
+    preset.layerSlots.manual = {
+      name: "行先表示",
+      linkedToCsvStop: false,
+      items: { "0": "m0", "9": "m9" },
+    };
+    preset.audioSlots.announce.items = { "0": "a0", "2": "a2", "4": "a4" };
+    preset.audioSlots.bgm = {
+      name: "BGM",
+      linkedToCsvStop: false,
+      items: { "8": "b8" },
+    };
+    preset.stopLcdOverrides = {
+      "0": { phase_announce: 1 },
+      "2": { phase_announce: 1 },
+      "3": { phase_announce: 1 },
+    };
+    preset.actions = [
+      {
+        stepNo: 1,
+        label: "始発前",
+        insertAfterStopIdx: -1,
+        playAudioSlots: [],
+      },
+      {
+        stepNo: 2,
+        label: "停留所#1直後",
+        insertAfterStopIdx: 1,
+        playAudioSlots: [],
+      },
+      { stepNo: 3, label: "幽霊#2", insertAfterStopIdx: 2, playAudioSlots: [] },
+      { stepNo: 4, label: "幽霊#5", insertAfterStopIdx: 5, playAudioSlots: [] },
+    ];
+
+    // CSV 未読込 (0件) では保護のため 0 件
+    expect(PresetService.countOutOfRangeStopData(preset, 0).totalCount).toBe(0);
+
+    // 停留所数が 2 件（有効インデックス 0, 1）へ減少した場合
+    const count = PresetService.countOutOfRangeStopData(preset, 2);
+    expect(count).toEqual({
+      layerItemCount: 2,
+      audioItemCount: 2,
+      lcdOverrideCount: 2,
+      ghostActionCount: 2,
+      totalCount: 8,
+    });
+
+    const removed = PresetService.cleanupOutOfRangeStopData(preset, 2);
+    expect(removed.totalCount).toBe(8);
+    expect(preset.layerSlots.stop.items).toEqual({ "0": "i0", "1": "i1" });
+    // 非連動レイヤー・非連動音声は削除されないこと
+    expect(preset.layerSlots.manual.items).toEqual({ "0": "m0", "9": "m9" });
+    expect(preset.audioSlots.bgm.items).toEqual({ "8": "b8" });
+    expect(preset.audioSlots.announce.items).toEqual({ "0": "a0" });
+    expect(preset.stopLcdOverrides).toEqual({ "0": { phase_announce: 1 } });
+    expect(preset.actions.map((a) => [a.stepNo, a.label])).toEqual([
+      [1, "始発前"],
+      [2, "停留所#1直後"],
+    ]);
   });
 });
