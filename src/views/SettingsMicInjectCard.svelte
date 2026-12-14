@@ -62,7 +62,7 @@
   <div class="row wrap card-header">
     <h6 class="max no-margin section-heading">
       <i>mic</i>
-      <span>マイク割り込み放送（補助モード）</span>
+      <span>マイク割り込み放送</span>
     </h6>
 
     <div class="row wrap compact-row">
@@ -101,23 +101,15 @@
         onclick={() => ontoggle?.()}
       >
         <i>{status.isActive ? "mic_off" : "mic"}</i>
-        <span>{status.isActive ? "マイク放送を停止" : "マイク放送を開始"}</span>
+        <span>{status.isActive ? "停止" : "開始"}</span>
       </button>
     </div>
   </div>
 
-  <p class="small-text muted description-text no-margin">
-    動画プレイヤーから音が出ないワールドや他ワールド運用時の補助モードです。車載器で再生する放送音声を
-    VRChat
-    のマイク入力へ直接流し込みます（モニター音声のミュートとは独立して動作します）。
-  </p>
-
   {#if IS_TAURI && !status.ffmpegAvailable}
     <div class="section-body">
       <div class="status-panel error-container round small-text bold">
-        FFmpeg
-        が検出されていません。音声デコードに必要なため、同梱バイナリまたはシステムの
-        PATH を確認してください。
+        FFmpeg が検出されていません。
       </div>
     </div>
   {/if}
@@ -170,14 +162,12 @@
         <div class="status-panel fill round small-text row wrap compact-row">
           <i class="primary-text">check_circle</i>
           <span class="max">
-            出力先検出済み: <strong>{status.vbCableDeviceName}</strong>
+            出力先: <strong>{status.vbCableDeviceName}</strong>
             {#if status.isActive && status.connectedTargetName}
-              （現在: {status.connectedTargetName}）
+              / {status.connectedTargetName}
             {/if}
           </span>
-          <span class="muted"
-            >VRChat 側のマイク入力は <code>CABLE Output</code> を選択</span
-          >
+          <span class="muted">VRChat マイク: <code>CABLE Output</code></span>
         </div>
 
         <FieldDropdown
@@ -208,14 +198,11 @@
           </i>
           <span class="max">
             {#if status.isActive && status.isConnected}
-              PipeWire 直接リンク済み: <strong
-                >{status.connectedTargetName}</strong
-              >
+              リンク済み: <strong>{status.connectedTargetName}</strong>
             {:else if status.isActive}
-              VRChat
-              のマイク入力ノード出現を待機中...（起動すると自動でリンクされます）
+              VRChat の起動待機中...
             {:else}
-              PipeWire 利用可能（仮想デバイス不要・VRChat のマイク設定変更不要）
+              PipeWire 利用可能
             {/if}
           </span>
         </div>
@@ -233,8 +220,7 @@
   {:else}
     <div class="section-body">
       <div class="status-panel fill round small-text muted">
-        現在お使いの環境ではマイク割り込み放送に対応していません（Windows /
-        Linux 対応）。
+        この環境では利用できません。
       </div>
     </div>
   {/if}
@@ -317,11 +303,6 @@
   .compact-row {
     align-items: center;
     gap: 0.5rem;
-  }
-
-  .description-text {
-    line-height: 1.55;
-    margin-top: 0.85rem;
   }
 
   .guide-box {

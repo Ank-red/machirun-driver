@@ -236,7 +236,7 @@
         </div>
       {:else}
         <div class="status-panel fill round small-text muted">
-          「更新を確認」を押すと、選択中のチャンネルから最新リリースの有無を確認します。
+          「更新を確認」で最新リリースを確認できます。
         </div>
       {/if}
     </div>

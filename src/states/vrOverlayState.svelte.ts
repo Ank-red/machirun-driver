@@ -104,8 +104,8 @@ export class VrOverlayState {
     this.statusBadgeLabel = $derived.by(() => {
       if (!IS_TAURI) return "デスクトップ専用";
       if (!this.status.running) return "停止中";
-      if (!this.status.steamvrConnected) return "SteamVR 起動待ち";
-      return this.status.visible ? "VR 表示中" : "待機中（チラ見待ち）";
+      if (!this.status.steamvrConnected) return "SteamVR 待機中";
+      return this.status.visible ? "VR 表示中" : "待機中";
     });
 
     this.headerBadge = $derived.by(() => {
@@ -113,21 +113,20 @@ export class VrOverlayState {
         return {
           buttonClass: "primary small",
           icon: "vrpano",
-          tooltip: `VR オーバーレイ: ${this.status.visible ? "VR 表示中" : "接続中（チラ見待ち）"} — クリックで停止`,
+          tooltip: `VR オーバーレイ: ${this.status.visible ? "VR 表示中" : "待機中"}`,
         };
       }
       if (this.status.running) {
         return {
           buttonClass: "secondary small",
           icon: "vrpano",
-          tooltip: "VR オーバーレイ: SteamVR 起動待ち — クリックで停止",
+          tooltip: "VR オーバーレイ: SteamVR 待機中",
         };
       }
       return {
         buttonClass: "border small",
         icon: "vrpano",
-        tooltip:
-          "VR オーバーレイ: OFF — クリックで開始（SteamVR 未起動時は待機）",
+        tooltip: "VR オーバーレイ: OFF",
       };
     });
   }

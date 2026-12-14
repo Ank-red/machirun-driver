@@ -143,7 +143,7 @@
   <article class="border round info-card">
     <h6 class="no-margin section-heading">
       <i>palette</i>
-      <span>外観・テーマ設定</span>
+      <span>外観・操作</span>
     </h6>
 
     <div class="section-body theme-grid">
@@ -174,7 +174,7 @@
       </div>
 
       <div class="theme-block fill round">
-        <div class="small-text bold">既定テーマカラー（未読込・基本色）</div>
+        <div class="small-text bold">既定テーマカラー</div>
         <div class="row compact-row top-margin-sm">
           <button
             type="button"
@@ -216,17 +216,12 @@
     <div class="section-body">
       <div class="row preset-color-row fill round">
         <div class="max min-zero">
-          <div class="small-text bold">
-            プリセット固有のカスタムカラーを自動適用する
-          </div>
-          <div class="small-text muted">
-            ON 時は `.mchrn` に保存されたカスタムカラーをテーマ色へ反映します。
-          </div>
+          <div class="small-text bold">プリセットのカスタムカラーを適用</div>
         </div>
         <label class="switch">
           <input
             type="checkbox"
-            aria-label="プリセット固有のカスタムカラーを自動適用する"
+            aria-label="プリセットのカスタムカラーを適用"
             checked={settingsState.usePresetCustomColor}
             onchange={(e) =>
               settingsState.setUsePresetCustomColor(e.currentTarget.checked)}
@@ -240,14 +235,9 @@
       <div class="section-body">
         <div class="row preset-color-row fill round">
           <div class="max min-zero">
-            <div class="small-text bold">
-              バックグラウンドでのグローバルキー監視を有効にする
-            </div>
+            <div class="small-text bold">グローバルキー監視</div>
             <div class="small-text muted">
-              OFF
-              にすると車載器ウィンドウが前面のときのみ矢印・割り込みキーが反応します（VRChat
-              チャットや Discord
-              入力時の誤動作を防止）。上部バーからも切り替えられます。
+              OFF 時は前面表示中のみショートカットに反応
             </div>
           </div>
           <label class="switch">
@@ -266,24 +256,17 @@
     {/if}
   </article>
 
-  <!-- 2. VRChat 動画プレイヤー直接配信 & OBS 連携カード -->
+  <!-- 2. 直接配信カード -->
   <article class="border round info-card">
     <h6 class="no-margin section-heading">
       <i>sensors</i>
-      <span>VRChat 動画プレイヤー直接配信（OBS 不要）</span>
+      <span>直接配信</span>
     </h6>
-
-    <p class="small-text muted description-text no-margin">
-      「配信開始」を押して、下の URL を VRChat 内の動画プレイヤー（TopazChat
-      対応プレイヤー等）に貼り付けるだけで車内 LCD
-      映像と放送音声が再生されます。
-    </p>
 
     {#if IS_TAURI && !streamStatus.ffmpegAvailable}
       <div class="section-body">
         <div class="status-panel error-container round small-text bold">
-          FFmpeg が検出されていません。同梱バイナリまたはシステムの PATH
-          を確認してください。
+          FFmpeg が検出されていません。
         </div>
       </div>
     {/if}
@@ -331,10 +314,7 @@
 
       <div class="release-body">
         {#if streamStatus.isStreaming}
-          <p class="small-text muted no-margin">
-            配信稼働中は接続先 URL
-            とストリームキーを変更できません。変更する場合は配信を停止してください。
-          </p>
+          <p class="small-text muted no-margin">配信中は変更できません。</p>
         {/if}
         <div class="row wrap compact-row">
           <div class="field label border small max no-margin">
@@ -472,11 +452,6 @@
   .compact-row {
     align-items: center;
     gap: 0.5rem;
-  }
-
-  .description-text {
-    line-height: 1.55;
-    margin-top: 0.85rem;
   }
 
   .info-card {

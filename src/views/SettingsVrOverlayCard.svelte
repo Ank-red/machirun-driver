@@ -140,7 +140,7 @@
   <div class="row wrap card-header">
     <h6 class="max no-margin section-heading">
       <i>vrpano</i>
-      <span>VR オーバーレイ（SteamVR / OpenVR）</span>
+      <span>VR オーバーレイ</span>
     </h6>
 
     <div class="row wrap compact-row">
@@ -176,27 +176,15 @@
         onclick={() => ontogglerunning?.()}
       >
         <i>{isRunning ? "stop_circle" : "play_arrow"}</i>
-        <span>{isRunning ? "オーバーレイ停止" : "オーバーレイ開始"}</span>
+        <span>{isRunning ? "停止" : "開始"}</span>
       </button>
     </div>
   </div>
 
-  <p class="small-text muted description-text no-margin">
-    {#if isHeadLocked}
-      視界の端に車載器のボタンと、停留所・予定時刻・現在時刻を常に表示します。コントローラでボタンを指すと不透明になり、トリガーを引くと次へ進む・前へ戻る・停留所スキップ・プリセット切替を操作できます。
-    {:else}
-      VR
-      内で手首を覗き込み、反対の手のコントローラで指してトリガーを引くだけで、次へ進む・前へ戻る・停留所スキップ・プリセット切替を操作できます。
-    {/if}
-    初回起動時はオフになっています。上部バーまたはここからオン／オフを切り替えられ、選択は次回起動時にも記憶されます（オンの間も
-    SteamVR が未起動なら強制起動せず待機します）。
-  </p>
-
   {#if !isAvailable}
     <div class="section-body">
       <div class="status-panel fill round small-text muted">
-        VR オーバーレイはデスクトップアプリ版（SteamVR
-        環境）でのみ利用可能です。
+        デスクトップ版専用です。
       </div>
     </div>
   {:else}
@@ -266,9 +254,7 @@
 
         {#if status.peers.length >= 2}
           <div class="peers-box fill round small-padding">
-            <div class="small-text bold">
-              同一手で起動中の対応アプリ（タブ切替）
-            </div>
+            <div class="small-text bold">起動中の対応アプリ</div>
             <div class="row wrap peer-chips">
               {#each status.peers as peer (peer.appId)}
                 <button
@@ -369,7 +355,7 @@
 
           <!-- 視界固定: 押せる手 -->
           <div class="control-group">
-            <div class="small-text bold">ボタンを押す手（トリガー）</div>
+            <div class="small-text bold">操作する手</div>
             <div class="row wrap mode-row">
               {#each POINTER_HAND_OPTIONS as opt (opt.id)}
                 <button
@@ -391,9 +377,7 @@
         {:else}
           <!-- 装着プリセット -->
           <div class="control-group">
-            <div class="small-text bold">
-              装着位置プリセット（外部アプリ干渉回避）
-            </div>
+            <div class="small-text bold">装着位置</div>
             <div class="preset-grid">
               {#each MOUNT_PRESET_OPTIONS as opt (opt.id)}
                 <button
@@ -424,7 +408,7 @@
                 onclick={() => onselectcoexistencemode?.("exclusiveTab")}
               >
                 <i>tab</i>
-                <span>タブ切替（排他）</span>
+                <span>タブ切替</span>
               </button>
               <button
                 type="button"
@@ -444,9 +428,6 @@
           <div class="row gesture-row fill round small-padding">
             <div class="max gesture-meta">
               <div class="small-text bold">腕時計チラ見ジェスチャー連動</div>
-              <div class="small-text muted">
-                ON 時は手首を顔へ向けたときだけ表示・操作が有効になります。
-              </div>
             </div>
             <label class="switch">
               <input
@@ -467,10 +448,6 @@
             <div class="max gesture-meta">
               <div class="small-text bold">
                 外部オーバーレイ競合時の自動退避
-              </div>
-              <div class="small-text muted">
-                ON 時は VRCX / XSOverlay
-                等を検知した際に左前腕へ自動退避し描画優先度を引き上げます。
               </div>
             </div>
             <label class="switch">
@@ -530,7 +507,7 @@
                     onchange={() => onapplyconfig?.()}
                   />
                   <label for="driver-vr-hud-vertical-input">
-                    上下の角度 (度・上が正)
+                    上下角度 (度)
                   </label>
                 </div>
 
@@ -608,7 +585,7 @@
                     onchange={() => onapplyconfig?.()}
                   />
                   <label for="driver-vr-hud-idle-alpha-input">
-                    ボタンの不透明度（指していない時）
+                    待機時の不透明度
                   </label>
                 </div>
 
@@ -655,7 +632,7 @@
                     disabled={isBusy}
                     onchange={() => onapplyconfig?.()}
                   />
-                  <label for="driver-vr-alpha-input">不透明度 (0.2〜1.0)</label>
+                  <label for="driver-vr-alpha-input">不透明度</label>
                 </div>
 
                 <div class="field label border small no-margin">
@@ -778,11 +755,7 @@
 
             <div class="row gesture-row surface-container round small-padding">
               <div class="max gesture-meta">
-                <div class="small-text bold">実機デバッグ診断モード</div>
-                <div class="small-text muted">
-                  ON 時は OpenVR
-                  接続・ジェスチャー・操作判定の診断サマリーを記録します。
-                </div>
+                <div class="small-text bold">診断モード</div>
               </div>
               <label class="switch">
                 <input
@@ -890,11 +863,6 @@
     flex-direction: column;
     gap: 0.85rem;
     min-width: 0;
-  }
-
-  .description-text {
-    line-height: 1.55;
-    margin-top: 0.85rem;
   }
 
   .diag-box {
