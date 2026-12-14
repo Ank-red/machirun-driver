@@ -1,5 +1,12 @@
 # 更新履歴
 
+## [1.4.1] - 2026-12-14
+
+### 🛠️ 変更・改善
+
+- 設定や情報画面の冗長な説明文と括弧書きを簡潔化 ([`eedbb36`](https://github.com/Ank-red/machirun-driver/commit/eedbb36))
+- 車載器を中央前面ダイアログ化し遅延時間表示とShift+→スキップを追加 ([`c2bc499`](https://github.com/Ank-red/machirun-driver/commit/c2bc499))
+
 ## [1.4.1-pre.1] - 2026-12-14
 
 ### 🛠️ 変更・改善
