@@ -12,6 +12,11 @@
 
 - 設定や情報画面の冗長な説明文と括弧書きを簡潔化 ([`eedbb36`](https://github.com/Ank-red/machirun-driver/commit/eedbb36))
 - 車載器を中央前面ダイアログ化し遅延時間表示とShift+→スキップを追加 ([`c2bc499`](https://github.com/Ank-red/machirun-driver/commit/c2bc499))
+
+## [1.4.1-pre.1] - 2026-12-14
+
+### 🛠️ 変更・改善
+
 - 車載器画面の最大化表示と上部ボタンや編集画面の操作性を改善 ([`76255b6`](https://github.com/Ank-red/machirun-driver/commit/76255b6))
 - VR表示を初回オフにしSteamVRが強制起動しないよう改善 ([`f3385e5`](https://github.com/Ank-red/machirun-driver/commit/f3385e5))
 
