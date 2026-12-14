@@ -3,6 +3,7 @@
 
   import FieldDropdown from "../components/FieldDropdown.svelte";
   import FieldFileButton from "../components/FieldFileButton.svelte";
+  import { TimetableService } from "../core/timetable";
   import type { ActionStep, BusTrip, StopSchedule } from "../core/types";
 
   // --- Props ---
@@ -67,37 +68,38 @@
 
   /** 表示用の路線・プリセットラベル */
   let displayRouteLabel = $derived(routeName.trim() || presetName.trim());
+
+  /** VR オーバーレイと同一基準で算出した予定時刻との差（遅延・早着） */
+  let scheduleDiff = $derived(
+    TimetableService.computeScheduleDiff(
+      now,
+      currentStop?.arrival,
+      currentStop?.departure,
+    ),
+  );
 </script>
 
 <!-- 車載器メイン運行画面 -->
-<article class="border round center-align driver-console-card">
+<div class="center-align driver-console-card">
   {#if isLoading}
     <div class="empty-state-panel center-align">
       <progress class="circle large"></progress>
-      <h6 class="top-margin">プリセットファイルを読み込み中...</h6>
+      <h6 class="top-margin">読み込み中...</h6>
     </div>
   {:else if !hasLoadedPresets}
     <div class="empty-state-panel">
-      <h5>.mchrn プリセットファイルが読み込まれていません</h5>
-      <p class="small-text">
-        {#if isTauri}
-          タイトルバーの「ファイル → 追加読込
-          (.mchrn)」または下のボタンから運行プリセットファイルを選択してください。
-        {:else}
-          ブラウザプレビューモードで動作中です。下のボタンから運行プリセットファイル（.mchrn）を選択するか、上部の「エディタ」タブから新規作成してください。
-        {/if}
-      </p>
+      <h5>プリセット未読込</h5>
       <nav class="center-align top-margin">
         {#if isTauri}
           {#if onopennativefiles}
             <button type="button" class="primary" onclick={onopennativefiles}>
               <i>folder_open</i>
-              <span>追加読込 (.mchrn)</span>
+              <span>ファイルを開く</span>
             </button>
           {/if}
         {:else if onopenbrowserfiles}
           <FieldFileButton
-            label="追加読込 (.mchrn)"
+            label="ファイルを開く"
             icon="upload_file"
             accept=".mchrn,.zip"
             multiple={true}
@@ -155,56 +157,45 @@
     </div>
 
     {#if hasPresetActions}
-      <div class="sub-action-bar">
-        <div class="step-info-cell">
-          {#if currentActionIdx < 0}
-            <div class="amber-text bold standby-heading">運行準備中</div>
-          {:else if currentActionStep}
-            <span class="step-status-text">
-              ステップ ({currentActionIdx + 1} / {actions.length}):
-              <b>{currentActionStep.label}</b>
-            </span>
-          {/if}
-        </div>
-
-        {#if onskipstop}
-          <button
-            type="button"
-            class="border skip-stop-btn"
-            disabled={!canSkipNextStop}
-            onclick={onskipstop}
-            title={canSkipNextStop
-              ? `次の停留所「${nextSkipStopName}」の先頭へ移動し、その停留所の音声を再生します`
-              : "スキップ可能な次の停留所はありません"}
-          >
-            <i>skip_next</i>
-            <span class="skip-stop-label">
-              停留所スキップ{canSkipNextStop && nextSkipStopName
-                ? `（${nextSkipStopName}）`
-                : ""}
-            </span>
-          </button>
+      <div class="step-status-row">
+        {#if currentActionIdx < 0}
+          <div class="amber-text bold standby-heading">運行準備中</div>
+        {:else if currentActionStep}
+          <span class="chip small fill step-count-chip">
+            {currentActionIdx + 1} / {actions.length}
+          </span>
+          <span class="bold step-status-text">
+            {currentActionStep.label}
+          </span>
         {/if}
       </div>
     {/if}
 
     <div class="schedule-cards-row">
       {#if currentStop.arrival}
-        <article class="fill round center-align middle-align schedule-card">
+        <div class="fill round center-align middle-align schedule-card">
           <div class="schedule-card-inner">
             <div class="bold schedule-label">予定着</div>
             <div class="bold schedule-time">{currentStop.arrival}</div>
           </div>
-        </article>
+        </div>
       {/if}
       {#if currentStop.departure}
-        <article class="fill round center-align middle-align schedule-card">
+        <div class="fill round center-align middle-align schedule-card">
           <div class="schedule-card-inner">
             <div class="bold schedule-label">予定発</div>
             <div class="bold schedule-time">{currentStop.departure}</div>
           </div>
-        </article>
+        </div>
       {/if}
+      <div
+        class={`fill round center-align middle-align schedule-card schedule-diff-card diff-${scheduleDiff.tone}`}
+      >
+        <div class="schedule-card-inner">
+          <div class="bold schedule-label">予定との差</div>
+          <div class="bold schedule-diff-value">{scheduleDiff.label}</div>
+        </div>
+      </div>
     </div>
 
     <nav class="action-nav">
@@ -218,6 +209,26 @@
           <i>play_arrow</i>
           <span>運行開始</span>
         </button>
+
+        {#if hasPresetActions && onskipstop}
+          <button
+            type="button"
+            class="border skip-stop-btn console-action-btn"
+            disabled={!canSkipNextStop}
+            onclick={onskipstop}
+            title={canSkipNextStop
+              ? `次の停留所「${nextSkipStopName}」へスキップ (Shift + →)`
+              : "スキップ可能な次の停留所はありません"}
+          >
+            <i>skip_next</i>
+            <span class="skip-btn-content">
+              <span class="skip-btn-title">スキップ</span>
+              {#if canSkipNextStop && nextSkipStopName}
+                <span class="skip-btn-sub">{nextSkipStopName}</span>
+              {/if}
+            </span>
+          </button>
+        {/if}
       {:else}
         <button
           type="button"
@@ -241,6 +252,26 @@
           </span>
           <span class="advance-btn-arrow" aria-hidden="true">▶</span>
         </button>
+
+        {#if hasPresetActions && onskipstop}
+          <button
+            type="button"
+            class="border skip-stop-btn console-action-btn"
+            disabled={!canSkipNextStop}
+            onclick={onskipstop}
+            title={canSkipNextStop
+              ? `次の停留所「${nextSkipStopName}」へスキップ (Shift + →)`
+              : "スキップ可能な次の停留所はありません"}
+          >
+            <i>skip_next</i>
+            <span class="skip-btn-content">
+              <span class="skip-btn-title">スキップ</span>
+              {#if canSkipNextStop && nextSkipStopName}
+                <span class="skip-btn-sub">{nextSkipStopName}</span>
+              {/if}
+            </span>
+          </button>
+        {/if}
       {/if}
     </nav>
   {:else}
@@ -248,16 +279,16 @@
       <p class="empty">本日の運行便はありません</p>
       {#if !hasTimetable}
         <p class="small-text">
-          時刻表（timetable.csv）が未設定です。「エディタ → 詳細設定」から CSV
-          を追加してください。
+          時刻表が未設定です。エディタの詳細設定から CSV を追加してください。
         </p>
       {/if}
     </div>
   {/if}
-</article>
+</div>
 
 <style>
   .action-nav {
+    align-items: stretch;
     display: flex;
     flex-wrap: wrap;
     gap: clamp(0.55rem, 1.4vmin, 1.15rem);
@@ -266,7 +297,7 @@
   }
 
   .advance-btn {
-    flex: 1 1 14rem;
+    flex: 2 1 14rem;
     min-width: 0;
   }
 
@@ -283,12 +314,12 @@
 
   .console-action-btn {
     block-size: auto;
-    font-size: clamp(1.1rem, 2.7vmin, 2.25rem);
+    font-size: clamp(1.05rem, 2.5vmin, 2.1rem);
     font-weight: 700;
     margin: 0;
-    min-block-size: clamp(3.5rem, 11vh, 7.25rem);
-    padding-block: clamp(0.65rem, 1.8vh, 1.4rem);
-    padding-inline: clamp(1rem, 2.6vw, 2.4rem);
+    min-block-size: clamp(3.5rem, 10.5vh, 6.75rem);
+    padding-block: clamp(0.6rem, 1.6vh, 1.3rem);
+    padding-inline: clamp(0.9rem, 2.2vw, 2rem);
   }
 
   .console-meta-bar {
@@ -299,16 +330,48 @@
     justify-content: center;
   }
 
+  .diff-danger {
+    border: 1px solid rgba(239, 68, 68, 0.55);
+  }
+
+  .diff-danger .schedule-diff-value {
+    color: #ef4444;
+  }
+
+  .diff-info {
+    border: 1px solid rgba(59, 130, 246, 0.45);
+  }
+
+  .diff-info .schedule-diff-value {
+    color: #3b82f6;
+  }
+
+  .diff-success {
+    border: 1px solid rgba(34, 197, 94, 0.5);
+  }
+
+  .diff-success .schedule-diff-value {
+    color: #22c55e;
+  }
+
+  .diff-warning {
+    border: 1px solid rgba(245, 158, 11, 0.55);
+  }
+
+  .diff-warning .schedule-diff-value {
+    color: #f59e0b;
+  }
+
   .driver-console-card {
     box-sizing: border-box;
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: clamp(0.75rem, 2vh, 1.65rem);
+    gap: clamp(0.75rem, 1.8vh, 1.5rem);
     inline-size: 100%;
     justify-content: space-between;
     margin: 0;
-    padding: clamp(0.9rem, 2.4vmin, 2.25rem);
+    padding: clamp(0.95rem, 2.4vmin, 2.15rem);
   }
 
   .empty-state-panel {
@@ -321,8 +384,8 @@
   }
 
   .retreat-btn {
-    flex: 0 0 auto;
-    min-inline-size: clamp(6.5rem, 14vw, 13rem);
+    flex: 0.7 1 7.5rem;
+    min-inline-size: clamp(6.5rem, 12vw, 11.5rem);
   }
 
   .route-banner {
@@ -348,75 +411,103 @@
   .schedule-card {
     box-sizing: border-box;
     display: flex;
-    flex: 1 1 14rem;
+    flex: 1 1 11rem;
     margin: 0;
-    min-block-size: clamp(5.2rem, 16vh, 13rem);
-    padding: clamp(0.85rem, 2.2vmin, 1.85rem);
+    min-block-size: clamp(4.8rem, 14vh, 11.5rem);
+    padding: clamp(0.8rem, 2vmin, 1.65rem);
   }
 
   .schedule-card-inner {
     display: flex;
     flex-direction: column;
-    gap: clamp(0.2rem, 0.8vh, 0.55rem);
+    gap: clamp(0.2rem, 0.7vh, 0.5rem);
   }
 
   .schedule-cards-row {
+    align-items: stretch;
     display: flex;
     flex: 1 1 auto;
     flex-wrap: wrap;
-    gap: clamp(0.75rem, 1.8vmin, 1.4rem);
+    gap: clamp(0.65rem, 1.6vmin, 1.25rem);
     inline-size: 100%;
   }
 
+  .schedule-diff-value {
+    font-size: clamp(1.5rem, 4.1vmin, 3.35rem);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+
   .schedule-label {
-    font-size: clamp(0.95rem, 2.1vmin, 1.65rem);
+    font-size: clamp(0.9rem, 1.9vmin, 1.45rem);
     opacity: 0.82;
   }
 
   .schedule-time {
-    font-size: clamp(1.85rem, 5.2vmin, 4.35rem);
+    font-size: clamp(1.75rem, 4.8vmin, 4rem);
     font-variant-numeric: tabular-nums;
     line-height: 1.15;
   }
 
-  .skip-stop-btn {
-    flex-shrink: 1;
-    font-size: clamp(0.88rem, 1.6vmin, 1.15rem);
-    margin: 0;
-    max-inline-size: 100%;
-    min-block-size: clamp(2.4rem, 4.8vh, 3.3rem);
+  .skip-btn-content {
+    align-items: flex-start;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
     min-width: 0;
-    padding-inline: clamp(0.85rem, 1.6vw, 1.35rem);
+    text-align: left;
   }
 
-  .skip-stop-label {
-    min-width: 0;
+  .skip-btn-sub {
+    font-size: clamp(0.72rem, 1.25vmin, 0.95rem);
+    font-weight: 500;
+    max-inline-size: 11rem;
+    opacity: 0.8;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
+  .skip-btn-title {
+    white-space: nowrap;
+  }
+
+  .skip-stop-btn {
+    flex: 1 1 10rem;
+    min-inline-size: clamp(8.5rem, 16vw, 15rem);
+    min-width: 0;
+  }
+
   .standby-heading {
-    font-size: clamp(1.25rem, 3.1vmin, 2.35rem);
+    font-size: clamp(1.2rem, 2.9vmin, 2.2rem);
     line-height: 1.25;
   }
 
-  .step-info-cell {
-    flex: 1 1 16rem;
-    min-width: 0;
+  .step-count-chip {
+    font-size: clamp(0.85rem, 1.6vmin, 1.15rem);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  .step-status-row {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    justify-content: center;
   }
 
   .step-status-text {
-    display: block;
-    font-size: clamp(1.02rem, 2.3vmin, 1.85rem);
+    font-size: clamp(1rem, 2.2vmin, 1.75rem);
     line-height: 1.35;
     min-width: 0;
     overflow-wrap: anywhere;
-    padding-inline: 0.5rem;
   }
 
   .stop-clock-card {
-    font-size: clamp(1.35rem, 3.6vmin, 3.1rem);
+    font-size: clamp(1.35rem, 3.5vmin, 3rem);
     font-variant-numeric: tabular-nums;
     line-height: 1.15;
   }
@@ -429,12 +520,12 @@
   }
 
   .stop-count-label {
-    font-size: clamp(0.82rem, 1.6vmin, 1.2rem);
+    font-size: clamp(0.82rem, 1.6vmin, 1.15rem);
     opacity: 0.8;
   }
 
   .stop-count-value {
-    font-size: clamp(1.15rem, 2.6vmin, 2.1rem);
+    font-size: clamp(1.15rem, 2.5vmin, 2rem);
     font-variant-numeric: tabular-nums;
     line-height: 1.15;
   }
@@ -451,7 +542,7 @@
 
   .stop-name-heading {
     align-self: center;
-    font-size: clamp(1.7rem, 5.2vmin, 4.4rem);
+    font-size: clamp(1.7rem, 5vmin, 4.2rem);
     line-height: 1.2;
     margin: 0;
     min-width: 0;
@@ -467,14 +558,6 @@
     min-width: 0;
     padding: clamp(0.65rem, 1.8vmin, 1.35rem);
     white-space: nowrap;
-  }
-
-  .sub-action-bar {
-    align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    justify-content: center;
   }
 
   .trip-selector-wrap {
@@ -509,8 +592,9 @@
       grid-row: 2;
     }
 
-    .retreat-btn {
-      flex: 1 1 7rem;
+    .retreat-btn,
+    .skip-stop-btn {
+      flex: 1 1 8rem;
     }
   }
 </style>

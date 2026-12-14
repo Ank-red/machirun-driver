@@ -754,4 +754,53 @@ describe("区間便・通過便の停留所インデックス整合性と OptDia
       [2, "停留所#1直後"],
     ]);
   });
+
+  test("parseClockMinutes と computeScheduleDiff が定刻・早着・遅延・日付またぎを正しく算出する", () => {
+    expect(TimetableService.parseClockMinutes("10:32")).toBe(632);
+    expect(TimetableService.parseClockMinutes(" 9:05 ")).toBe(545);
+    expect(TimetableService.parseClockMinutes("10:32:45")).toBe(632);
+    expect(TimetableService.parseClockMinutes("1032")).toBe(632);
+    expect(TimetableService.parseClockMinutes("905")).toBe(545);
+    expect(TimetableService.parseClockMinutes("25:10")).toBe(70);
+    expect(TimetableService.parseClockMinutes("")).toBeNull();
+    expect(TimetableService.parseClockMinutes("--")).toBeNull();
+    expect(TimetableService.parseClockMinutes("10:75")).toBeNull();
+
+    const makeTime = (h: number, m: number) => new Date(2026, 0, 1, h, m, 0);
+
+    // 早着
+    expect(
+      TimetableService.computeScheduleDiff(makeTime(10, 28), "10:29", "10:31"),
+    ).toEqual({ label: "あと 3 分", tone: "info", diffMinutes: -3 });
+
+    // 定刻
+    expect(
+      TimetableService.computeScheduleDiff(makeTime(10, 31), null, "10:31"),
+    ).toEqual({ label: "定刻", tone: "success", diffMinutes: 0 });
+
+    // 1〜4 分遅れ (warning)
+    expect(
+      TimetableService.computeScheduleDiff(makeTime(10, 34), "10:30", "10:31"),
+    ).toEqual({ label: "3 分遅れ", tone: "warning", diffMinutes: 3 });
+
+    // 5 分以上遅れ (danger)
+    expect(
+      TimetableService.computeScheduleDiff(makeTime(10, 40), null, "10:31"),
+    ).toEqual({ label: "9 分遅れ", tone: "danger", diffMinutes: 9 });
+
+    // 日付またぎ（23:58 予定に対して 00:02）
+    expect(
+      TimetableService.computeScheduleDiff(makeTime(0, 2), null, "23:58"),
+    ).toEqual({ label: "4 分遅れ", tone: "warning", diffMinutes: 4 });
+
+    // 発車時刻が無い終点は到着時刻を使用
+    expect(
+      TimetableService.computeScheduleDiff(makeTime(10, 55), "11:00", null),
+    ).toEqual({ label: "あと 5 分", tone: "info", diffMinutes: -5 });
+
+    // 予定時刻なし
+    expect(
+      TimetableService.computeScheduleDiff(makeTime(10, 31), null, null),
+    ).toEqual({ label: "--", tone: "neutral", diffMinutes: null });
+  });
 });
