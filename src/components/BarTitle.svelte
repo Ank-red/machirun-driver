@@ -13,6 +13,7 @@
     hasActivePreset = false,
     activeFileName = "",
     isDirty = false,
+    hasAnyDirty = false,
     isMaximized = false,
     colorMode = "dark",
     openMenu = null,
@@ -42,6 +43,7 @@
     hasActivePreset: boolean;
     activeFileName?: string;
     isDirty?: boolean;
+    hasAnyDirty?: boolean;
     isMaximized: boolean;
     colorMode: "dark" | "light";
     openMenu: TitleMenuId | null;
@@ -99,7 +101,11 @@
         </button>
 
         {#if openMenu === "file"}
-          <div class="dropdown-menu surface-container elevate" role="menu">
+          <div
+            class="dropdown-menu surface-container elevate"
+            role="menu"
+            data-titlebar-dropdown-open
+          >
             <button
               type="button"
               class="dropdown-item"
@@ -178,7 +184,11 @@
         </button>
 
         {#if openMenu === "view"}
-          <div class="dropdown-menu surface-container elevate" role="menu">
+          <div
+            class="dropdown-menu surface-container elevate"
+            role="menu"
+            data-titlebar-dropdown-open
+          >
             <button
               type="button"
               class="dropdown-item"
@@ -297,7 +307,11 @@
         </button>
 
         {#if openMenu === "help"}
-          <div class="dropdown-menu surface-container elevate" role="menu">
+          <div
+            class="dropdown-menu surface-container elevate"
+            role="menu"
+            data-titlebar-dropdown-open
+          >
             <button
               type="button"
               class="dropdown-item"
@@ -364,14 +378,16 @@
         <span class="active-file-name">{activeFileName}</span>
       {/if}
     </span>
-    {#if isDirty}
+    {#if isDirty || hasAnyDirty}
       <span
         class="dirty-badge"
-        title="保存されていない変更があります (Ctrl+S で保存)"
+        title={isDirty
+          ? "保存されていない変更があります (Ctrl+S で保存)"
+          : "他のプリセットに保存されていない変更があります"}
         aria-label="未保存の変更があります"
       >
         <span class="dirty-dot" aria-hidden="true"></span>
-        <span>未保存</span>
+        <span>{isDirty ? "未保存" : "他プリセット未保存"}</span>
       </span>
     {/if}
   </div>

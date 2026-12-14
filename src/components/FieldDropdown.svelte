@@ -204,6 +204,7 @@
     <div
       bind:this={panelEl}
       use:portal
+      data-field-dropdown-panel
       class="dropdown-panel surface-container elevate"
       style={panelStyle}
       role="listbox"

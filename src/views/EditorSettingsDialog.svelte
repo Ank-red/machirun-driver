@@ -6,6 +6,7 @@
   import {
     DEFAULT_CUSTOM_COLOR,
     DEFAULT_ROUTE_COLOR,
+    type OutOfRangeStopDataSummary,
     PresetService,
   } from "../core/preset";
   import type { RoutePreset } from "../core/types";
@@ -18,8 +19,16 @@
     preset = $bindable(),
     timetableCsv = $bindable(""),
     masterStops,
+    outOfRangeStopData = {
+      layerItemCount: 0,
+      audioItemCount: 0,
+      lcdOverrideCount: 0,
+      ghostActionCount: 0,
+      totalCount: 0,
+    },
     isConverting = false,
     onloadcsv,
+    oncleanupoutofrange,
     onregisteraudio,
     onplayaudio,
     onpruneimages,
@@ -29,8 +38,10 @@
     preset: RoutePreset;
     timetableCsv: string;
     masterStops: string[];
+    outOfRangeStopData?: OutOfRangeStopDataSummary;
     isConverting?: boolean;
     onloadcsv: (files: FileList) => void;
+    oncleanupoutofrange?: () => void;
     onregisteraudio: (file: File) => Promise<string | null>;
     onplayaudio: (playAudioSlots?: string[], directAudioId?: string) => void;
     onpruneimages: () => void;
@@ -261,10 +272,21 @@
 
       <div class="space"></div>
 
-      <div class="row">
+      <div class="row wrap">
         <span class="small-text bold max"
           >時刻表CSV（停留所数: {masterStops.length}）</span
         >
+        {#if outOfRangeStopData.totalCount > 0 && oncleanupoutofrange}
+          <button
+            type="button"
+            class="border small"
+            onclick={() => oncleanupoutofrange()}
+            title="現在の停留所数を超えているレイヤー・音声・LCD上書き・幽霊例外ステップを一括削除します"
+          >
+            <i>cleaning_services</i>
+            <span>範囲外データを整理 ({outOfRangeStopData.totalCount}件)</span>
+          </button>
+        {/if}
         <FieldFileButton
           label="CSV読込"
           icon="upload_file"
@@ -272,6 +294,15 @@
           onselect={onloadcsv}
         />
       </div>
+
+      {#if outOfRangeStopData.totalCount > 0}
+        <div class="small-space"></div>
+        <div class="surface-container-low round small-padding small-text">
+          停留所数の減少により、範囲外の孤立データが {outOfRangeStopData.totalCount}
+          件残っています（レイヤー {outOfRangeStopData.layerItemCount} / 音声 {outOfRangeStopData.audioItemCount}
+          / LCD上書き {outOfRangeStopData.lcdOverrideCount} / 例外ステップ {outOfRangeStopData.ghostActionCount}）。「範囲外データを整理」で未使用アセットごと整理できます。
+        </div>
+      {/if}
 
       <div class="small-space"></div>
 
@@ -874,6 +905,67 @@
                 <i>play_arrow</i>
               </button>
             </div>
+
+            {#if Object.keys(preset.audioSlots).length > 0}
+              <div class="small-space"></div>
+              <div class="row wrap">
+                <span class="small-text bold">併用音声枠:</span>
+                {#each Object.entries(preset.audioSlots) as [slotKey, slot] (slotKey)}
+                  <label class="checkbox">
+                    <input
+                      type="checkbox"
+                      checked={(step.playAudioSlots ?? []).includes(slotKey)}
+                      onchange={(e) => {
+                        step.playAudioSlots = PresetService.toggleKeyInList(
+                          step.playAudioSlots,
+                          slotKey,
+                          e.currentTarget.checked,
+                        );
+                      }}
+                    />
+                    <span class="small-text">{slot.name}</span>
+                  </label>
+                {/each}
+              </div>
+            {/if}
+
+            {#if state.manualLayerSlots.length > 0}
+              <div class="small-space"></div>
+              <div class="manual-layer-ops">
+                <span class="small-text bold">非連動レイヤー操作:</span>
+                {#each state.manualLayerSlots as [slotKey, slot] (slotKey)}
+                  {@const opMode = state.getExceptionLayerMode(step, slotKey)}
+                  {@const opVal = step.setLayers?.[slotKey]}
+                  <div class="row wrap compact-row">
+                    <span class="small-text">{slot.name}</span>
+                    <FieldDropdown
+                      value={opMode}
+                      options={state.layerOpModeOptions}
+                      ariaLabel={`${slot.name} の操作`}
+                      onchange={(mode) =>
+                        state.setExceptionLayerMode(step, slotKey, mode)}
+                    />
+                    {#if opMode === "number"}
+                      <div class="field border small no-margin layer-num-field">
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          aria-label={`${slot.name} の指定番号`}
+                          value={typeof opVal === "number" ? opVal : 0}
+                          onchange={(e) =>
+                            state.setExceptionLayerNumber(
+                              step,
+                              slotKey,
+                              e.currentTarget.value,
+                            )}
+                        />
+                      </div>
+                    {/if}
+                  </div>
+                {/each}
+              </div>
+            {/if}
           </article>
         {/each}
       {/if}
@@ -1022,6 +1114,16 @@
     display: grid;
     gap: 0.85rem;
     grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  }
+
+  .layer-num-field {
+    inline-size: 5.5rem;
+  }
+
+  .manual-layer-ops {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
   }
 
   .modal-body {

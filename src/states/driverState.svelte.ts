@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ArchiveService } from "../core/archive";
 import { AudioPlayerService } from "../core/audioPlayer";
@@ -27,12 +28,35 @@ import { UpdaterService } from "../core/updater";
 /** 車載器アプリの表示ビュー種別 */
 export type DriverViewMode = "driver" | "editor" | "settings" | "info";
 
+/** グローバルキー監視の ON/OFF を保存する localStorage キー */
+const GLOBAL_KEYS_STORAGE_KEY = "machirun_driver_global_keys_enabled";
+
+/** localStorage からグローバルキー監視の初期設定を読み込む（未設定時は ON） */
+function loadGlobalKeysEnabled(): boolean {
+  try {
+    return localStorage.getItem(GLOBAL_KEYS_STORAGE_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+/** 指定プリセットに未保存の変更があるか判定する */
+function isPresetItemDirty(item: LoadedPresetItem): boolean {
+  return (
+    ArchiveService.createSnapshot(item.preset, item.timetableCsv) !==
+    item.savedSnapshot
+  );
+}
+
 /**
  * 車載器アプリケーション全体の状態管理・運行ロジック・Tauri連携を担うクラス
  */
 export class DriverState {
   /** 車載器運行用の音声プレイヤーインスタンス */
   private readonly driverAudioPlayer = new AudioPlayerService();
+
+  /** 画面リロード進行中フラグ（ブラウザ版 beforeunload 二重確認防止） */
+  private isReloading = false;
 
   // --- View & Preset Collection State ---
 
@@ -68,8 +92,11 @@ export class DriverState {
   /** 選択中の運行便インデックス */
   selectedTripIdx = $state<number>(0);
 
-  /** 現在の停留所インデックス */
+  /** 現在の停留所インデックス（選択中便の停車リスト基準） */
   currentStopIdx = $state<number>(0);
+
+  /** 現在のマスター停留所インデックス（CSV全体基準・音声/上書き解決用） */
+  currentMasterStopIdx = $state<number>(0);
 
   /** 現在のアクションステップインデックス（-1は運行準備中） */
   currentActionIdx = $state<number>(-1);
@@ -97,6 +124,9 @@ export class DriverState {
 
   /** アプリ全体のミュート状態 */
   isMuted = $state<boolean>(false);
+
+  /** バックグラウンドでのグローバルキー監視（device_query）の有効／無効 */
+  globalKeysEnabled = $state<boolean>(loadGlobalKeysEnabled());
 
   /** 直接RTMP配信の設定 */
   streamSettings = $state<StreamSettings>(StreamService.loadSettings());
@@ -175,6 +205,16 @@ export class DriverState {
   /** 現在アクティブなプリセットに未保存の変更があるかどうか */
   readonly isDirty: boolean;
 
+  /** 読み込み済みのいずれかのプリセットに未保存の変更があるかどうか */
+  readonly hasAnyDirtyPreset: boolean;
+
+  /** ヘッダーに表示するグローバルキー監視トグルの表示情報 */
+  readonly globalKeysHeaderBadge: {
+    buttonClass: string;
+    icon: string;
+    tooltip: string;
+  };
+
   /** ヘッダーに表示するマイク割り込み放送ステータスアイコンの表示情報 */
   readonly micInjectHeaderBadge: {
     buttonClass: string;
@@ -226,12 +266,6 @@ export class DriverState {
       TimetableService.extractMasterStops(this.timetableCsv),
     );
 
-    this.effectiveActions = $derived(
-      PresetService.buildEffectiveActions(this.preset, this.masterStops),
-    );
-
-    this.hasPresetActions = $derived(this.effectiveActions.length > 0);
-
     this.rawTrips = $derived.by(() => {
       try {
         return TimetableService.parseOptDiaCsv(this.timetableCsv);
@@ -251,14 +285,48 @@ export class DriverState {
       this.currentTrip?.stops[this.currentStopIdx] ?? null,
     );
 
-    this.isDirty = $derived(
-      this.activeItem
-        ? ArchiveService.createSnapshot(
-            this.activeItem.preset,
-            this.activeItem.timetableCsv,
-          ) !== this.activeItem.savedSnapshot
-        : false,
+    this.effectiveActions = $derived(
+      PresetService.buildEffectiveActions(
+        this.preset,
+        this.masterStops,
+        this.currentTrip?.stops,
+      ),
     );
+
+    this.hasPresetActions = $derived(this.effectiveActions.length > 0);
+
+    this.isDirty = $derived(
+      this.activeItem ? isPresetItemDirty(this.activeItem) : false,
+    );
+
+    this.hasAnyDirtyPreset = $derived(
+      this.loadedPresets.some((item) => isPresetItemDirty(item)),
+    );
+
+    this.globalKeysHeaderBadge = $derived.by(() => {
+      if (!IS_TAURI) {
+        return {
+          buttonClass: "border small",
+          icon: "keyboard",
+          tooltip:
+            "ブラウザ版では画面フォーカス中のみキーボードショートカット（←/→・割り込み）が動作します",
+        };
+      }
+      if (this.globalKeysEnabled) {
+        return {
+          buttonClass: "primary small",
+          icon: "keyboard",
+          tooltip:
+            "グローバルキー監視: ON（他アプリ操作中も矢印・割り込みキーに反応）— チャット入力時などはクリックで一時停止",
+        };
+      }
+      return {
+        buttonClass: "border small",
+        icon: "keyboard_off",
+        tooltip:
+          "グローバルキー監視: OFF（車載器ウィンドウが前面のときのみキー反応）— クリックで再開",
+      };
+    });
 
     this.micInjectHeaderBadge = $derived.by(() => {
       const s = this.micInjectStatus;
@@ -267,21 +335,21 @@ export class DriverState {
           ? ` (${s.connectedTargetName})`
           : "";
         return {
-          buttonClass: "primary circle",
+          buttonClass: "primary small",
           icon: "mic",
           tooltip: `マイク割り込み放送: 稼働中${detail} — クリックで停止`,
         };
       }
       if (s.isActive) {
         return {
-          buttonClass: "secondary circle",
+          buttonClass: "secondary small",
           icon: "mic",
           tooltip:
             "マイク割り込み放送: 待機中（VRChat の起動待ち）— クリックで停止",
         };
       }
       return {
-        buttonClass: "border circle",
+        buttonClass: "border small",
         icon: "mic_off",
         tooltip: "マイク割り込み放送: OFF — クリックで開始",
       };
@@ -297,7 +365,7 @@ export class DriverState {
     this.presetOptions = $derived(
       this.loadedPresets.map((p) => ({
         value: p.id,
-        label: p.fileName,
+        label: `${isPresetItemDirty(p) ? "● " : ""}${p.fileName}`,
       })),
     );
 
@@ -386,23 +454,40 @@ export class DriverState {
         }
         return;
       }
-      if (
-        this.currentView === "driver" &&
-        (this.preset.interrupts ?? []).some(
-          (intr) => intr.shortcutKey === e.code,
-        )
-      ) {
-        e.preventDefault();
+
+      if (this.currentView !== "driver") return;
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (this.isShortcutBlockedByUi()) return;
+
+      const isStepKey = e.code === "ArrowRight" || e.code === "ArrowLeft";
+      const isInterruptKey = (this.preset.interrupts ?? []).some(
+        (intr) => intr.shortcutKey === e.code,
+      );
+      if (!isStepKey && !isInterruptKey) return;
+
+      // 既定のスクロール・フォーカス移動等を抑止
+      e.preventDefault();
+
+      // 非 Tauri ブラウザ環境、またはグローバルキー監視 OFF 時は DOM keydown で車載器操作を実行する
+      if ((!IS_TAURI || !this.globalKeysEnabled) && !e.repeat) {
+        this.dispatchDriverKey(e.code);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
 
+    // Tauri 環境は Rust 側 CloseRequested ガードへ一本化し、beforeunload との競合・二重ダイアログを防ぐ
     const handleBeforeUnload = (e: BeforeUnloadEvent): void => {
-      if (!this.isDirty) return;
+      if (this.isReloading || !this.hasAnyDirtyPreset) return;
       e.preventDefault();
       e.returnValue = "";
     };
-    window.addEventListener("beforeunload", handleBeforeUnload);
+    if (!IS_TAURI) {
+      window.addEventListener("beforeunload", handleBeforeUnload);
+    }
+
+    if (IS_TAURI) {
+      void this.syncGlobalKeysToRust();
+    }
 
     UpdaterService.checkForUpdates().then((info) => {
       this.availableUpdate = info;
@@ -439,10 +524,8 @@ export class DriverState {
     let unlistenKey: (() => void) | null = null;
     if (IS_TAURI) {
       listen<string>("global-key", (event) => {
-        if (this.currentView !== "driver") return;
-        if (event.payload === "ArrowRight") this.advanceStep();
-        else if (event.payload === "ArrowLeft") this.retreatStep();
-        else this.triggerInterruptByKey(event.payload);
+        if (!this.globalKeysEnabled) return;
+        this.dispatchDriverKey(event.payload);
       })
         .then((fn) => {
           if (disposed) {
@@ -503,7 +586,9 @@ export class DriverState {
     return () => {
       disposed = true;
       window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("beforeunload", handleBeforeUnload);
+      if (!IS_TAURI) {
+        window.removeEventListener("beforeunload", handleBeforeUnload);
+      }
       clearInterval(timer);
       clearInterval(streamPoll);
       unlistenKey?.();
@@ -511,12 +596,14 @@ export class DriverState {
   }
 
   /**
-   * 車載器モード中のLCD状態をRustサーバーへ同期する
+   * 車載器モード中（または配信稼働中）のLCD状態をRustサーバーへ同期する
+   * （Blobキャッシュの差分登録を同一キュー上で先行実行し、切替直後の音声空振りを防ぐ）
    */
   syncLcdState(): void {
     const isStandby = this.hasPresetActions && this.currentActionIdx === -1;
 
-    LcdSyncService.syncState({
+    void LcdSyncService.enqueueAssets(this.imageBlobs, this.audioBlobs);
+    void LcdSyncService.syncState({
       preset: isStandby ? null : $state.snapshot(this.preset),
       groupNo: this.activeLcdGroupNo,
       slideIdx: this.activeLcdSlideIdx,
@@ -547,7 +634,7 @@ export class DriverState {
    */
   async handleApplyUpdate(): Promise<void> {
     if (!this.availableUpdate || this.isUpdating) return;
-    if (this.isDirty) {
+    if (this.hasAnyDirtyPreset) {
       const ok = await ArchiveService.confirmDiscardChanges(
         "未保存の変更があります。アップデートを実行して再起動しますか？",
       );
@@ -574,8 +661,112 @@ export class DriverState {
         `アップデートの適用に失敗しました: ${err instanceof Error ? err.message : String(err)}`,
       );
       this.isUpdating = false;
-      void ArchiveService.syncUnsavedState(this.isDirty);
+      void ArchiveService.syncUnsavedState(this.hasAnyDirtyPreset);
     }
+  }
+
+  /**
+   * 画面を再読み込みする（未保存確認を 1 回のみ行い、Rust 側のバックグラウンド出力を停止してからリロードする）
+   */
+  async handleReloadApp(): Promise<void> {
+    if (this.hasAnyDirtyPreset) {
+      const ok = await ArchiveService.confirmDiscardChanges(
+        "保存されていない変更があります。破棄して画面を再読み込みしますか？",
+      );
+      if (!ok) return;
+    }
+
+    this.isReloading = true;
+    this.stopBroadcastAudio();
+    if (IS_TAURI) {
+      await ArchiveService.syncUnsavedState(false);
+      await invoke("stop_all_background_outputs").catch(() => {});
+    }
+    window.location.reload();
+  }
+
+  /**
+   * グローバルキー監視（device_query）の有効／無効を切り替える
+   */
+  setGlobalKeysEnabled(enabled: boolean): void {
+    this.globalKeysEnabled = enabled;
+    try {
+      localStorage.setItem(GLOBAL_KEYS_STORAGE_KEY, String(enabled));
+    } catch {
+      // 無視
+    }
+    void this.syncGlobalKeysToRust();
+  }
+
+  /**
+   * グローバルキー監視の ON/OFF をトグルして通知する
+   */
+  toggleGlobalKeys(): void {
+    if (!IS_TAURI) {
+      this.showNotice(
+        "ブラウザ版ではウィンドウにフォーカスがある間のみキーボード操作が有効です",
+      );
+      return;
+    }
+    const next = !this.globalKeysEnabled;
+    this.setGlobalKeysEnabled(next);
+    this.showNotice(
+      next
+        ? "グローバルキー監視を再開しました（他アプリ操作中も矢印・割り込みキーが反応します）"
+        : "グローバルキー監視を一時停止しました（車載器ウィンドウが前面のときのみ反応します）",
+    );
+  }
+
+  /**
+   * グローバルキー監視フラグを Rust 側スレッドへ同期する
+   */
+  private async syncGlobalKeysToRust(): Promise<void> {
+    if (!IS_TAURI) return;
+    try {
+      await invoke("set_global_keys_enabled", {
+        enabled: this.globalKeysEnabled,
+      });
+    } catch (err) {
+      console.error("Failed to sync global keys state:", err);
+    }
+  }
+
+  /**
+   * ドロップダウン・メニュー・モーダル展開中やフォーム入力中の誤爆を判定する
+   */
+  private isShortcutBlockedByUi(): boolean {
+    if (typeof document === "undefined") return false;
+    if (
+      document.querySelector(
+        "[data-field-dropdown-panel], [data-titlebar-dropdown-open], dialog.active",
+      )
+    ) {
+      return true;
+    }
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) {
+      const tag = active.tagName.toLowerCase();
+      if (
+        tag === "input" ||
+        tag === "textarea" ||
+        tag === "select" ||
+        active.isContentEditable
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * キーコードに応じて車載器のステップ進行・戻る・割り込みを実行する
+   */
+  private dispatchDriverKey(code: string): void {
+    if (this.currentView !== "driver") return;
+    if (this.isShortcutBlockedByUi()) return;
+    if (code === "ArrowRight") this.advanceStep();
+    else if (code === "ArrowLeft") this.retreatStep();
+    else this.triggerInterruptByKey(code);
   }
 
   /**
@@ -645,6 +836,7 @@ export class DriverState {
     this.selectedTripIdx = 0;
     this.currentActionIdx = -1;
     this.currentStopIdx = 0;
+    this.currentMasterStopIdx = this.activeTrips[0]?.stops[0]?.masterIndex ?? 0;
     this.activeLcdGroupNo = Object.keys(this.preset.lcdGroups)[0] ?? "1";
     this.activeLcdSlideIdx = 0;
     this.activeLayerIndices = PresetService.createInitialLayerIndices(
@@ -659,7 +851,9 @@ export class DriverState {
     const group = this.preset.lcdGroups[this.activeLcdGroupNo];
     const slideCount = group?.slides.length ?? 0;
     if (slideCount === 0) {
-      this.activeLcdSlideIdx = 0;
+      if (this.activeLcdSlideIdx !== 0) {
+        this.activeLcdSlideIdx = 0;
+      }
       return;
     }
     if (this.activeLcdSlideIdx < 0) {
@@ -670,10 +864,86 @@ export class DriverState {
   }
 
   /**
-   * Rustから受け取った生ファイル配列をプリセット一覧へ追加し、パス履歴を更新する
+   * 営業日切替（午前4時）やエディタでの CSV・グループ・レイヤー削除後に、
+   * 運行状態インデックスが範囲外や存在しないキーを参照しないよう自動クランプする
+   */
+  clampOperationState(): void {
+    // 1. 運行便インデックスのクランプ
+    const tripCount = this.activeTrips.length;
+    if (tripCount === 0) {
+      if (this.selectedTripIdx !== 0) this.selectedTripIdx = 0;
+    } else if (this.selectedTripIdx < 0) {
+      this.selectedTripIdx = 0;
+    } else if (this.selectedTripIdx >= tripCount) {
+      this.selectedTripIdx = tripCount - 1;
+    }
+
+    // 2. アクションステップ・停留所インデックスのクランプ
+    const actionCount = this.effectiveActions.length;
+    if (actionCount === 0) {
+      if (this.currentActionIdx !== -1) this.currentActionIdx = -1;
+      if (this.currentStopIdx !== 0) this.currentStopIdx = 0;
+      if (this.currentMasterStopIdx !== 0) this.currentMasterStopIdx = 0;
+    } else if (this.currentActionIdx >= actionCount) {
+      this.applyStepAt(actionCount - 1, false);
+    } else if (this.currentActionIdx < -1) {
+      this.applyStepAt(-1, false);
+    }
+
+    const tripStops = this.currentTrip?.stops ?? [];
+    if (tripStops.length === 0) {
+      if (this.currentStopIdx !== 0) this.currentStopIdx = 0;
+      if (this.currentMasterStopIdx !== 0) this.currentMasterStopIdx = 0;
+    } else {
+      const clampedStopIdx = Math.max(
+        0,
+        Math.min(this.currentStopIdx, tripStops.length - 1),
+      );
+      if (this.currentStopIdx !== clampedStopIdx) {
+        this.currentStopIdx = clampedStopIdx;
+      }
+      const expectedMaster =
+        tripStops[clampedStopIdx]?.masterIndex ?? clampedStopIdx;
+      if (
+        this.currentActionIdx < 0 &&
+        this.currentMasterStopIdx !== expectedMaster
+      ) {
+        this.currentMasterStopIdx = expectedMaster;
+      }
+    }
+
+    // 3. LCD グループ番号・スライド番号のクランプ
+    const groupKeys = Object.keys(this.preset.lcdGroups);
+    if (
+      groupKeys.length > 0 &&
+      !(this.activeLcdGroupNo in this.preset.lcdGroups)
+    ) {
+      this.activeLcdGroupNo = groupKeys[0];
+      this.activeLcdSlideIdx = 0;
+    }
+    this.clampLcdSlideIndex();
+
+    // 4. レイヤー番号マップを現行 layerSlots キー集合へ整合させる（差分があるときのみ更新）
+    const slotKeys = Object.keys(this.preset.layerSlots);
+    const currentKeys = Object.keys(this.activeLayerIndices);
+    const needsSync =
+      slotKeys.length !== currentKeys.length ||
+      slotKeys.some((k) => !(k in this.activeLayerIndices));
+    if (needsSync) {
+      const nextLayers: Record<string, LayerOperationValue> = {};
+      for (const key of slotKeys) {
+        const existing = this.activeLayerIndices[key];
+        nextLayers[key] = existing !== undefined ? existing : 0;
+      }
+      this.activeLayerIndices = nextLayers;
+    }
+  }
+
+  /**
+   * Rustまたはブラウザ入力から受け取った生ファイル配列をプリセット一覧へ追加し、パス履歴を更新する
    */
   registerRawFiles(
-    rawFiles: { path: string; fileName: string; data: number[] }[],
+    rawFiles: { path: string; fileName: string; data: Uint8Array | number[] }[],
     replaceActive: boolean = false,
   ): void {
     if (rawFiles.length === 0) return;
@@ -683,7 +953,9 @@ export class DriverState {
 
     for (const raw of rawFiles) {
       try {
-        const loaded = ArchiveService.importFromBytes(new Uint8Array(raw.data));
+        const bytes =
+          raw.data instanceof Uint8Array ? raw.data : new Uint8Array(raw.data);
+        const loaded = ArchiveService.importFromBytes(bytes);
         const savedSnapshot = ArchiveService.createSnapshot(
           loaded.preset,
           loaded.timetableCsv,
@@ -784,7 +1056,7 @@ export class DriverState {
         Array.from(files).map(async (file) => ({
           path: "",
           fileName: file.name,
-          data: Array.from(new Uint8Array(await file.arrayBuffer())),
+          data: new Uint8Array(await file.arrayBuffer()),
         })),
       );
       this.registerRawFiles(rawFiles, replaceActive);
@@ -873,20 +1145,32 @@ export class DriverState {
   }
 
   /**
-   * 音声スロット配列（および直接指定ID）から音声を再生し、OBS（Rustサーバー）へもトリガーを同期する
+   * 音声スロット配列（および直接指定ID）から音声を再生し、配信・マイク割り込み側へ同期する
+   * （音声なしステップや `__NONE__` 無音化時はモニター・配信音声の双方を揃えて停止する）
    */
   playStepAudio(playAudioSlots?: string[], directAudioId?: string): void {
-    const fileNames = this.driverAudioPlayer.playStepAudios(
+    const { urls, fileNames } = PresetService.resolveStepAudios(
       this.preset,
       this.audioUrls,
-      this.currentStopIdx,
+      this.currentMasterStopIdx,
       playAudioSlots,
       directAudioId,
     );
 
-    if (fileNames.length > 0) {
+    if (fileNames.length > 0 || urls.length > 0) {
+      this.driverAudioPlayer.playUrls(urls);
       this.currentPlayingAudioFiles = fileNames;
-      this.audioNonce++;
+      if (fileNames.length > 0) {
+        this.audioNonce++;
+      } else if (
+        this.streamStatus.isStreaming ||
+        this.micInjectStatus.isActive
+      ) {
+        void StreamService.clearAudio().catch(() => {});
+      }
+      this.syncLcdState();
+    } else {
+      this.stopBroadcastAudio();
       this.syncLcdState();
     }
   }
@@ -906,6 +1190,7 @@ export class DriverState {
         this.effectiveActions,
       );
       this.currentStopIdx = initial.stopIndex;
+      this.currentMasterStopIdx = initial.masterStopIndex;
       this.activeLcdGroupNo = initial.lcdGroupNo;
       this.activeLcdSlideIdx = 0;
       this.activeLayerIndices = initial.layerIndices;
@@ -913,6 +1198,7 @@ export class DriverState {
       return;
     }
 
+    const wasStandby = this.currentActionIdx < 0;
     const clampedIdx = Math.max(
       0,
       Math.min(targetIdx, this.effectiveActions.length - 1),
@@ -926,17 +1212,22 @@ export class DriverState {
       maxStopIdx,
       this.effectiveActions,
     );
+    const step = this.effectiveActions[clampedIdx];
 
     this.currentStopIdx = resolved.stopIndex;
-    if (this.activeLcdGroupNo !== resolved.lcdGroupNo) {
+    this.currentMasterStopIdx = resolved.masterStopIndex;
+    const groupChanged = this.activeLcdGroupNo !== resolved.lcdGroupNo;
+    if (groupChanged) {
       this.activeLcdGroupNo = resolved.lcdGroupNo;
+    }
+    // 運行開始時（準備中からの遷移）またはグループ切替時は必ず 1 枚目（0番）から開始する
+    if (wasStandby || groupChanged || step?.setLcdGroupNo !== undefined) {
       this.activeLcdSlideIdx = 0;
     }
     this.clampLcdSlideIndex();
     this.activeLayerIndices = resolved.layerIndices;
 
     if (shouldPlayAudio) {
-      const step = this.effectiveActions[clampedIdx];
       this.playStepAudio(step?.playAudioSlots, step?.playAudioId);
     } else {
       this.stopBroadcastAudio();
@@ -1019,6 +1310,7 @@ export class DriverState {
 
   /**
    * ショートカットキーに対応する割り込みアクションを実行する
+   * （同一キーに複数設定された場合は全件の音声を連結再生し、LCD 切替のみの割り込みでは再生中音声を止めない）
    */
   triggerInterruptByKey(keyCode: string): void {
     if (!this.currentTrip || this.currentActionIdx < 0) return;
@@ -1027,16 +1319,61 @@ export class DriverState {
     );
     if (matched.length === 0) return;
 
+    let lcdChanged = false;
+    const combinedUrls: string[] = [];
+    const combinedFileNames: string[] = [];
+    let anyExplicitMute = false;
+
     for (const intr of matched) {
       if (intr.lcdGroupNo !== undefined) {
         const nextGroupNo = String(intr.lcdGroupNo);
         if (this.activeLcdGroupNo !== nextGroupNo) {
           this.activeLcdGroupNo = nextGroupNo;
           this.activeLcdSlideIdx = 0;
+          lcdChanged = true;
         }
         this.clampLcdSlideIndex();
       }
-      this.playStepAudio(intr.playAudioSlots, intr.playAudioId);
+
+      const resolved = PresetService.resolveStepAudios(
+        this.preset,
+        this.audioUrls,
+        this.currentMasterStopIdx,
+        intr.playAudioSlots,
+        intr.playAudioId,
+      );
+      combinedUrls.push(...resolved.urls);
+      combinedFileNames.push(...resolved.fileNames);
+
+      if (
+        PresetService.hasExplicitMuteTarget(
+          this.preset,
+          this.currentMasterStopIdx,
+          intr.playAudioSlots,
+          intr.playAudioId,
+        )
+      ) {
+        anyExplicitMute = true;
+      }
+    }
+
+    if (combinedUrls.length > 0 || combinedFileNames.length > 0) {
+      this.driverAudioPlayer.playUrls(combinedUrls);
+      this.currentPlayingAudioFiles = combinedFileNames;
+      if (combinedFileNames.length > 0) {
+        this.audioNonce++;
+      } else if (
+        this.streamStatus.isStreaming ||
+        this.micInjectStatus.isActive
+      ) {
+        void StreamService.clearAudio().catch(() => {});
+      }
+      this.syncLcdState();
+    } else if (anyExplicitMute) {
+      this.stopBroadcastAudio();
+      this.syncLcdState();
+    } else if (lcdChanged) {
+      this.syncLcdState();
     }
   }
 

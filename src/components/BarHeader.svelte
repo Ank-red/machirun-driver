@@ -43,17 +43,17 @@
     align-self: center;
     block-size: auto;
     flex-wrap: wrap;
-    gap: 0.45rem;
-    max-inline-size: 75rem;
-    min-block-size: 3.5rem;
+    gap: 0.4rem;
+    max-inline-size: min(96vw, 108rem);
+    min-block-size: 3.35rem;
     min-width: 0;
-    padding: 0.45rem 0.75rem;
+    padding: 0.4rem 0.7rem;
     width: 100%;
   }
 
   .title-label {
     flex-shrink: 1;
-    max-inline-size: 12rem;
+    max-inline-size: 11.5rem;
     user-select: none;
   }
 
@@ -64,7 +64,7 @@
     white-space: nowrap;
   }
 
-  @media (max-width: 860px) {
+  @media (max-width: 1180px) {
     .title-label {
       display: none;
     }
