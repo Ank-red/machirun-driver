@@ -7,13 +7,123 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use serde::{Deserialize, Serialize};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock, mpsc};
+use std::thread;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 use toolkit_vr::{
     AppIdentity, BadgeTone, ButtonStyle, OverlayButton, OverlayConfig, OverlayEvent,
     OverlayRuntimeStatus, PanelPlacement, PanelSpec, StatusBadge, VrOverlayHandle,
     VrOverlayManager,
 };
+
+/// SteamVR プロセス (`vrserver`) の存在をポーリング監視する間隔
+const STEAMVR_WATCH_INTERVAL: Duration = Duration::from_millis(1500);
+
+/// SteamVR のコアプロセス (`vrserver.exe` / `vrserver`) が稼働中かを受動検出する
+///
+/// OpenVR の `VR_InitInternal(VRApplication_Overlay)` は SteamVR 未起動時に強制起動してしまうため、
+/// 事前に OS プロセス一覧のみを確認し、デスクトップ利用中に SteamVR を起動させない。
+#[cfg(target_os = "windows")]
+pub(crate) fn is_steamvr_server_running() -> bool {
+    const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
+    const INVALID_HANDLE_VALUE: *mut core::ffi::c_void = (-1isize) as *mut core::ffi::c_void;
+    const MAX_PATH: usize = 260;
+
+    #[repr(C)]
+    struct ProcessEntry32W {
+        dw_size: u32,
+        cnt_usage: u32,
+        th32_process_id: u32,
+        th32_default_heap_id: usize,
+        th32_module_id: u32,
+        cnt_threads: u32,
+        th32_parent_process_id: u32,
+        pc_pri_class_base: i32,
+        dw_flags: u32,
+        sz_exe_file: [u16; MAX_PATH],
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateToolhelp32Snapshot(dw_flags: u32, th32_process_id: u32) -> *mut core::ffi::c_void;
+        fn Process32FirstW(h_snapshot: *mut core::ffi::c_void, lppe: *mut ProcessEntry32W) -> i32;
+        fn Process32NextW(h_snapshot: *mut core::ffi::c_void, lppe: *mut ProcessEntry32W) -> i32;
+        fn CloseHandle(h_object: *mut core::ffi::c_void) -> i32;
+    }
+
+    // SAFETY: Win32 Toolhelp32 API へ正しい構造体サイズを設定したバッファを渡し、取得したハンドルを必ず閉じる。
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot.is_null() || snapshot == INVALID_HANDLE_VALUE {
+            return false;
+        }
+
+        let mut entry = ProcessEntry32W {
+            dw_size: std::mem::size_of::<ProcessEntry32W>() as u32,
+            cnt_usage: 0,
+            th32_process_id: 0,
+            th32_default_heap_id: 0,
+            th32_module_id: 0,
+            cnt_threads: 0,
+            th32_parent_process_id: 0,
+            pc_pri_class_base: 0,
+            dw_flags: 0,
+            sz_exe_file: [0u16; MAX_PATH],
+        };
+
+        let mut found = false;
+        if Process32FirstW(snapshot, &mut entry) != 0 {
+            loop {
+                let nul_pos = entry
+                    .sz_exe_file
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(MAX_PATH);
+                let name = String::from_utf16_lossy(&entry.sz_exe_file[..nul_pos]);
+                if name.eq_ignore_ascii_case("vrserver.exe") {
+                    found = true;
+                    break;
+                }
+                if Process32NextW(snapshot, &mut entry) == 0 {
+                    break;
+                }
+            }
+        }
+
+        let _ = CloseHandle(snapshot);
+        found
+    }
+}
+
+/// SteamVR のコアプロセス (`vrserver`) が稼働中か `/proc` から受動検出する
+#[cfg(target_os = "linux")]
+pub(crate) fn is_steamvr_server_running() -> bool {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let file_name = entry.file_name();
+        let Some(pid_str) = file_name.to_str() else {
+            continue;
+        };
+        if !pid_str.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        if let Ok(comm) = std::fs::read_to_string(entry.path().join("comm"))
+            && comm.trim() == "vrserver"
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// 非対応プラットフォームでは常に SteamVR 未起動として扱う
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+pub(crate) fn is_steamvr_server_running() -> bool {
+    false
+}
 
 /// VR オーバーレイのボタン押下アクションをフロントエンドへ通知するイベント名
 pub const EVENT_VR_OVERLAY_ACTION: &str = "machirun://vr-overlay-action";
@@ -520,12 +630,33 @@ fn driver_buttons(panel: &DriverVrPanelState) -> Vec<OverlayButton> {
     ]
 }
 
+/// SteamVR 起動・終了を受動監視するバックグラウンドウォッチャー
+struct VrOverlayWatcher {
+    stop_tx: mpsc::Sender<()>,
+    join_handle: Option<thread::JoinHandle<()>>,
+}
+
+impl VrOverlayWatcher {
+    /// 監視スレッドへ停止を通知して安全に終了を待機する（ロック外で呼ぶこと）
+    fn stop(mut self) {
+        let _ = self.stop_tx.send(());
+        if let Some(handle) = self.join_handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
 /// グローバルに保持する VR オーバーレイ管理状態
 struct VrOverlayService {
     config: OverlayConfig,
     touch_config: VrTouchConfig,
     panel_state: DriverVrPanelState,
+    /// ユーザーが VR オーバーレイを ON にしているか（SteamVR 起動待ち含む）
+    desired_running: bool,
+    /// SteamVR 稼働中のみ保持する OpenVR オーバーレイハンドル
     handle: Option<VrOverlayHandle>,
+    /// SteamVR 稼働状態を受動監視するウォッチャー
+    watcher: Option<VrOverlayWatcher>,
 }
 
 impl VrOverlayService {
@@ -534,13 +665,36 @@ impl VrOverlayService {
             config: OverlayConfig::default(),
             touch_config: VrTouchConfig::default(),
             panel_state: DriverVrPanelState::default(),
+            desired_running: false,
             handle: None,
+            watcher: None,
         }
     }
 
     fn status(&self) -> OverlayRuntimeStatus {
         if let Some(handle) = &self.handle {
             return handle.status();
+        }
+        if self.desired_running {
+            return OverlayRuntimeStatus {
+                running: true,
+                steamvr_connected: false,
+                backend_name: "OpenVR (SteamVR 起動待ち)".to_string(),
+                visible: false,
+                is_active_peer: false,
+                active_peer_id: None,
+                peers: Vec::new(),
+                external_conflicts: Vec::new(),
+                hovered_button_id: None,
+                mount_preset: self.config.mount_preset,
+                effective_mount_preset: self.config.mount_preset,
+                auto_evaded: false,
+                coexistence_mode: self.config.coexistence_mode,
+                diagnostics_summary: None,
+                last_error: Some(
+                    "SteamVR が起動すると自動で接続します（強制起動は行いません）".to_string(),
+                ),
+            };
         }
         OverlayRuntimeStatus {
             running: false,
@@ -565,15 +719,9 @@ impl VrOverlayService {
         self.handle.take()
     }
 
-    fn set_running(
-        &mut self,
-        config: OverlayConfig,
-        touch_config: VrTouchConfig,
-        handle: VrOverlayHandle,
-    ) {
-        self.config = config;
-        self.touch_config = touch_config;
-        self.handle = Some(handle);
+    fn take_session(&mut self) -> (Option<VrOverlayWatcher>, Option<VrOverlayHandle>) {
+        self.desired_running = false;
+        (self.watcher.take(), self.handle.take())
     }
 
     fn config_event_payload(&self) -> serde_json::Value {
@@ -625,20 +773,28 @@ fn encode_png_data_url(png_bytes: &[u8]) -> String {
     format!("data:image/png;base64,{b64}")
 }
 
-/// アプリ終了時・アップデート適用前に VR オーバーレイを確実に停止しスレッドとピア登録を解放する
+/// アプリ終了時・アップデート適用前に VR オーバーレイと SteamVR 監視スレッドを確実に停止する
 pub fn stop_internal() {
-    let prev = service()
-        .lock()
-        .ok()
-        .and_then(|mut guard| guard.take_handle());
-    drop(prev);
+    let session = service().lock().ok().map(|mut guard| guard.take_session());
+    if let Some((watcher, handle)) = session {
+        if let Some(w) = watcher {
+            w.stop();
+        }
+        drop(handle);
+    }
 }
 
 /// `toolkit-vr` ワーカースレッドからのイベントをフロントエンドへ安全に中継する
 fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
     match event {
         OverlayEvent::StatusChanged(status) => {
-            let _ = app.emit(EVENT_VR_OVERLAY_STATUS, status);
+            let should_emit = service()
+                .lock()
+                .ok()
+                .is_some_and(|guard| guard.desired_running && guard.handle.is_some());
+            if should_emit {
+                let _ = app.emit(EVENT_VR_OVERLAY_STATUS, status);
+            }
         }
         OverlayEvent::MountPresetChanged { preset } => {
             let app_clone = app.clone();
@@ -671,7 +827,94 @@ fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
     }
 }
 
+/// SteamVR が稼働している場合のみ `VrOverlayManager::start` を実行してハンドルを接続する
+fn try_attach_openvr_handle(app: &AppHandle) -> Result<Option<OverlayRuntimeStatus>, String> {
+    let (cfg, spec) = {
+        let guard = lock_service()?;
+        if !guard.desired_running || guard.handle.is_some() {
+            return Ok(None);
+        }
+        (
+            guard.config.clone(),
+            build_panel_for(&guard.panel_state, guard.config.placement),
+        )
+    };
+
+    let identity = driver_identity();
+    let app_for_cb = app.clone();
+    let handle = VrOverlayManager::start(identity, spec, cfg, move |event| {
+        handle_overlay_event(&app_for_cb, event);
+    })
+    .map_err(|e| e.to_string())?;
+
+    let mut guard = lock_service()?;
+    if !guard.desired_running || guard.handle.is_some() {
+        drop(guard);
+        drop(handle);
+        return Ok(None);
+    }
+    guard.handle = Some(handle);
+    Ok(Some(guard.status()))
+}
+
+/// SteamVR 終了時に `VrOverlayHandle` を解放し、OpenVR による強制再起動を防ぐ
+fn detach_openvr_handle_if_needed() -> Option<OverlayRuntimeStatus> {
+    let prev = {
+        let mut guard = service().lock().ok()?;
+        guard.take_handle()?
+    };
+    drop(prev);
+    service().lock().ok().map(|guard| guard.status())
+}
+
+/// SteamVR (`vrserver`) の起動・終了を受動監視するウォッチャースレッドを開始する
+fn spawn_steamvr_watcher(app: AppHandle) -> VrOverlayWatcher {
+    let (stop_tx, stop_rx) = mpsc::channel::<()>();
+    let join_handle = thread::spawn(move || {
+        loop {
+            match stop_rx.recv_timeout(STEAMVR_WATCH_INTERVAL) {
+                Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+
+            let (desired, attached) = match service().lock() {
+                Ok(guard) => (guard.desired_running, guard.handle.is_some()),
+                Err(_) => break,
+            };
+            if !desired {
+                break;
+            }
+
+            let steamvr_up = is_steamvr_server_running();
+            if steamvr_up && !attached {
+                match try_attach_openvr_handle(&app) {
+                    Ok(Some(status)) => {
+                        let _ = app.emit(EVENT_VR_OVERLAY_STATUS, status);
+                    }
+                    Ok(None) => {}
+                    Err(err) => {
+                        let _ = app.emit(EVENT_VR_OVERLAY_ERROR, err);
+                    }
+                }
+            } else if !steamvr_up
+                && attached
+                && let Some(status) = detach_openvr_handle_if_needed()
+            {
+                let _ = app.emit(EVENT_VR_OVERLAY_STATUS, status);
+            }
+        }
+    });
+
+    VrOverlayWatcher {
+        stop_tx,
+        join_handle: Some(join_handle),
+    }
+}
+
 /// SteamVR / OpenVR 腕時計型オーバーレイを開始する
+///
+/// SteamVR (`vrserver`) が未起動の場合は OpenVR 初期化を行わず受動待機へ入り、
+/// SteamVR の起動を検知したタイミングで自動接続する。
 pub fn start_vr_overlay(
     app: AppHandle,
     config: VrOverlayConfigPayload,
@@ -679,30 +922,31 @@ pub fn start_vr_overlay(
     let touch_config = config.touch;
     let toolkit_config = config.to_toolkit_config()?;
 
-    // 既に稼働中ならロック外で旧スレッドを安全に終了させる
-    let (prev, initial_panel) = {
+    // 既に稼働中ならロック外で旧ウォッチャーと OpenVR スレッドを安全に終了させる
+    let prev_session = {
         let mut guard = lock_service()?;
-        let prev = guard.take_handle();
-        let spec = build_panel_for(&guard.panel_state, toolkit_config.placement);
-        (prev, spec)
+        guard.take_session()
     };
-    drop(prev);
+    if let Some(w) = prev_session.0 {
+        w.stop();
+    }
+    drop(prev_session.1);
 
-    let identity = driver_identity();
-    let app_for_cb = app.clone();
-    let handle = VrOverlayManager::start(
-        identity,
-        initial_panel,
-        toolkit_config.clone(),
-        move |event| {
-            handle_overlay_event(&app_for_cb, event);
-        },
-    )
-    .map_err(|e| e.to_string())?;
+    {
+        let mut guard = lock_service()?;
+        guard.config = toolkit_config;
+        guard.touch_config = touch_config;
+        guard.desired_running = true;
+    }
 
+    if is_steamvr_server_running() {
+        try_attach_openvr_handle(&app)?;
+    }
+
+    let watcher = spawn_steamvr_watcher(app.clone());
     let status = {
         let mut guard = lock_service()?;
-        guard.set_running(toolkit_config, touch_config, handle);
+        guard.watcher = Some(watcher);
         guard.status()
     };
 
@@ -710,13 +954,16 @@ pub fn start_vr_overlay(
     Ok(status)
 }
 
-/// 稼働中の VR オーバーレイを停止する
+/// 稼働中または待機中の VR オーバーレイを停止する
 pub fn stop_vr_overlay(app: AppHandle) -> Result<OverlayRuntimeStatus, String> {
-    let prev = {
+    let prev_session = {
         let mut guard = lock_service()?;
-        guard.take_handle()
+        guard.take_session()
     };
-    drop(prev);
+    if let Some(w) = prev_session.0 {
+        w.stop();
+    }
+    drop(prev_session.1);
 
     let status = lock_service()?.status();
     let _ = app.emit(EVENT_VR_OVERLAY_STATUS, status.clone());
