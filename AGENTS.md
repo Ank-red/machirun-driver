@@ -29,6 +29,7 @@
 - **ドキュメント責務の分離**: ルート `README.md` はエンドユーザー向けガイド（アプリ内蔵表示兼用）とし、ビルド手順や開発環境情報は `README/DEVELOPMENT.md` および `README/CODING_STANDARDS.md` へ分離維持する。
 - **FFmpeg サイドカーの扱い**: `src-tauri/binaries/` は `.gitignore` 対象とし、バイナリを Git 管理しない。必要時に `bun run fetch:ffmpeg`（固定リリースタグ・SHA-256 検証付き）で取得する。
 - **将来予定定数の保持**: `BroadcastChannel` 名など将来使用予定として明示されている定数を勝手に削除しない。
+- **秘匿値の非露出**: RTMP ストリームキー等の秘匿値をログ・エラーメッセージ・平文表示へ露出させない。
 - **Public (`GPL-3.0-only`) 境界厳守**: 本リポジトリのコード・ビルド・CI から Private リポジトリへ依存してはならない。また公開 Markdown 内に `../ankred-handler-one/` への Markdown リンク記法（404 原因）を書かず、非リンクのインラインコード表記とする。
 
 ## 4. ブランチ・Worktree・開発運用
