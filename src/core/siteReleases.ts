@@ -181,7 +181,84 @@ export function classifyInstallerAsset(
 }
 
 /**
- * GitHub Releases API の JSON レスポンスを検証・正規化して安定版／プレリリース最新情報を抽出する
+ * SemVer 2.0 形式のタグ文字列（`v1.4.0-pre.10` 等）を構造化パースする
+ */
+interface ParsedSemver {
+  major: number;
+  minor: number;
+  patch: number;
+  prerelease: string[];
+}
+
+function parseSemverTag(tag: string): ParsedSemver | null {
+  const cleaned = tag.trim().replace(/^v/i, "").split("+")[0] ?? "";
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(cleaned);
+  if (!match) return null;
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    prerelease: match[4] ? match[4].split(".") : [],
+  };
+}
+
+/**
+ * 2 つのリリースタグを SemVer 2.0 優先・公開日時フォールバックで比較する
+ * @returns `a > b` なら正、`a < b` なら負、同順位なら 0
+ */
+export function compareReleaseSemver(
+  tagA: string,
+  tagB: string,
+  publishedAtA?: string,
+  publishedAtB?: string,
+): number {
+  const semA = parseSemverTag(tagA);
+  const semB = parseSemverTag(tagB);
+
+  if (semA && semB) {
+    if (semA.major !== semB.major) return semA.major - semB.major;
+    if (semA.minor !== semB.minor) return semA.minor - semB.minor;
+    if (semA.patch !== semB.patch) return semA.patch - semB.patch;
+
+    const aHasPre = semA.prerelease.length > 0;
+    const bHasPre = semB.prerelease.length > 0;
+    if (!aHasPre && bHasPre) return 1;
+    if (aHasPre && !bHasPre) return -1;
+
+    const len = Math.max(semA.prerelease.length, semB.prerelease.length);
+    for (let i = 0; i < len; i++) {
+      const idA = semA.prerelease[i];
+      const idB = semB.prerelease[i];
+      if (idA === undefined) return -1;
+      if (idB === undefined) return 1;
+      if (idA === idB) continue;
+
+      const aIsNum = /^\d+$/.test(idA);
+      const bIsNum = /^\d+$/.test(idB);
+      if (aIsNum && bIsNum) {
+        return Number(idA) - Number(idB);
+      }
+      if (aIsNum !== bIsNum) {
+        return aIsNum ? -1 : 1;
+      }
+      return idA < idB ? -1 : 1;
+    }
+  }
+
+  const timeA = publishedAtA ? Date.parse(publishedAtA) : Number.NaN;
+  const timeB = publishedAtB ? Date.parse(publishedAtB) : Number.NaN;
+  if (Number.isFinite(timeA) && Number.isFinite(timeB) && timeA !== timeB) {
+    return timeA - timeB;
+  }
+
+  if (semA && !semB) return 1;
+  if (!semA && semB) return -1;
+  return 0;
+}
+
+/**
+ * GitHub Releases API の JSON レスポンスを検証・正規化し、
+ * SemVer 優先（公開日時フォールバック）で最新の安定版／プレリリース情報を抽出する
  * @param raw API レスポンスの JSON 値
  * @returns 安定版およびプレリリースの最新情報
  */
@@ -202,8 +279,21 @@ export function parseGitHubReleases(raw: unknown): ParsedSiteReleases {
     if (!tagName) continue;
 
     const isPrerelease = Boolean(rel.prerelease);
-    if (!isPrerelease && stable) continue;
-    if (isPrerelease && prerelease) continue;
+    const publishedAt =
+      typeof rel.published_at === "string" ? rel.published_at.trim() : "";
+
+    const currentBest = isPrerelease ? prerelease : stable;
+    if (
+      currentBest &&
+      compareReleaseSemver(
+        tagName,
+        currentBest.tagName,
+        publishedAt,
+        currentBest.publishedAt,
+      ) <= 0
+    ) {
+      continue;
+    }
 
     const rawAssets = Array.isArray(rel.assets) ? rel.assets : [];
     const seenPlatforms = new Set<InstallerPlatform>();
@@ -264,8 +354,7 @@ export function parseGitHubReleases(raw: unknown): ParsedSiteReleases {
           ? rel.name.trim()
           : tagName,
       prerelease: isPrerelease,
-      publishedAt:
-        typeof rel.published_at === "string" ? rel.published_at.trim() : "",
+      publishedAt,
       htmlUrl: safeHtmlUrl,
       body: typeof rel.body === "string" ? rel.body.trim() : "",
       installers,
@@ -276,8 +365,6 @@ export function parseGitHubReleases(raw: unknown): ParsedSiteReleases {
     } else {
       stable = entry;
     }
-
-    if (stable && prerelease) break;
   }
 
   return { stable, prerelease };

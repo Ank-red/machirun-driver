@@ -1,7 +1,6 @@
 <script lang="ts">
   // --- Imports ---
 
-  import FieldDropdown from "../components/FieldDropdown.svelte";
   import type { AvailableUpdateInfo, UpdateProgressEvent } from "../core/types";
   import { InfoState } from "../states/infoState.svelte";
 
@@ -27,6 +26,30 @@
   let downloadBytesLabel = $derived(
     state.formatDownloadBytes(updateProgressEvent),
   );
+
+  /**
+   * 内蔵 README 内の外部リンククリックを OS 既定ブラウザ（openUrl）へ委譲し、
+   * WebView 内遷移でアプリ画面が失われるのを防ぐアクション
+   */
+  function delegateExternalLinks(node: HTMLElement): { destroy: () => void } {
+    const handleClick = (event: MouseEvent): void => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      const href = anchor.getAttribute("href")?.trim() ?? "";
+      if (/^https?:\/\//i.test(href)) {
+        event.preventDefault();
+        void state.openExternalUrl(href);
+      }
+    };
+    node.addEventListener("click", handleClick);
+    return {
+      destroy() {
+        node.removeEventListener("click", handleClick);
+      },
+    };
+  }
 </script>
 
 <!-- ソフトウェア情報・自動更新・ライセンス・変更履歴画面 -->
@@ -109,18 +132,33 @@
       </h6>
 
       <div class="row wrap channel-controls">
-        <FieldDropdown
-          value={state.updateChannel}
-          options={state.channelOptions}
-          ariaLabel="更新チャンネル"
-          disabled={state.isCheckingUpdate || isUpdating}
-          onchange={(ch) =>
-            state.changeChannel(
-              ch,
-              (info) => (availableUpdate = info),
-              isUpdating,
-            )}
-        />
+        <div
+          class="channel-toggle-group"
+          role="group"
+          aria-label="更新チャンネル"
+        >
+          {#each state.channelOptions as opt (opt.value)}
+            <button
+              type="button"
+              class={state.updateChannel === opt.value
+                ? "primary small action-btn"
+                : "border small action-btn"}
+              aria-pressed={state.updateChannel === opt.value}
+              disabled={state.isCheckingUpdate || isUpdating}
+              onclick={() => {
+                if (state.updateChannel !== opt.value) {
+                  void state.changeChannel(
+                    opt.value,
+                    (info) => (availableUpdate = info),
+                    isUpdating,
+                  );
+                }
+              }}
+            >
+              <span>{opt.label}</span>
+            </button>
+          {/each}
+        </div>
 
         <button
           type="button"
@@ -212,7 +250,7 @@
         <span>使い方・概要ガイド</span>
       </h6>
 
-      <div class="section-body readme-content">
+      <div class="section-body readme-content" use:delegateExternalLinks>
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
         {@html state.readmeHtml}
       </div>
@@ -361,6 +399,12 @@
   .channel-controls {
     align-items: center;
     gap: 0.6rem;
+  }
+
+  .channel-toggle-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
   }
 
   .commit-hash {

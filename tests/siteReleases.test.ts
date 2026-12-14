@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { rewriteReadmeHtmlLinks } from "../scripts/viteReadmeAssets";
 import {
   classifyInstallerAsset,
+  compareReleaseSemver,
   fetchGitHubReleases,
   formatAssetSize,
   formatReleaseDate,
@@ -8,6 +10,7 @@ import {
   parseGitHubReleases,
   validateReleaseDownloadUrl,
 } from "../src/core/siteReleases";
+import { selectUpdateEndpointFromReleases } from "../src/core/updater";
 
 describe("siteReleases URL 厳格検証・インストーラ分類・API 取得", () => {
   test("validateReleaseDownloadUrl が許可ホストの HTTPS のみ許可し危険 URL を拒否する", () => {
@@ -175,5 +178,115 @@ describe("siteReleases URL 厳格検証・インストーラ分類・API 取得"
     expect(formatAssetSize(2048)).toBe("2.0 KB");
     expect(formatAssetSize(10 * 1024 * 1024)).toBe("10.0 MB");
     expect(formatReleaseDate("2026-12-08T01:00:00Z")).toBe("2026-12-08");
+  });
+
+  test("compareReleaseSemver と parseGitHubReleases が SemVer 優先（pre.10 > pre.2・バックポート順序逆転耐性）で最新を選ぶ", () => {
+    expect(
+      compareReleaseSemver("v1.4.0-pre.10", "v1.4.0-pre.2"),
+    ).toBeGreaterThan(0);
+    expect(compareReleaseSemver("v1.4.0", "v1.4.0-pre.10")).toBeGreaterThan(0);
+    expect(compareReleaseSemver("v1.4.0", "v1.3.9")).toBeGreaterThan(0);
+
+    // 配列先頭に古いマイナーのバックポート (v1.3.5) や pre.2 が来ていても、最高 SemVer を選ぶこと
+    const parsed = parseGitHubReleases([
+      {
+        tag_name: "v1.3.5",
+        draft: false,
+        prerelease: false,
+        published_at: "2026-12-10T00:00:00Z",
+        assets: [],
+      },
+      {
+        tag_name: "v1.4.0",
+        draft: false,
+        prerelease: false,
+        published_at: "2026-12-01T00:00:00Z",
+        assets: [],
+      },
+      {
+        tag_name: "v1.4.1-pre.2",
+        draft: false,
+        prerelease: true,
+        published_at: "2026-12-11T00:00:00Z",
+        assets: [],
+      },
+      {
+        tag_name: "v1.4.1-pre.10",
+        draft: false,
+        prerelease: true,
+        published_at: "2026-12-09T00:00:00Z",
+        assets: [],
+      },
+    ]);
+
+    expect(parsed.stable?.tagName).toBe("v1.4.0");
+    expect(parsed.prerelease?.tagName).toBe("v1.4.1-pre.10");
+  });
+
+  test("selectUpdateEndpointFromReleases が安定版未公開時は null を返し、プレリリースチャンネルは最高 SemVer を返す", () => {
+    const preOnlyReleases = [
+      {
+        tag_name: "v1.4.0-pre.2",
+        draft: false,
+        prerelease: true,
+        published_at: "2026-12-12T00:00:00Z",
+        assets: [
+          {
+            name: "latest.json",
+            browser_download_url:
+              "https://github.com/Ank-red/machirun-driver/releases/download/v1.4.0-pre.2/latest.json",
+          },
+        ],
+      },
+      {
+        tag_name: "v1.4.0-pre.10",
+        draft: false,
+        prerelease: true,
+        published_at: "2026-12-10T00:00:00Z",
+        assets: [
+          {
+            name: "latest.json",
+            browser_download_url:
+              "https://github.com/Ank-red/machirun-driver/releases/download/v1.4.0-pre.10/latest.json",
+          },
+        ],
+      },
+    ];
+
+    // 安定版未公開時は 404 を起こさず null を返す
+    expect(
+      selectUpdateEndpointFromReleases(preOnlyReleases, "stable"),
+    ).toBeNull();
+    // プレリリースは pre.2 より pre.10 を選択
+    expect(
+      selectUpdateEndpointFromReleases(preOnlyReleases, "pre-release"),
+    ).toBe(
+      "https://github.com/Ank-red/machirun-driver/releases/download/v1.4.0-pre.10/latest.json",
+    );
+  });
+
+  test("rewriteReadmeHtmlLinks が相対ドキュメントリンクを GitHub URL へ解決し、アンカー・外部URL・画像は維持する", () => {
+    const input = [
+      '<img src="./README/img/overview.svg" alt="構成図" />',
+      '<a href="./README/DEVELOPMENT.md">開発ガイド</a>',
+      '<a href="./LICENSE">ライセンス</a>',
+      '<a href="#section-1">目次</a>',
+      '<a href="https://machirun.ank.red">外部</a>',
+    ].join("\n");
+
+    const rewritten = rewriteReadmeHtmlLinks(
+      input,
+      "https://github.com/Ank-red/machirun-driver.git",
+    );
+
+    expect(rewritten).toContain('<img src="./README/img/overview.svg"');
+    expect(rewritten).toContain(
+      'href="https://github.com/Ank-red/machirun-driver/blob/prime/README/DEVELOPMENT.md"',
+    );
+    expect(rewritten).toContain(
+      'href="https://github.com/Ank-red/machirun-driver/blob/prime/LICENSE"',
+    );
+    expect(rewritten).toContain('href="#section-1"');
+    expect(rewritten).toContain('href="https://machirun.ank.red"');
   });
 });
