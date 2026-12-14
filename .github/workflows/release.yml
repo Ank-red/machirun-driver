@@ -281,7 +281,8 @@ jobs:
   publish-tauri:
     name: Build & Publish (${{ matrix.label }})
     needs: [verify, create-draft]
-    if: needs.verify.outputs.should_release == 'true'
+    # 安定版タグ push では create-tag が skipped になり、暗黙の success() 判定で後続ごと skip されるため明示的に評価する
+    if: ${{ !failure() && !cancelled() && needs.verify.outputs.should_release == 'true' && needs.create-draft.result == 'success' }}
     permissions:
       contents: write
     strategy:
@@ -356,7 +357,7 @@ jobs:
   finalize-release:
     name: Publish GitHub Release
     needs: [verify, create-draft, publish-tauri]
-    if: needs.verify.outputs.should_release == 'true'
+    if: ${{ !failure() && !cancelled() && needs.verify.outputs.should_release == 'true' && needs.create-draft.result == 'success' && needs.publish-tauri.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
