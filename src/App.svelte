@@ -169,45 +169,35 @@
 </script>
 
 <!-- ヘッダーおよび左右カラムから完全独立した全幅固定カスタムタイトルバー -->
-{#if IS_TAURI}
-  <BarTitle
-    title={__APP_TITLE__}
-    version={__APP_VERSION__}
-    currentView={driver.currentView}
-    hasActivePreset={driver.activeItem !== null}
-    activeFileName={driver.activeItem?.fileName ?? ""}
-    isDirty={driver.isDirty}
-    hasAnyDirty={driver.hasAnyDirtyPreset}
-    isMaximized={win.isMaximized}
-    colorMode={win.colorMode}
-    openMenu={win.openMenu}
-    hasAvailableUpdate={driver.availableUpdate !== null}
-    availableVersion={driver.availableUpdate?.version ?? null}
-    onstartdrag={(e) => win.startDrag(e)}
-    onminimize={() => win.minimize()}
-    ontogglemaximize={() => win.toggleMaximize()}
-    onclose={() => win.close()}
-    ontogglemenu={(menu) => win.toggleMenu(menu)}
-    onhovermenu={(menu) => win.hoverMenu(menu)}
-    onclosemenu={() => win.closeMenu()}
-    oncreatenew={() => void driver.handleCreateNewPreset()}
-    onopenfiles={() => void driver.handleOpenNativeFiles(false)}
-    onsave={() => void driver.handleSaveActivePreset(false)}
-    onsaveas={() => void driver.handleSaveActivePreset(true)}
-    onchangeview={(v) => driver.handleViewChange(v)}
-    ontogglecolormode={() => win.toggleColorMode()}
-    onreload={() => {
-      win.closeMenu();
-      void driver.handleReloadApp();
-    }}
-    oncheckupdates={() => void handleCheckUpdatesFromMenu()}
-    onopenrepository={() => void openExternalUrl(__APP_REPOSITORY_URL__)}
-    onopenissues={() =>
-      void openExternalUrl(
-        `${__APP_REPOSITORY_URL__.replace(/\/+$/, "")}/issues`,
-      )}
-  />
-{/if}
+<BarTitle
+  title={__APP_TITLE__}
+  version={__APP_VERSION__}
+  currentView={driver.currentView}
+  hasActivePreset={driver.activeItem !== null}
+  activeFileName={driver.activeItem?.fileName ?? ""}
+  isDirty={driver.isDirty}
+  hasAnyDirty={driver.hasAnyDirtyPreset}
+  isMaximized={win.isMaximized}
+  colorMode={win.colorMode}
+  hasAvailableUpdate={driver.availableUpdate !== null}
+  availableVersion={driver.availableUpdate?.version ?? null}
+  windowAdapter={win.windowAdapter}
+  ontogglemaximize={() => win.toggleMaximize()}
+  onclose={() => win.close()}
+  oncreatenew={() => void driver.handleCreateNewPreset()}
+  onopenfiles={() => void driver.handleOpenNativeFiles(false)}
+  onsave={() => void driver.handleSaveActivePreset(false)}
+  onsaveas={() => void driver.handleSaveActivePreset(true)}
+  onchangeview={(v) => driver.handleViewChange(v)}
+  ontogglecolormode={() => win.toggleColorMode()}
+  onreload={() => void driver.handleReloadApp()}
+  oncheckupdates={() => void handleCheckUpdatesFromMenu()}
+  onopenrepository={() => void openExternalUrl(__APP_REPOSITORY_URL__)}
+  onopenissues={() =>
+    void openExternalUrl(
+      `${__APP_REPOSITORY_URL__.replace(/\/+$/, "")}/issues`,
+    )}
+/>
 
 {#if driver.currentView === "editor" && driver.activeItem}
   {#if isWide.current}
