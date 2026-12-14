@@ -58,6 +58,12 @@ pub(crate) fn soft_clip(sample: f32) -> f32 {
     }
 }
 
+/// サンプル数を出力チャンネル数（1フレーム）の倍数へ切り下げる（ステレオ L/R 反転防止）
+pub(crate) fn align_down_to_channels(samples: usize, channels: usize) -> usize {
+    let ch = channels.max(1);
+    (samples / ch) * ch
+}
+
 /// 放送音声再生中の物理マイク自動ダッキング用スムーザー（プチノイズ防止の短時間フェード付き）
 pub(crate) struct DuckingSmoother {
     current_gain: f32,
@@ -96,11 +102,11 @@ impl DuckingSmoother {
 /// 連続フレーム対応の軽量線形補間リサンプラー＆チャンネル変換器
 pub(crate) struct LinearResampler {
     in_channels: usize,
-    out_channels: usize,
     ratio: f64,
     phase: f64,
     prev_frame: Vec<f32>,
     interp_frame: Vec<f32>,
+    out_frame: Vec<f32>,
 }
 
 impl LinearResampler {
@@ -116,16 +122,16 @@ impl LinearResampler {
         let safe_out_rate = out_rate.max(1) as f64;
         Self {
             in_channels: safe_in_ch,
-            out_channels: safe_out_ch,
             ratio: safe_in_rate / safe_out_rate,
             phase: 0.0,
             prev_frame: vec![0.0; safe_in_ch],
             interp_frame: vec![0.0; safe_in_ch],
+            out_frame: vec![0.0; safe_out_ch],
         }
     }
 
-    /// インターリーブ入力サンプルをリサンプル・チャンネル変換し、`emit` へ書き出す
-    pub(crate) fn process<F: FnMut(f32)>(&mut self, input: &[f32], mut emit: F) {
+    /// インターリーブ入力サンプルをリサンプル・チャンネル変換し、1フレーム単位スライスで `emit_frame` へ渡す
+    pub(crate) fn process_frames<F: FnMut(&[f32])>(&mut self, input: &[f32], mut emit_frame: F) {
         let in_frames = input.len() / self.in_channels;
         if in_frames == 0 {
             return;
@@ -135,7 +141,8 @@ impl LinearResampler {
         if (self.ratio - 1.0).abs() < 1e-9 {
             for f in 0..in_frames {
                 let frame = &input[f * self.in_channels..(f + 1) * self.in_channels];
-                write_converted_frame(frame, self.out_channels, &mut emit);
+                fill_converted_frame(frame, &mut self.out_frame);
+                emit_frame(&self.out_frame);
             }
             let last_start = (in_frames - 1) * self.in_channels;
             self.prev_frame
@@ -146,9 +153,9 @@ impl LinearResampler {
         let mut pos = self.phase;
         let max_pos = in_frames as f64;
         let in_channels = self.in_channels;
-        let out_channels = self.out_channels;
         let prev_frame = &self.prev_frame;
         let interp_frame = &mut self.interp_frame;
+        let out_frame = &mut self.out_frame;
 
         while pos < max_pos {
             let idx = pos.floor() as isize;
@@ -167,7 +174,8 @@ impl LinearResampler {
             for ch in 0..in_channels {
                 interp_frame[ch] = frame_a[ch] + (frame_b[ch] - frame_a[ch]) * frac;
             }
-            write_converted_frame(interp_frame, out_channels, &mut emit);
+            fill_converted_frame(interp_frame, out_frame);
+            emit_frame(out_frame);
             pos += self.ratio;
         }
 
@@ -176,26 +184,31 @@ impl LinearResampler {
         self.prev_frame
             .copy_from_slice(&input[last_start..last_start + in_channels]);
     }
+
+    /// インターリーブ入力サンプルをリサンプル・チャンネル変換し、サンプル単位で `emit` へ書き出す
+    pub(crate) fn process<F: FnMut(f32)>(&mut self, input: &[f32], mut emit: F) {
+        self.process_frames(input, |frame| {
+            for &s in frame {
+                emit(s);
+            }
+        });
+    }
 }
 
-/// 1 フレーム分のチャンネル変換を行い、出力チャンネル数ぶん `emit` を呼ぶ
-fn write_converted_frame<F: FnMut(f32)>(in_frame: &[f32], out_channels: usize, emit: &mut F) {
+/// 1 フレーム分のチャンネル変換を行い、`out_frame` の全チャンネルを埋める
+fn fill_converted_frame(in_frame: &[f32], out_frame: &mut [f32]) {
     let in_ch = in_frame.len();
-    if in_ch == out_channels {
-        for &s in in_frame {
-            emit(s);
-        }
+    let out_ch = out_frame.len();
+    if in_ch == out_ch {
+        out_frame.copy_from_slice(in_frame);
     } else if in_ch == 1 {
-        let s = in_frame[0];
-        for _ in 0..out_channels {
-            emit(s);
-        }
-    } else if out_channels == 1 {
+        out_frame.fill(in_frame[0]);
+    } else if out_ch == 1 {
         let sum: f32 = in_frame.iter().copied().sum();
-        emit(sum / in_ch as f32);
+        out_frame[0] = sum / in_ch as f32;
     } else {
-        for ch in 0..out_channels {
-            emit(in_frame[ch % in_ch]);
+        for (ch, slot) in out_frame.iter_mut().enumerate() {
+            *slot = in_frame[ch % in_ch];
         }
     }
 }
@@ -300,16 +313,28 @@ fn resolve_input_device(target_id: &str) -> Result<Option<(Device, String)>, Str
     Err("選択された物理マイクが見つかりません。デバイス一覧を再検出してください。".to_string())
 }
 
+/// 1フレームまるごと収まる空きがある場合のみリングバッファへ投入する（部分フレームによるL/R反転防止）
+fn push_frame_aligned<P>(prod: &mut P, frame: &[f32])
+where
+    P: Producer<Item = f32> + Observer,
+{
+    if prod.vacant_len() >= frame.len() {
+        let _ = prod.push_slice(frame);
+    }
+}
+
 /// 物理マイク入力ストリームを構築する（F32 / I16 / U16 対応）
 fn build_mic_input_stream<P>(
     device: &Device,
     out_channels: usize,
     out_rate: u32,
     mut prod: P,
+    running: Arc<AtomicBool>,
     last_error: Arc<Mutex<String>>,
+    err_stop_tx: mpsc::Sender<()>,
 ) -> Result<cpal::Stream, String>
 where
-    P: Producer<Item = f32> + Send + 'static,
+    P: Producer<Item = f32> + Observer + Send + 'static,
 {
     let supported = device
         .default_input_config()
@@ -324,14 +349,16 @@ where
         if let Ok(mut guard) = last_error.lock() {
             *guard = format!("マイク入力エラー: {}", err);
         }
+        running.store(false, Ordering::SeqCst);
+        let _ = err_stop_tx.send(());
     };
 
     match sample_format {
         SampleFormat::F32 => device.build_input_stream(
             config,
             move |data: &[f32], _| {
-                resampler.process(data, |s| {
-                    let _ = prod.try_push(s);
+                resampler.process_frames(data, |frame| {
+                    push_frame_aligned(&mut prod, frame);
                 });
             },
             err_fn,
@@ -344,8 +371,8 @@ where
                 move |data: &[i16], _| {
                     f32_buf.clear();
                     f32_buf.extend(data.iter().map(|&s| (s as f32) / 32768.0));
-                    resampler.process(&f32_buf, |s| {
-                        let _ = prod.try_push(s);
+                    resampler.process_frames(&f32_buf, |frame| {
+                        push_frame_aligned(&mut prod, frame);
                     });
                 },
                 err_fn,
@@ -359,8 +386,8 @@ where
                 move |data: &[u16], _| {
                     f32_buf.clear();
                     f32_buf.extend(data.iter().map(|&s| (s as f32 - 32768.0) / 32768.0));
-                    resampler.process(&f32_buf, |s| {
-                        let _ = prod.try_push(s);
+                    resampler.process_frames(&f32_buf, |frame| {
+                        push_frame_aligned(&mut prod, frame);
                     });
                 },
                 err_fn,
@@ -374,9 +401,11 @@ where
     .map_err(|e| format!("マイク入力ストリームの作成に失敗しました: {}", e))
 }
 
-/// 出力バッファへ 1 コールバック分のミキシング結果を書き込む
+/// 出力バッファへ 1 コールバック分のミキシング結果をフレーム単位で書き込む
+#[allow(clippy::too_many_arguments)]
 fn fill_mixed_output<T, C>(
     out: &mut [T],
+    out_channels: usize,
     mic_cons: &mut C,
     broadcast_queue: &Arc<Mutex<VecDeque<f32>>>,
     ducking: &mut DuckingSmoother,
@@ -387,11 +416,17 @@ fn fill_mixed_output<T, C>(
     T: cpal::FromSample<f32> + Sample,
     C: Consumer<Item = f32> + Observer,
 {
-    // クロックドリフトによる遅延蓄積を防止する
+    let ch = out_channels.max(1);
+
+    // クロックドリフトによる遅延蓄積をフレーム（チャンネル数倍数）単位で破棄する
     if has_mic {
         let occupied = mic_cons.occupied_len();
         if occupied > max_mic_buffered {
-            mic_cons.skip(occupied.saturating_sub(target_mic_buffered));
+            let skip_samples =
+                align_down_to_channels(occupied.saturating_sub(target_mic_buffered), ch);
+            if skip_samples > 0 {
+                mic_cons.skip(skip_samples);
+            }
         }
     }
 
@@ -400,44 +435,64 @@ fn fill_mixed_output<T, C>(
     let ducked_target = mic_ducking_gain();
     let mut b_guard = broadcast_queue.try_lock().ok();
 
-    for slot in out.iter_mut() {
-        let broadcast_raw = b_guard.as_mut().and_then(|q| q.pop_front());
-        let duck_gain = ducking.next_gain(broadcast_raw.is_some(), ducked_target);
-        let mic_s = if has_mic {
-            mic_cons.try_pop().unwrap_or(0.0) * m_gain * duck_gain
-        } else {
-            0.0
-        };
-        let broadcast_s = broadcast_raw.unwrap_or(0.0) * b_gain;
+    let mut chunks = out.chunks_exact_mut(ch);
+    for out_frame in &mut chunks {
+        let has_broadcast_frame = b_guard.as_ref().is_some_and(|q| q.len() >= ch);
+        let has_mic_frame = has_mic && mic_cons.occupied_len() >= ch;
 
-        let mixed = soft_clip(mic_s + broadcast_s);
-        *slot = T::from_sample(mixed);
+        for slot in out_frame.iter_mut() {
+            let duck_gain = ducking.next_gain(has_broadcast_frame, ducked_target);
+            let mic_s = if has_mic_frame {
+                mic_cons.try_pop().unwrap_or(0.0) * m_gain * duck_gain
+            } else {
+                0.0
+            };
+            let broadcast_s = if has_broadcast_frame {
+                b_guard.as_mut().and_then(|q| q.pop_front()).unwrap_or(0.0) * b_gain
+            } else {
+                0.0
+            };
+
+            let mixed = soft_clip(mic_s + broadcast_s);
+            *slot = T::from_sample(mixed);
+        }
+    }
+
+    for slot in chunks.into_remainder() {
+        *slot = T::from_sample(0.0);
     }
 }
 
 /// VB-Cable (`CABLE Input`) 向け出力ミキサーストリームを構築する
+#[allow(clippy::too_many_arguments)]
 fn build_cable_output_stream<C>(
     device: &Device,
     supported: cpal::SupportedStreamConfig,
     mut mic_cons: C,
     broadcast_queue: Arc<Mutex<VecDeque<f32>>>,
     has_mic: bool,
+    running: Arc<AtomicBool>,
     last_error: Arc<Mutex<String>>,
+    err_stop_tx: mpsc::Sender<()>,
 ) -> Result<cpal::Stream, String>
 where
     C: Consumer<Item = f32> + Observer + Send + 'static,
 {
     let sample_format = supported.sample_format();
     let config: StreamConfig = supported.into();
-    let samples_per_sec = (config.sample_rate as usize) * (config.channels as usize);
-    let max_mic_buffered = (samples_per_sec * 120) / 1000;
-    let target_mic_buffered = (samples_per_sec * 40) / 1000;
-    let mut ducking = DuckingSmoother::new(config.sample_rate, config.channels as usize);
+    let out_ch = (config.channels as usize).max(1);
+    let samples_per_sec = (config.sample_rate as usize) * out_ch;
+    let max_mic_buffered =
+        align_down_to_channels((samples_per_sec * 120) / 1000, out_ch).max(out_ch);
+    let target_mic_buffered = align_down_to_channels((samples_per_sec * 40) / 1000, out_ch);
+    let mut ducking = DuckingSmoother::new(config.sample_rate, out_ch);
 
     let err_fn = move |err| {
         if let Ok(mut guard) = last_error.lock() {
             *guard = format!("VB-Cable 出力エラー: {}", err);
         }
+        running.store(false, Ordering::SeqCst);
+        let _ = err_stop_tx.send(());
     };
 
     match sample_format {
@@ -446,6 +501,7 @@ where
             move |data: &mut [f32], _| {
                 fill_mixed_output(
                     data,
+                    out_ch,
                     &mut mic_cons,
                     &broadcast_queue,
                     &mut ducking,
@@ -462,6 +518,7 @@ where
             move |data: &mut [i16], _| {
                 fill_mixed_output(
                     data,
+                    out_ch,
                     &mut mic_cons,
                     &broadcast_queue,
                     &mut ducking,
@@ -478,6 +535,7 @@ where
             move |data: &mut [u16], _| {
                 fill_mixed_output(
                     data,
+                    out_ch,
                     &mut mic_cons,
                     &broadcast_queue,
                     &mut ducking,
@@ -522,9 +580,10 @@ pub fn replace_pcm_queue(samples: &[i16]) {
     };
 
     let converted = convert_broadcast_pcm(samples, out_channels, out_rate);
+    let aligned_len = align_down_to_channels(converted.len(), out_channels);
     if let Ok(mut queue) = BROADCAST_F32_QUEUE.lock() {
         queue.clear();
-        queue.extend(converted);
+        queue.extend(converted.into_iter().take(aligned_len));
     }
 }
 
@@ -651,6 +710,8 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
 
     let thread_running = running.clone();
     let thread_error = last_error.clone();
+    let err_stop_tx_in = stop_tx.clone();
+    let err_stop_tx_out = stop_tx.clone();
     let broadcast_queue = BROADCAST_F32_QUEUE.clone();
 
     // cpal::Stream は !Send のため専用ワーカースレッド上で生成・保持し、停止合図まで維持する
@@ -669,10 +730,11 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
             }
         };
 
-        let out_ch = out_cfg.channels() as usize;
+        let out_ch = (out_cfg.channels() as usize).max(1);
         let out_sr = out_cfg.sample_rate();
-        // 500ms 分のマイク入力リングバッファを確保
-        let rb_cap = ((out_sr as usize) * out_ch / 2).max(4096);
+        // 500ms 分のマイク入力リングバッファをチャンネル数（1フレーム）の倍数で確保
+        let rb_cap = align_down_to_channels(((out_sr as usize) * out_ch / 2).max(4096), out_ch)
+            .max(out_ch * 4);
         let rb = HeapRb::<f32>::new(rb_cap);
         let (prod, cons) = rb.split();
 
@@ -687,7 +749,15 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
 
         let has_mic = mic_opt.is_some();
         let in_stream = if let Some((in_dev, _)) = mic_opt {
-            match build_mic_input_stream(&in_dev, out_ch, out_sr, prod, thread_error.clone()) {
+            match build_mic_input_stream(
+                &in_dev,
+                out_ch,
+                out_sr,
+                prod,
+                thread_running.clone(),
+                thread_error.clone(),
+                err_stop_tx_in,
+            ) {
                 Ok(s) => Some(s),
                 Err(e) => {
                     let _ = ready_tx.send(Err(e));
@@ -705,7 +775,9 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
             cons,
             broadcast_queue,
             has_mic,
+            thread_running.clone(),
             thread_error.clone(),
+            err_stop_tx_out,
         ) {
             Ok(s) => s,
             Err(e) => {
@@ -845,5 +917,50 @@ mod tests {
             gain = smoother.next_gain(false, 0.25);
         }
         assert!((gain - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn align_down_to_channels_rounds_to_frame_boundary() {
+        assert_eq!(align_down_to_channels(0, 2), 0);
+        assert_eq!(align_down_to_channels(5, 2), 4);
+        assert_eq!(align_down_to_channels(6, 2), 6);
+        assert_eq!(align_down_to_channels(7, 4), 4);
+    }
+
+    #[test]
+    fn frame_aligned_push_and_skip_preserve_stereo_lr_polarity() {
+        // 奇数容量相当の空き状況でも部分フレームが混入しないこと
+        let rb = HeapRb::<f32>::new(5);
+        let (mut prod, cons) = rb.split();
+        for _ in 0..4 {
+            push_frame_aligned(&mut prod, &[0.5, -0.5]);
+        }
+        // 容量5なので2フレーム(4サンプル)だけ入り、残り1スロットにLだけ入らないこと
+        assert_eq!(cons.occupied_len(), 4);
+
+        // さらに遅延スキップが発火するケースでも L=+0.5, R=-0.5 が反転しないこと
+        let rb2 = HeapRb::<f32>::new(20);
+        let (mut prod2, mut cons2) = rb2.split();
+        for _ in 0..8 {
+            push_frame_aligned(&mut prod2, &[0.5, -0.5]);
+        }
+        // occupied = 16 > max_mic_buffered(10), target = 5 (奇数) -> スキップは偶数(10)に切り下げられる
+        let broadcast_q = Arc::new(Mutex::new(VecDeque::<f32>::new()));
+        let mut ducking = DuckingSmoother::new(48_000, 2);
+        let mut out = vec![0.0f32; 4];
+        fill_mixed_output(
+            &mut out,
+            2,
+            &mut cons2,
+            &broadcast_q,
+            &mut ducking,
+            10,
+            5,
+            true,
+        );
+
+        // L=+0.5 (>0), R=-0.5 (<0) の極性が全フレームで維持されること
+        assert!(out[0] > 0.4 && out[1] < -0.4);
+        assert!(out[2] > 0.4 && out[3] < -0.4);
     }
 }
