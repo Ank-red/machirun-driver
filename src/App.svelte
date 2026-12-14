@@ -324,12 +324,12 @@
       disabled={driver.isTogglingStream || !driver.streamStatus.ffmpegAvailable}
       onclick={() => driver.handleToggleStream()}
       title={!IS_TAURI
-        ? "直接配信はデスクトップアプリ版でのみ利用できます"
+        ? "デスクトップ版専用"
         : driver.streamStatus.ffmpegAvailable
           ? driver.streamStatus.isStreaming
             ? "直接配信を停止"
-            : "VRChat向けに直接配信を開始"
-          : "FFmpegが見つかりません"}
+            : "直接配信を開始"
+          : "FFmpeg が見つかりません"}
     >
       <i>{driver.streamStatus.isStreaming ? "stop_circle" : "sensors"}</i>
       <span class="toolbar-btn-label"
@@ -366,7 +366,7 @@
       disabled={!vrOverlay.isAvailable || vrOverlay.isBusy}
       onclick={() => void vrOverlay.handleToggleRunning()}
       title={!vrOverlay.isAvailable
-        ? "VR オーバーレイはデスクトップアプリ版でのみ利用できます"
+        ? "デスクトップ版専用"
         : vrOverlay.headerBadge.tooltip}
     >
       <i>{vrOverlay.headerBadge.icon}</i>
@@ -393,9 +393,7 @@
         : "モニター音声を消音"}
       aria-pressed={driver.isMuted}
       onclick={() => driver.toggleMute()}
-      title={driver.isMuted
-        ? "手元のモニター音声を消音中 — クリックで解除"
-        : "手元のモニター音声を再生中 — クリックで消音"}
+      title={driver.isMuted ? "消音中" : "モニター音 ON"}
     >
       <i>{driver.isMuted ? "volume_off" : "volume_up"}</i>
       <span class="toolbar-btn-label"
@@ -411,37 +409,41 @@
     : "responsive driver-main"}
 >
   {#if driver.currentView === "driver"}
-    <Starf
-      isLoading={driver.isLoadingPresets}
-      isTauri={IS_TAURI}
-      hasLoadedPresets={driver.loadedPresets.length > 0}
-      hasTimetable={driver.rawTrips.length > 0}
-      presetName={driver.activeItem
-        ? driver.preset.meta.name || driver.activeItem.fileName
-        : ""}
-      routeName={driver.preset.meta.routeName ?? ""}
-      routeColor={driver.preset.meta.routeColor ?? ""}
-      tripOptions={driver.tripOptions}
-      selectedTripIdx={driver.selectedTripIdx}
-      currentTrip={driver.currentTrip}
-      currentStop={driver.currentStop}
-      currentStopIdx={driver.currentStopIdx}
-      currentActionIdx={driver.currentActionIdx}
-      actions={driver.effectiveActions}
-      now={driver.now}
-      canSkipNextStop={driver.canSkipNextStop}
-      nextSkipStopName={driver.nextSkipStopName}
-      onselecttrip={(idx) => {
-        driver.selectedTripIdx = idx;
-        driver.applyStepAt(-1, false);
-      }}
-      onadvance={() => driver.advanceStep()}
-      onretreat={() => driver.retreatStep()}
-      onskipstop={() => driver.skipToNextStop()}
-      onopennativefiles={() => driver.handleOpenNativeFiles(false)}
-      onopenbrowserfiles={(files) =>
-        driver.handleOpenBrowserFiles(files, false)}
-    />
+    <div class="driver-dialog-stage">
+      <dialog open class="active driver-console-dialog" aria-label="車載器">
+        <Starf
+          isLoading={driver.isLoadingPresets}
+          isTauri={IS_TAURI}
+          hasLoadedPresets={driver.loadedPresets.length > 0}
+          hasTimetable={driver.rawTrips.length > 0}
+          presetName={driver.activeItem
+            ? driver.preset.meta.name || driver.activeItem.fileName
+            : ""}
+          routeName={driver.preset.meta.routeName ?? ""}
+          routeColor={driver.preset.meta.routeColor ?? ""}
+          tripOptions={driver.tripOptions}
+          selectedTripIdx={driver.selectedTripIdx}
+          currentTrip={driver.currentTrip}
+          currentStop={driver.currentStop}
+          currentStopIdx={driver.currentStopIdx}
+          currentActionIdx={driver.currentActionIdx}
+          actions={driver.effectiveActions}
+          now={driver.now}
+          canSkipNextStop={driver.canSkipNextStop}
+          nextSkipStopName={driver.nextSkipStopName}
+          onselecttrip={(idx) => {
+            driver.selectedTripIdx = idx;
+            driver.applyStepAt(-1, false);
+          }}
+          onadvance={() => driver.advanceStep()}
+          onretreat={() => driver.retreatStep()}
+          onskipstop={() => driver.skipToNextStop()}
+          onopennativefiles={() => driver.handleOpenNativeFiles(false)}
+          onopenbrowserfiles={(files) =>
+            driver.handleOpenBrowserFiles(files, false)}
+        />
+      </dialog>
+    </div>
   {:else if driver.currentView === "editor"}
     {#if driver.isLoadingPresets}
       <article class="border round large-padding center-align">
@@ -468,15 +470,7 @@
       {/key}
     {:else}
       <article class="border round large-padding center-align">
-        <p>
-          {#if IS_TAURI}
-            編集する mchrn
-            プリセットが読み込まれていません。タイトルバーの「ファイル」からファイルを追加するか、新規作成してください。
-          {:else}
-            編集する mchrn
-            プリセットが読み込まれていません。ファイルを読み込むか、新規作成してください。
-          {/if}
-        </p>
+        <p>プリセットが読み込まれていません。</p>
         <nav class="center-align">
           {#if IS_TAURI}
             <button
@@ -485,11 +479,11 @@
               onclick={() => driver.handleOpenNativeFiles(false)}
             >
               <i>folder_open</i>
-              <span>追加読込 (.mchrn)</span>
+              <span>ファイルを開く</span>
             </button>
           {:else}
             <FieldFileButton
-              label="追加読込 (.mchrn)"
+              label="ファイルを開く"
               icon="upload_file"
               accept=".mchrn,.zip"
               multiple={true}
@@ -503,7 +497,7 @@
             onclick={() => driver.handleCreateNewPreset()}
           >
             <i>add</i>
-            <span>新規プリセットを作成</span>
+            <span>新規作成</span>
           </button>
         </nav>
       </article>
@@ -593,16 +587,46 @@
     padding-top: calc(var(--machirun-titlebar-height, 2.25rem) + 4.75rem);
   }
 
-  .driver-view-main {
+  .driver-dialog-stage {
+    align-items: center;
+    background-color: color-mix(in srgb, var(--scrim, #000) 42%, transparent);
+    backdrop-filter: blur(4px);
     box-sizing: border-box;
     display: flex;
+    inset-block-end: 0;
+    inset-block-start: calc(var(--machirun-titlebar-height, 2.25rem) + 4.85rem);
+    inset-inline: 0;
+    justify-content: center;
+    padding: clamp(0.65rem, 1.8vmin, 1.5rem);
+    position: fixed;
+    z-index: 40;
+  }
+
+  .driver-console-dialog {
+    background-color: var(--surface-container-high, var(--surface));
+    border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.3));
+    border-radius: 1.25rem;
+    box-shadow: var(--elevate3, 0 18px 42px rgba(0, 0, 0, 0.42));
+    box-sizing: border-box;
+    color: var(--on-surface);
+    display: flex;
     flex-direction: column;
-    inline-size: 100%;
-    margin: 0 auto;
-    max-inline-size: min(96vw, 108rem);
+    inline-size: min(94vw, 88rem);
+    inset: auto;
+    margin: 0;
+    max-block-size: 100%;
+    max-inline-size: 100%;
+    min-block-size: min(72vh, 42rem);
+    overflow: auto;
+    padding: 0;
+    position: relative;
+    transform: none;
+    z-index: auto;
+  }
+
+  .driver-view-main {
     min-block-size: 100vh;
-    padding-bottom: clamp(0.75rem, 1.8vh, 1.5rem);
-    padding-inline: clamp(0.65rem, 1.8vw, 1.75rem);
+    padding: 0;
   }
 
   .editor-pane {
@@ -644,9 +668,22 @@
     }
   }
 
-  @media (max-width: 780px) {
+  @media (max-width: 960px) {
     .driver-main {
       padding-top: calc(var(--machirun-titlebar-height, 2.25rem) + 7.25rem);
+    }
+
+    .driver-dialog-stage {
+      inset-block-start: calc(
+        var(--machirun-titlebar-height, 2.25rem) + 7.25rem
+      );
+    }
+  }
+
+  @media (max-width: 780px) {
+    .driver-console-dialog {
+      inline-size: 100%;
+      min-block-size: auto;
     }
 
     .toolbar-dropdown {

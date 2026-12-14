@@ -308,23 +308,20 @@ export class DriverState {
         return {
           buttonClass: "border small",
           icon: "keyboard",
-          tooltip:
-            "ブラウザ版では画面フォーカス中のみキーボードショートカット（←/→・割り込み）が動作します",
+          tooltip: "画面フォーカス中のみキーボード操作が有効",
         };
       }
       if (this.globalKeysEnabled) {
         return {
           buttonClass: "primary small",
           icon: "keyboard",
-          tooltip:
-            "グローバルキー監視: ON（他アプリ操作中も矢印・割り込みキーに反応）— チャット入力時などはクリックで一時停止",
+          tooltip: "グローバルキー監視: ON",
         };
       }
       return {
         buttonClass: "border small",
         icon: "keyboard_off",
-        tooltip:
-          "グローバルキー監視: OFF（車載器ウィンドウが前面のときのみキー反応）— クリックで再開",
+        tooltip: "グローバルキー監視: OFF",
       };
     });
 
@@ -332,26 +329,25 @@ export class DriverState {
       const s = this.micInjectStatus;
       if (s.isActive && s.isConnected) {
         const detail = s.connectedTargetName
-          ? ` (${s.connectedTargetName})`
+          ? ` / ${s.connectedTargetName}`
           : "";
         return {
           buttonClass: "primary small",
           icon: "mic",
-          tooltip: `マイク割り込み放送: 稼働中${detail} — クリックで停止`,
+          tooltip: `マイク割り込み放送: 稼働中${detail}`,
         };
       }
       if (s.isActive) {
         return {
           buttonClass: "secondary small",
           icon: "mic",
-          tooltip:
-            "マイク割り込み放送: 待機中（VRChat の起動待ち）— クリックで停止",
+          tooltip: "マイク割り込み放送: VRChat 起動待ち",
         };
       }
       return {
         buttonClass: "border small",
         icon: "mic_off",
-        tooltip: "マイク割り込み放送: OFF — クリックで開始",
+        tooltip: "マイク割り込み放送: OFF",
       };
     });
 
@@ -459,10 +455,17 @@ export class DriverState {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       if (this.isShortcutBlockedByUi()) return;
 
-      const isStepKey = e.code === "ArrowRight" || e.code === "ArrowLeft";
-      const isInterruptKey = (this.preset.interrupts ?? []).some(
-        (intr) => intr.shortcutKey === e.code,
-      );
+      const keyCode =
+        e.shiftKey && e.code === "ArrowRight" ? "Shift+ArrowRight" : e.code;
+      const isStepKey =
+        keyCode === "ArrowRight" ||
+        keyCode === "ArrowLeft" ||
+        keyCode === "Shift+ArrowRight";
+      const isInterruptKey =
+        !e.shiftKey &&
+        (this.preset.interrupts ?? []).some(
+          (intr) => intr.shortcutKey === e.code,
+        );
       if (!isStepKey && !isInterruptKey) return;
 
       // 既定のスクロール・フォーカス移動等を抑止
@@ -470,7 +473,7 @@ export class DriverState {
 
       // 非 Tauri ブラウザ環境、またはグローバルキー監視 OFF 時は DOM keydown で車載器操作を実行する
       if ((!IS_TAURI || !this.globalKeysEnabled) && !e.repeat) {
-        this.dispatchDriverKey(e.code);
+        this.dispatchDriverKey(keyCode);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -738,7 +741,7 @@ export class DriverState {
     if (typeof document === "undefined") return false;
     if (
       document.querySelector(
-        "[data-field-dropdown-panel], [data-titlebar-dropdown-open], dialog.active",
+        "[data-field-dropdown-panel], [data-titlebar-dropdown-open], dialog.active:not(.driver-console-dialog)",
       )
     ) {
       return true;
@@ -759,12 +762,13 @@ export class DriverState {
   }
 
   /**
-   * キーコードに応じて車載器のステップ進行・戻る・割り込みを実行する
+   * キーコードに応じて車載器のステップ進行・戻る・スキップ・割り込みを実行する
    */
   private dispatchDriverKey(code: string): void {
     if (this.currentView !== "driver") return;
     if (this.isShortcutBlockedByUi()) return;
-    if (code === "ArrowRight") this.advanceStep();
+    if (code === "Shift+ArrowRight") this.skipToNextStop();
+    else if (code === "ArrowRight") this.advanceStep();
     else if (code === "ArrowLeft") this.retreatStep();
     else this.triggerInterruptByKey(code);
   }

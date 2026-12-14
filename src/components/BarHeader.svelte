@@ -64,7 +64,7 @@
     white-space: nowrap;
   }
 
-  @media (max-width: 1180px) {
+  @media (max-width: 1380px) {
     .title-label {
       display: none;
     }

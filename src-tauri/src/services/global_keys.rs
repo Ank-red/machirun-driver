@@ -14,6 +14,18 @@ pub(crate) fn set_enabled(enabled: bool) {
     GLOBAL_KEYS_ENABLED.store(enabled, Ordering::SeqCst);
 }
 
+/// 押下されたキーと Shift 修飾状態からフロントエンドへ通知するキーコード文字列を決定する
+fn resolve_emitted_key(
+    keycode: Keycode,
+    default_code: &'static str,
+    shift_pressed: bool,
+) -> &'static str {
+    if keycode == Keycode::Right && shift_pressed {
+        return "Shift+ArrowRight";
+    }
+    default_code
+}
+
 /// グローバル入力を監視し、押下されたキーをフロントエンドへ `global-key` イベントとして通知するスレッドを起動する
 pub(crate) fn spawn_listener(app_handle: AppHandle) {
     thread::spawn(move || {
@@ -46,12 +58,14 @@ pub(crate) fn spawn_listener(app_handle: AppHandle) {
         loop {
             let enabled = GLOBAL_KEYS_ENABLED.load(Ordering::Relaxed);
             let keys = device_state.get_keys();
+            let shift_pressed = keys.contains(&Keycode::LShift) || keys.contains(&Keycode::RShift);
 
             for (i, (keycode, code_str)) in watched_keys.iter().enumerate() {
                 let is_pressed = keys.contains(keycode);
                 // 無効中も prev_pressed を追従させ、再有効化直後の押しっぱなし誤発火を防ぐ
                 if enabled && is_pressed && !prev_pressed[i] {
-                    let _ = app_handle.emit("global-key", *code_str);
+                    let emitted = resolve_emitted_key(*keycode, code_str, shift_pressed);
+                    let _ = app_handle.emit("global-key", emitted);
                 }
                 prev_pressed[i] = is_pressed;
             }
@@ -59,4 +73,25 @@ pub(crate) fn spawn_listener(app_handle: AppHandle) {
             thread::sleep(Duration::from_millis(20));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shift_arrow_right_resolves_to_skip_shortcut() {
+        assert_eq!(
+            resolve_emitted_key(Keycode::Right, "ArrowRight", true),
+            "Shift+ArrowRight"
+        );
+        assert_eq!(
+            resolve_emitted_key(Keycode::Right, "ArrowRight", false),
+            "ArrowRight"
+        );
+        assert_eq!(
+            resolve_emitted_key(Keycode::Left, "ArrowLeft", true),
+            "ArrowLeft"
+        );
+    }
 }

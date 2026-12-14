@@ -143,8 +143,8 @@ export class InfoState {
 
   /** アップデートチャンネルの選択肢 */
   readonly channelOptions: { value: UpdateChannel; label: string }[] = [
-    { value: "stable", label: "安定版 (Stable)" },
-    { value: "pre-release", label: "プレリリース版 (Pre-release)" },
+    { value: "stable", label: "安定版" },
+    { value: "pre-release", label: "プレリリース" },
   ];
 
   /** 選択中のアップデートチャンネル */

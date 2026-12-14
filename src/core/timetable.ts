@@ -1,5 +1,22 @@
 import type { BusTrip, StopSchedule } from "./types";
 
+/** 予定時刻との差（遅延・早着）の色調種別 */
+export type ScheduleDiffTone =
+  "neutral" | "info" | "success" | "warning" | "danger";
+
+/** 予定時刻との差（遅延・早着）の表示情報 */
+export interface ScheduleDiffInfo {
+  /** 表示ラベル（例: `定刻`, `あと 3 分`, `5 分遅れ`, `--`） */
+  label: string;
+  /** 状態に応じた色調 */
+  tone: ScheduleDiffTone;
+  /** 予定時刻との差分（分。遅れが正、早着が負、算出不可は null） */
+  diffMinutes: number | null;
+}
+
+/** 1 日の分数 */
+const MINUTES_PER_DAY = 24 * 60;
+
 /** OptDia CSVのヘッダーメタ情報行キー一覧 */
 const META_KEYS = [
   "列車番号",
@@ -204,5 +221,95 @@ export class TimetableService {
       if (hundreds === 5 || hundreds === 6) return isTomorrowHoliday;
       return true;
     });
+  }
+
+  /**
+   * ダイヤの時刻文字列（`H:MM` / `HH:MM` / `HH:MM:SS` / `HMM` / `HHMM` / `HHMMSS`）を
+   * 0 時からの分数（0〜1439）へ変換する。24 時以降の表記は翌日として丸める。
+   */
+  static parseClockMinutes(raw: string | null | undefined): number | null {
+    const trimmed = raw?.trim() ?? "";
+    if (!trimmed) return null;
+
+    let hours: number;
+    let minutes: number;
+    if (trimmed.includes(":")) {
+      const parts = trimmed.split(":");
+      if (parts.length < 2) return null;
+      const hStr = parts[0].trim();
+      const mStr = parts[1].trim();
+      if (!/^\d+$/.test(hStr) || !/^\d+$/.test(mStr)) return null;
+      hours = Number.parseInt(hStr, 10);
+      minutes = Number.parseInt(mStr, 10);
+    } else {
+      if (!/^\d+$/.test(trimmed)) return null;
+      let digits: string;
+      if (trimmed.length === 3 || trimmed.length === 4) {
+        digits = trimmed;
+      } else if (trimmed.length === 5 || trimmed.length === 6) {
+        digits = trimmed.slice(0, trimmed.length - 2);
+      } else {
+        return null;
+      }
+      const split = digits.length - 2;
+      hours = Number.parseInt(digits.slice(0, split), 10);
+      minutes = Number.parseInt(digits.slice(split), 10);
+    }
+
+    if (hours < 0 || hours >= 48 || minutes < 0 || minutes >= 60) {
+      return null;
+    }
+    return (
+      (((hours * 60 + minutes) % MINUTES_PER_DAY) + MINUTES_PER_DAY) %
+      MINUTES_PER_DAY
+    );
+  }
+
+  /**
+   * 現在時刻と停留所の予定時刻（発車優先、無ければ到着）の差を算出する。
+   * VR オーバーレイ（`vr_overlay.rs`）と同一基準で日付またぎも処理する。
+   */
+  static computeScheduleDiff(
+    now: Date,
+    arrival: string | null | undefined,
+    departure: string | null | undefined,
+  ): ScheduleDiffInfo {
+    const scheduled =
+      TimetableService.parseClockMinutes(departure) ??
+      TimetableService.parseClockMinutes(arrival);
+    if (scheduled === null) {
+      return { label: "--", tone: "neutral", diffMinutes: null };
+    }
+
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    let diff =
+      (((nowMinutes - scheduled) % MINUTES_PER_DAY) + MINUTES_PER_DAY) %
+      MINUTES_PER_DAY;
+    if (diff >= MINUTES_PER_DAY / 2) {
+      diff -= MINUTES_PER_DAY;
+    }
+
+    if (diff === 0) {
+      return { label: "定刻", tone: "success", diffMinutes: 0 };
+    }
+    if (diff < 0) {
+      return {
+        label: `あと ${-diff} 分`,
+        tone: "info",
+        diffMinutes: diff,
+      };
+    }
+    if (diff < 5) {
+      return {
+        label: `${diff} 分遅れ`,
+        tone: "warning",
+        diffMinutes: diff,
+      };
+    }
+    return {
+      label: `${diff} 分遅れ`,
+      tone: "danger",
+      diffMinutes: diff,
+    };
   }
 }

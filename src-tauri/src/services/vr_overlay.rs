@@ -570,28 +570,28 @@ fn driver_buttons(panel: &DriverVrPanelState) -> Vec<OverlayButton> {
     };
 
     let prev_sub = if !panel.can_retreat {
-        "運行準備中（これ以上戻れません）".to_string()
+        "運行準備中".to_string()
     } else if panel.action_index == 0 {
-        "運行準備中へ戻る（無音）".to_string()
+        "運行準備中へ戻る".to_string()
     } else {
-        "1つ前のステップへ戻る（無音）".to_string()
+        "1つ前へ戻る".to_string()
     };
 
     let skip_sub = if panel.can_skip_stop && !panel.next_skip_stop_name.trim().is_empty() {
-        format!("次停留所: {}", panel.next_skip_stop_name)
+        panel.next_skip_stop_name.clone()
     } else {
-        "スキップ可能な次停留所なし".to_string()
+        "次停留所なし".to_string()
     };
 
     let cycle_enabled = panel.can_cycle_preset && !panel.is_dirty && panel.in_driver_view;
     let cycle_sub = if panel.is_dirty {
-        "未保存の変更あり（切替抑止）".to_string()
+        "未保存のため切替不可".to_string()
     } else if !panel.in_driver_view {
-        "車載器画面表示時のみ有効".to_string()
+        "車載器表示時のみ有効".to_string()
     } else if panel.loaded_preset_count <= 1 {
-        "切替可能な他プリセットなし".to_string()
+        "他プリセットなし".to_string()
     } else {
-        format!("読込済み {} 件を循環切替", panel.loaded_preset_count)
+        format!("{} 件を循環切替", panel.loaded_preset_count)
     };
 
     vec![
