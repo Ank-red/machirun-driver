@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { getTargetInfo, verifySha256Hex } from "./fetchffmpeg";
+import { getTargetInfo, verifySha256Hex } from "../scripts/fetchFfmpeg";
 
-describe("fetchffmpeg 固定タグ・SHA-256 検証", () => {
+describe("fetchFfmpeg 固定タグ・SHA-256 検証", () => {
   test("win32 / linux のターゲットが固定タグ URL と 64 文字 SHA-256 でピン留めされている", () => {
     const win = getTargetInfo("win32");
     expect(win.isWindows).toBe(true);

@@ -8,7 +8,7 @@ import {
   sanitizeMchrnFileName,
   validateSafeAssetFileName,
   validateZipEntryPath,
-} from "./archive";
+} from "../src/core/archive";
 
 /**
  * 指定エントリ名の Local File Header / Central Directory Header の uncompressed size を

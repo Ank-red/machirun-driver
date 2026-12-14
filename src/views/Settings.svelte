@@ -1,8 +1,6 @@
 <script lang="ts">
   // --- Imports ---
 
-  import MicInjectCard from "../components/MicInjectCard.svelte";
-  import VrOverlayCard from "../components/VrOverlayCard.svelte";
   import { IS_TAURI } from "../core/lcdSync";
   import { MicInjectService } from "../core/micInject";
   import { DEFAULT_CUSTOM_COLOR } from "../core/preset";
@@ -22,6 +20,8 @@
   import { VrOverlayService } from "../core/vrOverlay";
   import { InfoState } from "../states/infoState.svelte";
   import { SettingsState } from "../states/settingsState.svelte";
+  import SettingsMicInjectCard from "./SettingsMicInjectCard.svelte";
+  import SettingsVrOverlayCard from "./SettingsVrOverlayCard.svelte";
 
   // --- Props ---
 
@@ -372,7 +372,7 @@
   </article>
 
   <!-- 3. マイク割り込み放送（補助モード）カード -->
-  <MicInjectCard
+  <SettingsMicInjectCard
     bind:settings={micInjectSettings}
     status={micInjectStatus}
     targets={micInjectTargets}
@@ -387,7 +387,7 @@
   />
 
   <!-- 4. VR オーバーレイカード -->
-  <VrOverlayCard
+  <SettingsVrOverlayCard
     bind:config={vrOverlayConfig}
     bind:openvrDllPathInput={vrOpenvrDllPathInput}
     bind:diagnosticsLogPathInput={vrDiagnosticsLogPathInput}

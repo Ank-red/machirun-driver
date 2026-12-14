@@ -1,7 +1,7 @@
 <script lang="ts">
   // --- Imports ---
 
-  import Dropdown from "../components/Dropdown.svelte";
+  import FieldDropdown from "../components/FieldDropdown.svelte";
   import type { AvailableUpdateInfo, UpdateProgressEvent } from "../core/types";
   import { InfoState } from "../states/infoState.svelte";
 
@@ -109,7 +109,7 @@
       </h6>
 
       <div class="row wrap channel-controls">
-        <Dropdown
+        <FieldDropdown
           value={state.updateChannel}
           options={state.channelOptions}
           ariaLabel="更新チャンネル"

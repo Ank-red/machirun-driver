@@ -93,7 +93,7 @@ bun run context     # AI コンテキスト用 Markdown 出力
 - 配置ファイル名:
   - Windows (x64): `src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe`
   - Linux (x64): `src-tauri/binaries/ffmpeg-x86_64-unknown-linux-gnu`
-- サプライチェーン保護のため、スクリプト（`bunScript/fetchffmpeg.ts`）は固定リリースタグのアーカイブを取得し、ダウンロード後に期待する **SHA-256 ハッシュ値を照合** してから展開・配置します。
+- サプライチェーン保護のため、スクリプト（`scripts/fetchFfmpeg.ts`）は固定リリースタグのアーカイブを取得し、ダウンロード後に期待する **SHA-256 ハッシュ値を照合** してから展開・配置します。
 - `tauri::generate_context!()` はコンパイル時に `src-tauri/binaries/ffmpeg*` の存在を検査するため、`cargo clippy` / `cargo test` や `bun tauri build` の前に必ず `bun run fetch:ffmpeg` を実行してください。
 
 ---

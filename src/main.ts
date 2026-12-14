@@ -1,9 +1,9 @@
 import "beercss";
 import "material-dynamic-colors";
-import "../../main.scss";
+import "./app.css";
 import { mount } from "svelte";
-import { IS_TAURI } from "../../core/lcdSync";
-import DriverApp from "./Driver.svelte";
+import App from "./App.svelte";
+import { IS_TAURI } from "./core/lcdSync";
 
 // 旧バージョンが登録した Service Worker とそのキャッシュが残っていると古い画面が表示され続けるため、
 // 起動時にすべて解除・削除する（本アプリは Service Worker を使用しない）
@@ -35,7 +35,7 @@ document.documentElement.style.setProperty(
 );
 
 /** 車載器・エディタアプリケーションのマウントインスタンス */
-const app = mount(DriverApp, {
+const app = mount(App, {
   target: document.getElementById("app")!,
 });
 

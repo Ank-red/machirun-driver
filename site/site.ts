@@ -1,6 +1,6 @@
 import "beercss";
 import "material-dynamic-colors";
-import "../../main.scss";
+import "../src/app.css";
 import { mount } from "svelte";
 import Site from "./Site.svelte";
 

@@ -4,24 +4,24 @@
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { onMount, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import Dropdown from "../../components/Dropdown.svelte";
-  import FileButton from "../../components/FileButton.svelte";
-  import Header from "../../components/Header.svelte";
-  import TitleBar from "../../components/TitleBar.svelte";
-  import { ArchiveService } from "../../core/archive";
-  import { IS_TAURI, LcdSyncService } from "../../core/lcdSync";
-  import { UpdaterService } from "../../core/updater";
+  import BarHeader from "./components/BarHeader.svelte";
+  import BarTitle from "./components/BarTitle.svelte";
+  import FieldDropdown from "./components/FieldDropdown.svelte";
+  import FieldFileButton from "./components/FieldFileButton.svelte";
+  import { ArchiveService } from "./core/archive";
+  import { IS_TAURI, LcdSyncService } from "./core/lcdSync";
+  import { UpdaterService } from "./core/updater";
   import {
     DriverState,
     type DriverViewMode,
-  } from "../../states/driverState.svelte";
-  import { SettingsState } from "../../states/settingsState.svelte";
-  import { VrOverlayState } from "../../states/vrOverlayState.svelte";
-  import { WindowState } from "../../states/windowState.svelte";
-  import EditorView from "../../views/Editor.svelte";
-  import InfoView from "../../views/Info.svelte";
-  import SettingsView from "../../views/Settings.svelte";
-  import StarfView from "../../views/Starf.svelte";
+  } from "./states/driverState.svelte";
+  import { SettingsState } from "./states/settingsState.svelte";
+  import { VrOverlayState } from "./states/vrOverlayState.svelte";
+  import { WindowState } from "./states/windowState.svelte";
+  import Editor from "./views/Editor.svelte";
+  import Info from "./views/Info.svelte";
+  import Settings from "./views/Settings.svelte";
+  import Starf from "./views/Starf.svelte";
 
   // --- Constants & State ---
 
@@ -161,7 +161,7 @@
 
 <!-- ヘッダーおよび左右カラムから完全独立した全幅固定カスタムタイトルバー -->
 {#if IS_TAURI}
-  <TitleBar
+  <BarTitle
     title={__APP_TITLE__}
     version={__APP_VERSION__}
     currentView={driver.currentView}
@@ -234,8 +234,8 @@
 {/if}
 
 <!-- 共通ツールバーヘッダー（タイトルバーとは分離） -->
-<Header title="Machirun Driver">
-  <Dropdown
+<BarHeader title="Machirun Driver">
+  <FieldDropdown
     value={driver.currentView}
     ariaLabel="表示画面"
     onchange={(v) => driver.handleViewChange(v)}
@@ -261,7 +261,7 @@
   {/if}
   {#if driver.activeTrips.length > 0 && driver.currentView === "driver"}
     <div class="toolbar-dropdown">
-      <Dropdown
+      <FieldDropdown
         bind:value={driver.selectedTripIdx}
         ariaLabel="運行便"
         onchange={() => driver.applyStepAt(-1, false)}
@@ -271,7 +271,7 @@
   {/if}
   {#if driver.loadedPresets.length > 0}
     <div class="toolbar-dropdown">
-      <Dropdown
+      <FieldDropdown
         value={driver.activePresetId}
         ariaLabel="プリセット"
         options={driver.presetOptions}
@@ -351,11 +351,11 @@
   >
     <i>{driver.isMuted ? "volume_off" : "volume_up"}</i>
   </button>
-</Header>
+</BarHeader>
 
 <main class="responsive driver-main">
   {#if driver.currentView === "driver"}
-    <StarfView
+    <Starf
       isLoading={driver.isLoadingPresets}
       isTauri={IS_TAURI}
       hasLoadedPresets={driver.loadedPresets.length > 0}
@@ -385,7 +385,7 @@
       </article>
     {:else if driver.activeItem}
       {#key driver.activeItem.id}
-        <EditorView
+        <Editor
           bind:leftPane={editorLeftPane}
           bind:rightPane={editorRightPane}
           bind:leftOpen={editorLeftOpen}
@@ -423,7 +423,7 @@
               <span>追加読込 (.mchrn)</span>
             </button>
           {:else}
-            <FileButton
+            <FieldFileButton
               label="追加読込 (.mchrn)"
               icon="upload_file"
               accept=".mchrn,.zip"
@@ -444,7 +444,7 @@
       </article>
     {/if}
   {:else if driver.currentView === "settings"}
-    <SettingsView
+    <Settings
       settingsState={settings}
       colorMode={win.colorMode}
       bind:streamSettings={driver.streamSettings}
@@ -497,7 +497,7 @@
       onnotice={(msg) => driver.showNotice(msg)}
     />
   {:else if driver.currentView === "info"}
-    <InfoView
+    <Info
       bind:availableUpdate={driver.availableUpdate}
       onupdate={() => driver.handleApplyUpdate()}
       isUpdating={driver.isUpdating}

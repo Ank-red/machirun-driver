@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { VrOverlayConfig } from "./types";
-import { VrOverlayService } from "./vrOverlay";
+import type { VrOverlayConfig } from "../src/core/types";
+import { VrOverlayService } from "../src/core/vrOverlay";
 
 describe("VrOverlayService.normalizeConfig", () => {
   test("置き場所の指定が無い旧設定は手首・視界固定は既定値で補完する", () => {

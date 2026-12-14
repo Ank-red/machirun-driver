@@ -1,15 +1,15 @@
 <script lang="ts">
   // --- Imports ---
 
+  import FieldDropdown from "../components/FieldDropdown.svelte";
   import { IS_TAURI } from "../core/lcdSync";
   import { MIC_INJECT_NO_MIC_ID, MicInjectService } from "../core/micInject";
+  import { MicInjectCardPresenter } from "../core/micInjectPresenter";
   import type {
     MicInjectDeviceOption,
     MicInjectSettings,
     MicInjectStatus,
   } from "../core/types";
-  import { MicInjectCardPresenter } from "../states/micInjectPresenter";
-  import Dropdown from "./Dropdown.svelte";
 
   // --- Props ---
 
@@ -180,7 +180,7 @@
           >
         </div>
 
-        <Dropdown
+        <FieldDropdown
           bind:value={settings.targetId}
           options={targetOptions}
           label="ミックスする物理マイク入力"
@@ -220,7 +220,7 @@
           </span>
         </div>
 
-        <Dropdown
+        <FieldDropdown
           bind:value={settings.targetId}
           options={targetOptions}
           label="PipeWire 接続先入力ノード"
@@ -285,7 +285,7 @@
 
     {#if showMicGainSlider}
       <div class="section-body">
-        <Dropdown
+        <FieldDropdown
           bind:value={settings.duckingMode}
           options={MicInjectCardPresenter.duckingOptions}
           label="放送中の物理マイク自動ダッキング"

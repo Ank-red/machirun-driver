@@ -7,7 +7,7 @@ import {
   GITHUB_RELEASES_PAGE_URL,
   parseGitHubReleases,
   validateReleaseDownloadUrl,
-} from "./siteReleases";
+} from "../src/core/siteReleases";
 
 describe("siteReleases URL 厳格検証・インストーラ分類・API 取得", () => {
   test("validateReleaseDownloadUrl が許可ホストの HTTPS のみ許可し危険 URL を拒否する", () => {

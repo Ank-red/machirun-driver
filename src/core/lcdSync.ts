@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { clonePlainObject } from "./preset";
 import type { LcdSyncPayload } from "./types";
 
-/** Tauriデスクトップ環境で動作しているかどうかの判定フラグ（Header.svelte共用） */
+/** Tauriデスクトップ環境で動作しているかどうかの判定フラグ（BarHeader.svelte共用） */
 export const IS_TAURI =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 

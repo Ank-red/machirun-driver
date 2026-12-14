@@ -1,6 +1,8 @@
 <script lang="ts">
   // --- Imports ---
 
+  import FieldDropdown from "../components/FieldDropdown.svelte";
+  import FieldFileButton from "../components/FieldFileButton.svelte";
   import {
     DEFAULT_CUSTOM_COLOR,
     DEFAULT_ROUTE_COLOR,
@@ -8,8 +10,6 @@
   } from "../core/preset";
   import type { RoutePreset } from "../core/types";
   import { EditorSettingsState } from "../states/editorSettingsState.svelte";
-  import Dropdown from "./Dropdown.svelte";
-  import FileButton from "./FileButton.svelte";
 
   // --- Props ---
 
@@ -265,7 +265,7 @@
         <span class="small-text bold max"
           >時刻表CSV（停留所数: {masterStops.length}）</span
         >
-        <FileButton
+        <FieldFileButton
           label="CSV読込"
           icon="upload_file"
           accept=".csv,text/csv"
@@ -387,7 +387,7 @@
               <input type="checkbox" bind:checked={slot.linkedToCsvStop} />
               <span class="small-text">停留所連動</span>
             </label>
-            <Dropdown
+            <FieldDropdown
               value={slot.defaultItemId ?? ""}
               options={state.imageOptions}
               label="既定画像"
@@ -451,7 +451,7 @@
               <input type="checkbox" bind:checked={slot.inheritPrevious} />
               <span class="small-text">直前を継承</span>
             </label>
-            <Dropdown
+            <FieldDropdown
               value={slot.defaultItemId ?? ""}
               options={state.audioTargetOptions}
               label="既定音声"
@@ -590,7 +590,7 @@
             <div class="small-space"></div>
 
             <div class="row wrap">
-              <Dropdown
+              <FieldDropdown
                 value={state.pendingGroupAudioId[groupNo] ?? ""}
                 options={state.singleAudioOptions}
                 full={true}
@@ -607,7 +607,7 @@
                 <i>add</i>
                 <span>既存を追加</span>
               </button>
-              <FileButton
+              <FieldFileButton
                 label="ファイルから追加"
                 icon="audio_file"
                 accept="audio/*"
@@ -671,7 +671,7 @@
                 placeholder="フェーズ名"
               />
             </div>
-            <Dropdown
+            <FieldDropdown
               value={phase.lcdGroupNo !== undefined
                 ? String(phase.lcdGroupNo)
                 : ""}
@@ -785,7 +785,7 @@
                   placeholder="ステップ名"
                 />
               </div>
-              <Dropdown
+              <FieldDropdown
                 value={String(step.insertAfterStopIdx ?? -1)}
                 options={state.insertPositionOptions}
                 label="差し込み位置"
@@ -793,7 +793,7 @@
                   step.insertAfterStopIdx = Number(val);
                 }}
               />
-              <Dropdown
+              <FieldDropdown
                 value={step.setLcdGroupNo !== undefined
                   ? String(step.setLcdGroupNo)
                   : ""}
@@ -846,7 +846,7 @@
             <div class="small-space"></div>
 
             <div class="row wrap">
-              <Dropdown
+              <FieldDropdown
                 value={step.playAudioId ?? ""}
                 options={state.audioTargetOptions}
                 label="直接指定音声"
@@ -856,7 +856,7 @@
                   onpruneaudios();
                 }}
               />
-              <FileButton
+              <FieldFileButton
                 label={step.playAudioId ? "差し替え" : "設定"}
                 icon="audio_file"
                 accept="audio/*"
@@ -912,12 +912,12 @@
                   placeholder="表示ラベル"
                 />
               </div>
-              <Dropdown
+              <FieldDropdown
                 bind:value={intr.shortcutKey}
                 options={state.shortcutKeyOptions}
                 label="キー"
               />
-              <Dropdown
+              <FieldDropdown
                 value={intr.lcdGroupNo !== undefined
                   ? String(intr.lcdGroupNo)
                   : ""}
@@ -940,7 +940,7 @@
             <div class="small-space"></div>
 
             <div class="row wrap">
-              <Dropdown
+              <FieldDropdown
                 value={intr.playAudioId ?? ""}
                 options={state.audioTargetOptions}
                 label="直接指定音声"
@@ -950,7 +950,7 @@
                   onpruneaudios();
                 }}
               />
-              <FileButton
+              <FieldFileButton
                 label={intr.playAudioId ? "差し替え" : "設定"}
                 icon="audio_file"
                 accept="audio/*"

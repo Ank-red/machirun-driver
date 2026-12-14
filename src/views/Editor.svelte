@@ -2,13 +2,13 @@
   // --- Imports ---
 
   import { onDestroy, type Snippet } from "svelte";
-  import Dropdown from "../components/Dropdown.svelte";
-  import EditorSettingsModal from "../components/EditorSettingsModal.svelte";
-  import FileButton from "../components/FileButton.svelte";
-  import LcdScreen from "../components/LcdScreen.svelte";
+  import FieldDropdown from "../components/FieldDropdown.svelte";
+  import FieldFileButton from "../components/FieldFileButton.svelte";
   import { PresetService } from "../core/preset";
   import type { RoutePreset } from "../core/types";
   import { EditorState } from "../states/editorState.svelte";
+  import EditorLcdScreen from "./EditorLcdScreen.svelte";
+  import EditorSettingsDialog from "./EditorSettingsDialog.svelte";
 
   // --- Props ---
 
@@ -163,7 +163,7 @@
       <div class="bold small-text">LCDグループ / スライド</div>
       <div class="small-space"></div>
 
-      <Dropdown
+      <FieldDropdown
         value={state.currentStepLcdOverride}
         options={state.lcdGroupOptions}
         label={`表示中: #${state.resolvedState.lcdGroupNo} ${state.currentLcdGroup?.name ?? ""}`}
@@ -210,14 +210,14 @@
       {#if state.currentSlide}
         <div class="small-space"></div>
         <div class="row">
-          <Dropdown
+          <FieldDropdown
             bind:value={state.currentSlide.baseImageId}
             options={state.imageOptions}
             label="ベース画像"
             full={true}
             onchange={() => state.pruneUnusedImages()}
           />
-          <FileButton
+          <FieldFileButton
             label={state.currentSlide.baseImageId ? "差し替え" : "設定"}
             icon="add_photo_alternate"
             accept="image/*"
@@ -325,7 +325,7 @@
                 >
                   <i>{isHidden ? "visibility_off" : "visibility"}</i>
                 </button>
-                <Dropdown
+                <FieldDropdown
                   value={directId}
                   options={state.imageOptions}
                   label={slot.name}
@@ -335,7 +335,7 @@
                     state.pruneUnusedImages();
                   }}
                 />
-                <FileButton
+                <FieldFileButton
                   label={directId ? "差し替え" : "設定"}
                   icon="add_photo_alternate"
                   accept="image/*"
@@ -386,7 +386,7 @@
                 )}
             >
               <div class="row">
-                <Dropdown
+                <FieldDropdown
                   value={currentVal}
                   options={state.audioOptions}
                   label={slot.name}
@@ -400,7 +400,7 @@
                     state.pruneUnusedAudios();
                   }}
                 />
-                <FileButton
+                <FieldFileButton
                   label={currentVal ? "差し替え" : "設定"}
                   icon="audio_file"
                   accept="audio/*"
@@ -426,7 +426,7 @@
               )}
           >
             <div class="row">
-              <Dropdown
+              <FieldDropdown
                 value={directAudioVal}
                 options={state.audioOptions}
                 label="直接指定音声"
@@ -439,7 +439,7 @@
                   }
                 }}
               />
-              <FileButton
+              <FieldFileButton
                 label={directAudioVal ? "差し替え" : "設定"}
                 icon="audio_file"
                 accept="audio/*"
@@ -454,7 +454,7 @@
   {/if}
 {/snippet}
 
-<!-- 中央ペイン本体（Driver.svelte の <main class="responsive"> 内に展開） -->
+<!-- 中央ペイン本体（App.svelte の <main class="responsive"> 内に展開） -->
 <nav>
   {#if !isWide}
     <button
@@ -509,7 +509,7 @@
 
 <!-- LCDプレビュー本体 -->
 <article class="surface-container-high round no-padding lcd-frame">
-  <LcdScreen
+  <EditorLcdScreen
     slide={state.previewSlide}
     layerSlots={preset.layerSlots}
     {imageUrls}
@@ -562,7 +562,7 @@
 </nav>
 
 <!-- 詳細設定モーダル -->
-<EditorSettingsModal
+<EditorSettingsDialog
   bind:open={state.settingsOpen}
   bind:preset
   bind:timetableCsv

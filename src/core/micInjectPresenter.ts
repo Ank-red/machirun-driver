@@ -1,10 +1,10 @@
-import { MIC_INJECT_NO_MIC_ID, VB_CABLE_DOWNLOAD_URL } from "../core/micInject";
+import { MIC_INJECT_NO_MIC_ID, VB_CABLE_DOWNLOAD_URL } from "./micInject";
 import type {
   MicDuckingMode,
   MicInjectDeviceOption,
   MicInjectSettings,
   MicInjectStatus,
-} from "../core/types";
+} from "./types";
 
 /** ドロップダウン表示用の選択肢型 */
 export interface MicInjectSelectOption {

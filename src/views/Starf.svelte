@@ -1,7 +1,7 @@
 <script lang="ts">
   // --- Imports ---
 
-  import FileButton from "../components/FileButton.svelte";
+  import FieldFileButton from "../components/FieldFileButton.svelte";
   import type { ActionStep, BusTrip, StopSchedule } from "../core/types";
 
   // --- Props ---
@@ -84,7 +84,7 @@
             </button>
           {/if}
         {:else if onopenbrowserfiles}
-          <FileButton
+          <FieldFileButton
             label="追加読込 (.mchrn)"
             icon="upload_file"
             accept=".mchrn,.zip"

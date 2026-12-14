@@ -3,8 +3,8 @@ import {
   DEFAULT_CUSTOM_COLOR,
   DEFAULT_ROUTE_COLOR,
   PresetService,
-} from "./preset";
-import type { ActionStep, LayerOperationValue } from "./types";
+} from "../src/core/preset";
+import type { ActionStep, LayerOperationValue } from "../src/core/types";
 
 describe("PresetService 停留所スキップ算出ロジック", () => {
   const stops = ["町林駅", "市役所前", "中央公園", "港ターミナル"];

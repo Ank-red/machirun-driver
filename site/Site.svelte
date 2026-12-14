@@ -2,8 +2,8 @@
   // --- Imports ---
 
   import { onMount } from "svelte";
-  import { formatAssetSize, formatReleaseDate } from "../../core/siteReleases";
-  import { SiteReleaseState } from "../../states/siteReleaseState.svelte";
+  import { formatAssetSize, formatReleaseDate } from "../src/core/siteReleases";
+  import { SiteReleaseState } from "../src/states/siteReleaseState.svelte";
 
   // --- State ---
 

@@ -20,7 +20,7 @@ export default defineConfig(() => {
   });
 
   return {
-    root: resolve(import.meta.dirname, "src/pages/site"),
+    root: resolve(import.meta.dirname, "site"),
     base: "./",
     publicDir: resolve(import.meta.dirname, "public"),
     define: createAppDefines({
@@ -59,7 +59,7 @@ export default defineConfig(() => {
       outDir: resolve(import.meta.dirname, "dist-site"),
       emptyOutDir: true,
       rollupOptions: {
-        input: resolve(import.meta.dirname, "src/pages/site/index.html"),
+        input: resolve(import.meta.dirname, "site/index.html"),
         output: {
           entryFileNames: "assets/[name].[hash].js",
           chunkFileNames: "assets/[name].[hash].js",
