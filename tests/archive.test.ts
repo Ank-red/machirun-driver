@@ -2,13 +2,16 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { strToU8, zipSync } from "fflate";
 import {
   ArchiveService,
+  isOggOpusBytes,
   MAX_ZIP_ENTRY_COUNT,
   MAX_ZIP_ENTRY_SIZE_BYTES,
   MAX_ZIP_TOTAL_SIZE_BYTES,
+  packFramedBinaryPayload,
   sanitizeMchrnFileName,
   validateSafeAssetFileName,
   validateZipEntryPath,
 } from "../src/core/archive";
+import { packBlobSyncPayload } from "../src/core/lcdSync";
 
 /**
  * 指定エントリ名の Local File Header / Central Directory Header の uncompressed size を
@@ -249,5 +252,66 @@ describe("ArchiveService Zip Slip / Zip Bomb 対策・読込堅牢化", () => {
     expect(() =>
       ArchiveService.importFromBytes(zipBytes, { maxTotalBytes: 29 }),
     ).toThrow("アーカイブ全体の展開サイズが上限");
+  });
+});
+
+describe("Ogg Opus 判定および Raw IPC バイナリパッキング", () => {
+  /** 先頭パケット文字列を格納した最小 Ogg ページを生成するテストヘルパー */
+  function buildOggPage(firstPacket: Uint8Array): Uint8Array {
+    const out = new Uint8Array(27 + 1 + firstPacket.byteLength);
+    // "OggS" + version 0
+    out.set([0x4f, 0x67, 0x67, 0x53, 0x00], 0);
+    // page_segments = 1, segment_table[0] = firstPacket.length
+    out[26] = 1;
+    out[27] = firstPacket.byteLength;
+    out.set(firstPacket, 28);
+    return out;
+  }
+
+  test("isOggOpusBytes が Ogg Opus を許可し、Ogg Vorbis や不正バイト列を拒否する", () => {
+    const opusPacket = new Uint8Array(19);
+    opusPacket.set(strToU8("OpusHead"), 0);
+    expect(isOggOpusBytes(buildOggPage(opusPacket))).toBe(true);
+
+    // Ogg Vorbis (\x01vorbis)
+    const vorbisPacket = new Uint8Array(30);
+    vorbisPacket[0] = 0x01;
+    vorbisPacket.set(strToU8("vorbis"), 1);
+    expect(isOggOpusBytes(buildOggPage(vorbisPacket))).toBe(false);
+
+    // 非 Ogg (RIFF/WAV 等) や短すぎる配列
+    expect(isOggOpusBytes(strToU8("RIFF....WAVEfmt "))).toBe(false);
+    expect(isOggOpusBytes(new Uint8Array(10))).toBe(false);
+  });
+
+  test("packFramedBinaryPayload が日本語メタ JSON と生バイナリを長さプレフィックス付きでパックできる", () => {
+    const body = new Uint8Array([1, 2, 3, 4]);
+    const packed = packFramedBinaryPayload(
+      { path: "C:\\データ\\路線.mchrn" },
+      body,
+    );
+    const view = new DataView(
+      packed.buffer,
+      packed.byteOffset,
+      packed.byteLength,
+    );
+    const metaLen = view.getUint32(0, true);
+    const metaJson = new TextDecoder().decode(packed.subarray(4, 4 + metaLen));
+    expect(JSON.parse(metaJson)).toEqual({ path: "C:\\データ\\路線.mchrn" });
+    expect(packed.subarray(4 + metaLen)).toEqual(body);
+  });
+
+  test("packBlobSyncPayload が keepNames と upserts を仕様通りのバイト列へパックできる", () => {
+    const packed = packBlobSyncPayload(
+      ["a.avif", "b.avif"],
+      [["b.avif", new Uint8Array([7, 8, 9])]],
+    );
+    const view = new DataView(
+      packed.buffer,
+      packed.byteOffset,
+      packed.byteLength,
+    );
+    expect(view.getUint32(0, true)).toBe(2);
+    expect(packed.byteLength).toBe(4 + (4 + 6) + (4 + 6) + 4 + (4 + 6 + 4 + 3));
   });
 });

@@ -3,10 +3,77 @@
 use super::{mic_inject, stream};
 use crate::models::lcd::LcdServerState;
 use lazy_static::lazy_static;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+
+/// Blob 差分同期ペイロードのパース結果（残すキー集合と追加・更新エントリ一覧）
+pub(crate) type ParsedBlobSyncPayload = (HashSet<String>, Vec<(String, Vec<u8>)>);
+
+/// Raw IPC バイナリから `[keepCount][keepNames...][upsertCount][name, data...]` を安全にデコードする
+pub(crate) fn parse_blob_sync_payload(bytes: &[u8]) -> Result<ParsedBlobSyncPayload, String> {
+    let mut offset = 0usize;
+
+    let read_u32 = |pos: &mut usize| -> Result<usize, String> {
+        let end = pos
+            .checked_add(4)
+            .ok_or_else(|| "Blob 同期ペイロードのオフセット計算が溢れました".to_string())?;
+        if end > bytes.len() {
+            return Err("Blob 同期ペイロードが途中で切れています".to_string());
+        }
+        let val = u32::from_le_bytes([
+            bytes[*pos],
+            bytes[*pos + 1],
+            bytes[*pos + 2],
+            bytes[*pos + 3],
+        ]);
+        *pos = end;
+        Ok(val as usize)
+    };
+
+    let read_slice = |pos: &mut usize, len: usize| -> Result<&[u8], String> {
+        let end = pos
+            .checked_add(len)
+            .ok_or_else(|| "Blob 同期ペイロードの長さが不正です".to_string())?;
+        if end > bytes.len() {
+            return Err("Blob 同期ペイロードのデータ長が本体サイズを超えています".to_string());
+        }
+        let slice = &bytes[*pos..end];
+        *pos = end;
+        Ok(slice)
+    };
+
+    let keep_count = read_u32(&mut offset)?;
+    let mut keep_names = HashSet::with_capacity(keep_count.min(4096));
+    for _ in 0..keep_count {
+        let name_len = read_u32(&mut offset)?;
+        let name_bytes = read_slice(&mut offset, name_len)?;
+        let name = std::str::from_utf8(name_bytes)
+            .map_err(|_| "Blob 名の UTF-8 デコードに失敗しました".to_string())?
+            .to_string();
+        keep_names.insert(name);
+    }
+
+    let upsert_count = read_u32(&mut offset)?;
+    let mut upserts = Vec::with_capacity(upsert_count.min(4096));
+    for _ in 0..upsert_count {
+        let name_len = read_u32(&mut offset)?;
+        let name_bytes = read_slice(&mut offset, name_len)?;
+        let name = std::str::from_utf8(name_bytes)
+            .map_err(|_| "Blob 名の UTF-8 デコードに失敗しました".to_string())?
+            .to_string();
+        let data_len = read_u32(&mut offset)?;
+        let data = read_slice(&mut offset, data_len)?.to_vec();
+        upserts.push((name, data));
+    }
+
+    if offset != bytes.len() {
+        return Err("Blob 同期ペイロード末尾に未処理データが残っています".to_string());
+    }
+
+    Ok((keep_names, upserts))
+}
 
 pub(crate) static ASSET_REVISION: AtomicU64 = AtomicU64::new(1);
 static LAST_DISPATCHED_AUDIO_NONCE: AtomicU64 = AtomicU64::new(0);
@@ -75,20 +142,40 @@ pub(crate) fn sync_state(mut state: LcdServerState) {
     }
 }
 
-/// 画像バイナリ一式を差し替える
-pub(crate) fn register_image_blobs(blobs: HashMap<String, Vec<u8>>) {
-    ASSET_REVISION.fetch_add(1, Ordering::SeqCst);
+/// 画像バイナリキャッシュを差分更新する（維持キー外を削除し、新規・変更分のみ差し替える）
+pub(crate) fn sync_image_blobs(keep_names: HashSet<String>, upserts: Vec<(String, Vec<u8>)>) {
+    let mut changed = !upserts.is_empty();
     if let Ok(mut locked) = IMAGE_BLOBS_CACHE.lock() {
-        *locked = blobs;
+        let before = locked.len();
+        locked.retain(|k, _| keep_names.contains(k));
+        if locked.len() != before {
+            changed = true;
+        }
+        for (k, v) in upserts {
+            locked.insert(k, v);
+        }
     }
-    stream::on_assets_updated();
+    if changed {
+        ASSET_REVISION.fetch_add(1, Ordering::SeqCst);
+        stream::on_assets_updated();
+    }
 }
 
-/// 音声バイナリ一式を差し替える
-pub(crate) fn register_audio_blobs(blobs: HashMap<String, Vec<u8>>) {
-    ASSET_REVISION.fetch_add(1, Ordering::SeqCst);
+/// 音声バイナリキャッシュを差分更新する（維持キー外を削除し、新規・変更分のみ差し替える）
+pub(crate) fn sync_audio_blobs(keep_names: HashSet<String>, upserts: Vec<(String, Vec<u8>)>) {
+    let mut changed = !upserts.is_empty();
     if let Ok(mut locked) = AUDIO_BLOBS_CACHE.lock() {
-        *locked = blobs;
+        let before = locked.len();
+        locked.retain(|k, _| keep_names.contains(k));
+        if locked.len() != before {
+            changed = true;
+        }
+        for (k, v) in upserts {
+            locked.insert(k, v);
+        }
+    }
+    if changed {
+        ASSET_REVISION.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -97,4 +184,41 @@ pub(crate) fn clear_broadcast_audio() {
     invalidate_audio_dispatch();
     stream::clear_pcm_queue();
     mic_inject::clear_pcm_queue();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn push_str(buf: &mut Vec<u8>, s: &str) {
+        buf.extend_from_slice(&(s.len() as u32).to_le_bytes());
+        buf.extend_from_slice(s.as_bytes());
+    }
+
+    #[test]
+    fn parse_blob_sync_payload_decodes_keeps_and_upserts() {
+        let mut raw = Vec::new();
+        raw.extend_from_slice(&2u32.to_le_bytes());
+        push_str(&mut raw, "a.avif");
+        push_str(&mut raw, "b.avif");
+        raw.extend_from_slice(&1u32.to_le_bytes());
+        push_str(&mut raw, "b.avif");
+        raw.extend_from_slice(&3u32.to_le_bytes());
+        raw.extend_from_slice(&[9, 8, 7]);
+
+        let (keeps, upserts) = parse_blob_sync_payload(&raw).expect("valid payload");
+        assert!(keeps.contains("a.avif"));
+        assert!(keeps.contains("b.avif"));
+        assert_eq!(upserts, vec![("b.avif".to_string(), vec![9, 8, 7])]);
+    }
+
+    #[test]
+    fn parse_blob_sync_payload_rejects_truncated_data() {
+        assert!(parse_blob_sync_payload(&[1, 0, 0]).is_err());
+        let mut bad = Vec::new();
+        bad.extend_from_slice(&1u32.to_le_bytes());
+        bad.extend_from_slice(&100u32.to_le_bytes());
+        bad.extend_from_slice(b"short");
+        assert!(parse_blob_sync_payload(&bad).is_err());
+    }
 }

@@ -376,6 +376,76 @@ function streamUnzipWithLimits(
 }
 
 /**
+ * バイト列が Ogg コンテナ内の Opus (`OpusHead`) ストリームかどうかをヘッダ検証する
+ * （Ogg Vorbis 等の `.ogg` や拡張子偽装ファイルの変換スキップを防ぐ）
+ * @param bytes 入力音声ファイルの先頭を含むバイト列
+ * @returns 有効な Ogg Opus ヘッダを持つ場合は true
+ */
+export function isOggOpusBytes(bytes: Uint8Array): boolean {
+  // Ogg ページ最小ヘッダ 27B + セグメント表最小 1B + "OpusHead" 8B
+  if (bytes.byteLength < 36) return false;
+
+  // "OggS" (0x4f, 0x67, 0x67, 0x53) + stream_structure_version (0)
+  if (
+    bytes[0] !== 0x4f ||
+    bytes[1] !== 0x67 ||
+    bytes[2] !== 0x67 ||
+    bytes[3] !== 0x53 ||
+    bytes[4] !== 0x00
+  ) {
+    return false;
+  }
+
+  const pageSegments = bytes[26];
+  if (pageSegments === 0) return false;
+
+  const payloadOffset = 27 + pageSegments;
+  if (payloadOffset + 8 > bytes.byteLength) return false;
+
+  // 最初のパケットサイズをセグメント表から算出（OpusHead は最低 8B 以上）
+  let firstPacketLen = 0;
+  for (let i = 0; i < pageSegments; i++) {
+    const segLen = bytes[27 + i];
+    firstPacketLen += segLen;
+    if (segLen < 255) break;
+  }
+  if (firstPacketLen < 8 || payloadOffset + firstPacketLen > bytes.byteLength) {
+    return false;
+  }
+
+  // "OpusHead" (0x4f 0x70 0x75 0x73 0x48 0x65 0x61 0x64)
+  return (
+    bytes[payloadOffset] === 0x4f &&
+    bytes[payloadOffset + 1] === 0x70 &&
+    bytes[payloadOffset + 2] === 0x75 &&
+    bytes[payloadOffset + 3] === 0x73 &&
+    bytes[payloadOffset + 4] === 0x48 &&
+    bytes[payloadOffset + 5] === 0x65 &&
+    bytes[payloadOffset + 6] === 0x61 &&
+    bytes[payloadOffset + 7] === 0x64
+  );
+}
+
+/**
+ * JSON メタデータと生バイナリを Tauri Raw IPC 用フレーム `[metaLen: u32 LE][metaJsonUtf8][binary]` へパックする
+ * @param meta 日本語パス等を含み得る JSON メタデータ
+ * @param binary 本体バイナリ
+ * @returns パック済み `Uint8Array`
+ */
+export function packFramedBinaryPayload(
+  meta: Record<string, unknown>,
+  binary: Uint8Array,
+): Uint8Array {
+  const metaBytes = new TextEncoder().encode(JSON.stringify(meta));
+  const payload = new Uint8Array(4 + metaBytes.byteLength + binary.byteLength);
+  const view = new DataView(payload.buffer);
+  view.setUint32(0, metaBytes.byteLength, true);
+  payload.set(metaBytes, 4);
+  payload.set(binary, 4 + metaBytes.byteLength);
+  return payload;
+}
+
+/**
  * アセットのAVIF/Opus変換および `.mchrn` アーカイブの入出力を担うサービスクラス
  */
 export class ArchiveService {
@@ -455,16 +525,19 @@ export class ArchiveService {
     file: File,
     existingHashId?: string,
   ): Promise<ConvertedAssetResult<AudioAsset>> {
+    const arrayBuffer = await file.arrayBuffer();
+    const rawBytes = new Uint8Array(arrayBuffer);
     let opusBytes: Uint8Array;
 
-    if (
+    const lowerType = file.type.toLowerCase();
+    const isOpusCandidate =
       file.name.toLowerCase().endsWith(".opus") ||
-      file.type === "audio/opus" ||
-      file.type === "audio/ogg"
-    ) {
-      opusBytes = new Uint8Array(await file.arrayBuffer());
+      lowerType === "audio/opus" ||
+      lowerType.includes("codecs=opus");
+
+    if (isOpusCandidate && isOggOpusBytes(rawBytes)) {
+      opusBytes = rawBytes;
     } else {
-      const arrayBuffer = await file.arrayBuffer();
       const targetSampleRate = 48000;
       const audioCtx = new AudioContext({ sampleRate: targetSampleRate });
       let audioBuffer: AudioBuffer;
@@ -711,14 +784,16 @@ export class ArchiveService {
       return defaultName;
     }
 
-    const byteArray = Array.from(zippedBytes);
-
     if (targetPath) {
       try {
-        const saved = await invoke<string>("write_mchrn_file_direct", {
-          path: targetPath,
-          data: byteArray,
-        });
+        const directPayload = packFramedBinaryPayload(
+          { path: targetPath },
+          zippedBytes,
+        );
+        const saved = await invoke<string>(
+          "write_mchrn_file_direct",
+          directPayload,
+        );
         ArchiveService.rememberDirectoryFromFile(saved);
         return saved;
       } catch (err) {
@@ -730,11 +805,14 @@ export class ArchiveService {
     }
 
     try {
-      const saved = await invoke<string>("save_mchrn_file", {
-        defaultName,
-        defaultDir: ArchiveService.getLastDirectory(),
-        data: byteArray,
-      });
+      const dialogPayload = packFramedBinaryPayload(
+        {
+          defaultName,
+          defaultDir: ArchiveService.getLastDirectory() ?? null,
+        },
+        zippedBytes,
+      );
+      const saved = await invoke<string>("save_mchrn_file", dialogPayload);
       ArchiveService.rememberDirectoryFromFile(saved);
       return saved;
     } catch (err) {
