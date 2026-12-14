@@ -1,6 +1,6 @@
 import { ArchiveService } from "../core/archive";
 import { AudioPlayerService } from "../core/audioPlayer";
-import { PresetService } from "../core/preset";
+import { type OutOfRangeStopDataSummary, PresetService } from "../core/preset";
 import { TimetableService } from "../core/timetable";
 import type {
   ActionStep,
@@ -90,6 +90,9 @@ export class EditorState {
 
   /** 現在ステップに対する明示的なLCDグループ指定値（未上書き時は空文字） */
   readonly currentStepLcdOverride: string;
+
+  /** 現在のCSV停留所数に対して範囲外となっている孤立データの件数サマリー */
+  readonly outOfRangeStopData: OutOfRangeStopDataSummary;
 
   constructor(deps: EditorDeps) {
     this.deps = deps;
@@ -214,6 +217,13 @@ export class EditorState {
       }
       return "";
     });
+
+    this.outOfRangeStopData = $derived(
+      PresetService.countOutOfRangeStopData(
+        this.deps.getPreset(),
+        this.masterStops.length,
+      ),
+    );
   }
 
   // --- Lifecycle & Sync Helpers ---
@@ -295,10 +305,39 @@ export class EditorState {
 
   /**
    * キーボード矢印キーでステップを前後移動する
+   * （モーダル・ドロップダウン・タイトルバーメニュー展開中の背後貫通を防ぐ）
    */
   handleKeydown(e: KeyboardEvent): void {
-    const tag = (e.target as HTMLElement | null)?.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (e.defaultPrevented) return;
+    if (
+      typeof document !== "undefined" &&
+      document.querySelector(
+        "[data-field-dropdown-panel], [data-titlebar-dropdown-open]",
+      )
+    ) {
+      return;
+    }
+
+    const target = e.target as HTMLElement | null;
+    const tag = target?.tagName;
+    const isEditingInput =
+      tag === "INPUT" ||
+      tag === "TEXTAREA" ||
+      tag === "SELECT" ||
+      Boolean(target?.isContentEditable);
+
+    if (e.key === "Escape") {
+      if (this.settingsOpen) {
+        e.preventDefault();
+        this.settingsOpen = false;
+        return;
+      }
+      this.deps.setLeftOpen(false);
+      this.deps.setRightOpen(false);
+      return;
+    }
+
+    if (this.settingsOpen || isEditingInput) return;
 
     if (e.key === "ArrowDown" || e.key === "ArrowRight") {
       if (this.selectedStepIndex < this.effectiveActions.length - 1) {
@@ -310,11 +349,51 @@ export class EditorState {
         e.preventDefault();
         this.selectStep(this.selectedStepIndex - 1);
       }
-    } else if (e.key === "Escape") {
-      this.deps.setLeftOpen(false);
-      this.deps.setRightOpen(false);
-      this.settingsOpen = false;
     }
+  }
+
+  /**
+   * 現在スライドの特定レイヤーに対してスライド固定番号 (`layerOverrides`) を設定または解除する
+   */
+  setCurrentSlideLayerOverride(slotKey: string, value: number | null): void {
+    if (!this.currentSlide) return;
+    if (value === null) {
+      if (this.currentSlide.layerOverrides) {
+        delete this.currentSlide.layerOverrides[slotKey];
+        if (Object.keys(this.currentSlide.layerOverrides).length === 0) {
+          this.currentSlide.layerOverrides = undefined;
+        }
+      }
+      return;
+    }
+    const safeIdx = Math.max(0, Math.round(value));
+    if (!this.currentSlide.layerOverrides) {
+      this.currentSlide.layerOverrides = {};
+    }
+    this.currentSlide.layerOverrides[slotKey] = safeIdx;
+  }
+
+  /**
+   * 現在のCSV停留所数に対して範囲外となった項目・幽霊例外ステップ・未使用アセットを一括整理する
+   */
+  cleanupOutOfRangeStopData(silentIfEmpty: boolean = false): void {
+    const preset = this.deps.getPreset();
+    const removed = PresetService.cleanupOutOfRangeStopData(
+      preset,
+      this.masterStops.length,
+    );
+    if (removed.totalCount === 0) {
+      if (!silentIfEmpty) {
+        this.deps.onNotice?.("範囲外の孤立データはありませんでした");
+      }
+      return;
+    }
+    this.pruneUnusedImages();
+    this.pruneUnusedAudios();
+    this.clampIndices();
+    this.deps.onNotice?.(
+      `停留所範囲外データを整理しました（計 ${removed.totalCount} 件: レイヤー ${removed.layerItemCount} / 音声 ${removed.audioItemCount} / LCD上書き ${removed.lcdOverrideCount} / 例外ステップ ${removed.ghostActionCount}）`,
+    );
   }
 
   /**
@@ -595,15 +674,31 @@ export class EditorState {
   }
 
   /**
-   * 選択されたCSVファイルを時刻表データとして読み込む
+   * 選択されたCSVファイルを時刻表データとして読み込み、範囲外となった停留所連動データも整理する
    */
   async loadTimetableCsvFile(files: FileList): Promise<void> {
     const file = files[0];
     if (!file) return;
     try {
-      this.deps.setTimetableCsv(await file.text());
+      const csvText = await file.text();
+      this.deps.setTimetableCsv(csvText);
       this.selectedStepIndex = 0;
       this.selectedSlideIndex = 0;
+
+      const nextStops = TimetableService.extractMasterStops(csvText);
+      if (nextStops.length > 0) {
+        const removed = PresetService.cleanupOutOfRangeStopData(
+          this.deps.getPreset(),
+          nextStops.length,
+        );
+        if (removed.totalCount > 0) {
+          this.pruneUnusedImages();
+          this.pruneUnusedAudios();
+          this.deps.onNotice?.(
+            `CSV 読込に伴い停留所範囲外データ ${removed.totalCount} 件と未使用アセットを自動整理しました`,
+          );
+        }
+      }
     } catch (err) {
       console.error("Timetable CSV load failed:", err);
       this.deps.onNotice?.(

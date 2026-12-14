@@ -223,7 +223,9 @@ export class InfoState {
       );
       onResult(info);
       if (!info) {
-        this.updateStatusMessage = `お使いの ${this.title} (v${this.version}) は最新です。`;
+        this.updateStatusMessage =
+          UpdaterService.getLastCheckNotice() ||
+          `お使いの ${this.title} (v${this.version}) は最新です。`;
       }
     } catch (err) {
       this.updateErrorMessage =

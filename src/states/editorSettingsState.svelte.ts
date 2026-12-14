@@ -1,5 +1,8 @@
 import { PresetService } from "../core/preset";
-import type { RoutePreset } from "../core/types";
+import type { ActionStep, LayerSlot, RoutePreset } from "../core/types";
+
+/** 例外ステップにおける非連動レイヤー操作モード */
+export type ExceptionLayerOpMode = "unchanged" | "number" | "+1" | "hide";
 
 /** 設定モーダル内のタブ種別 */
 export type SettingsTab =
@@ -62,6 +65,20 @@ export class EditorSettingsState {
   /** 例外ステップ差し込み位置の選択肢 */
   readonly insertPositionOptions: { value: string; label: string }[];
 
+  /** 停留所非連動（手動管理）のレイヤースロット一覧 */
+  readonly manualLayerSlots: [string, LayerSlot][];
+
+  /** 非連動レイヤー操作モードの選択肢 */
+  readonly layerOpModeOptions: {
+    value: ExceptionLayerOpMode;
+    label: string;
+  }[] = [
+    { value: "unchanged", label: "変更なし" },
+    { value: "number", label: "番号指定" },
+    { value: "+1", label: "+1 進める" },
+    { value: "hide", label: "非表示" },
+  ];
+
   constructor(deps: EditorSettingsDeps) {
     this.deps = deps;
 
@@ -97,6 +114,7 @@ export class EditorSettingsState {
 
     this.audioTargetOptions = $derived([
       { value: "", label: "（なし）" },
+      { value: "__NONE__", label: "（無音化）" },
       ...PresetService.getSortedGroupEntries(
         this.deps.getPreset().audioGroups,
       ).map(([no, grp]) => ({
@@ -118,6 +136,12 @@ export class EditorSettingsState {
         label: `#${idx + 1} ${name} の直後`,
       })),
     ]);
+
+    this.manualLayerSlots = $derived(
+      Object.entries(this.deps.getPreset().layerSlots).filter(
+        ([, slot]) => slot.linkedToCsvStop === false,
+      ),
+    );
   }
 
   /**
@@ -371,6 +395,59 @@ export class EditorSettingsState {
     const plain = $state.snapshot(source);
     preset.actions.splice(idx + 1, 0, structuredClone(plain));
     PresetService.renumberSteps(preset.actions);
+  }
+
+  /**
+   * 例外ステップの非連動レイヤー操作モードを返す
+   */
+  getExceptionLayerMode(
+    step: ActionStep,
+    slotKey: string,
+  ): ExceptionLayerOpMode {
+    const val = step.setLayers?.[slotKey];
+    if (val === undefined) return "unchanged";
+    if (val === "+1") return "+1";
+    if (val === null) return "hide";
+    return "number";
+  }
+
+  /**
+   * 例外ステップの非連動レイヤー操作モードを更新する
+   */
+  setExceptionLayerMode(
+    step: ActionStep,
+    slotKey: string,
+    mode: ExceptionLayerOpMode,
+  ): void {
+    if (mode === "unchanged") {
+      if (step.setLayers) {
+        delete step.setLayers[slotKey];
+      }
+      return;
+    }
+    if (!step.setLayers) step.setLayers = {};
+    if (mode === "+1") {
+      step.setLayers[slotKey] = "+1";
+    } else if (mode === "hide") {
+      step.setLayers[slotKey] = null;
+    } else {
+      const cur = step.setLayers[slotKey];
+      step.setLayers[slotKey] = typeof cur === "number" ? cur : 0;
+    }
+  }
+
+  /**
+   * 例外ステップの非連動レイヤー番号を更新する
+   */
+  setExceptionLayerNumber(
+    step: ActionStep,
+    slotKey: string,
+    rawValue: string,
+  ): void {
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed)) return;
+    if (!step.setLayers) step.setLayers = {};
+    step.setLayers[slotKey] = Math.max(0, Math.round(parsed));
   }
 
   /**

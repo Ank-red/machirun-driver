@@ -75,6 +75,8 @@ export class WindowState {
 
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === "Escape" && this.openMenu !== null) {
+        event.preventDefault();
+        event.stopPropagation();
         this.openMenu = null;
       }
     };
@@ -91,13 +93,13 @@ export class WindowState {
       this.openMenu = null;
     };
 
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown, true);
     window.addEventListener("pointerdown", handlePointerDown);
 
     return () => {
       disposed = true;
       unlistenResize?.();
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keydown", handleKeyDown, true);
       window.removeEventListener("pointerdown", handlePointerDown);
     };
   }

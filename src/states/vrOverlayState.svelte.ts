@@ -9,7 +9,7 @@ import type {
   VrOverlayConfig,
   VrOverlayStatus,
 } from "../core/types";
-import { VrOverlayService } from "../core/vrOverlay";
+import { clampVrOverlayNumber, VrOverlayService } from "../core/vrOverlay";
 
 /** VrOverlayState が外部状態（DriverState 等）と連携するためのコールバック群 */
 export interface VrOverlayStateDeps {
@@ -54,6 +54,12 @@ export class VrOverlayState {
   /** プレビュー再描画のデバウンスタイマー */
   private previewTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /** プレビュー描画中に追加の更新要求が来たことを記録するフラグ */
+  private pendingPreviewRefresh = false;
+
+  /** 空欄入力時にフォールバック復元するための直近有効設定 */
+  private lastValidConfig: VrOverlayConfig;
+
   /** 直近同期済みのパネル状態 JSON（重複送信抑止用） */
   private lastSyncedPanelJson = "";
 
@@ -83,6 +89,9 @@ export class VrOverlayState {
 
   constructor(deps: VrOverlayStateDeps) {
     this.deps = deps;
+    this.lastValidConfig = VrOverlayService.normalizeConfig(
+      $state.snapshot(this.config),
+    );
     this.openvrDllPathInput = this.config.openvrDllPath ?? "";
     this.diagnosticsLogPathInput = this.config.diagnosticsLogPath ?? "";
 
@@ -95,29 +104,30 @@ export class VrOverlayState {
     this.statusBadgeLabel = $derived.by(() => {
       if (!IS_TAURI) return "デスクトップ専用";
       if (!this.status.running) return "停止中";
-      if (!this.status.steamvrConnected) return "SteamVR 接続待ち";
+      if (!this.status.steamvrConnected) return "SteamVR 起動待ち";
       return this.status.visible ? "VR 表示中" : "待機中（チラ見待ち）";
     });
 
     this.headerBadge = $derived.by(() => {
       if (this.status.running && this.status.steamvrConnected) {
         return {
-          buttonClass: "primary circle",
+          buttonClass: "primary small",
           icon: "vrpano",
-          tooltip: `VR オーバーレイ: ${this.status.visible ? "VR 表示中" : "接続中（チラ見待ち）"} — クリックで設定を開く`,
+          tooltip: `VR オーバーレイ: ${this.status.visible ? "VR 表示中" : "接続中（チラ見待ち）"} — クリックで停止`,
         };
       }
       if (this.status.running) {
         return {
-          buttonClass: "secondary circle",
+          buttonClass: "secondary small",
           icon: "vrpano",
-          tooltip: "VR オーバーレイ: SteamVR 接続待ち — クリックで設定を開く",
+          tooltip: "VR オーバーレイ: SteamVR 起動待ち — クリックで停止",
         };
       }
       return {
-        buttonClass: "border circle",
+        buttonClass: "border small",
         icon: "vrpano",
-        tooltip: "VR オーバーレイ: OFF — クリックで設定を開く",
+        tooltip:
+          "VR オーバーレイ: OFF — クリックで開始（SteamVR 未起動時は待機）",
       };
     });
   }
@@ -170,6 +180,7 @@ export class VrOverlayState {
         if (disposed) return;
         const normalized = VrOverlayService.normalizeConfig(nextConfig);
         this.config = normalized;
+        this.lastValidConfig = normalized;
         this.openvrDllPathInput = normalized.openvrDllPath ?? "";
         this.diagnosticsLogPathInput = normalized.diagnosticsLogPath ?? "";
         VrOverlayService.saveConfig(normalized);
@@ -212,7 +223,7 @@ export class VrOverlayState {
     } catch {
       // 初期化失敗時は停止状態のままとする
     }
-    // 直近の選択がオン（未選択を含む）なら起動時に自動で開始する
+    // 直近の選択が明示的にオンの場合のみ起動時に自動で開始する（未起動時は SteamVR 起動を待機）
     if (IS_TAURI && !this.status.running && VrOverlayService.loadEnabled()) {
       await this.startOverlay(false);
     }
@@ -220,7 +231,7 @@ export class VrOverlayState {
   }
 
   /**
-   * VR オーバーレイを開始する（SteamVR 未起動時は自動で接続待機する）
+   * VR オーバーレイを開始する（SteamVR 未起動時は強制起動せず起動を待機する）
    * @param announce 開始した旨を通知する場合は true
    */
   private async startOverlay(announce: boolean): Promise<void> {
@@ -228,11 +239,13 @@ export class VrOverlayState {
     this.isBusy = true;
     try {
       const snapshot = this.buildNormalizedConfigSnapshot();
+      this.config = snapshot;
+      this.lastValidConfig = snapshot;
       VrOverlayService.saveConfig(snapshot);
       this.status = await VrOverlayService.start(snapshot);
       if (announce) {
         this.deps.onNotice(
-          "VR オーバーレイを開始しました（SteamVR 未起動時は自動で接続待機します）",
+          "VR オーバーレイを開始しました（SteamVR 未起動時は起動を待機します）",
         );
       }
     } catch (err) {
@@ -397,6 +410,7 @@ export class VrOverlayState {
     try {
       const snapshot = this.buildNormalizedConfigSnapshot();
       this.config = snapshot;
+      this.lastValidConfig = snapshot;
       VrOverlayService.saveConfig(snapshot);
       if (IS_TAURI) {
         this.status = await VrOverlayService.updateConfig(snapshot);
@@ -441,15 +455,23 @@ export class VrOverlayState {
 
   /**
    * Rust 側レンダラで手首パネルの最新 PNG プレビューを生成して更新する
+   * （描画中に追加要求が届いた場合は破棄せず、完了直後に最新状態で再実行する）
    */
   async handleRefreshPreview(): Promise<void> {
-    if (!IS_TAURI || this.isRenderingPreview) return;
+    if (!IS_TAURI) return;
+    if (this.isRenderingPreview) {
+      this.pendingPreviewRefresh = true;
+      return;
+    }
     this.isRenderingPreview = true;
     try {
-      const configArg = this.status.running
-        ? undefined
-        : this.buildNormalizedConfigSnapshot();
-      this.previewDataUrl = await VrOverlayService.renderPreview(configArg);
+      do {
+        this.pendingPreviewRefresh = false;
+        const configArg = this.status.running
+          ? undefined
+          : this.buildNormalizedConfigSnapshot();
+        this.previewDataUrl = await VrOverlayService.renderPreview(configArg);
+      } while (this.pendingPreviewRefresh);
     } catch {
       // プレビュー生成の一時失敗は静かに無視
     } finally {
@@ -459,51 +481,86 @@ export class VrOverlayState {
 
   /**
    * フォーム入力値を安全な数値範囲へ正規化したスナップショットを構築する
+   * （空欄入力で `null` / `""` になった項目は最小値へ潰さず直前の有効値を維持する）
    */
   private buildNormalizedConfigSnapshot(): VrOverlayConfig {
     const raw = $state.snapshot(this.config);
+    const prev = this.lastValidConfig;
     const dllTrimmed = this.openvrDllPathInput.trim();
     const diagTrimmed = this.diagnosticsLogPathInput.trim();
     return {
       ...raw,
-      widthM: clampNumber(raw.widthM, 0.08, 0.35, 0.145),
-      alpha: clampNumber(raw.alpha, 0.2, 1.0, 0.94),
-      sortOrder: Math.max(0, Math.round(Number(raw.sortOrder) || 50)),
+      widthM: clampVrOverlayNumber(raw.widthM, 0.08, 0.35, prev.widthM),
+      alpha: clampVrOverlayNumber(raw.alpha, 0.2, 1.0, prev.alpha),
+      sortOrder: Math.round(
+        clampVrOverlayNumber(raw.sortOrder, 0, 10000, prev.sortOrder),
+      ),
       customOffset: {
-        xM: clampNumber(raw.customOffset.xM, -0.3, 0.3, 0),
-        yM: clampNumber(raw.customOffset.yM, -0.3, 0.3, 0),
-        zM: clampNumber(raw.customOffset.zM, -0.3, 0.3, 0),
-        pitchDeg: clampNumber(raw.customOffset.pitchDeg, -180, 180, 0),
-        yawDeg: clampNumber(raw.customOffset.yawDeg, -180, 180, 0),
-        rollDeg: clampNumber(raw.customOffset.rollDeg, -180, 180, 0),
+        xM: clampVrOverlayNumber(
+          raw.customOffset.xM,
+          -0.3,
+          0.3,
+          prev.customOffset.xM,
+        ),
+        yM: clampVrOverlayNumber(
+          raw.customOffset.yM,
+          -0.3,
+          0.3,
+          prev.customOffset.yM,
+        ),
+        zM: clampVrOverlayNumber(
+          raw.customOffset.zM,
+          -0.3,
+          0.3,
+          prev.customOffset.zM,
+        ),
+        pitchDeg: clampVrOverlayNumber(
+          raw.customOffset.pitchDeg,
+          -180,
+          180,
+          prev.customOffset.pitchDeg,
+        ),
+        yawDeg: clampVrOverlayNumber(
+          raw.customOffset.yawDeg,
+          -180,
+          180,
+          prev.customOffset.yawDeg,
+        ),
+        rollDeg: clampVrOverlayNumber(
+          raw.customOffset.rollDeg,
+          -180,
+          180,
+          prev.customOffset.rollDeg,
+        ),
       },
       touch: {
         ...raw.touch,
-        rayMaxDistanceM: clampNumber(raw.touch.rayMaxDistanceM, 0.05, 3.0, 0.6),
+        rayMaxDistanceM: clampVrOverlayNumber(
+          raw.touch.rayMaxDistanceM,
+          0.05,
+          3.0,
+          prev.touch.rayMaxDistanceM,
+        ),
       },
       openvrDllPath: dllTrimmed.length > 0 ? dllTrimmed : null,
       autoEvadeExternal: Boolean(raw.autoEvadeExternal),
       evadeSortOrderBoost: Math.round(
-        clampNumber(raw.evadeSortOrderBoost, 0, 10000, 200),
+        clampVrOverlayNumber(
+          raw.evadeSortOrderBoost,
+          0,
+          10000,
+          prev.evadeSortOrderBoost,
+        ),
       ),
       diagnosticsEnabled: Boolean(raw.diagnosticsEnabled),
       diagnosticsLogPath: diagTrimmed.length > 0 ? diagTrimmed : null,
       placement: raw.placement === "headLocked" ? "headLocked" : "wrist",
-      headLocked: VrOverlayService.normalizeHeadLocked(raw.headLocked),
+      headLocked: VrOverlayService.normalizeHeadLocked(
+        raw.headLocked,
+        prev.headLocked,
+      ),
     };
   }
-}
-
-/** 数値入力を安全範囲へ丸めるヘルパー */
-function clampNumber(
-  value: number,
-  min: number,
-  max: number,
-  fallback: number,
-): number {
-  const num = Number(value);
-  if (!Number.isFinite(num)) return fallback;
-  return Math.min(max, Math.max(min, num));
 }
 
 /** 例外値から表示用のエラー文字列を取り出すヘルパー */

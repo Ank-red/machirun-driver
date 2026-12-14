@@ -289,9 +289,11 @@
       {:else}
         {#each state.currentSlide?.visibleLayers ?? [] as slotKey (slotKey)}
           {@const slot = preset.layerSlots[slotKey]}
+          {@const isManualLayer = slot?.linkedToCsvStop === false}
+          {@const overrideIdx = state.currentSlide?.layerOverrides?.[slotKey]}
+          {@const hasOverride = typeof overrideIdx === "number"}
           {@const itemIdx =
-            state.currentSlide?.layerOverrides?.[slotKey] ??
-            state.resolvedState.layerIndices[slotKey]}
+            overrideIdx ?? state.resolvedState.layerIndices[slotKey]}
           {@const idxKey = typeof itemIdx === "number" ? String(itemIdx) : ""}
           {@const directId = idxKey && slot ? (slot.items[idxKey] ?? "") : ""}
           {@const resolvedId = PresetService.resolveLayerImageHash(
@@ -300,7 +302,7 @@
           )}
           {@const isHidden = Boolean(state.hiddenPreviewLayers[slotKey])}
 
-          {#if slot && idxKey}
+          {#if slot && (idxKey || isManualLayer)}
             <div
               class="small-padding round"
               role="region"
@@ -328,9 +330,13 @@
                 <FieldDropdown
                   value={directId}
                   options={state.imageOptions}
-                  label={slot.name}
+                  label={isManualLayer
+                    ? `${slot.name}（番号 #${idxKey || "非表示"}）`
+                    : slot.name}
                   full={true}
+                  disabled={!idxKey}
                   onchange={(val) => {
+                    if (!idxKey) return;
                     slot.items[idxKey] = val;
                     state.pruneUnusedImages();
                   }}
@@ -339,10 +345,43 @@
                   label={directId ? "差し替え" : "設定"}
                   icon="add_photo_alternate"
                   accept="image/*"
-                  disabled={state.isConverting}
+                  disabled={state.isConverting || !idxKey}
                   onselect={(files) => state.replaceLayerImage(slotKey, files)}
                 />
               </div>
+              {#if isManualLayer}
+                <div class="row small-space-top manual-layer-row">
+                  <div class="field label border small max no-margin">
+                    <input
+                      id={`editor-manual-layer-${slotKey}`}
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={typeof itemIdx === "number" ? itemIdx : 0}
+                      onchange={(e) => {
+                        const parsed = Number(e.currentTarget.value);
+                        if (Number.isFinite(parsed)) {
+                          state.setCurrentSlideLayerOverride(slotKey, parsed);
+                        }
+                      }}
+                    />
+                    <label for={`editor-manual-layer-${slotKey}`}>
+                      スライド固定レイヤー番号
+                    </label>
+                  </div>
+                  {#if hasOverride}
+                    <button
+                      type="button"
+                      class="border small"
+                      title="スライド固定番号を解除してステップ連動値に戻す"
+                      onclick={() =>
+                        state.setCurrentSlideLayerOverride(slotKey, null)}
+                    >
+                      <span>固定解除</span>
+                    </button>
+                  {/if}
+                </div>
+              {/if}
               {#if !directId && resolvedId}
                 <small class="truncate"
                   >↳ 継承中: {preset.images[resolvedId]?.originalName ??
@@ -433,8 +472,7 @@
                 full={true}
                 onchange={(val) => {
                   if (state.currentExceptionAction) {
-                    state.currentExceptionAction.playAudioId =
-                      val && val !== "__NONE__" ? val : undefined;
+                    state.currentExceptionAction.playAudioId = val || undefined;
                     state.pruneUnusedAudios();
                   }
                 }}
@@ -567,8 +605,10 @@
   bind:preset
   bind:timetableCsv
   masterStops={state.masterStops}
+  outOfRangeStopData={state.outOfRangeStopData}
   isConverting={state.isConverting}
   onloadcsv={(files) => state.loadTimetableCsvFile(files)}
+  oncleanupoutofrange={() => state.cleanupOutOfRangeStopData()}
   onregisteraudio={(file) => state.registerAudioFile(file)}
   onplayaudio={(slots, directId) => state.playPreviewAudio(slots, directId)}
   onpruneimages={() => state.pruneUnusedImages()}
@@ -579,6 +619,12 @@
   .lcd-frame {
     aspect-ratio: 16 / 9;
     overflow: hidden;
+  }
+
+  .manual-layer-row {
+    align-items: center;
+    gap: 0.45rem;
+    margin-top: 0.45rem;
   }
 
   .truncate {

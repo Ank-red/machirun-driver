@@ -27,14 +27,30 @@ pub fn run() {
             services::global_keys::spawn_listener(app.handle().clone());
             Ok(())
         })
-        .on_window_event(|_window, event| {
+        .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if services::unsaved::has_unsaved_changes()
-                    && !services::unsaved::confirm_discard_blocking(
-                        "保存されていない変更があります。保存せずにアプリを終了しますか？",
-                    )
-                {
+                if services::unsaved::is_close_confirmed() {
+                    services::stop_background_outputs();
+                    return;
+                }
+                if services::unsaved::has_unsaved_changes() {
+                    // メインスレッドを同期ダイアログでブロックしないよう一旦キャンセルし、別スレッドで確認する
                     api.prevent_close();
+                    if !services::unsaved::try_begin_close_dialog() {
+                        return;
+                    }
+                    let win = window.clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        let confirmed = services::unsaved::confirm_discard_blocking(
+                            "保存されていない変更があります。保存せずにアプリを終了しますか？",
+                        );
+                        services::unsaved::end_close_dialog();
+                        if confirmed {
+                            services::unsaved::mark_close_confirmed();
+                            services::stop_background_outputs();
+                            let _ = win.close();
+                        }
+                    });
                     return;
                 }
                 services::stop_background_outputs();
@@ -54,6 +70,8 @@ pub fn run() {
             commands::file::write_mchrn_file_direct,
             commands::app::confirm_unsaved_dialog,
             commands::app::set_unsaved_changes,
+            commands::app::set_global_keys_enabled,
+            commands::app::stop_all_background_outputs,
             commands::updater::check_update_with_endpoint,
             commands::updater::install_update_with_endpoint,
             commands::stream::start_rtmp_stream,

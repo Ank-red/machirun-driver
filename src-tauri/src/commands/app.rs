@@ -1,4 +1,4 @@
-use crate::services::unsaved;
+use crate::services::{self, global_keys, unsaved};
 
 /// フロントエンドの未保存変更状態（isDirty）をRust側へ同期する
 #[tauri::command]
@@ -12,4 +12,16 @@ pub(crate) async fn confirm_unsaved_dialog(message: String) -> bool {
     tauri::async_runtime::spawn_blocking(move || unsaved::confirm_discard_blocking(&message))
         .await
         .unwrap_or(false)
+}
+
+/// グローバルキー監視（device_query）の有効／無効を切り替える
+#[tauri::command]
+pub(crate) fn set_global_keys_enabled(enabled: bool) {
+    global_keys::set_enabled(enabled);
+}
+
+/// 画面リロード前などに配信・マイク割り込み・VR オーバーレイを一括停止する
+#[tauri::command]
+pub(crate) async fn stop_all_background_outputs() {
+    let _ = tauri::async_runtime::spawn_blocking(services::stop_background_outputs).await;
 }

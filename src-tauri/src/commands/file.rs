@@ -1,19 +1,67 @@
 use crate::error::{AppError, AppResult};
 use crate::models::file::{RawFileResult, StartupLoadResult};
 use crate::services::mchrn_file;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use tauri::{AppHandle, Manager};
 
-/// ネイティブのファイル保存ダイアログを開き、`.mchrn` バイナリを書き出す
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SaveDialogMeta {
+    default_name: String,
+    default_dir: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct WriteDirectMeta {
+    path: String,
+}
+
+/// `[metaLen: u32 LE][metaJsonUtf8][binary]` 形式の Raw バイト列からメタ情報と本体を分離する
+fn parse_framed_bytes<T: DeserializeOwned>(bytes: &[u8]) -> AppResult<(T, Vec<u8>)> {
+    if bytes.len() < 4 {
+        return Err(AppError::from(
+            "保存ペイロードのヘッダ長が不足しています".to_string(),
+        ));
+    }
+    let meta_len = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize;
+    let payload_start = 4usize
+        .checked_add(meta_len)
+        .ok_or_else(|| AppError::from("保存ペイロードのメタデータ長が不正です".to_string()))?;
+    if payload_start > bytes.len() {
+        return Err(AppError::from(
+            "保存ペイロードのメタデータ長が本体サイズを超えています".to_string(),
+        ));
+    }
+
+    let meta: T = serde_json::from_slice(&bytes[4..payload_start])
+        .map_err(|e| AppError::from(format!("保存メタデータの解析に失敗しました: {e}")))?;
+    let data = bytes[payload_start..].to_vec();
+    Ok((meta, data))
+}
+
+/// Raw IPC リクエストからフレーム化バイナリを抽出する
+fn extract_framed_request<T: DeserializeOwned>(
+    request: &tauri::ipc::Request<'_>,
+) -> AppResult<(T, Vec<u8>)> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(AppError::from(
+            "ファイル保存には Raw バイナリペイロードが必要です".to_string(),
+        ));
+    };
+    parse_framed_bytes(bytes)
+}
+
+/// ネイティブのファイル保存ダイアログを開き、Raw IPC 経由の `.mchrn` バイナリを書き出す
 #[tauri::command]
 pub(crate) async fn save_mchrn_file(
     app: AppHandle,
-    default_name: String,
-    default_dir: Option<String>,
-    data: Vec<u8>,
+    request: tauri::ipc::Request<'_>,
 ) -> AppResult<String> {
+    let (meta, data): (SaveDialogMeta, Vec<u8>) = extract_framed_request(&request)?;
     let document_dir = app.path().document_dir().ok();
     tauri::async_runtime::spawn_blocking(move || {
-        mchrn_file::save_with_dialog(&default_name, default_dir, document_dir, data)
+        mchrn_file::save_with_dialog(&meta.default_name, meta.default_dir, document_dir, data)
     })
     .await
     .map_err(|e| AppError::Task(format!("ファイル保存処理の実行に失敗しました: {e}")))?
@@ -44,10 +92,31 @@ pub(crate) async fn read_mchrn_files_by_paths(paths: Vec<String>) -> StartupLoad
         })
 }
 
-/// 指定されたファイルパスへ `.mchrn` バイナリを直接上書き保存する
+/// 指定されたファイルパスへ Raw IPC 経由の `.mchrn` バイナリを直接上書き保存する
 #[tauri::command]
-pub(crate) async fn write_mchrn_file_direct(path: String, data: Vec<u8>) -> AppResult<String> {
-    tauri::async_runtime::spawn_blocking(move || mchrn_file::write_direct(path, data))
+pub(crate) async fn write_mchrn_file_direct(request: tauri::ipc::Request<'_>) -> AppResult<String> {
+    let (meta, data): (WriteDirectMeta, Vec<u8>) = extract_framed_request(&request)?;
+    tauri::async_runtime::spawn_blocking(move || mchrn_file::write_direct(meta.path, data))
         .await
         .map_err(|e| AppError::Task(format!("上書き保存処理の実行に失敗しました: {e}")))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_framed_bytes_preserves_utf8_japanese_path_and_binary() {
+        let meta = r#"{"path":"C:\\Users\\テスト\\町林循環.mchrn"}"#.as_bytes();
+        let body = vec![0x50, 0x4b, 0x03, 0x04, 0xff];
+        let mut framed = Vec::new();
+        framed.extend_from_slice(&(meta.len() as u32).to_le_bytes());
+        framed.extend_from_slice(meta);
+        framed.extend_from_slice(&body);
+
+        let (parsed_meta, parsed_body): (WriteDirectMeta, Vec<u8>) =
+            parse_framed_bytes(&framed).expect("valid framed bytes");
+        assert_eq!(parsed_meta.path, r"C:\Users\テスト\町林循環.mchrn");
+        assert_eq!(parsed_body, body);
+    }
 }

@@ -28,6 +28,7 @@
   let {
     settingsState,
     colorMode = "dark",
+    globalKeysEnabled = true,
     streamSettings = $bindable<StreamSettings>(StreamService.loadSettings()),
     streamStatus = {
       isStreaming: false,
@@ -58,6 +59,7 @@
     vrStatusBadgeLabel = "停止中",
     hasVrExternalConflicts = false,
     onsetcolormode,
+    onsetglobalkeysenabled,
     ontogglestream,
     onsavestreamsettings,
     ontogglemicinject,
@@ -81,6 +83,7 @@
   }: {
     settingsState: SettingsState;
     colorMode?: "dark" | "light";
+    globalKeysEnabled?: boolean;
     streamSettings?: StreamSettings;
     streamStatus?: StreamStatus;
     isTogglingStream?: boolean;
@@ -102,6 +105,7 @@
     vrStatusBadgeLabel?: string;
     hasVrExternalConflicts?: boolean;
     onsetcolormode?: (mode: "dark" | "light") => void;
+    onsetglobalkeysenabled?: (enabled: boolean) => void;
     ontogglestream?: () => void;
     onsavestreamsettings?: () => void;
     ontogglemicinject?: () => void;
@@ -231,6 +235,35 @@
         </label>
       </div>
     </div>
+
+    {#if IS_TAURI}
+      <div class="section-body">
+        <div class="row preset-color-row fill round">
+          <div class="max min-zero">
+            <div class="small-text bold">
+              バックグラウンドでのグローバルキー監視を有効にする
+            </div>
+            <div class="small-text muted">
+              OFF
+              にすると車載器ウィンドウが前面のときのみ矢印・割り込みキーが反応します（VRChat
+              チャットや Discord
+              入力時の誤動作を防止）。上部バーからも切り替えられます。
+            </div>
+          </div>
+          <label class="switch">
+            <input
+              id="driver-global-keys-toggle"
+              type="checkbox"
+              aria-label="グローバルキー監視のON/OFF"
+              checked={globalKeysEnabled}
+              onchange={(e) =>
+                onsetglobalkeysenabled?.(e.currentTarget.checked)}
+            />
+            <span></span>
+          </label>
+        </div>
+      </div>
+    {/if}
   </article>
 
   <!-- 2. VRChat 動画プレイヤー直接配信 & OBS 連携カード -->
@@ -297,12 +330,19 @@
       <summary class="release-summary small-text bold"> 配信詳細設定 </summary>
 
       <div class="release-body">
+        {#if streamStatus.isStreaming}
+          <p class="small-text muted no-margin">
+            配信稼働中は接続先 URL
+            とストリームキーを変更できません。変更する場合は配信を停止してください。
+          </p>
+        {/if}
         <div class="row wrap compact-row">
           <div class="field label border small max no-margin">
             <input
               id="rtmp-base-url"
               type={showRtmpBaseUrl ? "text" : "password"}
               autocomplete="off"
+              disabled={streamStatus.isStreaming}
               bind:value={streamSettings.rtmpBaseUrl}
               onchange={() => onsavestreamsettings?.()}
             />
@@ -325,6 +365,7 @@
           <input
             id="watch-base-url"
             type="text"
+            disabled={streamStatus.isStreaming}
             bind:value={streamSettings.watchBaseUrl}
             onchange={() => onsavestreamsettings?.()}
           />
@@ -337,6 +378,7 @@
               id="stream-key-input"
               type={showStreamKey ? "text" : "password"}
               autocomplete="off"
+              disabled={streamStatus.isStreaming}
               bind:value={streamSettings.streamKey}
               onchange={() => onsavestreamsettings?.()}
             />

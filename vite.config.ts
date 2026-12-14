@@ -3,6 +3,10 @@ import { createAppDefines, extractAppMeta } from "@ankred/toolkit-dev/vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
 import packageJson from "./package.json" with { type: "json" };
+import {
+  patchReadmeDefines,
+  readmeAssetsPlugin,
+} from "./scripts/viteReadmeAssets.ts";
 
 /** HTML 属性・テキスト埋め込み用に特殊文字をエスケープする */
 function escapeHtml(value: string): string {
@@ -22,20 +26,24 @@ export default defineConfig(() => {
   return {
     root: import.meta.dirname,
     publicDir: resolve(import.meta.dirname, "public"),
-    define: createAppDefines({
-      packageJson,
-      cwd: import.meta.dirname,
-      includeChangelog: true,
-      changelogFormat: "flat",
-      includeReadme: true,
-      overrides: {
-        APP_TITLE: appMeta.APP_TITLE,
-      },
-    }),
+    define: patchReadmeDefines(
+      createAppDefines({
+        packageJson,
+        cwd: import.meta.dirname,
+        includeChangelog: true,
+        changelogFormat: "flat",
+        includeReadme: true,
+        overrides: {
+          APP_TITLE: appMeta.APP_TITLE,
+        },
+      }),
+      appMeta.APP_REPOSITORY_URL,
+    ),
     optimizeDeps: {
       exclude: ["@jsquash/avif", "wasm-media-encoders"],
     },
     plugins: [
+      readmeAssetsPlugin(import.meta.dirname),
       {
         name: "html-transform",
         transformIndexHtml: {

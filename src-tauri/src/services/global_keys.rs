@@ -1,9 +1,18 @@
 //! 矢印キーおよび割り込みショートカットキーのグローバル入力監視。
 
 use device_query::{DeviceQuery, DeviceState, Keycode};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
+
+/// グローバルキー監視の有効／無効フラグ（他アプリへの文字入力中の誤爆防止用）
+static GLOBAL_KEYS_ENABLED: AtomicBool = AtomicBool::new(true);
+
+/// グローバルキー監視の有効／無効を切り替える
+pub(crate) fn set_enabled(enabled: bool) {
+    GLOBAL_KEYS_ENABLED.store(enabled, Ordering::SeqCst);
+}
 
 /// グローバル入力を監視し、押下されたキーをフロントエンドへ `global-key` イベントとして通知するスレッドを起動する
 pub(crate) fn spawn_listener(app_handle: AppHandle) {
@@ -35,11 +44,13 @@ pub(crate) fn spawn_listener(app_handle: AppHandle) {
         let mut prev_pressed = vec![false; watched_keys.len()];
 
         loop {
+            let enabled = GLOBAL_KEYS_ENABLED.load(Ordering::Relaxed);
             let keys = device_state.get_keys();
 
             for (i, (keycode, code_str)) in watched_keys.iter().enumerate() {
                 let is_pressed = keys.contains(keycode);
-                if is_pressed && !prev_pressed[i] {
+                // 無効中も prev_pressed を追従させ、再有効化直後の押しっぱなし誤発火を防ぐ
+                if enabled && is_pressed && !prev_pressed[i] {
                     let _ = app_handle.emit("global-key", *code_str);
                 }
                 prev_pressed[i] = is_pressed;

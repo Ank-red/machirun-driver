@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { VrOverlayConfig } from "../src/core/types";
-import { VrOverlayService } from "../src/core/vrOverlay";
+import { clampVrOverlayNumber, VrOverlayService } from "../src/core/vrOverlay";
 
 describe("VrOverlayService.normalizeConfig", () => {
   test("置き場所の指定が無い旧設定は手首・視界固定は既定値で補完する", () => {
@@ -51,5 +51,60 @@ describe("VrOverlayService.normalizeConfig", () => {
       placement: "palm" as never,
     });
     expect(config.placement).toBe("wrist");
+  });
+
+  test("normalizeHeadLocked が空欄・null 入力時に最小値へ潰さずフォールバック設定を維持する", () => {
+    const prev = {
+      ...VrOverlayService.defaultHeadLocked(),
+      distanceM: 1.4,
+      buttonsWidthM: 0.35,
+      idleAlpha: 0.7,
+    };
+    const normalized = VrOverlayService.normalizeHeadLocked(
+      {
+        ...prev,
+        distanceM: null as unknown as number,
+        buttonsWidthM: "" as unknown as number,
+        idleAlpha: undefined,
+      },
+      prev,
+    );
+    expect(normalized.distanceM).toBe(1.4);
+    expect(normalized.buttonsWidthM).toBe(0.35);
+    expect(normalized.idleAlpha).toBe(0.7);
+  });
+
+  test("clampVrOverlayNumber は空欄・null・undefined・boolean を 0 へ潰さず直前の有効値を返す", () => {
+    expect(clampVrOverlayNumber(null, 0.2, 1.0, 0.94)).toBe(0.94);
+    expect(clampVrOverlayNumber("", 0.08, 0.35, 0.145)).toBe(0.145);
+    expect(clampVrOverlayNumber(undefined, 0.05, 3.0, 0.6)).toBe(0.6);
+    expect(clampVrOverlayNumber(false, 0.2, 1.0, 0.8)).toBe(0.8);
+    expect(clampVrOverlayNumber(0, 0.2, 1.0, 0.94)).toBe(0.2);
+    expect(clampVrOverlayNumber(0.5, 0.2, 1.0, 0.94)).toBe(0.5);
+  });
+
+  test("loadEnabled は初回未設定時に false を返し、保存済み設定のみ復元する", () => {
+    const storage = new Map<string, string>();
+    const prevStorage = globalThis.localStorage;
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (k: string) => storage.get(k) ?? null,
+        setItem: (k: string, v: string) => storage.set(k, v),
+        removeItem: (k: string) => storage.delete(k),
+      },
+    });
+    try {
+      expect(VrOverlayService.loadEnabled()).toBe(false);
+      VrOverlayService.saveEnabled(true);
+      expect(VrOverlayService.loadEnabled()).toBe(true);
+      VrOverlayService.saveEnabled(false);
+      expect(VrOverlayService.loadEnabled()).toBe(false);
+    } finally {
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        value: prevStorage,
+      });
+    }
   });
 });

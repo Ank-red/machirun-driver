@@ -58,12 +58,12 @@
     },
   });
 
-  /** 機能選択ドロップダウンの選択肢 */
-  const viewOptions: { value: DriverViewMode; label: string }[] = [
-    { value: "driver", label: "車載器" },
-    { value: "editor", label: "停留所エディタ" },
-    { value: "settings", label: "設定" },
-    { value: "info", label: "ソフトウェア情報" },
+  /** 上部ナビゲーションタブの定義 */
+  const viewTabs: { value: DriverViewMode; label: string; icon: string }[] = [
+    { value: "driver", label: "車載器", icon: "directions_bus" },
+    { value: "editor", label: "エディタ", icon: "edit_road" },
+    { value: "settings", label: "設定", icon: "settings" },
+    { value: "info", label: "情報", icon: "info" },
   ];
 
   // --- Editor Pane State ---
@@ -76,15 +76,22 @@
   // --- Effects & Lifecycle ---
 
   $effect(() => {
-    LcdSyncService.registerImageBlobs(driver.imageBlobs);
+    const images = driver.imageBlobs;
+    const audios = driver.audioBlobs;
+    void LcdSyncService.enqueueAssets(images, audios);
   });
 
   $effect(() => {
-    LcdSyncService.registerAudioBlobs(driver.audioBlobs);
+    driver.clampOperationState();
   });
 
   $effect(() => {
-    if (driver.currentView !== "driver") return;
+    const keepLcdActive =
+      driver.currentView === "driver" || driver.streamStatus.isStreaming;
+    if (!keepLcdActive) return;
+    // 運行準備中（currentActionIdx === -1）の裏でスライドが進まないよう抑止する
+    if (driver.hasPresetActions && driver.currentActionIdx < 0) return;
+
     driver.clampLcdSlideIndex();
     const group = driver.preset.lcdGroups[driver.activeLcdGroupNo];
     if (!group || group.slides.length <= 1) return;
@@ -105,12 +112,14 @@
   });
 
   $effect(() => {
-    if (driver.currentView !== "driver") return;
+    if (driver.currentView !== "driver" && !driver.streamStatus.isStreaming) {
+      return;
+    }
     driver.syncLcdState();
   });
 
   $effect(() => {
-    ArchiveService.syncUnsavedState(driver.isDirty);
+    ArchiveService.syncUnsavedState(driver.hasAnyDirtyPreset);
   });
 
   $effect(() => {
@@ -168,6 +177,7 @@
     hasActivePreset={driver.activeItem !== null}
     activeFileName={driver.activeItem?.fileName ?? ""}
     isDirty={driver.isDirty}
+    hasAnyDirty={driver.hasAnyDirtyPreset}
     isMaximized={win.isMaximized}
     colorMode={win.colorMode}
     openMenu={win.openMenu}
@@ -186,7 +196,10 @@
     onsaveas={() => void driver.handleSaveActivePreset(true)}
     onchangeview={(v) => driver.handleViewChange(v)}
     ontogglecolormode={() => win.toggleColorMode()}
-    onreload={() => win.reloadPage(driver.isDirty)}
+    onreload={() => {
+      win.closeMenu();
+      void driver.handleReloadApp();
+    }}
     oncheckupdates={() => void handleCheckUpdatesFromMenu()}
     onopenrepository={() => void openExternalUrl(__APP_REPOSITORY_URL__)}
     onopenissues={() =>
@@ -235,18 +248,31 @@
 
 <!-- 共通ツールバーヘッダー（タイトルバーとは分離） -->
 <BarHeader title="Machirun Driver">
-  <FieldDropdown
-    value={driver.currentView}
-    ariaLabel="表示画面"
-    onchange={(v) => driver.handleViewChange(v)}
-    options={viewOptions}
-  />
+  <div class="toolbar-nav-group" role="tablist" aria-label="表示画面切替">
+    {#each viewTabs as tab (tab.value)}
+      <button
+        type="button"
+        role="tab"
+        aria-selected={driver.currentView === tab.value}
+        aria-label={tab.label}
+        class={driver.currentView === tab.value
+          ? "primary small toolbar-btn"
+          : "border small toolbar-btn"}
+        onclick={() => void driver.handleViewChange(tab.value)}
+        title={tab.label}
+      >
+        <i>{tab.icon}</i>
+        <span class="toolbar-tab-label">{tab.label}</span>
+      </button>
+    {/each}
+  </div>
+
   <div class="max"></div>
 
   {#if driver.availableUpdate}
     <button
       type="button"
-      class="primary small"
+      class="primary small toolbar-btn"
       disabled={driver.isUpdating}
       onclick={() => driver.handleApplyUpdate()}
       title={`最新バージョン v${driver.availableUpdate.version} が利用可能です`}
@@ -259,17 +285,7 @@
       </span>
     </button>
   {/if}
-  {#if driver.activeTrips.length > 0 && driver.currentView === "driver"}
-    <div class="toolbar-dropdown">
-      <FieldDropdown
-        bind:value={driver.selectedTripIdx}
-        ariaLabel="運行便"
-        onchange={() => driver.applyStepAt(-1, false)}
-        options={driver.tripOptions}
-      />
-    </div>
-  {/if}
-  {#if driver.loadedPresets.length > 0}
+  {#if driver.loadedPresets.length >= 2}
     <div class="toolbar-dropdown">
       <FieldDropdown
         value={driver.activePresetId}
@@ -280,7 +296,7 @@
     </div>
   {/if}
   {#if !IS_TAURI}
-    {#if driver.isDirty}
+    {#if driver.hasAnyDirtyPreset}
       <span class="chip tiny dirty-header-chip" title="未保存の変更があります">
         ● 未保存
       </span>
@@ -288,80 +304,125 @@
     {#if driver.activeItem && driver.currentView === "editor"}
       <button
         type="button"
-        class="border circle"
+        class="border small toolbar-btn"
         aria-label=".mchrn としてダウンロード保存"
         onclick={() => driver.handleSaveActivePreset(false)}
         title=".mchrn としてダウンロード保存"
       >
         <i>save</i>
+        <span class="toolbar-btn-label">保存</span>
       </button>
     {/if}
   {/if}
-  <button
-    type="button"
-    class={driver.streamStatus.isStreaming ? "error small" : "primary small"}
-    disabled={driver.isTogglingStream || !driver.streamStatus.ffmpegAvailable}
-    onclick={() => driver.handleToggleStream()}
-    title={!IS_TAURI
-      ? "直接配信はデスクトップアプリ版でのみ利用できます"
-      : driver.streamStatus.ffmpegAvailable
-        ? driver.streamStatus.isStreaming
-          ? "直接配信を停止"
-          : "VRChat向けに直接配信を開始"
-        : "FFmpegが見つかりません"}
-  >
-    <i>{driver.streamStatus.isStreaming ? "stop_circle" : "sensors"}</i>
-    <span>{driver.streamStatus.isStreaming ? "配信停止" : "配信開始"}</span>
-  </button>
-  <button
-    type="button"
-    class="border circle"
-    aria-label="VRChat動画プレイヤー用の視聴URLをコピー"
-    onclick={() => driver.handleCopyWatchUrl()}
-    title="VRChat動画プレイヤー用の視聴URLをコピー"
-  >
-    <i>link</i>
-  </button>
-  <button
-    type="button"
-    class={driver.micInjectHeaderBadge.buttonClass}
-    aria-label={driver.micInjectHeaderBadge.tooltip}
-    aria-pressed={driver.micInjectStatus.isActive}
-    disabled={driver.isTogglingMicInject}
-    onclick={() => void driver.handleToggleMicInject()}
-    title={driver.micInjectHeaderBadge.tooltip}
-  >
-    <i>{driver.micInjectHeaderBadge.icon}</i>
-  </button>
-  <button
-    type="button"
-    class={vrOverlay.headerBadge.buttonClass}
-    aria-label={vrOverlay.headerBadge.tooltip}
-    onclick={() => driver.handleViewChange("settings")}
-    title={vrOverlay.headerBadge.tooltip}
-  >
-    <i>{vrOverlay.headerBadge.icon}</i>
-  </button>
-  <button
-    type="button"
-    class="border circle"
-    aria-label={driver.isMuted ? "ミュート解除" : "ミュート"}
-    onclick={() => driver.toggleMute()}
-    title={driver.isMuted ? "ミュート解除" : "ミュート"}
-  >
-    <i>{driver.isMuted ? "volume_off" : "volume_up"}</i>
-  </button>
+  <div class="toolbar-action-group">
+    <button
+      type="button"
+      class={driver.streamStatus.isStreaming
+        ? "error small toolbar-btn"
+        : "primary small toolbar-btn"}
+      aria-label={driver.streamStatus.isStreaming ? "配信停止" : "配信開始"}
+      disabled={driver.isTogglingStream || !driver.streamStatus.ffmpegAvailable}
+      onclick={() => driver.handleToggleStream()}
+      title={!IS_TAURI
+        ? "直接配信はデスクトップアプリ版でのみ利用できます"
+        : driver.streamStatus.ffmpegAvailable
+          ? driver.streamStatus.isStreaming
+            ? "直接配信を停止"
+            : "VRChat向けに直接配信を開始"
+          : "FFmpegが見つかりません"}
+    >
+      <i>{driver.streamStatus.isStreaming ? "stop_circle" : "sensors"}</i>
+      <span class="toolbar-btn-label"
+        >{driver.streamStatus.isStreaming ? "配信停止" : "配信開始"}</span
+      >
+    </button>
+    <button
+      type="button"
+      class="border small toolbar-btn"
+      aria-label="VRChat動画プレイヤー用の視聴URLをコピー"
+      onclick={() => driver.handleCopyWatchUrl()}
+      title="VRChat動画プレイヤー用の視聴URLをコピー"
+    >
+      <i>link</i>
+      <span class="toolbar-btn-label">URLコピー</span>
+    </button>
+    <button
+      type="button"
+      class={`${driver.micInjectHeaderBadge.buttonClass} toolbar-btn`}
+      aria-label={driver.micInjectHeaderBadge.tooltip}
+      aria-pressed={driver.micInjectStatus.isActive}
+      disabled={driver.isTogglingMicInject}
+      onclick={() => void driver.handleToggleMicInject()}
+      title={driver.micInjectHeaderBadge.tooltip}
+    >
+      <i>{driver.micInjectHeaderBadge.icon}</i>
+      <span class="toolbar-btn-label">マイク</span>
+    </button>
+    <button
+      type="button"
+      class={`${vrOverlay.headerBadge.buttonClass} toolbar-btn`}
+      aria-label={vrOverlay.headerBadge.tooltip}
+      aria-pressed={vrOverlay.isRunning}
+      disabled={!vrOverlay.isAvailable || vrOverlay.isBusy}
+      onclick={() => void vrOverlay.handleToggleRunning()}
+      title={!vrOverlay.isAvailable
+        ? "VR オーバーレイはデスクトップアプリ版でのみ利用できます"
+        : vrOverlay.headerBadge.tooltip}
+    >
+      <i>{vrOverlay.headerBadge.icon}</i>
+      <span class="toolbar-btn-label">VR表示</span>
+    </button>
+    <button
+      type="button"
+      class={`${driver.globalKeysHeaderBadge.buttonClass} toolbar-btn`}
+      aria-label={driver.globalKeysHeaderBadge.tooltip}
+      aria-pressed={IS_TAURI ? driver.globalKeysEnabled : undefined}
+      onclick={() => driver.toggleGlobalKeys()}
+      title={driver.globalKeysHeaderBadge.tooltip}
+    >
+      <i>{driver.globalKeysHeaderBadge.icon}</i>
+      <span class="toolbar-btn-label">キー監視</span>
+    </button>
+    <button
+      type="button"
+      class={driver.isMuted
+        ? "secondary small toolbar-btn"
+        : "border small toolbar-btn"}
+      aria-label={driver.isMuted
+        ? "モニター音声の消音を解除"
+        : "モニター音声を消音"}
+      aria-pressed={driver.isMuted}
+      onclick={() => driver.toggleMute()}
+      title={driver.isMuted
+        ? "手元のモニター音声を消音中 — クリックで解除"
+        : "手元のモニター音声を再生中 — クリックで消音"}
+    >
+      <i>{driver.isMuted ? "volume_off" : "volume_up"}</i>
+      <span class="toolbar-btn-label"
+        >{driver.isMuted ? "消音中" : "モニター音"}</span
+      >
+    </button>
+  </div>
 </BarHeader>
 
-<main class="responsive driver-main">
+<main
+  class={driver.currentView === "driver"
+    ? "driver-main driver-view-main"
+    : "responsive driver-main"}
+>
   {#if driver.currentView === "driver"}
     <Starf
       isLoading={driver.isLoadingPresets}
       isTauri={IS_TAURI}
       hasLoadedPresets={driver.loadedPresets.length > 0}
       hasTimetable={driver.rawTrips.length > 0}
+      presetName={driver.activeItem
+        ? driver.preset.meta.name || driver.activeItem.fileName
+        : ""}
       routeName={driver.preset.meta.routeName ?? ""}
       routeColor={driver.preset.meta.routeColor ?? ""}
+      tripOptions={driver.tripOptions}
+      selectedTripIdx={driver.selectedTripIdx}
       currentTrip={driver.currentTrip}
       currentStop={driver.currentStop}
       currentStopIdx={driver.currentStopIdx}
@@ -370,6 +431,10 @@
       now={driver.now}
       canSkipNextStop={driver.canSkipNextStop}
       nextSkipStopName={driver.nextSkipStopName}
+      onselecttrip={(idx) => {
+        driver.selectedTripIdx = idx;
+        driver.applyStepAt(-1, false);
+      }}
       onadvance={() => driver.advanceStep()}
       onretreat={() => driver.retreatStep()}
       onskipstop={() => driver.skipToNextStop()}
@@ -447,6 +512,7 @@
     <Settings
       settingsState={settings}
       colorMode={win.colorMode}
+      globalKeysEnabled={driver.globalKeysEnabled}
       bind:streamSettings={driver.streamSettings}
       streamStatus={driver.streamStatus}
       isTogglingStream={driver.isTogglingStream}
@@ -468,6 +534,7 @@
       vrStatusBadgeLabel={vrOverlay.statusBadgeLabel}
       hasVrExternalConflicts={vrOverlay.hasExternalConflicts}
       onsetcolormode={(mode) => win.setColorMode(mode)}
+      onsetglobalkeysenabled={(enabled) => driver.setGlobalKeysEnabled(enabled)}
       ontogglestream={() => driver.handleToggleStream()}
       onsavestreamsettings={() => driver.handleSaveStreamSettings()}
       ontogglemicinject={() => void driver.handleToggleMicInject()}
@@ -523,7 +590,19 @@
   }
 
   .driver-main {
-    padding-top: calc(var(--machirun-titlebar-height, 2.25rem) + 4.85rem);
+    padding-top: calc(var(--machirun-titlebar-height, 2.25rem) + 4.75rem);
+  }
+
+  .driver-view-main {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    inline-size: 100%;
+    margin: 0 auto;
+    max-inline-size: min(96vw, 108rem);
+    min-block-size: 100vh;
+    padding-bottom: clamp(0.75rem, 1.8vh, 1.5rem);
+    padding-inline: clamp(0.65rem, 1.8vw, 1.75rem);
   }
 
   .editor-pane {
@@ -536,18 +615,46 @@
     inline-size: 100%;
   }
 
+  .toolbar-action-group,
+  .toolbar-nav-group {
+    align-items: center;
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .toolbar-btn {
+    margin: 0;
+    padding-inline: 0.65rem;
+    white-space: nowrap;
+  }
+
   .toolbar-dropdown {
-    max-inline-size: 16rem;
+    max-inline-size: 15rem;
     min-width: 0;
+  }
+
+  @media (max-width: 900px) {
+    .toolbar-btn {
+      padding-inline: 0.5rem;
+    }
+
+    .toolbar-btn-label {
+      display: none;
+    }
   }
 
   @media (max-width: 780px) {
     .driver-main {
-      padding-top: calc(var(--machirun-titlebar-height, 2.25rem) + 7.5rem);
+      padding-top: calc(var(--machirun-titlebar-height, 2.25rem) + 7.25rem);
     }
 
     .toolbar-dropdown {
       max-inline-size: 11.5rem;
+    }
+
+    .toolbar-tab-label {
+      display: none;
     }
   }
 </style>

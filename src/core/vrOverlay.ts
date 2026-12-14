@@ -42,6 +42,26 @@ const VALID_ACTIONS = new Set<string>([
   "cycle_preset",
 ]);
 
+/** 数値入力を安全範囲へ丸めるヘルパー（空欄・null・boolean 等は 0 に潰さず fallback を維持する） */
+export function clampVrOverlayNumber(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  if (
+    value === null ||
+    value === undefined ||
+    value === "" ||
+    typeof value === "boolean"
+  ) {
+    return fallback;
+  }
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, num));
+}
+
 /**
  * SteamVR / OpenVR オーバーレイ（手首・視界固定）の Tauri 通信・設定永続化を担うサービスクラス
  */
@@ -116,22 +136,31 @@ export class VrOverlayService {
   /**
    * 視界固定時の設定へ既定値を補完し、範囲外の値を丸める
    * @param raw 保存済みまたは部分的な視界固定設定
+   * @param fallback 空欄・不正値時に維持するフォールバック設定（省略時は既定値）
    * @returns 補完済みの視界固定設定
    */
-  static normalizeHeadLocked(raw: unknown): VrHeadLockedConfig {
-    const d = VrOverlayService.defaultHeadLocked();
+  static normalizeHeadLocked(
+    raw: unknown,
+    fallback: VrHeadLockedConfig = VrOverlayService.defaultHeadLocked(),
+  ): VrHeadLockedConfig {
+    const d = fallback;
     const src = (
       raw && typeof raw === "object" ? raw : {}
     ) as Partial<VrHeadLockedConfig>;
-    const num = (v: unknown, min: number, max: number, fallback: number) =>
-      typeof v === "number" && Number.isFinite(v)
-        ? Math.min(max, Math.max(min, v))
-        : fallback;
+    const num = (v: unknown, min: number, max: number, fb: number) => {
+      if (v === null || v === undefined || v === "" || typeof v === "boolean") {
+        return fb;
+      }
+      const parsed = typeof v === "number" ? v : Number(v);
+      return Number.isFinite(parsed)
+        ? Math.min(max, Math.max(min, parsed))
+        : fb;
+    };
     const pick = <T extends string>(
       v: unknown,
       allowed: readonly T[],
-      fallback: T,
-    ): T => (allowed.includes(v as T) ? (v as T) : fallback);
+      fb: T,
+    ): T => (allowed.includes(v as T) ? (v as T) : fb);
     return {
       side: pick<ScreenSide>(src.side, ["left", "right"], d.side),
       infoPosition: pick<HudInfoPosition>(
@@ -294,14 +323,14 @@ export class VrOverlayService {
   }
 
   /**
-   * VR オーバーレイを起動時に自動で開始するかを返す（未選択時は開始する）
-   * @returns 直近の選択がオン、または未選択なら true
+   * VR オーバーレイを起動時に自動で開始するかを返す（初回未選択時はオフ）
+   * @returns 直近の選択が明示的にオンの場合のみ true
    */
   static loadEnabled(): boolean {
     try {
-      return localStorage.getItem(OVERLAY_ENABLED_STORAGE_KEY) !== "false";
+      return localStorage.getItem(OVERLAY_ENABLED_STORAGE_KEY) === "true";
     } catch {
-      return true;
+      return false;
     }
   }
 

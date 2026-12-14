@@ -105,6 +105,8 @@ export interface ActionStep {
   insertAfterStopIdx?: number;
   /** ダイヤ表示の停留所インデックス指定、または "+1" で1つ進める */
   setStopIndex?: number | "+1";
+  /** マスター停留所配列におけるインデックス（区間便・通過便での音声・レイヤー解決用） */
+  masterStopIndex?: number;
   /** 各画像レイヤースロットの番号更新指示 */
   setLayers?: Record<string, LayerOperationValue>;
   /** このステップで鳴らす音声スロットキー配列（チェックボックス方式） */
@@ -162,6 +164,8 @@ export interface RoutePreset {
 /** アクションステップ畳み込み計算後の解決済み状態 */
 export interface ResolvedActionState {
   stopIndex: number;
+  /** マスター停留所配列におけるインデックス */
+  masterStopIndex: number;
   lcdGroupNo: string;
   layerIndices: Record<string, number | null>;
 }
@@ -173,6 +177,8 @@ export interface StopSchedule {
   name: string;
   arrival: string | null;
   departure: string | null;
+  /** CSV全体のマスター停留所リストにおけるインデックス */
+  masterIndex?: number;
 }
 
 /** 1便分の運行ダイヤ情報 */
@@ -200,11 +206,11 @@ export interface LoadedArchive {
   audioUrls: Record<string, string>;
 }
 
-/** Rust側から返却されるネイティブファイル読込結果 */
+/** Rust側またはブラウザ入力から返却される生ファイル読込結果 */
 export interface RawFilePayload {
   path: string;
   fileName: string;
-  data: number[];
+  data: Uint8Array | number[];
 }
 
 /** 起動時のパス一括読み込み結果ペイロード */
