@@ -78,9 +78,8 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 
 # 各種ユーティリティ（@ankred/toolkit-dev）
-bun run update      # 自社タグ依存追従 ＋ 依存パッケージ更新
+bun run update      # 自社リポジトリ参照先追従 ＋ 依存パッケージ更新
 bun run changelog   # README/CHANGELOG.md 再生成
-bun run context     # AI コンテキスト用 Markdown 出力
 ```
 
 ---
