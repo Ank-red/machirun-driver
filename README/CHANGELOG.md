@@ -1,5 +1,12 @@
 # 更新履歴
 
+## [1.5.0-pre.1] - 2026-12-16
+
+### 🛠️ 変更・改善
+
+- 同じメジャーバージョンの更新を優先し大型アップデートは情報画面から確認して適用する方式に変更 ([`83bca8a`](https://github.com/Ank-red/machirun-driver/commit/83bca8a))
+- ウィンドウ上部のタイトルバーを共通デザインへ統一 ([`434e183`](https://github.com/Ank-red/machirun-driver/commit/434e183))
+
 ## [1.4.2-pre.1] - 2026-12-14
 
 ### 🛠️ 変更・改善

@@ -183,14 +183,14 @@ export function classifyInstallerAsset(
 /**
  * SemVer 2.0 形式のタグ文字列（`v1.4.0-pre.10` 等）を構造化パースする
  */
-interface ParsedSemver {
+export interface ParsedSemver {
   major: number;
   minor: number;
   patch: number;
   prerelease: string[];
 }
 
-function parseSemverTag(tag: string): ParsedSemver | null {
+export function parseSemverTag(tag: string): ParsedSemver | null {
   const cleaned = tag.trim().replace(/^v/i, "").split("+")[0] ?? "";
   const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(cleaned);
   if (!match) return null;

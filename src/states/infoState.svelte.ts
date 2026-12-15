@@ -1,9 +1,9 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
-  AvailableUpdateInfo,
   CommitEntry,
   LicenseAttribution,
   UpdateChannel,
+  UpdateCheckSummary,
   UpdateProgressEvent,
 } from "../core/types";
 import { UpdaterService } from "../core/updater";
@@ -194,12 +194,12 @@ export class InfoState {
    */
   async changeChannel(
     nextChannel: UpdateChannel,
-    onResult: (info: AvailableUpdateInfo | null) => void,
+    onResult: (summary: UpdateCheckSummary) => void,
     isUpdating: boolean,
   ): Promise<void> {
     this.updateChannel = nextChannel;
     UpdaterService.setChannel(nextChannel);
-    onResult(null);
+    onResult({ sameMajor: null, majorUpgrade: null });
     this.updateStatusMessage = "";
     this.updateErrorMessage = "";
     await this.checkUpdate(onResult, isUpdating);
@@ -209,7 +209,7 @@ export class InfoState {
    * 手動で最新アップデートの有無を確認する
    */
   async checkUpdate(
-    onResult: (info: AvailableUpdateInfo | null) => void,
+    onResult: (summary: UpdateCheckSummary) => void,
     isUpdating: boolean,
   ): Promise<void> {
     if (this.isCheckingUpdate || isUpdating) return;
@@ -217,15 +217,21 @@ export class InfoState {
     this.updateStatusMessage = "";
     this.updateErrorMessage = "";
     try {
-      const info = await UpdaterService.checkForUpdates(
+      const summary = await UpdaterService.checkAllUpdates(
         this.updateChannel,
         true,
       );
-      onResult(info);
-      if (!info) {
-        this.updateStatusMessage =
-          UpdaterService.getLastCheckNotice() ||
-          `お使いの ${this.title} (v${this.version}) は最新です。`;
+      onResult(summary);
+      if (!summary.sameMajor) {
+        const notice = UpdaterService.getLastCheckNotice();
+        if (notice) {
+          this.updateStatusMessage = notice;
+        } else if (summary.majorUpgrade) {
+          const currentMajor = this.version.split(".")[0] || "1";
+          this.updateStatusMessage = `お使いの ${this.title} (v${this.version}) は現在の v${currentMajor} 系で最新です（下に大型アップデートの案内があります）。`;
+        } else {
+          this.updateStatusMessage = `お使いの ${this.title} (v${this.version}) は最新です。`;
+        }
       }
     } catch (err) {
       this.updateErrorMessage =
