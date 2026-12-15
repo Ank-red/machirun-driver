@@ -1,5 +1,14 @@
 # 更新履歴
 
+## [1.5.0-pre.2] - 2026-12-16
+
+### 🐛 修正
+
+- ファイル読込時の前回フォルダ記憶と設定画面のテーマカラー入力表示を修正 ([`9176c00`](https://github.com/Ank-red/machirun-driver/commit/9176c00))
+- メニューからのアップデート確認で未保存キャンセル時やエラー時の案内が正しく表示されない問題を修正 ([`3187c7e`](https://github.com/Ank-red/machirun-driver/commit/3187c7e))
+- 再読み込み直後の初回放送音声が鳴らない問題とショートカット再読み込み時の確認漏れを修正 ([`fc3db17`](https://github.com/Ank-red/machirun-driver/commit/fc3db17))
+- 修飾キーを併用した他アプリの操作で車載器ショートカットが誤反応する問題を修正 ([`212e143`](https://github.com/Ank-red/machirun-driver/commit/212e143))
+
 ## [1.5.0-pre.1] - 2026-12-16
 
 ### 🛠️ 変更・改善
@@ -458,5 +467,3 @@
 - 余分なアセットの削除 ([`7389474`](https://github.com/Ank-red/machirun-driver/commit/7389474))
 - 鋸倉経由を実装 ([`123ab11`](https://github.com/Ank-red/machirun-driver/commit/123ab11))
 - 三段階式のバス停送りの実装とショートカットキー機能の実装 ([`ae55e6e`](https://github.com/Ank-red/machirun-driver/commit/ae55e6e))
-- PWA対応化 ([`0fe08fb`](https://github.com/Ank-red/machirun-driver/commit/0fe08fb))
-- 自動デプロイを修正 ([`30e29ea`](https://github.com/Ank-red/machirun-driver/commit/30e29ea))
