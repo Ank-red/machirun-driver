@@ -2,8 +2,7 @@
   // --- Imports ---
 
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { onMount, type Snippet } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
+  import { onMount } from "svelte";
   import BarHeader from "./components/BarHeader.svelte";
   import BarTitle from "./components/BarTitle.svelte";
   import FieldDropdown from "./components/FieldDropdown.svelte";
@@ -24,9 +23,6 @@
   import Starf from "./views/Starf.svelte";
 
   // --- Constants & State ---
-
-  /** 3カラム常時表示のブレークポイント判定 */
-  const isWide = new MediaQuery("(min-width: 1441px)");
 
   /** ボーダーレスウィンドウ操作・テーマ・タイトルバーメニュー状態 */
   const win = new WindowState();
@@ -66,30 +62,25 @@
     { value: "info", label: "情報", icon: "info" },
   ];
 
-  // --- Editor Pane State ---
-
-  let editorLeftPane = $state<Snippet | null>(null);
-  let editorRightPane = $state<Snippet | null>(null);
-  let editorLeftOpen = $state(false);
-  let editorRightOpen = $state(false);
-
   // --- Effects & Lifecycle ---
 
   $effect(() => {
-    const images = driver.imageBlobs;
-    const audios = driver.audioBlobs;
-    void LcdSyncService.enqueueAssets(images, audios);
+    void LcdSyncService.registerAudioBlobs(driver.audioBlobs);
+  });
+
+  $effect(() => {
+    driver.syncImageCache();
   });
 
   $effect(() => {
     driver.clampOperationState();
   });
 
+  // スライド自動切替タイマー（バックグラウンド動作保証のため setTimeout 駆動）
   $effect(() => {
     const keepLcdActive =
       driver.currentView === "driver" || driver.streamStatus.isStreaming;
     if (!keepLcdActive) return;
-    // 運行準備中（currentActionIdx === -1）の裏でスライドが進まないよう抑止する
     if (driver.hasPresetActions && driver.currentActionIdx < 0) return;
 
     driver.clampLcdSlideIndex();
@@ -111,11 +102,10 @@
     return () => clearTimeout(timer);
   });
 
+  // イベント駆動 LCD フレーム同期（RTMP 配信中かつ描画状態キー変化時のみ Raw IPC 送出）
   $effect(() => {
-    if (driver.currentView !== "driver" && !driver.streamStatus.isStreaming) {
-      return;
-    }
-    driver.syncLcdState();
+    if (!driver.streamStatus.isStreaming) return;
+    void driver.syncLcdFrame(false);
   });
 
   $effect(() => {
@@ -168,7 +158,7 @@
   }
 </script>
 
-<!-- ヘッダーおよび左右カラムから完全独立した全幅固定カスタムタイトルバー -->
+<!-- ヘッダーから独立した全幅固定カスタムタイトルバー -->
 <BarTitle
   title={__APP_TITLE__}
   version={__APP_VERSION__}
@@ -198,43 +188,6 @@
       `${__APP_REPOSITORY_URL__.replace(/\/+$/, "")}/issues`,
     )}
 />
-
-{#if driver.currentView === "editor" && driver.activeItem}
-  {#if isWide.current}
-    <nav
-      class="left drawer top-align left-align scroll editor-pane padding surface-container"
-    >
-      <div class="pane-inner">{@render editorLeftPane?.()}</div>
-    </nav>
-    <nav
-      class="right drawer top-align left-align scroll editor-pane padding surface-container"
-    >
-      <div class="pane-inner">{@render editorRightPane?.()}</div>
-    </nav>
-  {:else}
-    <div
-      class="overlay"
-      class:active={editorLeftOpen || editorRightOpen}
-      role="presentation"
-      onclick={() => {
-        editorLeftOpen = false;
-        editorRightOpen = false;
-      }}
-    ></div>
-    <dialog
-      class="left scroll editor-pane surface-container"
-      class:active={editorLeftOpen}
-    >
-      {@render editorLeftPane?.()}
-    </dialog>
-    <dialog
-      class="right scroll editor-pane surface-container"
-      class:active={editorRightOpen}
-    >
-      {@render editorRightPane?.()}
-    </dialog>
-  {/if}
-{/if}
 
 <!-- 共通ツールバーヘッダー（タイトルバーとは分離） -->
 <BarHeader title="Machirun Driver">
@@ -393,7 +346,9 @@
 <main
   class={driver.currentView === "driver"
     ? "driver-main driver-view-main"
-    : "responsive driver-main"}
+    : driver.currentView === "editor"
+      ? "driver-main editor-view-main"
+      : "responsive driver-main"}
 >
   {#if driver.currentView === "driver"}
     <div class="driver-dialog-stage">
@@ -402,12 +357,16 @@
           isLoading={driver.isLoadingPresets}
           isTauri={IS_TAURI}
           hasLoadedPresets={driver.loadedPresets.length > 0}
-          hasTimetable={driver.rawTrips.length > 0}
+          hasTimetable={driver.preset.trips.length > 0}
           presetName={driver.activeItem
             ? driver.preset.meta.name || driver.activeItem.fileName
             : ""}
           routeName={driver.preset.meta.routeName ?? ""}
           routeColor={driver.preset.meta.routeColor ?? ""}
+          patternOptions={driver.patternOptions}
+          patternSelectValue={driver.patternSelectValue}
+          directionOptions={driver.directionOptions}
+          selectedDirection={driver.selectedDirection}
           tripOptions={driver.tripOptions}
           selectedTripIdx={driver.selectedTripIdx}
           currentTrip={driver.currentTrip}
@@ -418,10 +377,15 @@
           now={driver.now}
           canSkipNextStop={driver.canSkipNextStop}
           nextSkipStopName={driver.nextSkipStopName}
+          isAtTerminalComplete={driver.isAtTerminalComplete}
+          nextContinuousTripLabel={driver.nextContinuousTripLabel}
+          onselectpattern={(val) => driver.selectServicePattern(val)}
+          onselectdirection={(dir) => driver.selectDirection(dir)}
           onselecttrip={(idx) => {
             driver.selectedTripIdx = idx;
             driver.applyStepAt(-1, false);
           }}
+          oncontinuenexttrip={() => driver.continueToNextTrip()}
           onadvance={() => driver.advanceStep()}
           onretreat={() => driver.retreatStep()}
           onskipstop={() => driver.skipToNextStop()}
@@ -440,17 +404,11 @@
     {:else if driver.activeItem}
       {#key driver.activeItem.id}
         <Editor
-          bind:leftPane={editorLeftPane}
-          bind:rightPane={editorRightPane}
-          bind:leftOpen={editorLeftOpen}
-          bind:rightOpen={editorRightOpen}
           bind:preset={driver.activeItem.preset}
-          bind:timetableCsv={driver.activeItem.timetableCsv}
           bind:imageBlobs={driver.activeItem.imageBlobs}
           bind:imageUrls={driver.activeItem.imageUrls}
           bind:audioBlobs={driver.activeItem.audioBlobs}
           bind:audioUrls={driver.activeItem.audioUrls}
-          isWide={isWide.current}
           isMuted={driver.isMuted}
           onnotice={(msg) => driver.showNotice(msg)}
         />
@@ -616,14 +574,12 @@
     padding: 0;
   }
 
-  .editor-pane {
-    block-size: calc(100vh - var(--machirun-titlebar-height, 2.25rem));
-    inline-size: 20rem;
-    inset-block-start: var(--machirun-titlebar-height, 2.25rem);
-  }
-
-  .pane-inner {
+  .editor-view-main {
+    box-sizing: border-box;
     inline-size: 100%;
+    margin-inline: auto;
+    max-inline-size: min(98vw, 112rem);
+    padding-inline: clamp(0.5rem, 1.5vw, 1.25rem);
   }
 
   .toolbar-action-group,

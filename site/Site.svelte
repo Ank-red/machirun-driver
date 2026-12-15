@@ -444,9 +444,13 @@
           </h2>
 
           <p class="small-text muted section-body no-margin">
-            <code>.mchrn</code> は Machirun Driver の停留所エディタで作成・共有できる
-            ZIP 形式の単一パッケージです。路線ダイヤ・車内 LCD 画像・車内放送音声・進行パターンを
-            1 ファイルにまとめて配布・読み込みできます。
+            <code>.mchrn</code>（v2 スキーマ）は Machirun Driver の 3
+            ワークスペースエディタ（運行・ダイヤ / LCD /
+            音声）で作成・共有できる ZIP 形式の単一パッケージです。OuDia（<code
+              >.oud</code
+            >）・OuDiaSecond（<code>.oud2</code>）・OptDia
+            <code>.csv</code> から取り込んだ上下路線ダイヤ・Canvas LCD デザイン・車内放送音声を
+            1 ファイルにまとめて配布・読み込みできます（旧 v1 アーカイブも自動マイグレーション対応）。
           </p>
 
           <div class="section-body spec-table-wrap">
@@ -461,32 +465,26 @@
               <tbody>
                 <tr>
                   <td><code>preset.json</code></td>
-                  <td>UTF-8 JSON</td>
+                  <td>UTF-8 JSON (v2)</td>
                   <td>
-                    路線メタ情報（路線名・カラー）、LCD
-                    グループ／スライド、透過レイヤー枠、音声枠・音声グループ、進行フェーズ、例外・割り込み定義
-                  </td>
-                </tr>
-                <tr>
-                  <td><code>timetable.csv</code></td>
-                  <td>OptDia 形式 CSV</td>
-                  <td>
-                    便番号・運転日（平日／土休日自動判定）・運用番号・行き先および各停留所の予定着発時刻
+                    路線メタ情報（路線名・カラー・開閉サイクル設定）、上下方向別マスター停留所とフェーズ別子階層オーバーライド、運行パターン（曜日自動選択）・正規化運行便、Canvas
+                    LCD
+                    要素（図形・画像・動的変数テキスト）、共通音声枠・音声グループ・割り込み定義
                   </td>
                 </tr>
                 <tr>
                   <td><code>image/*.avif</code></td>
                   <td>AVIF (透過対応)</td>
                   <td>
-                    車内 LCD
-                    のベース画像および停留所名・運賃表等の透過オーバーレイ画像（自動変換済み）
+                    LCD
+                    キャンバス要素の固定画像および停留所連動レイヤー用の透過画像（自動変換済み）
                   </td>
                 </tr>
                 <tr>
                   <td><code>audio/*.opus</code></td>
                   <td>Ogg Opus (48kHz)</td>
                   <td>
-                    次停留所案内・到着／発車放送・降車チャイム等の車内放送音声（自動変換済み）
+                    次停留所案内・開扉／閉扉音・チャイム・降車通知等の車内放送音声（自動変換済み）
                   </td>
                 </tr>
               </tbody>
