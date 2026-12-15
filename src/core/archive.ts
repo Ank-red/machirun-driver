@@ -710,7 +710,13 @@ export class ArchiveService {
   static async openFilesNative(): Promise<RawFilePayload[]> {
     if (!IS_TAURI) return [];
     const defaultDir = ArchiveService.getLastDirectory();
-    return invoke<RawFilePayload[]>("open_mchrn_files_dialog", { defaultDir });
+    const files = await invoke<RawFilePayload[]>("open_mchrn_files_dialog", {
+      defaultDir,
+    });
+    if (files.length > 0) {
+      ArchiveService.rememberDirectoryFromFile(files[files.length - 1]?.path);
+    }
+    return files;
   }
 
   /**
