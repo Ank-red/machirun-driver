@@ -28,7 +28,7 @@
 - `scripts/`:
   - `fetchFfmpeg.ts`: 固定リリースタグ＆ SHA-256 検証付きで OS 別 FFmpeg 静的ビルドを取得し `src-tauri/binaries/` へ配置
   - `buildMigrationManifest.ts`: 旧リポジトリ（`Ank-red/machirun`）からの移行用 `latest.json` 再署名スクリプト
-- `tests/`: TypeScript 側の単体テストを一括集約（`archive.test.ts`, `fetchFfmpeg.test.ts`, `preset.test.ts`, `siteReleases.test.ts`, `vrOverlay.test.ts`）。
+- `tests/`: TypeScript 側の単体テストを一括集約（`archive.test.ts`, `audioPlayer.test.ts`, `fetchFfmpeg.test.ts`, `lcdVariablesAndRenderer.test.ts`, `migrationAndNextTrip.test.ts`, `oudiaParser.test.ts`, `preset.test.ts`, `siteReleases.test.ts`, `vrOverlay.test.ts`）。
 
 ### 1.2 バックエンド（`src-tauri/`）
 
