@@ -4,7 +4,7 @@ use super::{
 };
 use crate::services::stream::{AUDIO_CHANNELS, AUDIO_SAMPLE_RATE, resolve_ffmpeg_path};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{Device, Sample, SampleFormat, StreamConfig};
+use cpal::{Device, FromSample, I24, Sample, SampleFormat, SizedSample, StreamConfig, U24};
 use lazy_static::lazy_static;
 use ringbuf::HeapRb;
 use ringbuf::traits::{Consumer, Observer, Producer, Split};
@@ -251,20 +251,71 @@ fn device_stable_id(device: &Device) -> String {
         .unwrap_or_else(|_| device_display_name(device))
 }
 
-/// VB-Cable (`CABLE Input`) 出力デバイスを検索する
+/// ワーカースレッドでの初期化成功時に親スレッドへ返すセッション情報
+struct StartedSessionMeta {
+    vb_cable_device_name: String,
+    connected_target_name: String,
+    out_sample_rate: u32,
+    out_channels: usize,
+}
+
+/// VB-Cable (`CABLE Input`) 出力デバイスを検索する（標準の `CABLE Input` を最優先）
 fn find_vb_cable_output_device() -> Option<(Device, String)> {
     let host = cpal::default_host();
     let devices = host.output_devices().ok()?;
+    let mut fallback: Option<(Device, String)> = None;
     for dev in devices {
         let name = device_display_name(&dev);
         if is_vb_cable_output_sink(&name) {
+            if name.to_ascii_lowercase().starts_with("cable input") {
+                return Some((dev, name));
+            }
+            if fallback.is_none() {
+                fallback = Some((dev, name));
+            }
+        }
+    }
+    fallback
+}
+
+/// 保存済みターゲット ID が指定デバイス（ID または表示名）と一致するか判定する（`wasapi:` 接頭辞差異を吸収）
+pub(crate) fn matches_target_device_id(
+    device_id: &str,
+    device_name: &str,
+    target_id: &str,
+) -> bool {
+    let trimmed = target_id.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    device_id == trimmed
+        || device_name == trimmed
+        || device_id.strip_prefix("wasapi:") == Some(trimmed)
+        || trimmed.strip_prefix("wasapi:") == Some(device_id)
+}
+
+/// OS 既定の物理マイク（`CABLE Output` 除外）を検索する
+fn pick_default_physical_input_device(host: &cpal::Host) -> Option<(Device, String)> {
+    if let Some(dev) = host.default_input_device() {
+        let name = device_display_name(&dev);
+        // OS 既定マイクが CABLE Output になっている場合はハウリング防止のため無視し、別の物理マイクを探す
+        if !is_vb_cable_input_source(&name) {
             return Some((dev, name));
+        }
+    }
+    if let Ok(devices) = host.input_devices() {
+        for candidate in devices {
+            let cname = device_display_name(&candidate);
+            if !is_vb_cable_input_source(&cname) {
+                return Some((candidate, cname));
+            }
         }
     }
     None
 }
 
 /// 選択されたターゲット ID に合致する物理マイクデバイスを検索する
+/// 保存済み ID が環境変化等で見つからない場合は OS 既定の物理マイクへ安全にフォールバックする
 fn resolve_input_device(target_id: &str) -> Result<Option<(Device, String)>, String> {
     let trimmed = target_id.trim();
     if trimmed == NO_MIC_TARGET_ID {
@@ -273,23 +324,7 @@ fn resolve_input_device(target_id: &str) -> Result<Option<(Device, String)>, Str
 
     let host = cpal::default_host();
     if trimmed.is_empty() {
-        let Some(dev) = host.default_input_device() else {
-            return Ok(None);
-        };
-        let name = device_display_name(&dev);
-        // OS 既定マイクが CABLE Output になっている場合はハウリング防止のため無視し、別の物理マイクを探す
-        if !is_vb_cable_input_source(&name) {
-            return Ok(Some((dev, name)));
-        }
-        if let Ok(devices) = host.input_devices() {
-            for candidate in devices {
-                let cname = device_display_name(&candidate);
-                if !is_vb_cable_input_source(&cname) {
-                    return Ok(Some((candidate, cname)));
-                }
-            }
-        }
-        return Ok(None);
+        return Ok(pick_default_physical_input_device(&host));
     }
 
     let devices = host
@@ -299,7 +334,7 @@ fn resolve_input_device(target_id: &str) -> Result<Option<(Device, String)>, Str
     for dev in devices {
         let id = device_stable_id(&dev);
         let name = device_display_name(&dev);
-        if id == trimmed || name == trimmed {
+        if matches_target_device_id(&id, &name, trimmed) {
             if is_vb_cable_input_source(&name) {
                 return Err(
                     "ハウリング防止のため CABLE Output 自体は物理マイクとして選択できません。"
@@ -310,7 +345,8 @@ fn resolve_input_device(target_id: &str) -> Result<Option<(Device, String)>, Str
         }
     }
 
-    Err("選択された物理マイクが見つかりません。デバイス一覧を再検出してください。".to_string())
+    // 保存済み ID がデバイス構成変更やドライバ更新で見つからない場合は既定マイクへ自動フォールバック
+    Ok(pick_default_physical_input_device(&host))
 }
 
 /// 1フレームまるごと収まる空きがある場合のみリングバッファへ投入する（部分フレームによるL/R反転防止）
@@ -323,9 +359,11 @@ where
     }
 }
 
-/// 物理マイク入力ストリームを構築する（F32 / I16 / U16 対応）
-fn build_mic_input_stream<P>(
+/// 任意のサンプル型 `T` の入力ストリームを構築するジェネリックヘルパー
+#[allow(clippy::too_many_arguments)]
+fn build_typed_input_stream<T, P>(
     device: &Device,
+    config: StreamConfig,
     out_channels: usize,
     out_rate: u32,
     mut prod: P,
@@ -334,16 +372,14 @@ fn build_mic_input_stream<P>(
     err_stop_tx: mpsc::Sender<()>,
 ) -> Result<cpal::Stream, String>
 where
+    T: SizedSample,
+    f32: FromSample<T>,
     P: Producer<Item = f32> + Observer + Send + 'static,
 {
-    let supported = device
-        .default_input_config()
-        .map_err(|e| format!("マイク入力設定の取得に失敗しました: {}", e))?;
-    let sample_format = supported.sample_format();
-    let config: StreamConfig = supported.into();
-    let in_channels = config.channels as usize;
+    let in_channels = (config.channels as usize).max(1);
     let in_rate = config.sample_rate;
     let mut resampler = LinearResampler::new(in_channels, in_rate, out_channels, out_rate);
+    let mut f32_buf = Vec::<f32>::with_capacity(4096);
 
     let err_fn = move |err| {
         if let Ok(mut guard) = last_error.lock() {
@@ -353,52 +389,287 @@ where
         let _ = err_stop_tx.send(());
     };
 
-    match sample_format {
-        SampleFormat::F32 => device.build_input_stream(
+    device
+        .build_input_stream(
             config,
-            move |data: &[f32], _| {
-                resampler.process_frames(data, |frame| {
+            move |data: &[T], _| {
+                f32_buf.clear();
+                f32_buf.extend(data.iter().map(|&s| f32::from_sample(s)));
+                resampler.process_frames(&f32_buf, |frame| {
                     push_frame_aligned(&mut prod, frame);
                 });
             },
             err_fn,
             None,
+        )
+        .map_err(|e| format!("マイク入力ストリームの作成に失敗しました: {}", e))
+}
+
+/// 指定した `SampleFormat` と `StreamConfig` で物理マイク入力ストリームを構築する（全 PCM フォーマット対応）
+#[allow(clippy::too_many_arguments)]
+fn build_input_stream_with_format<P>(
+    device: &Device,
+    sample_format: SampleFormat,
+    config: StreamConfig,
+    out_channels: usize,
+    out_rate: u32,
+    prod: P,
+    running: Arc<AtomicBool>,
+    last_error: Arc<Mutex<String>>,
+    err_stop_tx: mpsc::Sender<()>,
+) -> Result<cpal::Stream, String>
+where
+    P: Producer<Item = f32> + Observer + Send + 'static,
+{
+    match sample_format {
+        SampleFormat::F32 => {
+            let in_channels = (config.channels as usize).max(1);
+            let in_rate = config.sample_rate;
+            let mut resampler = LinearResampler::new(in_channels, in_rate, out_channels, out_rate);
+            let mut prod = prod;
+            let err_fn = move |err| {
+                if let Ok(mut guard) = last_error.lock() {
+                    *guard = format!("マイク入力エラー: {}", err);
+                }
+                running.store(false, Ordering::SeqCst);
+                let _ = err_stop_tx.send(());
+            };
+            device
+                .build_input_stream(
+                    config,
+                    move |data: &[f32], _| {
+                        resampler.process_frames(data, |frame| {
+                            push_frame_aligned(&mut prod, frame);
+                        });
+                    },
+                    err_fn,
+                    None,
+                )
+                .map_err(|e| format!("マイク入力ストリームの作成に失敗しました: {}", e))
+        }
+        SampleFormat::F64 => build_typed_input_stream::<f64, _>(
+            device,
+            config,
+            out_channels,
+            out_rate,
+            prod,
+            running,
+            last_error,
+            err_stop_tx,
         ),
-        SampleFormat::I16 => {
-            let mut f32_buf = Vec::<f32>::with_capacity(4096);
-            device.build_input_stream(
-                config,
-                move |data: &[i16], _| {
-                    f32_buf.clear();
-                    f32_buf.extend(data.iter().map(|&s| (s as f32) / 32768.0));
-                    resampler.process_frames(&f32_buf, |frame| {
-                        push_frame_aligned(&mut prod, frame);
-                    });
-                },
-                err_fn,
-                None,
-            )
+        SampleFormat::I8 => build_typed_input_stream::<i8, _>(
+            device,
+            config,
+            out_channels,
+            out_rate,
+            prod,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::U8 => build_typed_input_stream::<u8, _>(
+            device,
+            config,
+            out_channels,
+            out_rate,
+            prod,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::I16 => build_typed_input_stream::<i16, _>(
+            device,
+            config,
+            out_channels,
+            out_rate,
+            prod,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::U16 => build_typed_input_stream::<u16, _>(
+            device,
+            config,
+            out_channels,
+            out_rate,
+            prod,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::I24 => build_typed_input_stream::<I24, _>(
+            device,
+            config,
+            out_channels,
+            out_rate,
+            prod,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::U24 => build_typed_input_stream::<U24, _>(
+            device,
+            config,
+            out_channels,
+            out_rate,
+            prod,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::I32 => build_typed_input_stream::<i32, _>(
+            device,
+            config,
+            out_channels,
+            out_rate,
+            prod,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::U32 => build_typed_input_stream::<u32, _>(
+            device,
+            config,
+            out_channels,
+            out_rate,
+            prod,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::I64 => build_typed_input_stream::<i64, _>(
+            device,
+            config,
+            out_channels,
+            out_rate,
+            prod,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::U64 => build_typed_input_stream::<u64, _>(
+            device,
+            config,
+            out_channels,
+            out_rate,
+            prod,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        other => Err(format!("未対応のマイク入力フォーマットです: {:?}", other)),
+    }
+}
+
+/// 候補リストへ重複しない `(SampleFormat, StreamConfig)` を追加する
+fn push_unique_stream_candidate(
+    list: &mut Vec<(SampleFormat, StreamConfig)>,
+    fmt: SampleFormat,
+    cfg: StreamConfig,
+) {
+    let exists = list
+        .iter()
+        .any(|(f, c)| *f == fmt && c.channels == cfg.channels && c.sample_rate == cfg.sample_rate);
+    if !exists {
+        list.push((fmt, cfg));
+    }
+}
+
+/// 物理マイク入力の候補設定リストを組み立てる（既定設定を最優先し、利用可能な設定へフォールバック）
+fn collect_input_candidates(
+    device: &Device,
+    preferred_rate: u32,
+) -> Result<Vec<(SampleFormat, StreamConfig)>, String> {
+    let mut candidates = Vec::new();
+    let mut last_err = String::new();
+
+    match device.default_input_config() {
+        Ok(def) => {
+            let fmt = def.sample_format();
+            let cfg: StreamConfig = def.into();
+            push_unique_stream_candidate(&mut candidates, fmt, cfg);
         }
-        SampleFormat::U16 => {
-            let mut f32_buf = Vec::<f32>::with_capacity(4096);
-            device.build_input_stream(
-                config,
-                move |data: &[u16], _| {
-                    f32_buf.clear();
-                    f32_buf.extend(data.iter().map(|&s| (s as f32 - 32768.0) / 32768.0));
-                    resampler.process_frames(&f32_buf, |frame| {
-                        push_frame_aligned(&mut prod, frame);
-                    });
-                },
-                err_fn,
-                None,
-            )
-        }
-        other => {
-            return Err(format!("未対応のマイク入力フォーマットです: {:?}", other));
+        Err(e) => {
+            last_err = format!("マイク入力設定の取得に失敗しました: {}", e);
         }
     }
-    .map_err(|e| format!("マイク入力ストリームの作成に失敗しました: {}", e))
+
+    if let Ok(ranges) = device.supported_input_configs() {
+        let mut range_vec: Vec<_> = ranges.collect();
+        range_vec.sort_by(|a, b| b.cmp_default_heuristics(a));
+        for range in range_vec {
+            let chosen = range
+                .try_with_sample_rate(preferred_rate)
+                .unwrap_or_else(|| range.with_max_sample_rate());
+            let fmt = chosen.sample_format();
+            let cfg: StreamConfig = chosen.into();
+            push_unique_stream_candidate(&mut candidates, fmt, cfg);
+        }
+    }
+
+    if candidates.is_empty() {
+        return Err(if last_err.is_empty() {
+            "マイク入力の利用可能なオーディオ形式が見つかりませんでした。".to_string()
+        } else {
+            last_err
+        });
+    }
+
+    Ok(candidates)
+}
+
+/// VB-Cable 出力の候補設定リストを組み立てる（既定設定 → 同一レート F32 → 48kHz/2ch F32 → 対応形式一覧）
+fn collect_output_candidates(device: &Device) -> Result<Vec<(SampleFormat, StreamConfig)>, String> {
+    let mut candidates = Vec::new();
+    let mut last_err = String::new();
+
+    match device.default_output_config() {
+        Ok(def) => {
+            let fmt = def.sample_format();
+            let cfg: StreamConfig = def.into();
+            push_unique_stream_candidate(&mut candidates, fmt, cfg);
+            // WASAPI 共有モードの AUTOCONVERTPCM を活かした F32 フォールバック候補を追加
+            if fmt != SampleFormat::F32 {
+                push_unique_stream_candidate(&mut candidates, SampleFormat::F32, cfg);
+            }
+        }
+        Err(e) => {
+            last_err = format!("VB-Cable の出力設定を取得できませんでした: {}", e);
+        }
+    }
+
+    push_unique_stream_candidate(
+        &mut candidates,
+        SampleFormat::F32,
+        StreamConfig {
+            channels: AUDIO_CHANNELS as u16,
+            sample_rate: AUDIO_SAMPLE_RATE as u32,
+            buffer_size: cpal::BufferSize::Default,
+        },
+    );
+
+    if let Ok(ranges) = device.supported_output_configs() {
+        let mut range_vec: Vec<_> = ranges.collect();
+        range_vec.sort_by(|a, b| b.cmp_default_heuristics(a));
+        for range in range_vec {
+            let chosen = range
+                .try_with_sample_rate(AUDIO_SAMPLE_RATE as u32)
+                .unwrap_or_else(|| range.with_max_sample_rate());
+            let fmt = chosen.sample_format();
+            let cfg: StreamConfig = chosen.into();
+            push_unique_stream_candidate(&mut candidates, fmt, cfg);
+        }
+    }
+
+    if candidates.is_empty() {
+        return Err(if last_err.is_empty() {
+            "VB-Cable の利用可能な出力形式が見つかりませんでした。".to_string()
+        } else {
+            last_err
+        });
+    }
+
+    Ok(candidates)
 }
 
 /// 出力バッファへ 1 コールバック分のミキシング結果をフレーム単位で書き込む
@@ -463,11 +734,11 @@ fn fill_mixed_output<T, C>(
     }
 }
 
-/// VB-Cable (`CABLE Input`) 向け出力ミキサーストリームを構築する
+/// 任意のサンプル型 `T` の出力ミキサーストリームを構築するジェネリックヘルパー
 #[allow(clippy::too_many_arguments)]
-fn build_cable_output_stream<C>(
+fn build_typed_output_stream<T, C>(
     device: &Device,
-    supported: cpal::SupportedStreamConfig,
+    config: StreamConfig,
     mut mic_cons: C,
     broadcast_queue: Arc<Mutex<VecDeque<f32>>>,
     has_mic: bool,
@@ -476,10 +747,9 @@ fn build_cable_output_stream<C>(
     err_stop_tx: mpsc::Sender<()>,
 ) -> Result<cpal::Stream, String>
 where
+    T: SizedSample + FromSample<f32>,
     C: Consumer<Item = f32> + Observer + Send + 'static,
 {
-    let sample_format = supported.sample_format();
-    let config: StreamConfig = supported.into();
     let out_ch = (config.channels as usize).max(1);
     let samples_per_sec = (config.sample_rate as usize) * out_ch;
     let max_mic_buffered =
@@ -495,63 +765,166 @@ where
         let _ = err_stop_tx.send(());
     };
 
+    device
+        .build_output_stream(
+            config,
+            move |data: &mut [T], _| {
+                fill_mixed_output(
+                    data,
+                    out_ch,
+                    &mut mic_cons,
+                    &broadcast_queue,
+                    &mut ducking,
+                    max_mic_buffered,
+                    target_mic_buffered,
+                    has_mic,
+                );
+            },
+            err_fn,
+            None,
+        )
+        .map_err(|e| format!("VB-Cable 出力ストリームの作成に失敗しました: {}", e))
+}
+
+/// VB-Cable (`CABLE Input`) 向け出力ミキサーストリームを構築する（全 PCM フォーマット対応）
+#[allow(clippy::too_many_arguments)]
+fn build_cable_output_stream<C>(
+    device: &Device,
+    sample_format: SampleFormat,
+    config: StreamConfig,
+    mic_cons: C,
+    broadcast_queue: Arc<Mutex<VecDeque<f32>>>,
+    has_mic: bool,
+    running: Arc<AtomicBool>,
+    last_error: Arc<Mutex<String>>,
+    err_stop_tx: mpsc::Sender<()>,
+) -> Result<cpal::Stream, String>
+where
+    C: Consumer<Item = f32> + Observer + Send + 'static,
+{
     match sample_format {
-        SampleFormat::F32 => device.build_output_stream(
+        SampleFormat::F32 => build_typed_output_stream::<f32, _>(
+            device,
             config,
-            move |data: &mut [f32], _| {
-                fill_mixed_output(
-                    data,
-                    out_ch,
-                    &mut mic_cons,
-                    &broadcast_queue,
-                    &mut ducking,
-                    max_mic_buffered,
-                    target_mic_buffered,
-                    has_mic,
-                );
-            },
-            err_fn,
-            None,
+            mic_cons,
+            broadcast_queue,
+            has_mic,
+            running,
+            last_error,
+            err_stop_tx,
         ),
-        SampleFormat::I16 => device.build_output_stream(
+        SampleFormat::F64 => build_typed_output_stream::<f64, _>(
+            device,
             config,
-            move |data: &mut [i16], _| {
-                fill_mixed_output(
-                    data,
-                    out_ch,
-                    &mut mic_cons,
-                    &broadcast_queue,
-                    &mut ducking,
-                    max_mic_buffered,
-                    target_mic_buffered,
-                    has_mic,
-                );
-            },
-            err_fn,
-            None,
+            mic_cons,
+            broadcast_queue,
+            has_mic,
+            running,
+            last_error,
+            err_stop_tx,
         ),
-        SampleFormat::U16 => device.build_output_stream(
+        SampleFormat::I8 => build_typed_output_stream::<i8, _>(
+            device,
             config,
-            move |data: &mut [u16], _| {
-                fill_mixed_output(
-                    data,
-                    out_ch,
-                    &mut mic_cons,
-                    &broadcast_queue,
-                    &mut ducking,
-                    max_mic_buffered,
-                    target_mic_buffered,
-                    has_mic,
-                );
-            },
-            err_fn,
-            None,
+            mic_cons,
+            broadcast_queue,
+            has_mic,
+            running,
+            last_error,
+            err_stop_tx,
         ),
-        other => {
-            return Err(format!("未対応の出力フォーマットです: {:?}", other));
-        }
+        SampleFormat::U8 => build_typed_output_stream::<u8, _>(
+            device,
+            config,
+            mic_cons,
+            broadcast_queue,
+            has_mic,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::I16 => build_typed_output_stream::<i16, _>(
+            device,
+            config,
+            mic_cons,
+            broadcast_queue,
+            has_mic,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::U16 => build_typed_output_stream::<u16, _>(
+            device,
+            config,
+            mic_cons,
+            broadcast_queue,
+            has_mic,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::I24 => build_typed_output_stream::<I24, _>(
+            device,
+            config,
+            mic_cons,
+            broadcast_queue,
+            has_mic,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::U24 => build_typed_output_stream::<U24, _>(
+            device,
+            config,
+            mic_cons,
+            broadcast_queue,
+            has_mic,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::I32 => build_typed_output_stream::<i32, _>(
+            device,
+            config,
+            mic_cons,
+            broadcast_queue,
+            has_mic,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::U32 => build_typed_output_stream::<u32, _>(
+            device,
+            config,
+            mic_cons,
+            broadcast_queue,
+            has_mic,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::I64 => build_typed_output_stream::<i64, _>(
+            device,
+            config,
+            mic_cons,
+            broadcast_queue,
+            has_mic,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        SampleFormat::U64 => build_typed_output_stream::<u64, _>(
+            device,
+            config,
+            mic_cons,
+            broadcast_queue,
+            has_mic,
+            running,
+            last_error,
+            err_stop_tx,
+        ),
+        other => Err(format!("未対応の出力フォーマットです: {:?}", other)),
     }
-    .map_err(|e| format!("VB-Cable 出力ストリームの作成に失敗しました: {}", e))
 }
 
 /// 現在稼働中かどうかを返す
@@ -684,59 +1057,36 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
     stop();
     clear_pcm_queue();
 
-    let (cable_dev, cable_name) = find_vb_cable_output_device().ok_or_else(|| {
-        "VB-Cable (CABLE Input) が検出されませんでした。VB-Cable をインストール後に再検出してください。"
-            .to_string()
-    })?;
-
-    let out_supported = cable_dev
-        .default_output_config()
-        .map_err(|e| format!("VB-Cable の出力設定を取得できませんでした: {}", e))?;
-    let out_sample_rate = out_supported.sample_rate();
-    let out_channels = out_supported.channels() as usize;
-
-    // 選択された物理マイクを事前検証
-    let resolved_mic = resolve_input_device(&config.target_id)?;
-    let connected_label = match &resolved_mic {
-        Some((_, mic_name)) => format!("{} → {}", mic_name, cable_name),
-        None => format!("放送音声のみ → {}", cable_name),
-    };
     let target_id_for_thread = config.target_id.clone();
-
     let running = Arc::new(AtomicBool::new(true));
     let last_error = Arc::new(Mutex::new(String::new()));
-    let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
+    let (ready_tx, ready_rx) = mpsc::channel::<Result<StartedSessionMeta, String>>();
     let (stop_tx, stop_rx) = mpsc::channel::<()>();
 
     let thread_running = running.clone();
     let thread_error = last_error.clone();
-    let err_stop_tx_in = stop_tx.clone();
-    let err_stop_tx_out = stop_tx.clone();
+    let err_stop_tx_base = stop_tx.clone();
     let broadcast_queue = BROADCAST_F32_QUEUE.clone();
 
-    // cpal::Stream は !Send のため専用ワーカースレッド上で生成・保持し、停止合図まで維持する
+    // cpal::Stream は !Send のため専用ワーカースレッド上で1回だけデバイス解決・生成・保持する
     let worker_handle = thread::spawn(move || {
-        let Some((out_dev, _)) = find_vb_cable_output_device() else {
-            let _ = ready_tx.send(Err("VB-Cable の再オープンに失敗しました。".to_string()));
+        let Some((out_dev, cable_name)) = find_vb_cable_output_device() else {
+            let _ = ready_tx.send(Err(
+                "VB-Cable (CABLE Input) が検出されませんでした。VB-Cable をインストール後に再検出してください。"
+                    .to_string(),
+            ));
             thread_running.store(false, Ordering::SeqCst);
             return;
         };
-        let out_cfg = match out_dev.default_output_config() {
-            Ok(cfg) => cfg,
+
+        let out_candidates = match collect_output_candidates(&out_dev) {
+            Ok(list) => list,
             Err(e) => {
-                let _ = ready_tx.send(Err(format!("VB-Cable 出力設定エラー: {}", e)));
+                let _ = ready_tx.send(Err(e));
                 thread_running.store(false, Ordering::SeqCst);
                 return;
             }
         };
-
-        let out_ch = (out_cfg.channels() as usize).max(1);
-        let out_sr = out_cfg.sample_rate();
-        // 500ms 分のマイク入力リングバッファをチャンネル数（1フレーム）の倍数で確保
-        let rb_cap = align_down_to_channels(((out_sr as usize) * out_ch / 2).max(4096), out_ch)
-            .max(out_ch * 4);
-        let rb = HeapRb::<f32>::new(rb_cap);
-        let (prod, cons) = rb.split();
 
         let mic_opt = match resolve_input_device(&target_id_for_thread) {
             Ok(m) => m,
@@ -747,44 +1097,95 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
             }
         };
 
-        let has_mic = mic_opt.is_some();
-        let in_stream = if let Some((in_dev, _)) = mic_opt {
-            match build_mic_input_stream(
-                &in_dev,
-                out_ch,
-                out_sr,
-                prod,
-                thread_running.clone(),
-                thread_error.clone(),
-                err_stop_tx_in,
-            ) {
-                Ok(s) => Some(s),
-                Err(e) => {
-                    let _ = ready_tx.send(Err(e));
-                    thread_running.store(false, Ordering::SeqCst);
-                    return;
-                }
-            }
-        } else {
-            None
+        let connected_label = match &mic_opt {
+            Some((_, mic_name)) => format!("{} → {}", mic_name, cable_name),
+            None => format!("放送音声のみ → {}", cable_name),
         };
 
-        let out_stream = match build_cable_output_stream(
-            &out_dev,
-            out_cfg,
-            cons,
-            broadcast_queue,
-            has_mic,
-            thread_running.clone(),
-            thread_error.clone(),
-            err_stop_tx_out,
-        ) {
-            Ok(s) => s,
-            Err(e) => {
-                let _ = ready_tx.send(Err(e));
-                thread_running.store(false, Ordering::SeqCst);
-                return;
+        let mut started_streams: Option<(Option<cpal::Stream>, cpal::Stream, usize, u32)> = None;
+        let mut last_build_err = String::new();
+
+        for (out_fmt, out_cfg) in out_candidates {
+            let out_ch = (out_cfg.channels as usize).max(1);
+            let out_sr = out_cfg.sample_rate;
+            // 500ms 分のマイク入力リングバッファをチャンネル数（1フレーム）の倍数で確保
+            let rb_cap = align_down_to_channels(((out_sr as usize) * out_ch / 2).max(4096), out_ch)
+                .max(out_ch * 4);
+
+            let (in_stream, cons, has_mic) = if let Some((ref in_dev, _)) = mic_opt {
+                let in_candidates = match collect_input_candidates(in_dev, out_sr) {
+                    Ok(list) => list,
+                    Err(e) => {
+                        let _ = ready_tx.send(Err(e));
+                        thread_running.store(false, Ordering::SeqCst);
+                        return;
+                    }
+                };
+
+                let mut opened_in = None;
+                let mut in_err = String::new();
+                for (in_fmt, in_cfg) in in_candidates {
+                    let rb = HeapRb::<f32>::new(rb_cap);
+                    let (prod, cons) = rb.split();
+                    match build_input_stream_with_format(
+                        in_dev,
+                        in_fmt,
+                        in_cfg,
+                        out_ch,
+                        out_sr,
+                        prod,
+                        thread_running.clone(),
+                        thread_error.clone(),
+                        err_stop_tx_base.clone(),
+                    ) {
+                        Ok(stream) => {
+                            opened_in = Some((stream, cons));
+                            break;
+                        }
+                        Err(e) => {
+                            in_err = e;
+                        }
+                    }
+                }
+
+                let Some((stream, cons)) = opened_in else {
+                    let _ = ready_tx.send(Err(in_err));
+                    thread_running.store(false, Ordering::SeqCst);
+                    return;
+                };
+                (Some(stream), cons, true)
+            } else {
+                let rb = HeapRb::<f32>::new(out_ch * 4);
+                let (_prod, cons) = rb.split();
+                (None, cons, false)
+            };
+
+            match build_cable_output_stream(
+                &out_dev,
+                out_fmt,
+                out_cfg,
+                cons,
+                broadcast_queue.clone(),
+                has_mic,
+                thread_running.clone(),
+                thread_error.clone(),
+                err_stop_tx_base.clone(),
+            ) {
+                Ok(out_stream) => {
+                    started_streams = Some((in_stream, out_stream, out_ch, out_sr));
+                    break;
+                }
+                Err(e) => {
+                    drop(in_stream);
+                    last_build_err = e;
+                }
             }
+        }
+
+        let Some((in_stream, out_stream, out_ch, out_sr)) = started_streams else {
+            let _ = ready_tx.send(Err(last_build_err));
+            thread_running.store(false, Ordering::SeqCst);
+            return;
         };
 
         if let Some(ref s) = in_stream
@@ -801,7 +1202,12 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
             return;
         }
 
-        let _ = ready_tx.send(Ok(()));
+        let _ = ready_tx.send(Ok(StartedSessionMeta {
+            vb_cable_device_name: cable_name,
+            connected_target_name: connected_label,
+            out_sample_rate: out_sr,
+            out_channels: out_ch,
+        }));
 
         // 停止通知が来るまでストリームを維持する
         let _ = stop_rx.recv();
@@ -810,8 +1216,8 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
         thread_running.store(false, Ordering::SeqCst);
     });
 
-    match ready_rx.recv_timeout(Duration::from_secs(5)) {
-        Ok(Ok(())) => {}
+    let meta = match ready_rx.recv_timeout(Duration::from_secs(5)) {
+        Ok(Ok(meta)) => meta,
         Ok(Err(e)) => {
             let _ = worker_handle.join();
             return Err(e);
@@ -820,15 +1226,15 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
             let _ = stop_tx.send(());
             return Err("オーディオミキサーの初期化がタイムアウトしました。".to_string());
         }
-    }
+    };
 
     if let Ok(mut session) = SESSION.lock() {
         *session = Some(WindowsMicSession {
             running,
-            connected_target_name: connected_label,
-            vb_cable_device_name: cable_name,
-            out_sample_rate,
-            out_channels,
+            connected_target_name: meta.connected_target_name,
+            vb_cable_device_name: meta.vb_cable_device_name,
+            out_sample_rate: meta.out_sample_rate,
+            out_channels: meta.out_channels,
             last_error,
             stop_tx: Mutex::new(Some(stop_tx)),
             worker_handle: Some(worker_handle),
@@ -962,5 +1368,62 @@ mod tests {
         // L=+0.5 (>0), R=-0.5 (<0) の極性が全フレームで維持されること
         assert!(out[0] > 0.4 && out[1] < -0.4);
         assert!(out[2] > 0.4 && out[3] < -0.4);
+    }
+
+    #[test]
+    fn matches_device_id_with_or_without_wasapi_prefix() {
+        let guid = "{0.0.1.00000000}.{12345678-1234-1234-1234-1234567890ab}";
+        let with_prefix = format!("wasapi:{}", guid);
+        let name = "コンデンサマイク (Realtek Audio USB)";
+
+        assert!(matches_target_device_id(&with_prefix, name, &with_prefix));
+        assert!(matches_target_device_id(&with_prefix, name, guid));
+        assert!(matches_target_device_id(guid, name, &with_prefix));
+        assert!(matches_target_device_id(&with_prefix, name, name));
+        assert!(!matches_target_device_id(&with_prefix, name, ""));
+        assert!(!matches_target_device_id(
+            &with_prefix,
+            name,
+            "other-device"
+        ));
+    }
+
+    #[test]
+    fn converts_24bit_and_integer_pcm_samples_accurately() {
+        // I24 / U24 / i32 / u8 の f32 往復変換が破綻しないこと
+        let samples = [-0.75_f32, 0.0_f32, 0.5_f32];
+        for &src in &samples {
+            let s_i24 = I24::from_sample(src);
+            assert!((f32::from_sample(s_i24) - src).abs() < 1e-4);
+
+            let s_u24 = U24::from_sample(src);
+            assert!((f32::from_sample(s_u24) - src).abs() < 1e-4);
+
+            let s_i32 = i32::from_sample(src);
+            assert!((f32::from_sample(s_i32) - src).abs() < 1e-5);
+
+            let s_u8 = u8::from_sample(src);
+            assert!((f32::from_sample(s_u8) - src).abs() < 0.02);
+        }
+
+        // fill_mixed_output が I24 出力バッファに対しても正しく書き込めること
+        let rb = HeapRb::<f32>::new(16);
+        let (mut prod, mut cons) = rb.split();
+        push_frame_aligned(&mut prod, &[0.5, -0.25]);
+        let broadcast_q = Arc::new(Mutex::new(VecDeque::<f32>::new()));
+        let mut ducking = DuckingSmoother::new(48_000, 2);
+        let mut out_i24 = vec![I24::EQUILIBRIUM; 2];
+        fill_mixed_output(
+            &mut out_i24,
+            2,
+            &mut cons,
+            &broadcast_q,
+            &mut ducking,
+            10,
+            4,
+            true,
+        );
+        assert!((f32::from_sample(out_i24[0]) - 0.5).abs() < 0.01);
+        assert!((f32::from_sample(out_i24[1]) - (-0.25)).abs() < 0.01);
     }
 }

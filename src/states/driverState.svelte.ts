@@ -8,7 +8,7 @@ import {
   OffscreenLcdRasterizer,
 } from "../core/lcdRenderer";
 import { IS_TAURI, LcdSyncService } from "../core/lcdSync";
-import { MicInjectService } from "../core/micInject";
+import { MIC_INJECT_NO_MIC_ID, MicInjectService } from "../core/micInject";
 import { PresetService } from "../core/preset";
 import { StreamService } from "../core/stream";
 import { TimetableService } from "../core/timetable";
@@ -1811,6 +1811,21 @@ export class DriverState {
       ]);
       this.micInjectStatus = status;
       this.micInjectTargets = targets;
+      // Windows で保存済みターゲット ID が現在の物理マイク一覧に存在しない場合、自動選択へ正規化する
+      // （Linux は VRChat 起動前のノード名保持を許容するため変更しない）
+      const savedTargetId = this.micInjectSettings.targetId;
+      if (
+        status.platform === "windows" &&
+        savedTargetId !== "" &&
+        savedTargetId !== MIC_INJECT_NO_MIC_ID &&
+        !targets.some((t) => t.id === savedTargetId)
+      ) {
+        this.micInjectSettings = {
+          ...this.micInjectSettings,
+          targetId: "",
+        };
+        MicInjectService.saveSettings(this.micInjectSettings);
+      }
     } catch (err) {
       console.error("Failed to refresh mic inject info:", err);
     } finally {
