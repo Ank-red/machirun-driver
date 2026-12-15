@@ -34,7 +34,7 @@
   "packages": {
     "@ankred/toolkit-dev": ["@ankred/toolkit-dev@github:Ank-red/toolkit-dev#a312e79", { "bin": { "toolkit-dev": "./cli.ts", "ank-dev": "./cli.ts", "ank-release": "./src/release.ts", "ank-context": "./src/context.ts", "ank-release-notes": "./src/releaseNotes.ts", "ank-changelog": "./src/changelog.ts", "ank-update": "./src/update.ts" } }, "Ank-red-toolkit-dev-a312e79", "sha512-k6nE3gfVG+om97Wtn3EOt2ZQWSc4OT+jb+Gz7zaetLjpe45+KBV+i2ErU/J1aGM/Sx5NbzyW4eOXQIJHP11eUw=="],
 
-    "@ankred/toolkit-ui": ["@ankred/toolkit-ui@github:Ank-red/toolkit-ui#99618cd", { "dependencies": { "beercss": "^5.0.3" }, "peerDependencies": { "@tauri-apps/api": "^2.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["@tauri-apps/api"] }, "Ank-red-toolkit-ui-99618cd", "sha512-qSQffVcj0fOvmOs33QGDx7n+qzQ56FcmxV8q9Ry3Tfz4KpBNJKur16xgJUA6wAp7ZjoHOa3fnLQvhOHv9H2kDw=="],
+    "@ankred/toolkit-ui": ["@ankred/toolkit-ui@github:Ank-red/toolkit-ui#72ecf9a", { "dependencies": { "beercss": "^5.0.3" }, "peerDependencies": { "@tauri-apps/api": "^2.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["@tauri-apps/api"] }, "Ank-red-toolkit-ui-72ecf9a", "sha512-H+FsknG+0swhwVNe7D4yVQsV4Q81GO1AmB1140zy/od2JhYz/IlWBesnnP9VXGRVovmR3HGx85CxjQGsoBES2Q=="],
 
     "@jridgewell/gen-mapping": ["@jridgewell/gen-mapping@0.3.13", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.0", "@jridgewell/trace-mapping": "^0.3.24" } }, "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA=="],
 
