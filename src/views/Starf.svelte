@@ -4,7 +4,12 @@
   import FieldDropdown from "../components/FieldDropdown.svelte";
   import FieldFileButton from "../components/FieldFileButton.svelte";
   import { TimetableService } from "../core/timetable";
-  import type { ActionStep, BusTrip, StopSchedule } from "../core/types";
+  import type {
+    ActionStep,
+    BusTrip,
+    DirectionId,
+    StopSchedule,
+  } from "../core/types";
 
   // --- Props ---
 
@@ -16,6 +21,10 @@
     presetName = "",
     routeName = "",
     routeColor = "",
+    patternOptions = [],
+    patternSelectValue = "__AUTO__",
+    directionOptions = [],
+    selectedDirection = "outbound",
     tripOptions = [],
     selectedTripIdx = 0,
     currentTrip,
@@ -26,7 +35,12 @@
     now,
     canSkipNextStop = false,
     nextSkipStopName = "",
+    isAtTerminalComplete = false,
+    nextContinuousTripLabel = "",
+    onselectpattern,
+    onselectdirection,
     onselecttrip,
+    oncontinuenexttrip,
     onadvance,
     onretreat,
     onskipstop,
@@ -40,6 +54,10 @@
     presetName?: string;
     routeName?: string;
     routeColor?: string;
+    patternOptions?: { value: string; label: string }[];
+    patternSelectValue?: string;
+    directionOptions?: { id: DirectionId; label: string; tripCount: number }[];
+    selectedDirection?: DirectionId;
     tripOptions?: { value: number; label: string }[];
     selectedTripIdx?: number;
     currentTrip: BusTrip | null;
@@ -50,7 +68,12 @@
     now: Date;
     canSkipNextStop?: boolean;
     nextSkipStopName?: string;
+    isAtTerminalComplete?: boolean;
+    nextContinuousTripLabel?: string;
+    onselectpattern?: (patternVal: string) => void;
+    onselectdirection?: (direction: DirectionId) => void;
     onselecttrip?: (tripIdx: number) => void;
+    oncontinuenexttrip?: () => void;
     onadvance: () => void;
     onretreat: () => void;
     onskipstop?: () => void;
@@ -109,180 +132,234 @@
         {/if}
       </nav>
     </div>
-  {:else if currentTrip && currentStop}
-    {#if displayRouteLabel || tripOptions.length > 0}
-      <div class="console-meta-bar">
-        {#if displayRouteLabel}
-          <div class="route-banner">
-            <span
-              class="route-color-bar"
-              style:background-color={routeColor || "#106f10"}
-              aria-hidden="true"
-            ></span>
-            <span class="chip small border route-chip">{displayRouteLabel}</span
-            >
-          </div>
-        {/if}
-
-        {#if tripOptions.length >= 2}
-          <div class="trip-selector-wrap">
-            <FieldDropdown
-              value={selectedTripIdx}
-              ariaLabel="運行便"
-              options={tripOptions}
-              onchange={(idx) => onselecttrip?.(idx)}
-            />
-          </div>
-        {:else if tripOptions.length === 1}
-          <span class="chip small fill trip-static-chip">
-            {tripOptions[0].label}
-          </span>
-        {/if}
-      </div>
-    {/if}
-
-    <div class="stop-header-row">
-      <div class="bold fill round center-align stop-side-card stop-count-card">
-        <span class="stop-count-label">停留所</span>
-        <span class="stop-count-value"
-          >{currentStopIdx + 1} / {currentTrip.stops.length}</span
-        >
-      </div>
-      <h1 class="bold center-align stop-name-heading">
-        {currentStop.name}
-      </h1>
-      <div class="bold fill round center-align stop-side-card stop-clock-card">
-        {now.toLocaleTimeString("ja-JP", { hour12: false })}
-      </div>
-    </div>
-
-    {#if hasPresetActions}
-      <div class="step-status-row">
-        {#if currentActionIdx < 0}
-          <div class="amber-text bold standby-heading">運行準備中</div>
-        {:else if currentActionStep}
-          <span class="chip small fill step-count-chip">
-            {currentActionIdx + 1} / {actions.length}
-          </span>
-          <span class="bold step-status-text">
-            {currentActionStep.label}
-          </span>
-        {/if}
-      </div>
-    {/if}
-
-    <div class="schedule-cards-row">
-      {#if currentStop.arrival}
-        <div class="fill round center-align middle-align schedule-card">
-          <div class="schedule-card-inner">
-            <div class="bold schedule-label">予定着</div>
-            <div class="bold schedule-time">{currentStop.arrival}</div>
-          </div>
-        </div>
-      {/if}
-      {#if currentStop.departure}
-        <div class="fill round center-align middle-align schedule-card">
-          <div class="schedule-card-inner">
-            <div class="bold schedule-label">予定発</div>
-            <div class="bold schedule-time">{currentStop.departure}</div>
-          </div>
-        </div>
-      {/if}
-      <div
-        class={`fill round center-align middle-align schedule-card schedule-diff-card diff-${scheduleDiff.tone}`}
-      >
-        <div class="schedule-card-inner">
-          <div class="bold schedule-label">予定との差</div>
-          <div class="bold schedule-diff-value">{scheduleDiff.label}</div>
-        </div>
-      </div>
-    </div>
-
-    <nav class="action-nav">
-      {#if currentActionIdx < 0}
-        <button
-          type="button"
-          class="max primary advance-btn console-action-btn"
-          onclick={onadvance}
-          disabled={hasPresetActions && currentActionIdx >= actions.length - 1}
-        >
-          <i>play_arrow</i>
-          <span>運行開始</span>
-        </button>
-
-        {#if hasPresetActions && onskipstop}
-          <button
-            type="button"
-            class="border skip-stop-btn console-action-btn"
-            disabled={!canSkipNextStop}
-            onclick={onskipstop}
-            title={canSkipNextStop
-              ? `次の停留所「${nextSkipStopName}」へスキップ (Shift + →)`
-              : "スキップ可能な次の停留所はありません"}
-          >
-            <i>skip_next</i>
-            <span class="skip-btn-content">
-              <span class="skip-btn-title">スキップ</span>
-              {#if canSkipNextStop && nextSkipStopName}
-                <span class="skip-btn-sub">{nextSkipStopName}</span>
-              {/if}
-            </span>
-          </button>
-        {/if}
-      {:else}
-        <button
-          type="button"
-          class="border retreat-btn console-action-btn"
-          onclick={onretreat}
-          disabled={hasPresetActions
-            ? currentActionIdx < 0
-            : currentStopIdx === 0}
-        >
-          ◀ 前へ
-        </button>
-
-        <button
-          type="button"
-          class="max primary advance-btn console-action-btn"
-          onclick={onadvance}
-          disabled={hasPresetActions && currentActionIdx >= actions.length - 1}
-        >
-          <span class="advance-btn-label">
-            {actions[currentActionIdx + 1]?.label ?? "終点"}
-          </span>
-          <span class="advance-btn-arrow" aria-hidden="true">▶</span>
-        </button>
-
-        {#if hasPresetActions && onskipstop}
-          <button
-            type="button"
-            class="border skip-stop-btn console-action-btn"
-            disabled={!canSkipNextStop}
-            onclick={onskipstop}
-            title={canSkipNextStop
-              ? `次の停留所「${nextSkipStopName}」へスキップ (Shift + →)`
-              : "スキップ可能な次の停留所はありません"}
-          >
-            <i>skip_next</i>
-            <span class="skip-btn-content">
-              <span class="skip-btn-title">スキップ</span>
-              {#if canSkipNextStop && nextSkipStopName}
-                <span class="skip-btn-sub">{nextSkipStopName}</span>
-              {/if}
-            </span>
-          </button>
-        {/if}
-      {/if}
-    </nav>
   {:else}
-    <div class="empty-state-panel">
-      <p class="empty">本日の運行便はありません</p>
-      {#if !hasTimetable}
-        <p class="small-text">
-          時刻表が未設定です。エディタの詳細設定から CSV を追加してください。
-        </p>
+    <!-- 上部メタバー：路線・運行パターン・上下方向・運行便 -->
+    <div class="console-meta-bar">
+      {#if displayRouteLabel}
+        <div class="route-banner">
+          <span
+            class="route-color-bar"
+            style:background-color={routeColor || "#106f10"}
+            aria-hidden="true"
+          ></span>
+          <span class="chip small border route-chip">{displayRouteLabel}</span>
+        </div>
+      {/if}
+
+      {#if patternOptions.length >= 2}
+        <div class="meta-dropdown-wrap">
+          <FieldDropdown
+            value={patternSelectValue}
+            ariaLabel="運行パターン"
+            options={patternOptions}
+            onchange={(val) => onselectpattern?.(val)}
+          />
+        </div>
+      {/if}
+
+      {#if directionOptions.length > 0}
+        <div class="direction-switch" role="group" aria-label="運行方向切替">
+          {#each directionOptions as dir (dir.id)}
+            <button
+              type="button"
+              class={selectedDirection === dir.id
+                ? "primary small dir-btn"
+                : "border small dir-btn"}
+              aria-pressed={selectedDirection === dir.id}
+              onclick={() => onselectdirection?.(dir.id)}
+            >
+              <span>{dir.label}</span>
+              <span class="dir-count">{dir.tripCount}</span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+
+      {#if tripOptions.length >= 2}
+        <div class="trip-selector-wrap">
+          <FieldDropdown
+            value={selectedTripIdx}
+            ariaLabel="運行便"
+            options={tripOptions}
+            onchange={(idx) => onselecttrip?.(idx)}
+          />
+        </div>
+      {:else if tripOptions.length === 1}
+        <span class="chip small fill trip-static-chip">
+          {tripOptions[0].label}
+        </span>
       {/if}
     </div>
+
+    {#if currentTrip && currentStop}
+      <div class="stop-header-row">
+        <div
+          class="bold fill round center-align stop-side-card stop-count-card"
+        >
+          <span class="stop-count-label">停留所</span>
+          <span class="stop-count-value"
+            >{currentStopIdx + 1} / {currentTrip.stops.length}</span
+          >
+        </div>
+        <h1 class="bold center-align stop-name-heading">
+          {currentStop.name}
+        </h1>
+        <div
+          class="bold fill round center-align stop-side-card stop-clock-card"
+        >
+          {now.toLocaleTimeString("ja-JP", { hour12: false })}
+        </div>
+      </div>
+
+      {#if hasPresetActions}
+        <div class="step-status-row">
+          {#if currentActionIdx < 0}
+            <div class="amber-text bold standby-heading">運行準備中</div>
+          {:else if currentActionStep}
+            <span class="chip small fill step-count-chip">
+              {currentActionIdx + 1} / {actions.length}
+            </span>
+            <span class="bold step-status-text">
+              {currentActionStep.label}
+            </span>
+          {/if}
+        </div>
+      {/if}
+
+      <div class="schedule-cards-row">
+        {#if currentStop.arrival}
+          <div class="fill round center-align middle-align schedule-card">
+            <div class="schedule-card-inner">
+              <div class="bold schedule-label">予定着</div>
+              <div class="bold schedule-time">{currentStop.arrival}</div>
+            </div>
+          </div>
+        {/if}
+        {#if currentStop.departure}
+          <div class="fill round center-align middle-align schedule-card">
+            <div class="schedule-card-inner">
+              <div class="bold schedule-label">予定発</div>
+              <div class="bold schedule-time">{currentStop.departure}</div>
+            </div>
+          </div>
+        {/if}
+        <div
+          class={`fill round center-align middle-align schedule-card schedule-diff-card diff-${scheduleDiff.tone}`}
+        >
+          <div class="schedule-card-inner">
+            <div class="bold schedule-label">予定との差</div>
+            <div class="bold schedule-diff-value">{scheduleDiff.label}</div>
+          </div>
+        </div>
+      </div>
+
+      <nav class="action-nav">
+        {#if currentActionIdx < 0}
+          <button
+            type="button"
+            class="max primary advance-btn console-action-btn"
+            onclick={onadvance}
+            disabled={hasPresetActions &&
+              currentActionIdx >= actions.length - 1}
+          >
+            <i>play_arrow</i>
+            <span>運行開始</span>
+          </button>
+
+          {#if hasPresetActions && onskipstop}
+            <button
+              type="button"
+              class="border skip-stop-btn console-action-btn"
+              disabled={!canSkipNextStop}
+              onclick={onskipstop}
+              title={canSkipNextStop
+                ? `次の停留所「${nextSkipStopName}」へスキップ (Shift + →)`
+                : "スキップ可能な次の停留所はありません"}
+            >
+              <i>skip_next</i>
+              <span class="skip-btn-content">
+                <span class="skip-btn-title">スキップ</span>
+                {#if canSkipNextStop && nextSkipStopName}
+                  <span class="skip-btn-sub">{nextSkipStopName}</span>
+                {/if}
+              </span>
+            </button>
+          {/if}
+        {:else}
+          <button
+            type="button"
+            class="border retreat-btn console-action-btn"
+            onclick={onretreat}
+            disabled={hasPresetActions
+              ? currentActionIdx < 0
+              : currentStopIdx === 0}
+          >
+            ◀ 前へ
+          </button>
+
+          {#if isAtTerminalComplete && nextContinuousTripLabel && oncontinuenexttrip}
+            <button
+              type="button"
+              class="max primary advance-btn next-trip-btn console-action-btn"
+              onclick={oncontinuenexttrip}
+            >
+              <i>autorenew</i>
+              <span class="next-trip-content">
+                <span class="next-trip-title">次便へ継続</span>
+                <span class="next-trip-sub">{nextContinuousTripLabel}</span>
+              </span>
+            </button>
+          {:else}
+            <button
+              type="button"
+              class="max primary advance-btn console-action-btn"
+              onclick={onadvance}
+              disabled={hasPresetActions &&
+                currentActionIdx >= actions.length - 1}
+            >
+              <span class="advance-btn-label">
+                {actions[currentActionIdx + 1]?.label ?? "終点"}
+              </span>
+              <span class="advance-btn-arrow" aria-hidden="true">▶</span>
+            </button>
+          {/if}
+
+          {#if hasPresetActions && onskipstop}
+            <button
+              type="button"
+              class="border skip-stop-btn console-action-btn"
+              disabled={!canSkipNextStop}
+              onclick={onskipstop}
+              title={canSkipNextStop
+                ? `次の停留所「${nextSkipStopName}」へスキップ (Shift + →)`
+                : "スキップ可能な次の停留所はありません"}
+            >
+              <i>skip_next</i>
+              <span class="skip-btn-content">
+                <span class="skip-btn-title">スキップ</span>
+                {#if canSkipNextStop && nextSkipStopName}
+                  <span class="skip-btn-sub">{nextSkipStopName}</span>
+                {/if}
+              </span>
+            </button>
+          {/if}
+        {/if}
+      </nav>
+    {:else}
+      <div class="empty-state-panel">
+        <p class="empty">選択中の運行パターン・方向の運行便はありません</p>
+        {#if !hasTimetable}
+          <p class="small-text">
+            時刻表が未設定です。エディタの「運行・ダイヤ」ワークスペースから
+            .oud / .oud2 / OptDia CSV を取り込んでください。
+          </p>
+        {:else}
+          <p class="small-text">
+            上部の運行パターンまたは方向を切り替えて便を選択してください。
+          </p>
+        {/if}
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -326,7 +403,7 @@
     align-items: center;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.6rem;
+    gap: 0.55rem;
     justify-content: center;
   }
 
@@ -362,6 +439,23 @@
     color: #f59e0b;
   }
 
+  .dir-btn {
+    gap: 0.35rem;
+    margin: 0;
+    padding-inline: 0.7rem;
+  }
+
+  .dir-count {
+    font-size: 0.78rem;
+    opacity: 0.78;
+  }
+
+  .direction-switch {
+    align-items: center;
+    display: inline-flex;
+    gap: 0.25rem;
+  }
+
   .driver-console-card {
     box-sizing: border-box;
     display: flex;
@@ -381,6 +475,34 @@
     flex-direction: column;
     justify-content: center;
     padding: clamp(1.5rem, 4vmin, 3rem);
+  }
+
+  .meta-dropdown-wrap {
+    max-inline-size: min(92vw, 15rem);
+    min-width: 0;
+  }
+
+  .next-trip-content {
+    align-items: flex-start;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .next-trip-sub {
+    font-size: clamp(0.82rem, 1.5vmin, 1.15rem);
+    font-weight: 500;
+    max-inline-size: 100%;
+    opacity: 0.92;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .next-trip-title {
+    white-space: nowrap;
   }
 
   .retreat-btn {
