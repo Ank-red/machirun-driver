@@ -1710,8 +1710,8 @@ export class PresetService {
           const prependAudioId =
             ph.id === "announce" &&
             effectiveChimeId !== undefined &&
-            resolvedAudioId !== "__NONE__" &&
-            (!isFirst || Boolean(resolvedAudioId) || ov?.enabled === true)
+            Boolean(resolvedAudioId) &&
+            resolvedAudioId !== "__NONE__"
               ? effectiveChimeId
               : undefined;
 
@@ -2324,23 +2324,8 @@ export class PresetService {
     direction?: DirectionId,
     prependAudioId?: string,
   ): { urls: string[]; fileNames: string[] } {
-    const allUrls: string[] = [];
-    const allFileNames: string[] = [];
-
-    if (
-      directAudioId !== "__NONE__" &&
-      prependAudioId &&
-      prependAudioId !== "__NONE__"
-    ) {
-      const prependSeq = PresetService.resolveAudioSequence(
-        preset,
-        audioUrls,
-        prependAudioId,
-        direction,
-      );
-      allUrls.push(...prependSeq.urls);
-      allFileNames.push(...prependSeq.fileNames);
-    }
+    const bodyUrls: string[] = [];
+    const bodyFileNames: string[] = [];
 
     for (const slotKey of playAudioSlots ?? []) {
       const slot = preset.audioSlots?.[slotKey];
@@ -2353,8 +2338,8 @@ export class PresetService {
         targetId,
         direction,
       );
-      allUrls.push(...seq.urls);
-      allFileNames.push(...seq.fileNames);
+      bodyUrls.push(...seq.urls);
+      bodyFileNames.push(...seq.fileNames);
     }
 
     if (directAudioId && directAudioId !== "__NONE__") {
@@ -2364,13 +2349,42 @@ export class PresetService {
         directAudioId,
         direction,
       );
-      allUrls.push(...seq.urls);
-      allFileNames.push(...seq.fileNames);
+      bodyUrls.push(...seq.urls);
+      bodyFileNames.push(...seq.fileNames);
+    }
+
+    const hasBodyAudio = bodyUrls.length > 0 || bodyFileNames.length > 0;
+    if (
+      hasBodyAudio &&
+      directAudioId !== "__NONE__" &&
+      prependAudioId &&
+      prependAudioId !== "__NONE__"
+    ) {
+      const prependSeq = PresetService.resolveAudioSequence(
+        preset,
+        audioUrls,
+        prependAudioId,
+        direction,
+      );
+      // 既に案内本体（連続再生グループ等）の先頭が同一チャイムファイルである場合は二重再生を防止する
+      const isDuplicateSingleChime =
+        prependSeq.fileNames.length === 1 &&
+        bodyFileNames.length > 0 &&
+        bodyFileNames[0] === prependSeq.fileNames[0];
+      if (
+        !isDuplicateSingleChime &&
+        (prependSeq.urls.length > 0 || prependSeq.fileNames.length > 0)
+      ) {
+        return {
+          urls: [...prependSeq.urls, ...bodyUrls],
+          fileNames: [...prependSeq.fileNames, ...bodyFileNames],
+        };
+      }
     }
 
     return {
-      urls: allUrls,
-      fileNames: allFileNames,
+      urls: bodyUrls,
+      fileNames: bodyFileNames,
     };
   }
 

@@ -685,16 +685,39 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
           { audioId: "aud_chime_in", direction: "inbound" },
         ],
       },
+      "2": {
+        name: "上り専用案内G",
+        audioIds: ["aud_s1"],
+        items: [{ audioId: "aud_s1", direction: "inbound" }],
+      },
+      "3": {
+        name: "チャイム内蔵案内G",
+        audioIds: ["aud_chime", "aud_s1"],
+        items: [
+          { audioId: "aud_chime", direction: "both" },
+          { audioId: "aud_s1", direction: "both" },
+        ],
+      },
     };
     preset.commonAudio.arriveOpenAudioId = "aud_open";
     preset.commonAudio.chimeAudioId = "aud_chime";
     preset.directions.outbound.stops = [
       { id: "o0", name: "始発駅" },
       { id: "o1", name: "途中1", announceAudioId: "aud_s1" },
-      { id: "o2", name: "途中2" }, // 案内音声未設定 → チャイム単体
+      { id: "o2", name: "途中2" }, // 案内音声未設定 → チャイム空振りなし
       { id: "o3", name: "途中3", announceAudioId: "__NONE__" }, // 明示的無音 → チャイム抑止
       {
         id: "o4",
+        name: "途中4",
+        announceAudioId: "group:2", // 下りでは本体音声が空 → チャイム空振りなし
+      },
+      {
+        id: "o5",
+        name: "途中5",
+        announceAudioId: "group:3", // 先頭に同一チャイム内蔵 → 二重チャイム防止
+      },
+      {
+        id: "o6",
         name: "終点駅",
         announceAudioId: "aud_s3",
         override: { phases: { announce: { audioTargetId: "__NONE__" } } }, // 子階層無音 → チャイム抑止
@@ -719,22 +742,27 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
         step.prependAudioId,
       ).fileNames;
 
-    // 1. doorOperationEnabled = true: 開け/閉めには前置されず、案内のみ前置される
+    // 1. doorOperationEnabled = true: 開け/閉めには前置されず、案内本体がある停留所のみ前置される
     const actionsOn = PresetService.buildEffectiveActions(preset, "outbound");
     const open0 = actionsOn.find((a) => a.label === "始発駅（開け）")!;
     const ann1 = actionsOn.find((a) => a.label === "途中1（案内）")!;
     const ann2 = actionsOn.find((a) => a.label === "途中2（案内）")!;
     const ann3 = actionsOn.find((a) => a.label === "途中3（案内）")!;
-    const ann4 = actionsOn.find((a) => a.label === "終点駅（案内）")!;
+    const ann4 = actionsOn.find((a) => a.label === "途中4（案内）")!;
+    const ann5 = actionsOn.find((a) => a.label === "途中5（案内）")!;
+    const ann6 = actionsOn.find((a) => a.label === "終点駅（案内）")!;
 
     expect(open0.prependAudioId).toBeUndefined();
     expect(resolveStep(open0, "outbound")).toEqual(["open.opus"]);
     expect(resolveStep(ann1, "outbound")).toEqual(["chime.opus", "s1.opus"]);
-    expect(resolveStep(ann2, "outbound")).toEqual(["chime.opus"]);
+    expect(ann2.prependAudioId).toBeUndefined();
+    expect(resolveStep(ann2, "outbound")).toEqual([]);
     expect(ann3.prependAudioId).toBeUndefined();
     expect(resolveStep(ann3, "outbound")).toEqual([]);
-    expect(ann4.prependAudioId).toBeUndefined();
     expect(resolveStep(ann4, "outbound")).toEqual([]);
+    expect(resolveStep(ann5, "outbound")).toEqual(["chime.opus", "s1.opus"]);
+    expect(ann6.prependAudioId).toBeUndefined();
+    expect(resolveStep(ann6, "outbound")).toEqual([]);
 
     // 2. doorOperationEnabled = false: 始発未設定では空振りチャイムなし、始発音声設定時は前置される
     preset.doorOperationEnabled = false;
