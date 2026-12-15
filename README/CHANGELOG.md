@@ -466,4 +466,3 @@
 - Tauriを導入しデスクトップアプリ化 ([`77a2940`](https://github.com/Ank-red/machirun-driver/commit/77a2940))
 - 余分なアセットの削除 ([`7389474`](https://github.com/Ank-red/machirun-driver/commit/7389474))
 - 鋸倉経由を実装 ([`123ab11`](https://github.com/Ank-red/machirun-driver/commit/123ab11))
-- 三段階式のバス停送りの実装とショートカットキー機能の実装 ([`ae55e6e`](https://github.com/Ank-red/machirun-driver/commit/ae55e6e))
