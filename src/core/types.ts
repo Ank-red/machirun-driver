@@ -282,7 +282,7 @@ export interface DirectionalCommonAudioOverride {
   arriveOpenAudioId?: string;
   /** 標準の発車・閉扉音（audioId または "group:<番号>" / "__NONE__"） */
   departCloseAudioId?: string;
-  /** 共通チャイム音（任意） */
+  /** 停留所案内の前に自動挿入する共通チャイム音（audioId または "group:<番号>" / "__NONE__"） */
   chimeAudioId?: string;
   /** 案内フェーズの既定 LCD グループ番号 */
   defaultAnnounceLcdGroupNo?: number;
@@ -318,6 +318,8 @@ export interface ActionStep {
   setLayers?: Record<string, LayerOperationValue>;
   /** このステップで鳴らす音声スロットキー配列（旧互換） */
   playAudioSlots?: string[];
+  /** このステップの先頭で前置再生する音声ID / "group:<番号>"（共通チャイム用） */
+  prependAudioId?: string;
   /** 単体音声ID / "group:<番号>" / "__NONE__" */
   playAudioId?: string;
   /** 切り替える LcdGroup の番号 */

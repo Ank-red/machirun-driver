@@ -70,6 +70,7 @@ export class AudioPlayerService {
     playAudioSlots?: string[],
     directAudioId?: string,
     direction?: DirectionId,
+    prependAudioId?: string,
   ): string[] {
     this.stop();
     const { urls, fileNames } = PresetService.resolveStepAudios(
@@ -79,6 +80,7 @@ export class AudioPlayerService {
       playAudioSlots,
       directAudioId,
       direction,
+      prependAudioId,
     );
     this.playUrls(urls);
     return fileNames;

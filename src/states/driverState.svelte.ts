@@ -1426,7 +1426,11 @@ export class DriverState {
   /**
    * ステップや割り込みの音声を解決してモニター再生および Rust 放送出力へ同期する
    */
-  playStepAudio(playAudioSlots?: string[], directAudioId?: string): void {
+  playStepAudio(
+    playAudioSlots?: string[],
+    directAudioId?: string,
+    prependAudioId?: string,
+  ): void {
     const { urls, fileNames } = PresetService.resolveStepAudios(
       this.preset,
       this.audioUrls,
@@ -1434,6 +1438,7 @@ export class DriverState {
       playAudioSlots,
       directAudioId,
       this.selectedDirection,
+      prependAudioId,
     );
 
     if (fileNames.length > 0 || urls.length > 0) {
@@ -1511,7 +1516,11 @@ export class DriverState {
     this.activeLayerIndices = resolved.layerIndices;
 
     if (shouldPlayAudio) {
-      this.playStepAudio(step?.playAudioSlots, step?.playAudioId);
+      this.playStepAudio(
+        step?.playAudioSlots,
+        step?.playAudioId,
+        step?.prependAudioId,
+      );
     } else {
       this.stopBroadcastAudio();
     }

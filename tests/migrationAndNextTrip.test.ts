@@ -656,4 +656,147 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
       preset.commonAudio.byDirection?.inbound?.arriveOpenAudioId,
     ).toBeUndefined();
   });
+
+  test("commonAudio.chimeAudioId が停留所案内ステップの先頭に自動挿入され、無音指定・始発開閉オフ・方向別上書きと整合する", () => {
+    const preset = PresetService.createDefault();
+    preset.doorOperationEnabled = true;
+    preset.audios = {
+      aud_chime: { fileName: "chime.opus", originalName: "chime.wav" },
+      aud_chime_in: { fileName: "chime_in.opus", originalName: "chime_in.wav" },
+      aud_open: { fileName: "open.opus", originalName: "open.wav" },
+      aud_s0: { fileName: "s0.opus", originalName: "s0.wav" },
+      aud_s1: { fileName: "s1.opus", originalName: "s1.wav" },
+      aud_s3: { fileName: "s3.opus", originalName: "s3.wav" },
+    };
+    const audioUrls: Record<string, string> = {
+      aud_chime: "blob:chime",
+      aud_chime_in: "blob:chime_in",
+      aud_open: "blob:open",
+      aud_s0: "blob:s0",
+      aud_s1: "blob:s1",
+      aud_s3: "blob:s3",
+    };
+    preset.audioGroups = {
+      "1": {
+        name: "方向別チャイムG",
+        audioIds: ["aud_chime", "aud_chime_in"],
+        items: [
+          { audioId: "aud_chime", direction: "outbound" },
+          { audioId: "aud_chime_in", direction: "inbound" },
+        ],
+      },
+    };
+    preset.commonAudio.arriveOpenAudioId = "aud_open";
+    preset.commonAudio.chimeAudioId = "aud_chime";
+    preset.directions.outbound.stops = [
+      { id: "o0", name: "始発駅" },
+      { id: "o1", name: "途中1", announceAudioId: "aud_s1" },
+      { id: "o2", name: "途中2" }, // 案内音声未設定 → チャイム単体
+      { id: "o3", name: "途中3", announceAudioId: "__NONE__" }, // 明示的無音 → チャイム抑止
+      {
+        id: "o4",
+        name: "終点駅",
+        announceAudioId: "aud_s3",
+        override: { phases: { announce: { audioTargetId: "__NONE__" } } }, // 子階層無音 → チャイム抑止
+      },
+    ];
+    preset.directions.inbound.stops = [
+      { id: "i0", name: "終点駅" },
+      { id: "i1", name: "始発駅", announceAudioId: "aud_s1" },
+    ];
+
+    const resolveStep = (
+      step: ReturnType<typeof PresetService.buildEffectiveActions>[number],
+      dir: "outbound" | "inbound",
+    ) =>
+      PresetService.resolveStepAudios(
+        preset,
+        audioUrls,
+        step.masterStopIndex ?? 0,
+        step.playAudioSlots,
+        step.playAudioId,
+        dir,
+        step.prependAudioId,
+      ).fileNames;
+
+    // 1. doorOperationEnabled = true: 開け/閉めには前置されず、案内のみ前置される
+    const actionsOn = PresetService.buildEffectiveActions(preset, "outbound");
+    const open0 = actionsOn.find((a) => a.label === "始発駅（開け）")!;
+    const ann1 = actionsOn.find((a) => a.label === "途中1（案内）")!;
+    const ann2 = actionsOn.find((a) => a.label === "途中2（案内）")!;
+    const ann3 = actionsOn.find((a) => a.label === "途中3（案内）")!;
+    const ann4 = actionsOn.find((a) => a.label === "終点駅（案内）")!;
+
+    expect(open0.prependAudioId).toBeUndefined();
+    expect(resolveStep(open0, "outbound")).toEqual(["open.opus"]);
+    expect(resolveStep(ann1, "outbound")).toEqual(["chime.opus", "s1.opus"]);
+    expect(resolveStep(ann2, "outbound")).toEqual(["chime.opus"]);
+    expect(ann3.prependAudioId).toBeUndefined();
+    expect(resolveStep(ann3, "outbound")).toEqual([]);
+    expect(ann4.prependAudioId).toBeUndefined();
+    expect(resolveStep(ann4, "outbound")).toEqual([]);
+
+    // 2. doorOperationEnabled = false: 始発未設定では空振りチャイムなし、始発音声設定時は前置される
+    preset.doorOperationEnabled = false;
+    const actionsOffNoStartAudio = PresetService.buildEffectiveActions(
+      preset,
+      "outbound",
+    );
+    expect(resolveStep(actionsOffNoStartAudio[0], "outbound")).toEqual([]);
+    expect(resolveStep(actionsOffNoStartAudio[1], "outbound")).toEqual([
+      "chime.opus",
+      "s1.opus",
+    ]);
+
+    preset.directions.outbound.stops[0].announceAudioId = "aud_s0";
+    const actionsOffWithStartAudio = PresetService.buildEffectiveActions(
+      preset,
+      "outbound",
+    );
+    expect(resolveStep(actionsOffWithStartAudio[0], "outbound")).toEqual([
+      "chime.opus",
+      "s0.opus",
+    ]);
+
+    // 3. commonAudio.byDirection による方向別チャイム（別チャイム / 片方向 __NONE__ / 方向別グループ）
+    preset.doorOperationEnabled = true;
+    preset.commonAudio.byDirection = {
+      inbound: { chimeAudioId: "__NONE__" },
+    };
+    const inMuted = PresetService.buildEffectiveActions(preset, "inbound").find(
+      (a) => a.label === "始発駅（案内）",
+    )!;
+    expect(resolveStep(inMuted, "inbound")).toEqual(["s1.opus"]);
+
+    preset.commonAudio.byDirection = {
+      inbound: { chimeAudioId: "aud_chime_in" },
+    };
+    const inCustom = PresetService.buildEffectiveActions(
+      preset,
+      "inbound",
+    ).find((a) => a.label === "始発駅（案内）")!;
+    expect(resolveStep(inCustom, "inbound")).toEqual([
+      "chime_in.opus",
+      "s1.opus",
+    ]);
+
+    // 方向別音声グループを共通チャイムに指定した場合
+    preset.commonAudio.byDirection = undefined;
+    preset.commonAudio.chimeAudioId = "group:1";
+    const outGroup = PresetService.buildEffectiveActions(
+      preset,
+      "outbound",
+    ).find((a) => a.label === "途中1（案内）")!;
+    const inGroup = PresetService.buildEffectiveActions(preset, "inbound").find(
+      (a) => a.label === "始発駅（案内）",
+    )!;
+    expect(resolveStep(outGroup, "outbound")).toEqual([
+      "chime.opus",
+      "s1.opus",
+    ]);
+    expect(resolveStep(inGroup, "inbound")).toEqual([
+      "chime_in.opus",
+      "s1.opus",
+    ]);
+  });
 });

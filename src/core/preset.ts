@@ -1611,6 +1611,11 @@ export class PresetService {
       preset,
       direction,
     );
+    const effectiveChimeId =
+      effectiveCommon.chimeAudioId &&
+      effectiveCommon.chimeAudioId !== "__NONE__"
+        ? effectiveCommon.chimeAudioId
+        : undefined;
     const doorEnabled = preset.doorOperationEnabled;
     const standardPhases: {
       id: StandardPhaseId;
@@ -1702,6 +1707,13 @@ export class PresetService {
           }
 
           const resolvedLcdGroupNo = ov?.lcdGroupNo ?? ph.defaultLcdGroupNo;
+          const prependAudioId =
+            ph.id === "announce" &&
+            effectiveChimeId !== undefined &&
+            resolvedAudioId !== "__NONE__" &&
+            (!isFirst || Boolean(resolvedAudioId) || ov?.enabled === true)
+              ? effectiveChimeId
+              : undefined;
 
           result.push({
             stepNo: result.length + 1,
@@ -1712,6 +1724,7 @@ export class PresetService {
             masterStopIndex: isFirstPhaseOfStop ? masterIdx : undefined,
             setLcdGroupNo: resolvedLcdGroupNo,
             setLayers: isFirstPhaseOfStop ? setLayers : undefined,
+            ...(prependAudioId ? { prependAudioId } : {}),
             playAudioId: resolvedAudioId,
             playAudioSlots: [],
           });
@@ -2309,9 +2322,25 @@ export class PresetService {
     playAudioSlots?: string[],
     directAudioId?: string,
     direction?: DirectionId,
+    prependAudioId?: string,
   ): { urls: string[]; fileNames: string[] } {
     const allUrls: string[] = [];
     const allFileNames: string[] = [];
+
+    if (
+      directAudioId !== "__NONE__" &&
+      prependAudioId &&
+      prependAudioId !== "__NONE__"
+    ) {
+      const prependSeq = PresetService.resolveAudioSequence(
+        preset,
+        audioUrls,
+        prependAudioId,
+        direction,
+      );
+      allUrls.push(...prependSeq.urls);
+      allFileNames.push(...prependSeq.fileNames);
+    }
 
     for (const slotKey of playAudioSlots ?? []) {
       const slot = preset.audioSlots?.[slotKey];

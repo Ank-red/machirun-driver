@@ -439,6 +439,7 @@ export class EditorState {
       step.playAudioSlots,
       step.playAudioId,
       this.previewDirection,
+      step.prependAudioId,
     );
   }
 
