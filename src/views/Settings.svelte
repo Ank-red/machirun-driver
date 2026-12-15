@@ -196,8 +196,10 @@
               type="text"
               aria-label="既定テーマカラーHEX"
               value={themeHexInput}
-              onchange={(e) =>
-                settingsState.setDefaultThemeColor(e.currentTarget.value)}
+              onchange={(e) => {
+                settingsState.setDefaultThemeColor(e.currentTarget.value);
+                e.currentTarget.value = settingsState.defaultThemeColor;
+              }}
             />
           </div>
           <button
@@ -446,7 +448,17 @@
     flex-shrink: 0;
     margin: 0;
     overflow: hidden;
+    padding: 0;
     position: relative;
+  }
+
+  .color-swatch input[type="color"] {
+    cursor: pointer;
+    height: 100%;
+    inset: 0;
+    opacity: 0;
+    position: absolute;
+    width: 100%;
   }
 
   .compact-row {
