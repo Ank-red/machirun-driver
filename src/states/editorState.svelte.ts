@@ -314,7 +314,7 @@ export class EditorState {
     );
 
     this.imageOptions = $derived([
-      { value: "", label: "（未設定）" },
+      { value: "", label: "未設定" },
       ...this.sortedImageAssets.map(([id, asset]) => ({
         value: id,
         label: asset.originalName,
@@ -322,7 +322,7 @@ export class EditorState {
     ]);
 
     this.layerSlotOptions = $derived([
-      { value: "", label: "（スロット未選択）" },
+      { value: "", label: "未選択" },
       ...Object.entries(this.deps.getPreset().layerSlots).map(
         ([key, slot]) => ({
           value: key,
@@ -332,7 +332,7 @@ export class EditorState {
     ]);
 
     this.singleAudioOptions = $derived([
-      { value: "", label: "（音声を選択）" },
+      { value: "", label: "音声を選択" },
       ...this.sortedAudioAssets.map(([id, asset]) => ({
         value: id,
         label: asset.originalName,
@@ -340,11 +340,11 @@ export class EditorState {
     ]);
 
     this.audioTargetOptions = $derived([
-      { value: "", label: "（既定 / なし）" },
-      { value: "__NONE__", label: "（無音化）" },
+      { value: "", label: "標準（なし）" },
+      { value: "__NONE__", label: "無音" },
       ...this.sortedAudioGroups.map(([no, grp]) => ({
         value: `group:${no}`,
-        label: `[グループ #${no}] ${grp.name}`,
+        label: `[#${no}] ${grp.name}`,
       })),
       ...this.sortedAudioAssets.map(([id, asset]) => ({
         value: id,
@@ -353,7 +353,7 @@ export class EditorState {
     ]);
 
     this.lcdGroupOptions = $derived([
-      { value: "", label: "（既定 / 変更なし）" },
+      { value: "", label: "変更なし" },
       ...this.sortedLcdGroups.map(([no, grp]) => ({
         value: no,
         label: `#${no} ${grp.name}`,

@@ -48,7 +48,7 @@
 
   const workspaces: { id: EditorWorkspaceTab; label: string; icon: string }[] =
     [
-      { id: "route", label: "運行・ダイヤ", icon: "alt_route" },
+      { id: "route", label: "運行", icon: "alt_route" },
       { id: "lcd", label: "LCD", icon: "tv" },
       { id: "audio", label: "音声", icon: "library_music" },
     ];
@@ -82,8 +82,8 @@
           role="tab"
           aria-selected={editor.activeWorkspace === ws.id}
           class={editor.activeWorkspace === ws.id
-            ? "primary small ws-tab-btn"
-            : "border small ws-tab-btn"}
+            ? "primary ws-tab-btn"
+            : "border ws-tab-btn"}
           onclick={() => (editor.activeWorkspace = ws.id)}
         >
           <i>{ws.icon}</i>
@@ -162,7 +162,8 @@
   }
 
   .ws-tab-btn {
+    font-size: 0.95rem;
     margin: 0;
-    padding-inline: 0.85rem;
+    padding-inline: 1rem;
   }
 </style>

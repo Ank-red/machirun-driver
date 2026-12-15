@@ -7,6 +7,7 @@ import type {
   CommonAudioConfig,
   DirectionConfig,
   DirectionId,
+  DriverControlState,
   LayerOperationValue,
   LayerSlot,
   LcdElement,
@@ -1535,7 +1536,7 @@ export class PresetService {
       ? [
           {
             id: "announce",
-            label: "次停留所案内",
+            label: "案内",
             first: false,
             middle: true,
             last: true,
@@ -1544,7 +1545,7 @@ export class PresetService {
           },
           {
             id: "arrive_open",
-            label: "到着・開扉",
+            label: "開け",
             first: true,
             middle: true,
             last: true,
@@ -1553,7 +1554,7 @@ export class PresetService {
           },
           {
             id: "depart_close",
-            label: "発車・閉扉",
+            label: "閉め",
             first: true,
             middle: true,
             last: false,
@@ -1616,7 +1617,7 @@ export class PresetService {
 
           result.push({
             stepNo: result.length + 1,
-            label: `${stopName} - ${ph.label}`,
+            label: `${stopName}（${ph.label}）`,
             phaseId: ph.id,
             stopId: masterStop?.id,
             setStopIndex: isFirstPhaseOfStop ? tripStopIdx : undefined,
@@ -1885,6 +1886,209 @@ export class PresetService {
     }
 
     return null;
+  }
+
+  /**
+   * 車載器および VR オーバーレイ向けの操作ボタン状態（ドア開け・閉めの排他制御と次停留所進行先）を算出する
+   */
+  static resolveDriverControlState(params: {
+    preset: RoutePreset;
+    effectiveActions: ActionStep[];
+    tripStops: StopSchedule[];
+    currentActionIdx: number;
+    currentStopIdx: number;
+    nextContinuousTripShortLabel: string;
+  }): DriverControlState {
+    const {
+      preset,
+      effectiveActions,
+      tripStops,
+      currentActionIdx,
+      currentStopIdx,
+      nextContinuousTripShortLabel,
+    } = params;
+    const doorOperationEnabled = Boolean(preset.doorOperationEnabled);
+
+    if (effectiveActions.length === 0 || tripStops.length === 0) {
+      return {
+        doorOperationEnabled,
+        isDoorOpen: false,
+        openActionIdx: -1,
+        closeActionIdx: -1,
+        canDoorOpen: false,
+        canDoorClose: false,
+        nextActionKind: "none",
+        nextTargetIdx: -1,
+        nextButtonLabel: "次",
+        canPrimaryNext: false,
+        statusBadgeLabel: "",
+      };
+    }
+
+    const maxStopIdx = Math.max(0, tripStops.length - 1);
+    const actionStopIndices: number[] = [];
+    let runningStopIdx = 0;
+    for (let i = 0; i < effectiveActions.length; i++) {
+      const step = effectiveActions[i];
+      if (step?.insertAfterStopIdx === -1) {
+        actionStopIndices.push(-1);
+        continue;
+      }
+      if (step?.setStopIndex !== undefined) {
+        runningStopIdx =
+          step.setStopIndex === "+1"
+            ? Math.min(maxStopIdx, runningStopIdx + 1)
+            : Math.min(maxStopIdx, step.setStopIndex);
+      }
+      actionStopIndices.push(runningStopIdx);
+    }
+
+    const currentStep =
+      currentActionIdx >= 0 ? effectiveActions[currentActionIdx] : undefined;
+
+    if (doorOperationEnabled) {
+      let openActionIdx = -1;
+      let closeActionIdx = -1;
+      for (let i = 0; i < effectiveActions.length; i++) {
+        if (actionStopIndices[i] !== currentStopIdx) continue;
+        const ph = effectiveActions[i]?.phaseId;
+        if (ph === "arrive_open" && openActionIdx < 0) openActionIdx = i;
+        if (ph === "depart_close" && closeActionIdx < 0) closeActionIdx = i;
+      }
+
+      const isDoorOpen =
+        currentActionIdx >= 0 &&
+        actionStopIndices[currentActionIdx] === currentStopIdx &&
+        openActionIdx >= 0 &&
+        currentActionIdx >= openActionIdx &&
+        (closeActionIdx < 0 || currentActionIdx < closeActionIdx);
+
+      const canDoorOpen = openActionIdx >= 0 && !isDoorOpen;
+      const canDoorClose =
+        openActionIdx >= 0
+          ? closeActionIdx >= 0 && isDoorOpen
+          : closeActionIdx >= 0 && currentActionIdx !== closeActionIdx;
+
+      let nextActionKind: "step" | "next_trip" | "none" = "none";
+      let nextTargetIdx = -1;
+      let nextButtonLabel = "終点";
+
+      // 現在位置の直後で次停留所へ移る前に未実行の例外差し込みステップがあれば優先実行する
+      let pendingExceptionIdx = -1;
+      for (let i = currentActionIdx + 1; i < effectiveActions.length; i++) {
+        if (actionStopIndices[i] > currentStopIdx) break;
+        if (!effectiveActions[i]?.phaseId) {
+          pendingExceptionIdx = i;
+          break;
+        }
+      }
+
+      if (pendingExceptionIdx >= 0) {
+        nextActionKind = "step";
+        nextTargetIdx = pendingExceptionIdx;
+        nextButtonLabel =
+          effectiveActions[pendingExceptionIdx]?.label?.trim() || "次";
+      } else {
+        const nextStopIdx = PresetService.findNextStopIndex(
+          preset,
+          effectiveActions,
+          currentActionIdx,
+          currentStopIdx,
+          tripStops.length,
+        );
+        if (nextStopIdx !== null) {
+          const targetIdx = PresetService.findFirstActionIndexForStop(
+            preset,
+            effectiveActions,
+            nextStopIdx,
+            maxStopIdx,
+          );
+          if (targetIdx >= 0) {
+            nextActionKind = "step";
+            nextTargetIdx = targetIdx;
+            nextButtonLabel = tripStops[nextStopIdx]?.name?.trim() || "次";
+          }
+        } else {
+          const terminalArrived =
+            closeActionIdx >= 0
+              ? currentActionIdx >= closeActionIdx
+              : openActionIdx >= 0
+                ? currentActionIdx >= openActionIdx
+                : currentActionIdx >= effectiveActions.length - 1;
+          if (terminalArrived && nextContinuousTripShortLabel.trim()) {
+            nextActionKind = "next_trip";
+            nextButtonLabel = `次便 ${nextContinuousTripShortLabel.trim()}`;
+          }
+        }
+      }
+
+      const statusBadgeLabel =
+        currentActionIdx < 0
+          ? "待機中"
+          : currentStep && !currentStep.phaseId
+            ? currentStep.label
+            : isDoorOpen
+              ? "開扉中"
+              : "";
+
+      return {
+        doorOperationEnabled: true,
+        isDoorOpen,
+        openActionIdx,
+        closeActionIdx,
+        canDoorOpen,
+        canDoorClose,
+        nextActionKind,
+        nextTargetIdx,
+        nextButtonLabel,
+        canPrimaryNext: nextActionKind !== "none",
+        statusBadgeLabel,
+      };
+    }
+
+    // ドア開閉なし（1ボタンシンプル進行）
+    let nextActionKind: "step" | "next_trip" | "none" = "none";
+    let nextTargetIdx = -1;
+    let nextButtonLabel = "終点";
+
+    if (currentActionIdx + 1 < effectiveActions.length) {
+      const targetIdx = currentActionIdx + 1;
+      const nextStep = effectiveActions[targetIdx];
+      const targetStopIdx = actionStopIndices[targetIdx] ?? 0;
+      nextActionKind = "step";
+      nextTargetIdx = targetIdx;
+      if (nextStep && !nextStep.phaseId) {
+        nextButtonLabel = nextStep.label?.trim() || "次";
+      } else if (currentActionIdx < 0 && targetStopIdx === 0) {
+        nextButtonLabel = "開始";
+      } else {
+        nextButtonLabel = tripStops[targetStopIdx]?.name?.trim() || "次";
+      }
+    } else if (nextContinuousTripShortLabel.trim()) {
+      nextActionKind = "next_trip";
+      nextButtonLabel = `次便 ${nextContinuousTripShortLabel.trim()}`;
+    }
+
+    const statusBadgeLabel =
+      currentActionIdx < 0
+        ? "待機中"
+        : currentStep && !currentStep.phaseId
+          ? currentStep.label
+          : "";
+
+    return {
+      doorOperationEnabled: false,
+      isDoorOpen: false,
+      openActionIdx: -1,
+      closeActionIdx: -1,
+      canDoorOpen: false,
+      canDoorClose: false,
+      nextActionKind,
+      nextTargetIdx,
+      nextButtonLabel,
+      canPrimaryNext: nextActionKind !== "none",
+      statusBadgeLabel,
+    };
   }
 
   /**

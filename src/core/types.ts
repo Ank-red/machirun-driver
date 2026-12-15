@@ -741,9 +741,29 @@ export interface VrOverlayStatus {
   lastError: string | null;
 }
 
+/** 車載器の操作ボタン状態（ドア開閉の排他制御および次停留所進行） */
+export interface DriverControlState {
+  doorOperationEnabled: boolean;
+  isDoorOpen: boolean;
+  openActionIdx: number;
+  closeActionIdx: number;
+  canDoorOpen: boolean;
+  canDoorClose: boolean;
+  nextActionKind: "step" | "next_trip" | "none";
+  nextTargetIdx: number;
+  nextButtonLabel: string;
+  canPrimaryNext: boolean;
+  statusBadgeLabel: string;
+}
+
 /** VR オーバーレイパネルから送出される操作アクション ID */
 export type VrOverlayActionId =
-  "step_next" | "step_prev" | "skip_stop" | "cycle_preset";
+  | "door_open"
+  | "door_close"
+  | "step_next"
+  | "step_prev"
+  | "skip_stop"
+  | "cycle_preset";
 
 /** フロントエンドから Rust 側の VR パネル描画へ同期する車載器状態 */
 export interface DriverVrPanelState {
@@ -760,6 +780,12 @@ export interface DriverVrPanelState {
   canRetreat: boolean;
   canSkipStop: boolean;
   canCyclePreset: boolean;
+  doorOperationEnabled: boolean;
+  canDoorOpen: boolean;
+  canDoorClose: boolean;
+  isDoorOpen: boolean;
+  primaryNextLabel: string;
+  canPrimaryNext: boolean;
   isDirty: boolean;
   isStreaming: boolean;
   isMicActive: boolean;

@@ -25,7 +25,7 @@
     <div class="row wrap">
       <h6 class="small max no-margin">
         <i>campaign</i>
-        <span>標準サイクル共通音声・既定 LCD</span>
+        <span>共通音・LCD</span>
       </h6>
       <button
         type="button"
@@ -33,7 +33,7 @@
         onclick={() => editor.stopPreviewAudio()}
       >
         <i>stop</i>
-        <span>試聴停止</span>
+        <span>停止</span>
       </button>
     </div>
 
@@ -41,7 +41,7 @@
 
     <div class="common-audio-grid">
       <div class="surface-container round small-padding common-card">
-        <span class="small-text bold">標準 到着・開扉音</span>
+        <span class="small-text bold">開け音</span>
         <div class="row compact-row">
           <FieldDropdown
             value={preset.commonAudio.arriveOpenAudioId ?? ""}
@@ -75,7 +75,7 @@
       </div>
 
       <div class="surface-container round small-padding common-card">
-        <span class="small-text bold">標準 発車・閉扉音</span>
+        <span class="small-text bold">閉め音</span>
         <div class="row compact-row">
           <FieldDropdown
             value={preset.commonAudio.departCloseAudioId ?? ""}
@@ -109,7 +109,7 @@
       </div>
 
       <div class="surface-container round small-padding common-card">
-        <span class="small-text bold">共通チャイム音</span>
+        <span class="small-text bold">チャイム</span>
         <div class="row compact-row">
           <FieldDropdown
             value={preset.commonAudio.chimeAudioId ?? ""}
@@ -151,7 +151,7 @@
           ? String(preset.commonAudio.defaultAnnounceLcdGroupNo)
           : ""}
         options={editor.lcdGroupOptions}
-        label="案内時の既定 LCD"
+        label="案内 LCD"
         full={true}
         onchange={(val) => {
           preset.commonAudio.defaultAnnounceLcdGroupNo = val
@@ -164,7 +164,7 @@
           ? String(preset.commonAudio.defaultArriveLcdGroupNo)
           : ""}
         options={editor.lcdGroupOptions}
-        label="到着・開扉時の既定 LCD"
+        label="開け LCD"
         full={true}
         onchange={(val) => {
           preset.commonAudio.defaultArriveLcdGroupNo = val
@@ -177,7 +177,7 @@
           ? String(preset.commonAudio.defaultDepartLcdGroupNo)
           : ""}
         options={editor.lcdGroupOptions}
-        label="発車・閉扉時の既定 LCD"
+        label="閉め LCD"
         full={true}
         onchange={(val) => {
           preset.commonAudio.defaultDepartLcdGroupNo = val
@@ -193,7 +193,7 @@
     <div class="row wrap">
       <h6 class="small max no-margin">
         <i>queue_music</i>
-        <span>音声グループ（チャイム＋案内音声などの連続再生）</span>
+        <span>連続再生グループ</span>
       </h6>
       <button
         type="button"
@@ -201,16 +201,14 @@
         onclick={() => editor.addAudioGroup()}
       >
         <i>add</i>
-        <span>グループ追加</span>
+        <span>追加</span>
       </button>
     </div>
 
     <div class="small-space"></div>
 
     {#if editor.sortedAudioGroups.length === 0}
-      <p class="small-text muted-text no-margin">
-        音声グループはまだ登録されていません。
-      </p>
+      <p class="small-text muted-text no-margin">未登録</p>
     {:else}
       <div class="group-stack">
         {#each editor.sortedAudioGroups as [groupNo, grp], gIdx (groupNo)}
@@ -320,10 +318,10 @@
                 onclick={() => editor.appendExistingAudioToGroup(groupNo)}
               >
                 <i>add</i>
-                <span>既存を追加</span>
+                <span>追加</span>
               </button>
               <FieldFileButton
-                label="ファイルから追加"
+                label="読込"
                 icon="audio_file"
                 accept="audio/*"
                 multiple={true}
@@ -352,7 +350,7 @@
     <div class="row wrap">
       <h6 class="small max no-margin">
         <i>library_music</i>
-        <span>音声アセット一覧 ({editor.sortedAudioAssets.length} 件)</span>
+        <span>音声一覧 ({editor.sortedAudioAssets.length})</span>
       </h6>
       <button
         type="button"
@@ -360,10 +358,10 @@
         onclick={() => editor.pruneUnusedAudios(true)}
       >
         <i>cleaning_services</i>
-        <span>未使用音声を整理</span>
+        <span>未使用を削除</span>
       </button>
       <FieldFileButton
-        label="音声を一括追加 (48kHz Opus自動変換)"
+        label="音声を追加"
         icon="upload_file"
         accept="audio/*"
         multiple={true}
@@ -374,15 +372,11 @@
     </div>
 
     <p class="small-text muted-text">
-      WAV / MP3 / FLAC / Ogg
-      等の音声ファイルをここへドラッグ＆ドロップすると、自動で 48kHz Ogg Opus
-      へ変換して登録します。
+      音声ファイルをドロップすると自動で変換・登録します
     </p>
 
     {#if editor.sortedAudioAssets.length === 0}
-      <p class="small-text muted-text no-margin">
-        登録されている音声アセットはまだありません。
-      </p>
+      <p class="small-text muted-text no-margin">未登録</p>
     {:else}
       <div class="asset-list">
         {#each editor.sortedAudioAssets as [hashId, asset] (hashId)}

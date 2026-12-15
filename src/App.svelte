@@ -38,14 +38,20 @@
     onNotice: (message) => driver.showNotice(message),
     onAction: (action) => {
       switch (action) {
+        case "door_open":
+          driver.triggerDoorOpen();
+          break;
+        case "door_close":
+          driver.triggerDoorClose();
+          break;
         case "step_next":
-          driver.advanceStep();
+          driver.triggerPrimaryNext();
           break;
         case "step_prev":
           driver.retreatStep();
           break;
         case "skip_stop":
-          driver.skipToNextStop();
+          driver.triggerPrimaryNext();
           break;
         case "cycle_preset":
           driver.cyclePreset();
@@ -243,7 +249,7 @@
           class="chip tiny dirty-header-chip"
           title="未保存の変更があります"
         >
-          ● 未保存
+          未保存
         </span>
       {/if}
       {#if driver.activeItem && driver.currentView === "editor"}
@@ -279,7 +285,7 @@
       >
         <i>{driver.streamStatus.isStreaming ? "stop_circle" : "sensors"}</i>
         <span class="toolbar-btn-label"
-          >{driver.streamStatus.isStreaming ? "配信停止" : "配信開始"}</span
+          >{driver.streamStatus.isStreaming ? "配信中" : "配信"}</span
         >
       </button>
       <button
@@ -303,7 +309,7 @@
           : vrOverlay.headerBadge.tooltip}
       >
         <i>{vrOverlay.headerBadge.icon}</i>
-        <span class="toolbar-btn-label">VR表示</span>
+        <span class="toolbar-btn-label">VR</span>
       </button>
       <button
         type="button"
@@ -314,7 +320,7 @@
         title={driver.globalKeysHeaderBadge.tooltip}
       >
         <i>{driver.globalKeysHeaderBadge.icon}</i>
-        <span class="toolbar-btn-label">キー監視</span>
+        <span class="toolbar-btn-label">キー</span>
       </button>
       <button
         type="button"
@@ -372,23 +378,17 @@
           currentTrip={driver.currentTrip}
           currentStop={driver.currentStop}
           currentStopIdx={driver.currentStopIdx}
-          currentActionIdx={driver.currentActionIdx}
-          actions={driver.effectiveActions}
+          controlState={driver.controlState}
           now={driver.now}
-          canSkipNextStop={driver.canSkipNextStop}
-          nextSkipStopName={driver.nextSkipStopName}
-          isAtTerminalComplete={driver.isAtTerminalComplete}
-          nextContinuousTripLabel={driver.nextContinuousTripLabel}
           onselectpattern={(val) => driver.selectServicePattern(val)}
           onselectdirection={(dir) => driver.selectDirection(dir)}
           onselecttrip={(idx) => {
             driver.selectedTripIdx = idx;
             driver.applyStepAt(-1, false);
           }}
-          oncontinuenexttrip={() => driver.continueToNextTrip()}
-          onadvance={() => driver.advanceStep()}
-          onretreat={() => driver.retreatStep()}
-          onskipstop={() => driver.skipToNextStop()}
+          ondooropen={() => driver.triggerDoorOpen()}
+          ondoorclose={() => driver.triggerDoorClose()}
+          onprimarynext={() => driver.triggerPrimaryNext()}
           onopennativefiles={() => driver.handleOpenNativeFiles(false)}
           onopenbrowserfiles={(files) =>
             driver.handleOpenBrowserFiles(files, false)}

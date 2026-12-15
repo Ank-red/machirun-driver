@@ -24,10 +24,10 @@
   } = $props();
 
   const hideVarOptions = [
-    { value: "", label: "（常に表示）" },
+    { value: "", label: "常に表示" },
     ...LCD_VARIABLE_DEFINITIONS.filter((v) => !v.isColor).map((v) => ({
       value: v.token,
-      label: `${v.token} — ${v.label}`,
+      label: `${v.token} (${v.label})`,
     })),
   ];
 
@@ -39,10 +39,10 @@
 
   let previewTripOptions = $derived([
     ...(editor.previewTrips.length === 0
-      ? [{ value: "", label: "（全マスター停留所）" }]
+      ? [{ value: "", label: "全停留所" }]
       : editor.previewTrips.map((t) => ({
           value: t.id,
-          label: `${t.tripNumber}便 ${t.destination}行`,
+          label: `${t.tripNumber}便 ${t.destination}`,
         }))),
   ]);
 
@@ -96,7 +96,7 @@
       <div class="pane-scroll">
         <!-- LCD グループ -->
         <div class="row compact-row">
-          <span class="small-text bold max truncate">LCD グループ</span>
+          <span class="small-text bold max truncate">グループ</span>
           <button
             type="button"
             class="circle transparent small layer-icon-btn"
@@ -238,7 +238,7 @@
 
         <!-- 要素レイヤースタック -->
         <div class="row">
-          <span class="small-text bold max">キャンバス要素</span>
+          <span class="small-text bold max">レイヤー</span>
         </div>
 
         <div class="add-element-bar">
@@ -378,7 +378,7 @@
 
         <!-- 停留所連動画像スロット管理 -->
         <details>
-          <summary class="small-text bold">画像スロット枠管理</summary>
+          <summary class="small-text bold">連動画像枠</summary>
           <div class="small-space"></div>
           <div class="row compact-row">
             <div class="field border small max no-margin">
@@ -476,7 +476,7 @@
             <span class="small-text bold truncate preview-step-label">
               {currentPreviewStep
                 ? `${editor.previewActionIdx + 1}/${editor.previewActions.length} ${currentPreviewStep.label}`
-                : "ステップ未設定"}
+                : "未設定"}
             </span>
             <button
               type="button"
@@ -523,18 +523,17 @@
       <div
         class="var-preview-strip surface-container-low border round small-padding"
       >
-        <span class="small-text bold">解決値:</span>
         <span class="chip tiny border no-margin">
-          stop: {editor.previewVariables.stop_name || "（空）"}
+          現在: {editor.previewVariables.stop_name || "-"}
         </span>
         <span class="chip tiny border no-margin">
-          prev: {editor.previewVariables.prev_stop || "（空）"}
+          前: {editor.previewVariables.prev_stop || "-"}
         </span>
         <span class="chip tiny border no-margin">
-          next: {editor.previewVariables.next_stop || "（空）"}
+          次: {editor.previewVariables.next_stop || "-"}
         </span>
         <span class="chip tiny border no-margin">
-          dest: {editor.previewVariables.destination || "（空）"}
+          行先: {editor.previewVariables.destination || "-"}
         </span>
       </div>
     </section>
@@ -546,7 +545,7 @@
     >
       <div class="pane-scroll">
         {#if editor.currentSlide}
-          <span class="small-text bold">スライド基本設定</span>
+          <span class="small-text bold">スライド</span>
           <div class="prop-grid-2">
             <div class="field label border small no-margin">
               <input
@@ -580,25 +579,23 @@
                   }
                 }}
               />
-              <label for="lcd-slide-sec">表示秒数</label>
+              <label for="lcd-slide-sec">秒数</label>
             </div>
           </div>
           <hr />
         {/if}
 
         {#if !editor.selectedElement}
-          <p class="small-text muted-text">
-            キャンバス上または左ペインから要素を選択するとプロパティを編集できます。
-          </p>
+          <p class="small-text muted-text">レイヤーを選ぶと設定できます</p>
         {:else}
           {@const el = editor.selectedElement}
           <div class="row">
-            <span class="small-text bold max">要素プロパティ</span>
+            <span class="small-text bold max">プロパティ</span>
             <button
               type="button"
               class="circle transparent small"
-              title="要素を複製"
-              aria-label="要素を複製"
+              title="複製"
+              aria-label="複製"
               onclick={() => editor.duplicateSelectedElement()}
             >
               <i>content_copy</i>
@@ -606,8 +603,8 @@
             <button
               type="button"
               class="circle transparent small"
-              title="要素を削除"
-              aria-label="要素を削除"
+              title="削除"
+              aria-label="削除"
               onclick={() => editor.removeElement(el.id)}
             >
               <i>delete</i>
@@ -616,7 +613,7 @@
 
           <div class="field label border small no-margin">
             <input id="el-name" type="text" bind:value={el.name} />
-            <label for="el-name">要素名</label>
+            <label for="el-name">名前</label>
           </div>
 
           <div class="prop-grid-2">
@@ -630,11 +627,11 @@
             </div>
             <div class="field label border small no-margin">
               <input id="el-w" type="number" min="1" bind:value={el.width} />
-              <label for="el-w">幅 (W)</label>
+              <label for="el-w">幅</label>
             </div>
             <div class="field label border small no-margin">
               <input id="el-h" type="number" min="1" bind:value={el.height} />
-              <label for="el-h">高さ (H)</label>
+              <label for="el-h">高さ</label>
             </div>
           </div>
 
@@ -647,13 +644,13 @@
               step="0.05"
               bind:value={el.opacity}
             />
-            <label for="el-opacity">不透明度 (0〜1)</label>
+            <label for="el-opacity">不透明度</label>
           </div>
 
           <FieldDropdown
             value={el.hideWhenEmptyVar ?? ""}
             options={hideVarOptions}
-            label="空変数時に要素を自動非表示"
+            label="空なら隠す"
             full={true}
             onchange={(val) => {
               el.hideWhenEmptyVar = val || undefined;
@@ -737,10 +734,10 @@
             <div class="field textarea label border small no-margin">
               <textarea id="text-template" rows="2" bind:value={el.template}
               ></textarea>
-              <label for="text-template">テキストテンプレート</label>
+              <label for="text-template">テキスト</label>
             </div>
 
-            <div class="small-text bold">変数ワンクリック挿入</div>
+            <div class="small-text bold">変数</div>
             <div class="chip-wrap">
               {#each LCD_VARIABLE_DEFINITIONS.filter((v) => !v.isColor) as v (v.key)}
                 <button
@@ -827,22 +824,22 @@
 
             <FieldDropdown
               bind:value={el.overflow}
-              label="長文の収め方"
+              label="はみ出し"
               full={true}
               options={[
-                { value: "shrink", label: "横幅自動縮小 (バスLCD標準)" },
-                { value: "truncate", label: "三点リーダー省略" },
+                { value: "shrink", label: "自動縮小" },
+                { value: "truncate", label: "省略 (...)" },
                 { value: "wrap", label: "折り返し" },
               ]}
             />
           {:else if el.type === "image"}
             <FieldDropdown
               bind:value={el.sourceMode}
-              label="画像ソース種別"
+              label="種別"
               full={true}
               options={[
                 { value: "static", label: "固定画像" },
-                { value: "slot", label: "停留所連動スロット" },
+                { value: "slot", label: "連動画像枠" },
               ]}
             />
 
@@ -850,7 +847,7 @@
               <FieldDropdown
                 value={el.imageId ?? ""}
                 options={editor.imageOptions}
-                label="表示画像"
+                label="画像"
                 full={true}
                 onchange={(val) => {
                   el.imageId = val;
@@ -861,7 +858,7 @@
               <FieldDropdown
                 value={el.layerSlotKey ?? ""}
                 options={editor.layerSlotOptions}
-                label="連動画像スロット"
+                label="連動枠"
                 full={true}
                 onchange={(val) => {
                   el.layerSlotKey = val;
@@ -870,7 +867,7 @@
             {/if}
 
             <FieldFileButton
-              label="画像をアップロード (AVIF自動変換)"
+              label="画像を選択"
               icon="add_photo_alternate"
               accept="image/*"
               disabled={editor.isConverting}
@@ -881,12 +878,12 @@
 
             <FieldDropdown
               bind:value={el.fit}
-              label="フィット方式"
+              label="表示方法"
               full={true}
               options={[
-                { value: "contain", label: "枠内に収める (contain)" },
-                { value: "cover", label: "枠いっぱいに切り抜く (cover)" },
-                { value: "fill", label: "縦横引き伸ばし (fill)" },
+                { value: "contain", label: "全体を表示" },
+                { value: "cover", label: "切り抜き" },
+                { value: "fill", label: "引き伸ばし" },
               ]}
             />
           {/if}
@@ -979,18 +976,18 @@
   .item-name-btn {
     block-size: auto;
     flex: 1 1 auto;
-    font-size: 0.92rem;
+    font-size: 0.95rem;
     gap: 0.45rem;
     justify-content: flex-start;
     line-height: 1.35;
     margin: 0;
-    min-block-size: 2.25rem;
+    min-block-size: 2.3rem;
     min-width: 0;
-    padding: 0.3rem 0.45rem;
+    padding: 0.32rem 0.45rem;
   }
 
   .item-name-text {
-    font-size: 0.92rem;
+    font-size: 0.95rem;
     font-weight: 500;
   }
 

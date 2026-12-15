@@ -194,13 +194,13 @@ describe("v1 -> v2 非破壊マイグレーションと開閉サイクル・子�
     // doorOperationEnabled = true
     const actionsOn = PresetService.buildEffectiveActions(preset, "outbound");
     expect(actionsOn.map((a) => a.label)).toEqual([
-      "始発駅 - 到着・開扉",
-      "始発駅 - 発車・閉扉",
-      "途中駅 - 次停留所案内",
-      "途中駅 - 発車・閉扉",
+      "始発駅（開け）",
+      "始発駅（閉め）",
+      "途中駅（案内）",
+      "途中駅（閉め）",
       "時間調整案内",
-      "終点駅 - 次停留所案内",
-      "終点駅 - 到着・開扉",
+      "終点駅（案内）",
+      "終点駅（開け）",
     ]);
     expect(actionsOn[0].playAudioId).toBe("aud_open");
     expect(actionsOn[2].playAudioId).toBe("aud_s1");
@@ -211,11 +211,152 @@ describe("v1 -> v2 非破壊マイグレーションと開閉サイクル・子�
     preset.doorOperationEnabled = false;
     const actionsOff = PresetService.buildEffectiveActions(preset, "outbound");
     expect(actionsOff.map((a) => a.label)).toEqual([
-      "始発駅 - 案内",
-      "途中駅 - 案内",
+      "始発駅（案内）",
+      "途中駅（案内）",
       "時間調整案内",
-      "終点駅 - 案内",
+      "終点駅（案内）",
     ]);
+  });
+
+  test("resolveDriverControlState は開け・閉めの排他制御と繰り返し往復・次停留所進行を正確に制御する", () => {
+    const preset = PresetService.createDefault();
+    preset.doorOperationEnabled = true;
+    preset.directions.outbound.stops = [
+      { id: "s0", name: "中央駅前" },
+      { id: "s1", name: "市民病院前" },
+      { id: "s2", name: "終点車庫" },
+    ];
+    const tripStops = [
+      { name: "中央駅前", arrival: null, departure: "09:00", masterIndex: 0 },
+      {
+        name: "市民病院前",
+        arrival: "09:05",
+        departure: "09:06",
+        masterIndex: 1,
+      },
+      { name: "終点車庫", arrival: "09:12", departure: null, masterIndex: 2 },
+    ];
+    const actions = PresetService.buildEffectiveActions(
+      preset,
+      "outbound",
+      tripStops,
+    );
+
+    // 1. 始発待機中 (-1): 開け有効・閉め無効・次は市民病院前
+    const standby = PresetService.resolveDriverControlState({
+      preset,
+      effectiveActions: actions,
+      tripStops,
+      currentActionIdx: -1,
+      currentStopIdx: 0,
+      nextContinuousTripShortLabel: "102便 中央駅前",
+    });
+    expect(standby.canDoorOpen).toBe(true);
+    expect(standby.canDoorClose).toBe(false);
+    expect(standby.isDoorOpen).toBe(false);
+    expect(standby.nextButtonLabel).toBe("市民病院前");
+    expect(standby.statusBadgeLabel).toBe("待機中");
+
+    // 2. 始発で開け実行 (idx=0): 開け無効・閉め有効
+    const opened0 = PresetService.resolveDriverControlState({
+      preset,
+      effectiveActions: actions,
+      tripStops,
+      currentActionIdx: standby.openActionIdx,
+      currentStopIdx: 0,
+      nextContinuousTripShortLabel: "102便 中央駅前",
+    });
+    expect(opened0.isDoorOpen).toBe(true);
+    expect(opened0.canDoorOpen).toBe(false);
+    expect(opened0.canDoorClose).toBe(true);
+    expect(opened0.statusBadgeLabel).toBe("開扉中");
+
+    // 3. 始発で閉め実行 (idx=1): 閉め無効・開けが再び有効（何度でも開け直せる）
+    const closed0 = PresetService.resolveDriverControlState({
+      preset,
+      effectiveActions: actions,
+      tripStops,
+      currentActionIdx: opened0.closeActionIdx,
+      currentStopIdx: 0,
+      nextContinuousTripShortLabel: "102便 中央駅前",
+    });
+    expect(closed0.isDoorOpen).toBe(false);
+    expect(closed0.canDoorOpen).toBe(true);
+    expect(closed0.canDoorClose).toBe(false);
+    expect(closed0.openActionIdx).toBe(0);
+    expect(closed0.nextButtonLabel).toBe("市民病院前");
+
+    // 4. 次ボタンで市民病院前(案内, idx=2)へ遷移: 開け有効・閉め無効・次は終点車庫
+    const atStop1 = PresetService.resolveDriverControlState({
+      preset,
+      effectiveActions: actions,
+      tripStops,
+      currentActionIdx: closed0.nextTargetIdx,
+      currentStopIdx: 1,
+      nextContinuousTripShortLabel: "102便 中央駅前",
+    });
+    expect(atStop1.canDoorOpen).toBe(true);
+    expect(atStop1.canDoorClose).toBe(false);
+    expect(atStop1.nextButtonLabel).toBe("終点車庫");
+
+    // 5. 終点車庫の案内中 (idx=5): 開け有効・閉め無効・次ボタンは終点(無効)
+    const atTerminalAnnounce = PresetService.resolveDriverControlState({
+      preset,
+      effectiveActions: actions,
+      tripStops,
+      currentActionIdx: 5,
+      currentStopIdx: 2,
+      nextContinuousTripShortLabel: "102便 中央駅前",
+    });
+    expect(atTerminalAnnounce.canDoorOpen).toBe(true);
+    expect(atTerminalAnnounce.canDoorClose).toBe(false);
+    expect(atTerminalAnnounce.canPrimaryNext).toBe(false);
+    expect(atTerminalAnnounce.nextButtonLabel).toBe("終点");
+
+    // 6. 終点車庫で開け実行 (idx=6): 開け無効・閉め無効・次便継続ボタンが有効化
+    const atTerminalOpen = PresetService.resolveDriverControlState({
+      preset,
+      effectiveActions: actions,
+      tripStops,
+      currentActionIdx: atTerminalAnnounce.openActionIdx,
+      currentStopIdx: 2,
+      nextContinuousTripShortLabel: "102便 中央駅前",
+    });
+    expect(atTerminalOpen.canDoorOpen).toBe(false);
+    expect(atTerminalOpen.canDoorClose).toBe(false);
+    expect(atTerminalOpen.nextActionKind).toBe("next_trip");
+    expect(atTerminalOpen.canPrimaryNext).toBe(true);
+    expect(atTerminalOpen.nextButtonLabel).toBe("次便 102便 中央駅前");
+
+    // 7. ドア開閉なし (doorOperationEnabled=false): 単一ボタン進行
+    preset.doorOperationEnabled = false;
+    const actionsSimple = PresetService.buildEffectiveActions(
+      preset,
+      "outbound",
+      tripStops,
+    );
+    const simple0 = PresetService.resolveDriverControlState({
+      preset,
+      effectiveActions: actionsSimple,
+      tripStops,
+      currentActionIdx: -1,
+      currentStopIdx: 0,
+      nextContinuousTripShortLabel: "102便 中央駅前",
+    });
+    expect(simple0.doorOperationEnabled).toBe(false);
+    expect(simple0.canDoorOpen).toBe(false);
+    expect(simple0.canDoorClose).toBe(false);
+    expect(simple0.nextButtonLabel).toBe("開始");
+
+    const simple1 = PresetService.resolveDriverControlState({
+      preset,
+      effectiveActions: actionsSimple,
+      tripStops,
+      currentActionIdx: 0,
+      currentStopIdx: 0,
+      nextContinuousTripShortLabel: "102便 中央駅前",
+    });
+    expect(simple1.nextButtonLabel).toBe("市民病院前");
   });
 });
 

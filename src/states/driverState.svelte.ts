@@ -17,6 +17,7 @@ import type {
   AvailableUpdateInfo,
   BusTrip,
   DirectionId,
+  DriverControlState,
   DriverVrPanelState,
   LayerOperationValue,
   LcdVariableMap,
@@ -254,6 +255,12 @@ export class DriverState {
   /** 次便継続ボタンに表示する整形済みラベル */
   readonly nextContinuousTripLabel: string;
 
+  /** ボタン・VR 表示向けの短い次便ラベル */
+  readonly nextContinuousTripShortLabel: string;
+
+  /** 車載器・VR オーバーレイ共通の進行ボタン状態 */
+  readonly controlState: DriverControlState;
+
   /** 現在の運行状態から解決された LCD 動的変数マップ */
   readonly lcdVariables: LcdVariableMap;
 
@@ -423,10 +430,28 @@ export class DriverState {
         this.preset.directions[next.direction]?.label ||
         (next.direction === "inbound" ? "上り" : "下り");
       const firstDep = next.stops[0]?.departure ?? next.stops[0]?.arrival ?? "";
-      const timeSuffix = firstDep ? ` ${firstDep}発` : "";
-      const destLabel = next.destination ? ` ${next.destination}行` : "";
+      const timeSuffix = firstDep ? ` ${firstDep}` : "";
+      const destLabel = next.destination ? ` ${next.destination}` : "";
       return `[${dirLabel}] ${next.tripNumber}便${destLabel}${timeSuffix}`;
     });
+
+    this.nextContinuousTripShortLabel = $derived.by(() => {
+      const next = this.nextContinuousTrip;
+      if (!next) return "";
+      const destLabel = next.destination ? ` ${next.destination}` : "";
+      return `${next.tripNumber}便${destLabel}`.trim();
+    });
+
+    this.controlState = $derived(
+      PresetService.resolveDriverControlState({
+        preset: this.preset,
+        effectiveActions: this.effectiveActions,
+        tripStops: this.currentTrip?.stops ?? [],
+        currentActionIdx: this.currentActionIdx,
+        currentStopIdx: this.currentStopIdx,
+        nextContinuousTripShortLabel: this.nextContinuousTripShortLabel,
+      }),
+    );
 
     this.currentClockLabel = $derived(
       `${String(this.now.getHours()).padStart(2, "0")}:${String(this.now.getMinutes()).padStart(2, "0")}`,
@@ -504,11 +529,11 @@ export class DriverState {
       this.activeTrips.map((trip, idx) => {
         const dep = trip.stops[0]?.departure ?? trip.stops[0]?.arrival ?? "";
         const opStr = trip.operationNumber ? ` (${trip.operationNumber})` : "";
-        const depStr = dep ? ` ${dep}発` : "";
-        const destStr = trip.destination ? ` ${trip.destination}行` : "";
+        const depStr = dep ? ` ${dep}` : "";
+        const destStr = trip.destination ? ` ${trip.destination}` : "";
         return {
           value: idx,
-          label: `${trip.tripNumber}便${opStr}${destStr}${depStr}`,
+          label: `${trip.tripNumber}便${destStr}${depStr}${opStr}`,
         };
       }),
     );
@@ -557,6 +582,11 @@ export class DriverState {
       const canContinueNext =
         this.isAtTerminalComplete && this.nextContinuousTrip !== null;
 
+      const ctrl = this.controlState;
+      const primaryNextLabel = ctrl.canPrimaryNext
+        ? `${ctrl.nextButtonLabel} ▶`
+        : ctrl.nextButtonLabel;
+
       return {
         presetName: this.activeItem
           ? this.preset.meta.name || this.activeItem.fileName
@@ -568,7 +598,7 @@ export class DriverState {
         totalActions,
         currentStepLabel: currentStep?.label ?? "",
         nextStepLabel: canContinueNext
-          ? `次便へ継続: ${this.nextContinuousTripLabel}`
+          ? `次便 ${this.nextContinuousTripShortLabel}`
           : (nextStep?.label ?? ""),
         nextSkipStopName: this.nextSkipStopName,
         canAdvance:
@@ -578,6 +608,12 @@ export class DriverState {
         canRetreat: this.hasPresetActions && this.currentActionIdx > -1,
         canSkipStop: this.canSkipNextStop,
         canCyclePreset: this.canCyclePreset,
+        doorOperationEnabled: ctrl.doorOperationEnabled,
+        canDoorOpen: ctrl.canDoorOpen,
+        canDoorClose: ctrl.canDoorClose,
+        isDoorOpen: ctrl.isDoorOpen,
+        primaryNextLabel,
+        canPrimaryNext: ctrl.canPrimaryNext,
         isDirty: this.isDirty,
         isStreaming: this.streamStatus.isStreaming,
         isMicActive: this.micInjectStatus.isActive,
@@ -1002,9 +1038,14 @@ export class DriverState {
   private dispatchDriverKey(code: string): void {
     if (this.currentView !== "driver") return;
     if (this.isShortcutBlockedByUi()) return;
-    if (code === "Shift+ArrowRight") this.skipToNextStop();
-    else if (code === "ArrowRight") this.advanceStep();
-    else if (code === "ArrowLeft") this.retreatStep();
+    if (code === "Shift+ArrowRight") this.triggerPrimaryNext();
+    else if (code === "ArrowRight") {
+      if (this.preset.doorOperationEnabled) {
+        this.advanceStep();
+      } else {
+        this.triggerPrimaryNext();
+      }
+    } else if (code === "ArrowLeft") this.retreatStep();
     else this.triggerInterruptByKey(code);
   }
 
@@ -1472,6 +1513,41 @@ export class DriverState {
       this.playStepAudio(step?.playAudioSlots, step?.playAudioId);
     } else {
       this.stopBroadcastAudio();
+    }
+  }
+
+  /**
+   * 現在停留所のドア開け（arrive_open）ステップを実行する（閉扉後からの再実行可）
+   */
+  triggerDoorOpen(): void {
+    if (!this.controlState.canDoorOpen || this.controlState.openActionIdx < 0) {
+      return;
+    }
+    this.applyStepAt(this.controlState.openActionIdx, true);
+  }
+
+  /**
+   * 現在停留所のドア閉め（depart_close）ステップを実行する（開扉中のみ実行可）
+   */
+  triggerDoorClose(): void {
+    if (
+      !this.controlState.canDoorClose ||
+      this.controlState.closeActionIdx < 0
+    ) {
+      return;
+    }
+    this.applyStepAt(this.controlState.closeActionIdx, true);
+  }
+
+  /**
+   * メインの「次（次停留所名）」ボタンを実行する
+   */
+  triggerPrimaryNext(): void {
+    const ctrl = this.controlState;
+    if (ctrl.nextActionKind === "step" && ctrl.nextTargetIdx >= 0) {
+      this.applyStepAt(ctrl.nextTargetIdx, true);
+    } else if (ctrl.nextActionKind === "next_trip") {
+      this.continueToNextTrip();
     }
   }
 

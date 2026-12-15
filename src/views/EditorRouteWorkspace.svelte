@@ -29,8 +29,8 @@
 
   const phaseDefs: { id: StandardPhaseId; label: string }[] = [
     { id: "announce", label: "案内" },
-    { id: "arrive_open", label: "到着・開扉" },
-    { id: "depart_close", label: "発車・閉扉" },
+    { id: "arrive_open", label: "開け" },
+    { id: "depart_close", label: "閉め" },
   ];
 
   let activePhaseDefs = $derived(
@@ -47,11 +47,11 @@
     <div class="row wrap">
       <h6 class="small max no-margin">
         <i>directions_bus</i>
-        <span>路線基本設定</span>
+        <span>基本設定</span>
       </h6>
       <label class="switch">
         <input type="checkbox" bind:checked={preset.doorOperationEnabled} />
-        <span>開閉操作（案内→到着・開扉→発車・閉扉）を有効化</span>
+        <span>ドア開閉あり</span>
       </label>
     </div>
 
@@ -70,11 +70,11 @@
           bind:value={preset.meta.routeName}
           placeholder=" "
         />
-        <label for="ws-route-name">路線名（&#123;route_name&#125;）</label>
+        <label for="ws-route-name">路線名</label>
       </div>
 
       <div class="color-card surface-container round small-padding">
-        <span class="small-text bold">路線カラー</span>
+        <span class="small-text bold">路線色</span>
         <div class="row compact-row">
           <button
             type="button"
@@ -114,7 +114,7 @@
       </div>
 
       <div class="color-card surface-container round small-padding">
-        <span class="small-text bold">カスタムテーマカラー</span>
+        <span class="small-text bold">テーマ色</span>
         <div class="row compact-row">
           <button
             type="button"
@@ -169,13 +169,13 @@
     <div class="row wrap">
       <h6 class="small max no-margin">
         <i>calendar_month</i>
-        <span>ダイヤ取込・運行パターン管理</span>
+        <span>ダイヤ</span>
       </h6>
       <span class="chip small border no-margin">
-        登録便: 合計 {preset.trips.length} 本
+        {preset.trips.length} 便
       </span>
       <FieldFileButton
-        label="ダイヤ読込 (.oud / .oud2 / .csv)"
+        label="ダイヤ読込"
         icon="upload_file"
         accept=".oud,.oud2,.csv,text/csv,text/plain"
         variant="primary small"
@@ -185,9 +185,8 @@
     </div>
 
     <p class="small-text muted-text">
-      OuDia (<code>.oud</code> Shift_JIS) / OuDiaSecond (<code>.oud2</code>
-      UTF-8) は上下方向・全ダイヤを一括取込します。OptDia 形式 CSV は現在編集中の方向（
-      <strong>{currentDirConfig.label}</strong>）へ取り込みます。
+      OuDia (<code>.oud</code> / <code>.oud2</code>) と OptDia (<code>.csv</code
+      >：{currentDirConfig.label}へ取込) に対応
     </p>
 
     <div class="pattern-list">
@@ -217,7 +216,7 @@
             </button>
           </div>
           <div class="row wrap weekday-row">
-            <span class="small-text muted-text">自動選択曜日:</span>
+            <span class="small-text muted-text">曜日:</span>
             {#each weekDayLabels as label, dayIdx (dayIdx)}
               {@const active = pattern.autoMatchDays.includes(dayIdx)}
               <button
@@ -232,7 +231,7 @@
               </button>
             {/each}
             {#if pattern.autoMatchDays.length === 0}
-              <span class="small-text muted-text">（手動切替専用）</span>
+              <span class="small-text muted-text">手動</span>
             {/if}
           </div>
         </div>
@@ -245,7 +244,7 @@
         <input
           type="text"
           bind:value={editor.newPatternName}
-          placeholder="新規パターン名（例: 臨時ダイヤ）"
+          placeholder="パターン名（例: 臨時）"
         />
       </div>
       <button
@@ -254,7 +253,7 @@
         onclick={() => editor.addServicePattern()}
       >
         <i>add</i>
-        <span>パターン追加</span>
+        <span>追加</span>
       </button>
     </div>
   </article>
@@ -264,7 +263,7 @@
     <div class="row wrap">
       <h6 class="small max no-margin">
         <i>alt_route</i>
-        <span>停留所リスト・フェーズ別詳細設定</span>
+        <span>停留所</span>
       </h6>
 
       <div class="dir-switch-group" role="group" aria-label="編集方向切替">
@@ -311,16 +310,14 @@
     <!-- 始発前の例外差し込みステップ -->
     <div class="pre-start-box surface-container round small-padding">
       <div class="row wrap">
-        <span class="small-text bold max"
-          >始発前の例外ステップ（発車前案内など）</span
-        >
+        <span class="small-text bold max">始発前の放送</span>
         <button
           type="button"
           class="border small no-margin"
           onclick={() => editor.addPreStartStep()}
         >
           <i>add</i>
-          <span>始発前ステップ追加</span>
+          <span>追加</span>
         </button>
       </div>
       {#if (currentDirConfig.preStartSteps ?? []).length > 0}
@@ -447,7 +444,7 @@
               </button>
 
               {#if hasOverrides}
-                <span class="chip tiny primary no-margin">詳細設定あり</span>
+                <span class="chip tiny primary no-margin">個別</span>
               {/if}
 
               <button
@@ -481,9 +478,6 @@
             <!-- 子階層：フェーズ別オーバーライドと停留所直後の例外ステップ -->
             {#if expanded}
               <div class="stop-child-panel">
-                <div class="small-text bold">
-                  フェーズ別オーバーライド（未指定項目は標準設定を継承）
-                </div>
                 {#each activePhaseDefs as ph (ph.id)}
                   {@const ov = stop.override?.phases?.[ph.id]}
                   {@const enabledState =
@@ -501,9 +495,9 @@
                       value={enabledState}
                       ariaLabel={`${ph.label}の有効設定`}
                       options={[
-                        { value: "auto", label: "標準継承" },
-                        { value: "on", label: "必ず実行" },
-                        { value: "off", label: "この停留所でスキップ" },
+                        { value: "auto", label: "標準" },
+                        { value: "on", label: "あり" },
+                        { value: "off", label: "なし" },
                       ]}
                       onchange={(val) => {
                         editor.setStopPhaseOverride(stop, ph.id, {
@@ -559,16 +553,14 @@
                 <div class="small-space"></div>
 
                 <div class="row wrap">
-                  <span class="small-text bold max">
-                    この停留所直後の例外差し込みステップ（業務放送・時間調整など）
-                  </span>
+                  <span class="small-text bold max">直後の追加放送</span>
                   <button
                     type="button"
                     class="border small no-margin"
                     onclick={() => editor.addStopAfterStep(stop)}
                   >
                     <i>add</i>
-                    <span>例外ステップ追加</span>
+                    <span>追加</span>
                   </button>
                 </div>
 
@@ -639,7 +631,7 @@
         <input
           type="text"
           bind:value={editor.newStopName}
-          placeholder="新規停留所名を追加"
+          placeholder="停留所名"
         />
       </div>
       <button
@@ -648,7 +640,7 @@
         onclick={() => editor.addMasterStop()}
       >
         <i>add</i>
-        <span>停留所追加</span>
+        <span>追加</span>
       </button>
     </div>
   </article>
@@ -658,7 +650,7 @@
     <div class="row wrap">
       <h6 class="small max no-margin">
         <i>bolt</i>
-        <span>割り込みアクション（降車ボタン「次止まります」等）</span>
+        <span>割り込み（降車ボタン等）</span>
       </h6>
       <button
         type="button"
@@ -666,16 +658,14 @@
         onclick={() => editor.addInterrupt()}
       >
         <i>add</i>
-        <span>割り込み追加</span>
+        <span>追加</span>
       </button>
     </div>
 
     <div class="small-space"></div>
 
     {#if preset.interrupts.length === 0}
-      <p class="small-text muted-text no-margin">
-        割り込みアクションはまだ登録されていません。
-      </p>
+      <p class="small-text muted-text no-margin">未登録</p>
     {:else}
       <div class="sub-step-list">
         {#each preset.interrupts as intr, idx (intr.id)}
