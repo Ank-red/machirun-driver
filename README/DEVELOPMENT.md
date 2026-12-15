@@ -128,22 +128,23 @@ bun run changelog   # README/CHANGELOG.md 再生成
 
 ---
 
-## 6. PR 運用と自動プレリリースフロー
+## 6. ブランチ運用・PR・リリースフロー
 
 ### ブランチ・Worktree・PR 運用
 
-- **`prime` ブランチへの直接コミット／push は禁止**です（1 変更 1 ブランチ 1 PR）。
-- 目的別の作業ブランチ（`feat/*`, `fix/*`, `sec/*`, `docs/*`）を作成し、並列作業時は `.worktrees/<branch>`（`.gitignore` 対象）で作業ディレクトリを分離します。
-- PR 作成時は `.github/workflows/ci.yml` が自動実行され、フロント・配布サイト・Rust 全ゲートを検証します。
+- **`prime` ブランチへの直接コミット／push は禁止**です。
+- 日常の機能開発・デバッグ修正は **`develop`** ブランチへ集約します。作業ブランチ（`add/*`, `change/*`, `fix/*`, `dev/*`）を切った場合も PR を発行せずローカルで `develop` へ直接マージし、全検証ゲート通過後に `origin/develop` へ push して実機デバッグを行います（並列作業時は `.worktrees/<branch>` を使用）。
+- `develop` での実機デバッグおよび追加修正が完了し、概ね完成した段階で初めて `develop` → `prime` の Pull Request を発行します。
+- `develop` / `prime` への push および PR 作成時は `.github/workflows/ci.yml` が自動実行され、フロント・配布サイト・Rust 全ゲートを検証します。
 - コミットメッセージ先頭は `Add: ` / `Change: ` / `Fix: ` / `Remove: ` / `Dev: ` の 5 プレフィックスで統一します。
 
-### 自動プレリリース・安定版リリース（`.github/workflows/release.yml`）
+### プレリリース・安定版リリース（`.github/workflows/release.yml`）
 
-- **自動プレリリース（`prime` マージ連動）**:
-  1. PR 内で `bun run release:pre -- --no-push` 等を用いて `package.json`・`src-tauri/Cargo.toml`・`src-tauri/tauri.conf.json` を `X.Y.Z-pre.N` へ更新し、`README/CHANGELOG.md` を含めてマージします。
-  2. `prime` へのマージ時に `release.yml` が未タグの `*-pre.*` バージョンを自動検知し、`verify`（`contents: read`）通過後に注釈付きタグ `vX.Y.Z-pre.N` を自動作成・push します。
-  3. そのまま同一ワークフロー実行内で単一 Draft Release 作成 → Windows（x64 NSIS）＆ Linux（x64 `.deb`/`.rpm`/AppImage）署名付き並列ビルド（`includeUpdaterJson: true`）→ アトミック公開まで完走します。
-- **安定版リリース（承認必須）**:
-  - 安定版（`vX.Y.Z`）は明示承認後に注釈付きタグを作成・push して公開します。
+- **リリース操作は人間主導で実施**: プレリリース（`*-pre.*`）および安定版（`vX.Y.Z`）のバージョン更新・タグ作成・公開は開発者が手動で判断・実行します（エージェントによる自動バージョンバンプは行いません）。
+- **プレリリース（`prime` 反映後）**:
+  1. 開発者が `bun run release:pre` 等を用いて `package.json`・`src-tauri/Cargo.toml`・`src-tauri/tauri.conf.json` を `X.Y.Z-pre.N` へ更新し、`README/CHANGELOG.md` を生成して `prime` へ反映します。
+  2. `release.yml` が未タグの `*-pre.*` バージョンまたはタグ push を検知し、`verify` 通過後に単一 Draft Release 作成 → Windows（x64 NSIS）＆ Linux（x64 `.deb`/`.rpm`/AppImage）署名付き並列ビルド（`includeUpdaterJson: true`）→ アトミック公開まで完走します。
+- **安定版リリース**:
+  - 開発者が安定版（`vX.Y.Z`）の注釈付きタグを作成・push して公開します。
 - **手動再実行（`workflow_dispatch`）**:
   - `prerelease` 入力は `auto`（既定・タグ名から自動判定）/ `true` / `false` の選択式で、既存プレリリースが誤って安定版へ昇格することを防止しています。
