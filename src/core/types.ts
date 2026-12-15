@@ -267,6 +267,17 @@ export interface AvailableUpdateInfo {
   date?: string | null;
 }
 
+/** 利用可能な更新の種別（same-major: 同一メジャー内のパッチ・マイナー更新 / major: メジャーバージョン引き上げ） */
+export type UpdateScope = "same-major" | "major";
+
+/** 更新確認の総合結果（同一メジャー優先更新とメジャー引き上げ大型更新を分離保持） */
+export interface UpdateCheckSummary {
+  /** 同一メジャーバージョン内の最新パッチ・マイナー更新（優先適用対象） */
+  sameMajor: AvailableUpdateInfo | null;
+  /** メジャーバージョンを引き上げる大型アップデート（ソフトウェア情報ページからのみ明示適用可能） */
+  majorUpgrade: AvailableUpdateInfo | null;
+}
+
 /** 自動更新ダウンロード進捗イベント（Rust 側と 1:1 対応） */
 export interface UpdateProgressEvent {
   /** これまでに受信したバイト数 */

@@ -75,8 +75,11 @@ export class DriverState {
   /** 移動・削除により読み込めなかったファイル等の通知メッセージ */
   missingFilesNotice = $state<string>("");
 
-  /** 利用可能なアップデート情報 */
+  /** 利用可能なアップデート情報（同一メジャー内の通常更新） */
   availableUpdate = $state<AvailableUpdateInfo | null>(null);
+
+  /** 利用可能な大型アップデート情報（メジャーバージョン引き上げ） */
+  availableMajorUpdate = $state<AvailableUpdateInfo | null>(null);
 
   /** アップデートのダウンロード・インストール進行中フラグ */
   isUpdating = $state<boolean>(false);
@@ -492,8 +495,9 @@ export class DriverState {
       void this.syncGlobalKeysToRust();
     }
 
-    UpdaterService.checkForUpdates().then((info) => {
-      this.availableUpdate = info;
+    UpdaterService.checkAllUpdates().then((summary) => {
+      this.availableUpdate = summary.sameMajor;
+      this.availableMajorUpdate = summary.majorUpgrade;
     });
 
     const recentPaths = ArchiveService.loadRecentPaths();
@@ -633,7 +637,7 @@ export class DriverState {
   }
 
   /**
-   * 検出されたアップデートをダウンロードして適用する
+   * 検出された通常アップデート（同一メジャー内のパッチ・マイナー更新）をダウンロードして適用する
    */
   async handleApplyUpdate(): Promise<void> {
     if (!this.availableUpdate || this.isUpdating) return;
@@ -657,11 +661,54 @@ export class DriverState {
       await UpdaterService.downloadAndInstall((progress) => {
         this.updateProgress = progress.percent;
         this.updateProgressEvent = progress;
-      });
+      }, "same-major");
     } catch (err) {
       console.error("Update install failed:", err);
       this.showNotice(
         `アップデートの適用に失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      this.isUpdating = false;
+      void ArchiveService.syncUnsavedState(this.hasAnyDirtyPreset);
+    }
+  }
+
+  /**
+   * 検出された大型アップデート（メジャーバージョン引き上げ）を確認ダイアログ経由で適用する
+   */
+  async handleApplyMajorUpdate(): Promise<void> {
+    if (!this.availableMajorUpdate || this.isUpdating) return;
+    if (this.availableUpdate) {
+      this.showNotice(
+        `同じメジャーバージョンの更新 (v${this.availableUpdate.version}) が利用可能です。先にそちらを優先適用してください`,
+      );
+      return;
+    }
+
+    const targetVersion = this.availableMajorUpdate.version;
+    const confirmMessage = this.hasAnyDirtyPreset
+      ? `未保存の変更があります。また v${targetVersion} はメジャーバージョンを引き上げる大型アップデートであり、データ形式や操作方法に大きな変更が含まれる場合があります。変更を破棄して大型アップデートを適用・再起動しますか？`
+      : `大型アップデート (v${__APP_VERSION__} → v${targetVersion}) を適用します。メジャーバージョンの引き上げにはデータ形式や操作方法の大きな変更が含まれる場合があります。内容をご確認のうえ、適用して再起動しますか？`;
+
+    const ok = await ArchiveService.confirmDiscardChanges(confirmMessage);
+    if (!ok) return;
+
+    this.isUpdating = true;
+    this.updateProgress = 0;
+    this.updateProgressEvent = {
+      downloadedBytes: 0,
+      totalBytes: null,
+      percent: 0,
+    };
+    await ArchiveService.syncUnsavedState(false);
+    try {
+      await UpdaterService.downloadAndInstall((progress) => {
+        this.updateProgress = progress.percent;
+        this.updateProgressEvent = progress;
+      }, "major");
+    } catch (err) {
+      console.error("Major update install failed:", err);
+      this.showNotice(
+        `大型アップデートの適用に失敗しました: ${err instanceof Error ? err.message : String(err)}`,
       );
       this.isUpdating = false;
       void ArchiveService.syncUnsavedState(this.hasAnyDirtyPreset);

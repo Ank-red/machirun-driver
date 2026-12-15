@@ -8,16 +8,20 @@
 
   let {
     availableUpdate = $bindable<AvailableUpdateInfo | null>(null),
+    availableMajorUpdate = $bindable<AvailableUpdateInfo | null>(null),
     isUpdating = false,
     updateProgress = 0,
     updateProgressEvent = null,
     onupdate,
+    onmajorupdate,
   }: {
     availableUpdate?: AvailableUpdateInfo | null;
+    availableMajorUpdate?: AvailableUpdateInfo | null;
     isUpdating?: boolean;
     updateProgress?: number;
     updateProgressEvent?: UpdateProgressEvent | null;
     onupdate?: () => void;
+    onmajorupdate?: () => void;
   } = $props();
 
   // --- State ---
@@ -149,7 +153,10 @@
                 if (state.updateChannel !== opt.value) {
                   void state.changeChannel(
                     opt.value,
-                    (info) => (availableUpdate = info),
+                    (summary) => {
+                      availableUpdate = summary.sameMajor;
+                      availableMajorUpdate = summary.majorUpgrade;
+                    },
                     isUpdating,
                   );
                 }
@@ -165,7 +172,10 @@
           class="border small action-btn"
           disabled={state.isCheckingUpdate || isUpdating}
           onclick={() =>
-            state.checkUpdate((info) => (availableUpdate = info), isUpdating)}
+            state.checkUpdate((summary) => {
+              availableUpdate = summary.sameMajor;
+              availableMajorUpdate = summary.majorUpgrade;
+            }, isUpdating)}
         >
           <i>refresh</i>
           <span>{state.isCheckingUpdate ? "確認中..." : "更新を確認"}</span>
@@ -237,6 +247,62 @@
       {:else}
         <div class="status-panel fill round small-text muted">
           「更新を確認」で最新リリースを確認できます。
+        </div>
+      {/if}
+
+      {#if !state.isCheckingUpdate && !isUpdating && availableMajorUpdate}
+        <div class="status-panel round major-update-panel">
+          <div class="row wrap card-header">
+            <div class="max min-zero">
+              <div class="row wrap compact-row">
+                <i class="major-warning-icon">warning</i>
+                <span class="chip tiny bold major-badge no-margin">
+                  大型のアップデート
+                </span>
+                <span class="bold">
+                  メジャーアップデート v{availableMajorUpdate.version} が利用可能です
+                </span>
+              </div>
+              <div class="small-text muted top-margin">
+                現在: v{state.version}
+                {#if availableMajorUpdate.date}
+                  / 公開日: {availableMajorUpdate.date}
+                {/if}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class={availableUpdate
+                ? "border small action-btn"
+                : "small action-btn major-apply-btn"}
+              disabled={isUpdating || availableUpdate !== null}
+              onclick={() => onmajorupdate?.()}
+            >
+              <i>{availableUpdate ? "lock" : "upgrade"}</i>
+              <span>
+                {availableUpdate
+                  ? `先に v${availableUpdate.version} を適用してください`
+                  : `大型アップデート (v${availableMajorUpdate.version}) を適用・再起動`}
+              </span>
+            </button>
+          </div>
+
+          <p class="small-text no-margin major-notice-text">
+            メジャーバージョンの引き上げには、データ形式や操作方法などの大きな変更が含まれます。必ず変更内容をご確認のうえ適用してください。
+          </p>
+
+          {#if availableUpdate}
+            <p class="small-text bold no-margin major-priority-note">
+              同じメジャーバージョンの更新 (v{availableUpdate.version})
+              が公開されています。事故防止のため、先に上の通常アップデートを優先適用してください。
+            </p>
+          {/if}
+
+          {#if availableMajorUpdate.body}
+            <pre
+              class="release-notes small-text">{availableMajorUpdate.body}</pre>
+          {/if}
         </div>
       {/if}
     </div>
@@ -465,6 +531,44 @@
 
   .link-actions {
     gap: 0.5rem;
+  }
+
+  .major-apply-btn {
+    background-color: #d97706;
+    border-color: #d97706;
+    color: #ffffff;
+  }
+
+  .major-badge {
+    background-color: rgba(245, 158, 11, 0.22);
+    border: 1px solid rgba(245, 158, 11, 0.65);
+    color: inherit;
+  }
+
+  .major-notice-text {
+    line-height: 1.55;
+  }
+
+  .major-priority-note {
+    color: #d97706;
+    line-height: 1.5;
+  }
+
+  .major-update-panel {
+    background-color: color-mix(
+      in srgb,
+      #f59e0b 10%,
+      var(--surface-container, transparent)
+    );
+    border: 1px solid rgba(245, 158, 11, 0.55);
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    margin-top: 0.85rem;
+  }
+
+  .major-warning-icon {
+    color: #f59e0b;
   }
 
   .min-zero {

@@ -158,10 +158,17 @@
 
   async function handleCheckUpdatesFromMenu(): Promise<void> {
     await driver.handleViewChange("info");
-    const found = await UpdaterService.checkForUpdates();
-    driver.availableUpdate = found;
-    if (found) {
-      driver.showNotice(`新しいバージョン v${found.version} が利用可能です`);
+    const summary = await UpdaterService.checkAllUpdates();
+    driver.availableUpdate = summary.sameMajor;
+    driver.availableMajorUpdate = summary.majorUpgrade;
+    if (summary.sameMajor) {
+      driver.showNotice(
+        `新しいバージョン v${summary.sameMajor.version} が利用可能です`,
+      );
+    } else if (summary.majorUpgrade) {
+      driver.showNotice(
+        `大型アップデート v${summary.majorUpgrade.version} が公開されています（情報画面から内容を確認して適用できます）`,
+      );
     } else {
       driver.showNotice("現在お使いのバージョンは最新です");
     }
@@ -547,7 +554,9 @@
   {:else if driver.currentView === "info"}
     <Info
       bind:availableUpdate={driver.availableUpdate}
+      bind:availableMajorUpdate={driver.availableMajorUpdate}
       onupdate={() => driver.handleApplyUpdate()}
+      onmajorupdate={() => driver.handleApplyMajorUpdate()}
       isUpdating={driver.isUpdating}
       updateProgress={driver.updateProgress}
       updateProgressEvent={driver.updateProgressEvent}

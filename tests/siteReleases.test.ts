@@ -10,7 +10,11 @@ import {
   parseGitHubReleases,
   validateReleaseDownloadUrl,
 } from "../src/core/siteReleases";
-import { selectUpdateEndpointFromReleases } from "../src/core/updater";
+import {
+  classifyVersionUpgrade,
+  selectUpdateEndpointFromReleases,
+  selectUpdateEndpointsFromReleases,
+} from "../src/core/updater";
 
 describe("siteReleases URL 厳格検証・インストーラ分類・API 取得", () => {
   test("validateReleaseDownloadUrl が許可ホストの HTTPS のみ許可し危険 URL を拒否する", () => {
@@ -263,6 +267,125 @@ describe("siteReleases URL 厳格検証・インストーラ分類・API 取得"
     ).toBe(
       "https://github.com/Ank-red/machirun-driver/releases/download/v1.4.0-pre.10/latest.json",
     );
+  });
+
+  test("classifyVersionUpgrade が同一メジャー更新・メジャー引き上げ・対象外を正確に分類する", () => {
+    expect(classifyVersionUpgrade("1.5.0", "1.5.0")).toBeNull();
+    expect(classifyVersionUpgrade("1.5.0", "1.4.9")).toBeNull();
+    expect(classifyVersionUpgrade("2.0.0", "1.9.9")).toBeNull();
+    expect(classifyVersionUpgrade("1.5.0-pre.1", "1.5.0-pre.2")).toBe(
+      "same-major",
+    );
+    expect(classifyVersionUpgrade("1.5.0-pre.2", "1.5.0")).toBe("same-major");
+    expect(classifyVersionUpgrade("1.4.2", "1.5.0")).toBe("same-major");
+    expect(classifyVersionUpgrade("1.5.0", "2.0.0-pre.1")).toBe("major");
+    expect(classifyVersionUpgrade("1.5.0", "2.0.0")).toBe("major");
+  });
+
+  test("selectUpdateEndpointsFromReleases が同一メジャーのパッチ・マイナー更新を優先しメジャー引き上げを分離する", () => {
+    const mixedReleases = [
+      {
+        tag_name: "v2.0.0-pre.1",
+        draft: false,
+        prerelease: true,
+        published_at: "2026-12-20T00:00:00Z",
+        assets: [
+          {
+            name: "latest.json",
+            browser_download_url:
+              "https://github.com/Ank-red/machirun-driver/releases/download/v2.0.0-pre.1/latest.json",
+          },
+        ],
+      },
+      {
+        tag_name: "v2.0.0",
+        draft: false,
+        prerelease: false,
+        published_at: "2026-12-22T00:00:00Z",
+        assets: [
+          {
+            name: "latest.json",
+            browser_download_url:
+              "https://github.com/Ank-red/machirun-driver/releases/download/v2.0.0/latest.json",
+          },
+        ],
+      },
+      {
+        tag_name: "v1.5.0-pre.2",
+        draft: false,
+        prerelease: true,
+        published_at: "2026-12-16T00:00:00Z",
+        assets: [
+          {
+            name: "latest.json",
+            browser_download_url:
+              "https://github.com/Ank-red/machirun-driver/releases/download/v1.5.0-pre.2/latest.json",
+          },
+        ],
+      },
+      {
+        tag_name: "v1.5.0",
+        draft: false,
+        prerelease: false,
+        published_at: "2026-12-18T00:00:00Z",
+        assets: [
+          {
+            name: "latest.json",
+            browser_download_url:
+              "https://github.com/Ank-red/machirun-driver/releases/download/v1.5.0/latest.json",
+          },
+        ],
+      },
+    ];
+
+    // 1. v1.4.2（安定版）では v2.0.0 が出ていても同一メジャー v1.5.0 が優先選出され、v2.0.0 は大型更新枠へ分離される
+    const from142Stable = selectUpdateEndpointsFromReleases(
+      mixedReleases,
+      "stable",
+      "1.4.2",
+    );
+    expect(from142Stable.sameMajorTag).toBe("v1.5.0");
+    expect(from142Stable.sameMajorEndpoint).toBe(
+      "https://github.com/Ank-red/machirun-driver/releases/download/v1.5.0/latest.json",
+    );
+    expect(from142Stable.majorUpgradeTag).toBe("v2.0.0");
+    expect(from142Stable.majorUpgradeEndpoint).toBe(
+      "https://github.com/Ank-red/machirun-driver/releases/download/v2.0.0/latest.json",
+    );
+    expect(
+      selectUpdateEndpointFromReleases(mixedReleases, "stable", "1.4.2"),
+    ).toBe(
+      "https://github.com/Ank-red/machirun-driver/releases/download/v1.5.0/latest.json",
+    );
+
+    // 2. v1.5.0（同一メジャー最新）では通常更新は null となり、大型更新枠のみ v2.0.0 となる
+    const from150Stable = selectUpdateEndpointsFromReleases(
+      mixedReleases,
+      "stable",
+      "1.5.0",
+    );
+    expect(from150Stable.sameMajorEndpoint).toBeNull();
+    expect(from150Stable.majorUpgradeTag).toBe("v2.0.0");
+
+    // 3. v1.5.0-pre.1（プレリリース）でも v1.5.0 が同一メジャー最新として優先され、v2.0.0 が大型更新へ分離される
+    const preOnlyMajor = mixedReleases.filter((r) => r.prerelease);
+    const from150Pre1 = selectUpdateEndpointsFromReleases(
+      preOnlyMajor,
+      "pre-release",
+      "1.5.0-pre.1",
+    );
+    expect(from150Pre1.sameMajorTag).toBe("v1.5.0-pre.2");
+    expect(from150Pre1.majorUpgradeTag).toBe("v2.0.0-pre.1");
+
+    // 4. stable チャンネルではプレリリース版のメジャー更新 (v2.0.0-pre.1) を拾わない
+    const stableNoPreMajor = selectUpdateEndpointsFromReleases(
+      preOnlyMajor,
+      "stable",
+      "1.5.0",
+    );
+    expect(stableNoPreMajor.sameMajorEndpoint).toBeNull();
+    expect(stableNoPreMajor.majorUpgradeEndpoint).toBeNull();
+    expect(stableNoPreMajor.hasAnyChannelRelease).toBe(false);
   });
 
   test("rewriteReadmeHtmlLinks が相対ドキュメントリンクを GitHub URL へ解決し、アンカー・外部URL・画像は維持する", () => {
