@@ -359,6 +359,38 @@ where
     }
 }
 
+/// ストリーム自体が継続稼働する非致命的な通知（一時的な Xrun・優先度昇格拒否・自動ルート追従）かどうかを判定する
+pub(crate) fn is_non_fatal_stream_error(kind: cpal::ErrorKind) -> bool {
+    matches!(
+        kind,
+        cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied | cpal::ErrorKind::DeviceChanged
+    )
+}
+
+/// ストリーム用エラーコールバックを生成する（非致命的通知は無視して継続し、致命的エラー時のみ停止する）
+fn make_stream_error_handler(
+    label: &'static str,
+    running: Arc<AtomicBool>,
+    last_error: Arc<Mutex<String>>,
+    err_stop_tx: mpsc::Sender<()>,
+) -> impl FnMut(cpal::Error) + Send + 'static {
+    move |err: cpal::Error| {
+        if is_non_fatal_stream_error(err.kind()) {
+            log::debug!(
+                "{} 非致命的ストリーム通知を無視して継続します: {}",
+                label,
+                err
+            );
+            return;
+        }
+        if let Ok(mut guard) = last_error.lock() {
+            *guard = format!("{}: {}", label, err);
+        }
+        running.store(false, Ordering::SeqCst);
+        let _ = err_stop_tx.send(());
+    }
+}
+
 /// 任意のサンプル型 `T` の入力ストリームを構築するジェネリックヘルパー
 #[allow(clippy::too_many_arguments)]
 fn build_typed_input_stream<T, P>(
@@ -381,13 +413,7 @@ where
     let mut resampler = LinearResampler::new(in_channels, in_rate, out_channels, out_rate);
     let mut f32_buf = Vec::<f32>::with_capacity(4096);
 
-    let err_fn = move |err| {
-        if let Ok(mut guard) = last_error.lock() {
-            *guard = format!("マイク入力エラー: {}", err);
-        }
-        running.store(false, Ordering::SeqCst);
-        let _ = err_stop_tx.send(());
-    };
+    let err_fn = make_stream_error_handler("マイク入力エラー", running, last_error, err_stop_tx);
 
     device
         .build_input_stream(
@@ -427,13 +453,8 @@ where
             let in_rate = config.sample_rate;
             let mut resampler = LinearResampler::new(in_channels, in_rate, out_channels, out_rate);
             let mut prod = prod;
-            let err_fn = move |err| {
-                if let Ok(mut guard) = last_error.lock() {
-                    *guard = format!("マイク入力エラー: {}", err);
-                }
-                running.store(false, Ordering::SeqCst);
-                let _ = err_stop_tx.send(());
-            };
+            let err_fn =
+                make_stream_error_handler("マイク入力エラー", running, last_error, err_stop_tx);
             device
                 .build_input_stream(
                     config,
@@ -757,13 +778,7 @@ where
     let target_mic_buffered = align_down_to_channels((samples_per_sec * 40) / 1000, out_ch);
     let mut ducking = DuckingSmoother::new(config.sample_rate, out_ch);
 
-    let err_fn = move |err| {
-        if let Ok(mut guard) = last_error.lock() {
-            *guard = format!("VB-Cable 出力エラー: {}", err);
-        }
-        running.store(false, Ordering::SeqCst);
-        let _ = err_stop_tx.send(());
-    };
+    let err_fn = make_stream_error_handler("VB-Cable 出力エラー", running, last_error, err_stop_tx);
 
     device
         .build_output_stream(
@@ -1188,16 +1203,16 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
             return;
         };
 
-        if let Some(ref s) = in_stream
-            && let Err(e) = s.play()
-        {
-            let _ = ready_tx.send(Err(format!("マイク入力の開始に失敗しました: {}", e)));
+        if let Err(e) = out_stream.play() {
+            let _ = ready_tx.send(Err(format!("VB-Cable 出力の開始に失敗しました: {}", e)));
             thread_running.store(false, Ordering::SeqCst);
             return;
         }
 
-        if let Err(e) = out_stream.play() {
-            let _ = ready_tx.send(Err(format!("VB-Cable 出力の開始に失敗しました: {}", e)));
+        if let Some(ref s) = in_stream
+            && let Err(e) = s.play()
+        {
+            let _ = ready_tx.send(Err(format!("マイク入力の開始に失敗しました: {}", e)));
             thread_running.store(false, Ordering::SeqCst);
             return;
         }
@@ -1425,5 +1440,20 @@ mod tests {
         );
         assert!((f32::from_sample(out_i24[0]) - 0.5).abs() < 0.01);
         assert!((f32::from_sample(out_i24[1]) - (-0.25)).abs() < 0.01);
+    }
+
+    #[test]
+    fn classifies_non_fatal_cpal_stream_errors() {
+        assert!(is_non_fatal_stream_error(cpal::ErrorKind::Xrun));
+        assert!(is_non_fatal_stream_error(cpal::ErrorKind::RealtimeDenied));
+        assert!(is_non_fatal_stream_error(cpal::ErrorKind::DeviceChanged));
+
+        assert!(!is_non_fatal_stream_error(
+            cpal::ErrorKind::DeviceNotAvailable
+        ));
+        assert!(!is_non_fatal_stream_error(
+            cpal::ErrorKind::StreamInvalidated
+        ));
+        assert!(!is_non_fatal_stream_error(cpal::ErrorKind::BackendError));
     }
 }
