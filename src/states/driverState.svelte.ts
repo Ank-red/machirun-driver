@@ -454,6 +454,17 @@ export class DriverState {
         return;
       }
 
+      if (
+        e.key === "F5" ||
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r")
+      ) {
+        e.preventDefault();
+        if (!e.repeat) {
+          void this.handleReloadApp();
+        }
+        return;
+      }
+
       if (this.currentView !== "driver") return;
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       if (this.isShortcutBlockedByUi()) return;

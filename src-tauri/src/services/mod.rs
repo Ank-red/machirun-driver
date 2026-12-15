@@ -11,6 +11,7 @@ pub(crate) mod vr_overlay;
 
 /// 配信・マイク割り込み・VR オーバーレイをすべて停止し、デバイスやプロセスのロックを解放する
 pub(crate) fn stop_background_outputs() {
+    lcd_sync::clear_broadcast_audio();
     stream::stop_stream_internal();
     mic_inject::stop_internal();
     vr_overlay::stop_internal();

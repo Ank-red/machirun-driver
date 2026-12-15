@@ -93,6 +93,11 @@ pub(crate) fn invalidate_audio_dispatch() {
     AUDIO_DISPATCH_GEN.fetch_add(1, Ordering::SeqCst);
 }
 
+/// 最後に配信した音声ノンスを 0 に戻す（再読み込み後の初回音声重複誤判定を防ぐ）
+pub(crate) fn reset_audio_nonce() {
+    LAST_DISPATCHED_AUDIO_NONCE.store(0, Ordering::SeqCst);
+}
+
 /// ステップ進行・割り込み音声のトリガーを検知し、有効な出力先（RTMP配信・マイク割り込み）へ
 /// 1回のデコードで共通供給する
 fn dispatch_audio_if_needed(state: &LcdServerState) {
@@ -182,6 +187,7 @@ pub(crate) fn sync_audio_blobs(keep_names: HashSet<String>, upserts: Vec<(String
 /// RTMP 配信およびマイク割り込み双方の放送音声キューと進行中デコードを一括クリアする
 pub(crate) fn clear_broadcast_audio() {
     invalidate_audio_dispatch();
+    reset_audio_nonce();
     stream::clear_pcm_queue();
     mic_inject::clear_pcm_queue();
 }
@@ -220,5 +226,12 @@ mod tests {
         bad.extend_from_slice(&100u32.to_le_bytes());
         bad.extend_from_slice(b"short");
         assert!(parse_blob_sync_payload(&bad).is_err());
+    }
+
+    #[test]
+    fn reset_audio_nonce_clears_last_dispatched_value() {
+        LAST_DISPATCHED_AUDIO_NONCE.store(1, Ordering::SeqCst);
+        reset_audio_nonce();
+        assert_eq!(LAST_DISPATCHED_AUDIO_NONCE.load(Ordering::SeqCst), 0);
     }
 }
