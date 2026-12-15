@@ -16,16 +16,29 @@ export interface AudioAsset {
   originalName: string;
 }
 
+/** 運行方向識別子（下り/往路・上り/復路） */
+export type DirectionId = "outbound" | "inbound";
+
+/** 音声再生の対象方向フィルタ（"both" = 上下両方, "outbound" = 下りのみ, "inbound" = 上りのみ） */
+export type AudioDirectionFilter = "both" | DirectionId;
+
+/** 連続再生グループ内の個別音声アイテム */
+export interface AudioGroupItem {
+  /** 再生する AudioAsset のハッシュID */
+  audioId: string;
+  /** 再生対象方向（省略時および "both" は上下両方） */
+  direction?: AudioDirectionFilter;
+}
+
 /** 複数の音声アセットを順番に連続再生する音声グループの定義 */
 export interface AudioGroup {
   /** グループ名 (例: "次停留所案内_瀬河原") */
   name: string;
-  /** 順番に連続再生する AudioAsset のハッシュID配列 */
+  /** 順番に連続再生する AudioAsset のハッシュID配列（items と常時同期・後方互換） */
   audioIds: string[];
+  /** 個別音声ごとの方向出し分け対応アイテム配列 */
+  items?: AudioGroupItem[];
 }
-
-/** 運行方向識別子（下り/往路・上り/復路） */
-export type DirectionId = "outbound" | "inbound";
 
 /** 標準進行フェーズの識別子 */
 export type StandardPhaseId = "announce" | "arrive_open" | "depart_close";
@@ -263,20 +276,26 @@ export interface BusTrip {
   stops: StopSchedule[];
 }
 
-/** 標準サイクル共通音声・既定LCDグループ設定 */
-export interface CommonAudioConfig {
-  /** 標準の到着・開扉音（audioId または "group:<番号>"） */
+/** 方向別の共通音・既定LCD上書き設定（未指定項目は共通設定を継承） */
+export interface DirectionalCommonAudioOverride {
+  /** 標準の到着・開扉音（audioId または "group:<番号>" / "__NONE__"） */
   arriveOpenAudioId?: string;
-  /** 標準の発車・閉扉音（audioId または "group:<番号>"） */
+  /** 標準の発車・閉扉音（audioId または "group:<番号>" / "__NONE__"） */
   departCloseAudioId?: string;
-  /** 共通チャイム音（音声グループ構成や既定案内補助用、任意） */
+  /** 共通チャイム音（任意） */
   chimeAudioId?: string;
-  /** 案内フェーズの既定 LCD グループ番号（既定: 1） */
+  /** 案内フェーズの既定 LCD グループ番号 */
   defaultAnnounceLcdGroupNo?: number;
-  /** 到着・開扉フェーズの既定 LCD グループ番号（未指定時は現状維持） */
+  /** 到着・開扉フェーズの既定 LCD グループ番号 */
   defaultArriveLcdGroupNo?: number;
-  /** 発車・閉扉フェーズの既定 LCD グループ番号（未指定時は現状維持） */
+  /** 発車・閉扉フェーズの既定 LCD グループ番号 */
   defaultDepartLcdGroupNo?: number;
+}
+
+/** 標準サイクル共通音声・既定LCDグループ設定 */
+export interface CommonAudioConfig extends DirectionalCommonAudioOverride {
+  /** 方向別の個別上書き設定（未指定項目は共通設定を継承） */
+  byDirection?: Partial<Record<DirectionId, DirectionalCommonAudioOverride>>;
 }
 
 /** 1回のメイン操作（右矢印キー等）で実行されるアクションステップ（自動合成後） */
@@ -319,6 +338,8 @@ export interface InterruptAction {
   playAudioSlots: string[];
   /** 直接指定の音声IDまたは "group:<番号>" / "__NONE__" */
   playAudioId?: string;
+  /** 発動対象方向（省略時および "both" は上下両方） */
+  direction?: AudioDirectionFilter;
 }
 
 /** 路線プリセット全体構造 (preset.json v2) */

@@ -1433,6 +1433,7 @@ export class DriverState {
       this.currentMasterStopIdx,
       playAudioSlots,
       directAudioId,
+      this.selectedDirection,
     );
 
     if (fileNames.length > 0 || urls.length > 0) {
@@ -1632,7 +1633,11 @@ export class DriverState {
   triggerInterruptByKey(keyCode: string): void {
     if (!this.currentTrip || this.currentActionIdx < 0) return;
     const matched = (this.preset.interrupts ?? []).filter(
-      (intr) => intr.shortcutKey === keyCode,
+      (intr) =>
+        intr.shortcutKey === keyCode &&
+        (!intr.direction ||
+          intr.direction === "both" ||
+          intr.direction === this.selectedDirection),
     );
     if (matched.length === 0) return;
 
@@ -1656,6 +1661,7 @@ export class DriverState {
         this.currentMasterStopIdx,
         intr.playAudioSlots,
         intr.playAudioId,
+        this.selectedDirection,
       );
       combinedUrls.push(...resolved.urls);
       combinedFileNames.push(...resolved.fileNames);

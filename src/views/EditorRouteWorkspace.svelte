@@ -9,6 +9,7 @@
     PresetService,
   } from "../core/preset";
   import type {
+    AudioDirectionFilter,
     DirectionId,
     RoutePreset,
     StandardPhaseId,
@@ -38,6 +39,14 @@
   );
 
   let currentDirConfig = $derived(preset.directions[editor.editingDirection]);
+
+  let interruptDirectionOptions = $derived<
+    { value: AudioDirectionFilter; label: string }[]
+  >([
+    { value: "both", label: "両方" },
+    { value: "outbound", label: preset.directions.outbound?.label || "下り" },
+    { value: "inbound", label: preset.directions.inbound?.label || "上り" },
+  ]);
 </script>
 
 <!-- ワークスペース①：運行・ダイヤ -->
@@ -438,7 +447,11 @@
                   stop.announceAudioId === "__NONE__"}
                 aria-label="案内音声を試聴"
                 title="案内音声を試聴"
-                onclick={() => editor.playTargetAudio(stop.announceAudioId)}
+                onclick={() =>
+                  editor.playTargetAudio(
+                    stop.announceAudioId,
+                    editor.editingDirection,
+                  )}
               >
                 <i>play_arrow</i>
               </button>
@@ -684,6 +697,14 @@
               ariaLabel="ショートカットキー"
             />
             <FieldDropdown
+              value={intr.direction ?? "both"}
+              options={interruptDirectionOptions}
+              ariaLabel="対象方向"
+              onchange={(val) => {
+                intr.direction = val as AudioDirectionFilter;
+              }}
+            />
+            <FieldDropdown
               value={intr.playAudioId ?? ""}
               options={editor.audioTargetOptions}
               ariaLabel="割り込み音声"
@@ -715,7 +736,13 @@
               class="circle border small"
               disabled={!intr.playAudioId}
               aria-label="割り込み音声を試聴"
-              onclick={() => editor.playTargetAudio(intr.playAudioId)}
+              onclick={() =>
+                editor.playTargetAudio(
+                  intr.playAudioId,
+                  intr.direction === "outbound" || intr.direction === "inbound"
+                    ? intr.direction
+                    : undefined,
+                )}
             >
               <i>play_arrow</i>
             </button>

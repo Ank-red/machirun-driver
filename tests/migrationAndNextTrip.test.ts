@@ -487,3 +487,173 @@ describe("営業日パターン自動選択と連続次便（折り返し運用�
     expect(TimetableService.findNextContinuousTrip(trips, trips[4])).toBeNull();
   });
 });
+
+describe("上下方向別の音声グループ・共通音出し分け", () => {
+  test("AudioGroup の個別音声ごとに both / outbound / inbound を方向別フィルタできる", () => {
+    const preset = PresetService.createDefault();
+    preset.audios = {
+      aud_chime: { fileName: "chime.opus", originalName: "chime.wav" },
+      aud_out: { fileName: "out.opus", originalName: "out.wav" },
+      aud_in: { fileName: "in.opus", originalName: "in.wav" },
+      aud_tail: { fileName: "tail.opus", originalName: "tail.wav" },
+    };
+    preset.audioGroups = {
+      "1": {
+        name: "乗換案内",
+        audioIds: ["aud_chime", "aud_out", "aud_in", "aud_tail"],
+        items: [
+          { audioId: "aud_chime", direction: "both" },
+          { audioId: "aud_out", direction: "outbound" },
+          { audioId: "aud_in", direction: "inbound" },
+          { audioId: "aud_tail", direction: "both" },
+        ],
+      },
+    };
+
+    const audioUrls: Record<string, string> = {
+      aud_chime: "blob:chime",
+      aud_out: "blob:out",
+      aud_in: "blob:in",
+      aud_tail: "blob:tail",
+    };
+
+    const outSeq = PresetService.resolveStepAudios(
+      preset,
+      audioUrls,
+      0,
+      undefined,
+      "group:1",
+      "outbound",
+    );
+    expect(outSeq.fileNames).toEqual(["chime.opus", "out.opus", "tail.opus"]);
+    expect(outSeq.urls).toEqual(["blob:chime", "blob:out", "blob:tail"]);
+
+    const inSeq = PresetService.resolveStepAudios(
+      preset,
+      audioUrls,
+      0,
+      undefined,
+      "group:1",
+      "inbound",
+    );
+    expect(inSeq.fileNames).toEqual(["chime.opus", "in.opus", "tail.opus"]);
+    expect(inSeq.urls).toEqual(["blob:chime", "blob:in", "blob:tail"]);
+
+    // 方向省略時は全件返す
+    const allSeq = PresetService.resolveStepAudios(
+      preset,
+      audioUrls,
+      0,
+      undefined,
+      "group:1",
+    );
+    expect(allSeq.fileNames).toEqual([
+      "chime.opus",
+      "out.opus",
+      "in.opus",
+      "tail.opus",
+    ]);
+  });
+
+  test("旧形式の AudioGroup（audioIds のみ・items 未定義）を ensureMigrated で direction='both' へ正規化する", () => {
+    const preset = PresetService.createDefault();
+    preset.audioGroups = {
+      "1": {
+        name: "旧グループ",
+        audioIds: ["aud_a", "aud_b"],
+      },
+    };
+
+    const migrated = PresetService.ensureMigrated(preset);
+    expect(migrated.audioGroups["1"].items).toEqual([
+      { audioId: "aud_a", direction: "both" },
+      { audioId: "aud_b", direction: "both" },
+    ]);
+    expect(migrated.audioGroups["1"].audioIds).toEqual(["aud_a", "aud_b"]);
+  });
+
+  test("commonAudio.byDirection の方向別上書きと参照追跡・グループ再編が整合する", () => {
+    const preset = PresetService.createDefault();
+    preset.doorOperationEnabled = true;
+    preset.audios = {
+      aud_open_common: { fileName: "oc.opus", originalName: "oc.wav" },
+      aud_close_common: { fileName: "cc.opus", originalName: "cc.wav" },
+      aud_open_in: { fileName: "oi.opus", originalName: "oi.wav" },
+      aud_in_only: { fileName: "io.opus", originalName: "io.wav" },
+    };
+    preset.audioGroups = {
+      "1": {
+        name: "下り用G",
+        audioIds: ["aud_open_common"],
+        items: [{ audioId: "aud_open_common", direction: "outbound" }],
+      },
+      "2": {
+        name: "上り用G",
+        audioIds: ["aud_in_only"],
+        items: [{ audioId: "aud_in_only", direction: "inbound" }],
+      },
+    };
+    preset.lcdGroups["2"] = {
+      name: "上り専用LCD",
+      loop: true,
+      slides: [{ durationSec: 5, backgroundColor: "#000000", elements: [] }],
+    };
+    preset.commonAudio = {
+      arriveOpenAudioId: "aud_open_common",
+      departCloseAudioId: "aud_close_common",
+      defaultAnnounceLcdGroupNo: 1,
+      byDirection: {
+        inbound: {
+          arriveOpenAudioId: "group:2",
+          defaultAnnounceLcdGroupNo: 2,
+        },
+      },
+    };
+    preset.directions.outbound.stops = [
+      { id: "o0", name: "駅A" },
+      { id: "o1", name: "駅B" },
+    ];
+    preset.directions.inbound.stops = [
+      { id: "i0", name: "駅B" },
+      { id: "i1", name: "駅A" },
+    ];
+
+    // 下りは共通設定を使用、上りは arriveOpen と defaultAnnounceLcdGroupNo のみ上書き（departClose は共通継承）
+    const outActions = PresetService.buildEffectiveActions(preset, "outbound");
+    const inActions = PresetService.buildEffectiveActions(preset, "inbound");
+    expect(outActions[0].playAudioId).toBe("aud_open_common");
+    expect(outActions[1].playAudioId).toBe("aud_close_common");
+    expect(outActions[2].setLcdGroupNo).toBe(1);
+
+    expect(inActions[0].playAudioId).toBe("group:2");
+    expect(inActions[1].playAudioId).toBe("aud_close_common");
+    expect(inActions[2].setLcdGroupNo).toBe(2);
+
+    // 方向別共通音とグループ items の参照追跡
+    preset.commonAudio.byDirection!.outbound = {
+      arriveOpenAudioId: "aud_open_in",
+    };
+    const used = PresetService.collectUsedAudioIds(preset);
+    expect(used.has("aud_open_in")).toBe(true);
+    expect(used.has("aud_in_only")).toBe(true);
+    expect(PresetService.countAudioReferences(preset, "aud_open_in")).toBe(1);
+
+    // グループ並び替え（2 と 1 を入れ替え）で byDirection の group:2 が group:1 へリマップされる
+    PresetService.reorderAudioGroups(preset, ["2", "1"]);
+    expect(preset.commonAudio.byDirection?.inbound?.arriveOpenAudioId).toBe(
+      "group:1",
+    );
+
+    // LCD グループ削除で byDirection の参照がクリアされる
+    PresetService.removeLcdGroup(preset, "2");
+    expect(
+      preset.commonAudio.byDirection?.inbound?.defaultAnnounceLcdGroupNo,
+    ).toBeUndefined();
+
+    // 音声グループ削除で byDirection の group:1 参照がクリアされる
+    PresetService.removeAudioGroup(preset, "1");
+    expect(
+      preset.commonAudio.byDirection?.inbound?.arriveOpenAudioId,
+    ).toBeUndefined();
+  });
+});

@@ -12,6 +12,7 @@ import {
 import { TimetableService } from "../core/timetable";
 import type {
   ActionStep,
+  AudioDirectionFilter,
   BusTrip,
   DirectionId,
   LcdElement,
@@ -86,6 +87,9 @@ export class EditorState {
 
   /** 編集中の方向（下り / 上り） */
   editingDirection = $state<DirectionId>("outbound");
+
+  /** 共通音・既定LCD の編集対象スコープ（共通 / 下り / 上り） */
+  commonAudioScope = $state<"common" | DirectionId>("common");
 
   /** 子階層を展開表示している停留所 ID マップ */
   expandedStopIds = $state<Record<string, boolean>>({});
@@ -410,7 +414,7 @@ export class EditorState {
 
   // --- Audio Preview ---
 
-  playTargetAudio(targetId?: string): void {
+  playTargetAudio(targetId?: string, direction?: DirectionId): void {
     if (!targetId || targetId === "__NONE__") {
       this.previewAudio.stop();
       return;
@@ -421,6 +425,7 @@ export class EditorState {
       0,
       [],
       targetId,
+      direction,
     );
   }
 
@@ -433,6 +438,7 @@ export class EditorState {
       this.previewResolvedState.masterStopIndex,
       step.playAudioSlots,
       step.playAudioId,
+      this.previewDirection,
     );
   }
 
@@ -966,6 +972,83 @@ export class EditorState {
     }
   }
 
+  getScopedCommonAudio(
+    slot: "arriveOpenAudioId" | "departCloseAudioId" | "chimeAudioId",
+  ): string {
+    const common = this.deps.getPreset().commonAudio;
+    if (this.commonAudioScope === "common") {
+      return common[slot] ?? "";
+    }
+    return common.byDirection?.[this.commonAudioScope]?.[slot] ?? "";
+  }
+
+  setScopedCommonAudio(
+    slot: "arriveOpenAudioId" | "departCloseAudioId" | "chimeAudioId",
+    value: string,
+  ): void {
+    const common = this.deps.getPreset().commonAudio;
+    if (this.commonAudioScope === "common") {
+      common[slot] = value;
+      return;
+    }
+    const dir = this.commonAudioScope;
+    if (!common.byDirection) common.byDirection = {};
+    if (!common.byDirection[dir]) common.byDirection[dir] = {};
+    if (value) {
+      common.byDirection[dir]![slot] = value;
+    } else {
+      delete common.byDirection[dir]![slot];
+      if (Object.keys(common.byDirection[dir]!).length === 0) {
+        delete common.byDirection[dir];
+      }
+    }
+  }
+
+  getScopedCommonLcd(
+    slot:
+      | "defaultAnnounceLcdGroupNo"
+      | "defaultArriveLcdGroupNo"
+      | "defaultDepartLcdGroupNo",
+  ): string {
+    const common = this.deps.getPreset().commonAudio;
+    const num =
+      this.commonAudioScope === "common"
+        ? common[slot]
+        : common.byDirection?.[this.commonAudioScope]?.[slot];
+    return num !== undefined ? String(num) : "";
+  }
+
+  setScopedCommonLcd(
+    slot:
+      | "defaultAnnounceLcdGroupNo"
+      | "defaultArriveLcdGroupNo"
+      | "defaultDepartLcdGroupNo",
+    rawValue: string,
+  ): void {
+    const common = this.deps.getPreset().commonAudio;
+    const parsed = rawValue ? Number(rawValue) : undefined;
+    if (this.commonAudioScope === "common") {
+      common[slot] = parsed;
+      return;
+    }
+    const dir = this.commonAudioScope;
+    if (!common.byDirection) common.byDirection = {};
+    if (!common.byDirection[dir]) common.byDirection[dir] = {};
+    if (parsed !== undefined) {
+      common.byDirection[dir]![slot] = parsed;
+    } else {
+      delete common.byDirection[dir]![slot];
+      if (Object.keys(common.byDirection[dir]!).length === 0) {
+        delete common.byDirection[dir];
+      }
+    }
+  }
+
+  hasDirectionalCommonOverride(dir: DirectionId): boolean {
+    const ov = this.deps.getPreset().commonAudio.byDirection?.[dir];
+    return Boolean(ov && Object.keys(ov).length > 0);
+  }
+
   async assignCommonAudioFile(
     slot: "arriveOpenAudioId" | "departCloseAudioId" | "chimeAudioId",
     files: FileList | null,
@@ -974,7 +1057,7 @@ export class EditorState {
     if (!file) return;
     const id = await this.registerAudioFile(file);
     if (!id) return;
-    this.deps.getPreset().commonAudio[slot] = id;
+    this.setScopedCommonAudio(slot, id);
   }
 
   removeAudioAsset(hashId: string): void {
@@ -1010,6 +1093,7 @@ export class EditorState {
     preset.audioGroups[nextNo] = {
       name: `音声グループ ${nextNo}`,
       audioIds: [],
+      items: [],
     };
   }
 
@@ -1037,7 +1121,11 @@ export class EditorState {
     const audioId = this.pendingGroupAudioId[groupNo];
     const grp = this.deps.getPreset().audioGroups[groupNo];
     if (!audioId || !grp) return;
-    grp.audioIds = [...grp.audioIds, audioId];
+    const items = PresetService.getAudioGroupItems(grp);
+    PresetService.syncAudioGroupItems(grp, [
+      ...items,
+      { audioId, direction: "both" },
+    ]);
     this.pendingGroupAudioId[groupNo] = "";
   }
 
@@ -1048,28 +1136,46 @@ export class EditorState {
     if (!files) return;
     const grp = this.deps.getPreset().audioGroups[groupNo];
     if (!grp) return;
+    const items = PresetService.getAudioGroupItems(grp);
     for (const file of Array.from(files)) {
       const hashId = await this.registerAudioFile(file);
       if (hashId) {
-        grp.audioIds = [...grp.audioIds, hashId];
+        items.push({ audioId: hashId, direction: "both" });
       }
     }
+    PresetService.syncAudioGroupItems(grp, items);
+  }
+
+  setGroupAudioDirection(
+    groupNo: string,
+    idx: number,
+    direction: AudioDirectionFilter,
+  ): void {
+    const grp = this.deps.getPreset().audioGroups[groupNo];
+    if (!grp) return;
+    const items = PresetService.getAudioGroupItems(grp);
+    if (idx < 0 || idx >= items.length) return;
+    items[idx] = { ...items[idx], direction };
+    PresetService.syncAudioGroupItems(grp, items);
   }
 
   moveGroupAudio(groupNo: string, idx: number, delta: -1 | 1): void {
     const grp = this.deps.getPreset().audioGroups[groupNo];
     if (!grp) return;
+    const items = PresetService.getAudioGroupItems(grp);
     const target = idx + delta;
-    if (target < 0 || target >= grp.audioIds.length) return;
-    const next = [...grp.audioIds];
-    [next[idx], next[target]] = [next[target], next[idx]];
-    grp.audioIds = next;
+    if (target < 0 || target >= items.length) return;
+    [items[idx], items[target]] = [items[target], items[idx]];
+    PresetService.syncAudioGroupItems(grp, items);
   }
 
   removeGroupAudioAt(groupNo: string, idx: number): void {
     const grp = this.deps.getPreset().audioGroups[groupNo];
     if (!grp) return;
-    grp.audioIds = grp.audioIds.filter((_, i) => i !== idx);
+    const items = PresetService.getAudioGroupItems(grp).filter(
+      (_, i) => i !== idx,
+    );
+    PresetService.syncAudioGroupItems(grp, items);
   }
 
   // --- Shared Asset Management ---

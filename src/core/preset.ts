@@ -1,11 +1,14 @@
 import { type ImportedTimetableData, TimetableService } from "./timetable";
 import type {
   ActionStep,
+  AudioDirectionFilter,
   AudioGroup,
+  AudioGroupItem,
   AudioSlot,
   BusTrip,
   CommonAudioConfig,
   DirectionConfig,
+  DirectionalCommonAudioOverride,
   DirectionId,
   DriverControlState,
   LayerOperationValue,
@@ -690,13 +693,32 @@ export class PresetService {
         ? {}
         : clonePlainObject(defaults.layerSlots);
     const audios = src.audios ? clonePlainObject(src.audios) : {};
-    const audioGroups = src.audioGroups
-      ? clonePlainObject(src.audioGroups)
-      : {};
+    const audioGroups: Record<string, AudioGroup> = {};
+    for (const [groupNo, rawGrp] of Object.entries(src.audioGroups ?? {})) {
+      if (!rawGrp) continue;
+      const cloned = clonePlainObject(rawGrp);
+      const grp: AudioGroup = {
+        name:
+          typeof cloned.name === "string" && cloned.name.length > 0
+            ? cloned.name
+            : `音声グループ ${groupNo}`,
+        audioIds: Array.isArray(cloned.audioIds) ? cloned.audioIds : [],
+        items: Array.isArray(cloned.items) ? cloned.items : undefined,
+      };
+      PresetService.syncAudioGroupItems(
+        grp,
+        PresetService.getAudioGroupItems(grp),
+      );
+      audioGroups[groupNo] = grp;
+    }
     const audioSlots = src.audioSlots ? clonePlainObject(src.audioSlots) : {};
     const interrupts = Array.isArray(src.interrupts)
       ? clonePlainObject(src.interrupts).map((intr) => ({
           ...intr,
+          direction:
+            intr.direction === "outbound" || intr.direction === "inbound"
+              ? intr.direction
+              : ("both" as AudioDirectionFilter),
           playAudioSlots: Array.isArray(intr.playAudioSlots)
             ? intr.playAudioSlots
             : [],
@@ -826,6 +848,50 @@ export class PresetService {
           ? Number(Object.keys(lcdGroups)[0] ?? 1)
           : undefined),
     };
+
+    if (src.commonAudio?.byDirection) {
+      const normalizedByDir: Partial<
+        Record<DirectionId, DirectionalCommonAudioOverride>
+      > = {};
+      for (const dir of ["outbound", "inbound"] as const) {
+        const rawDirOv = src.commonAudio.byDirection[dir];
+        if (!rawDirOv || typeof rawDirOv !== "object") continue;
+        const ov: DirectionalCommonAudioOverride = {};
+        if (
+          typeof rawDirOv.arriveOpenAudioId === "string" &&
+          rawDirOv.arriveOpenAudioId.length > 0
+        ) {
+          ov.arriveOpenAudioId = rawDirOv.arriveOpenAudioId;
+        }
+        if (
+          typeof rawDirOv.departCloseAudioId === "string" &&
+          rawDirOv.departCloseAudioId.length > 0
+        ) {
+          ov.departCloseAudioId = rawDirOv.departCloseAudioId;
+        }
+        if (
+          typeof rawDirOv.chimeAudioId === "string" &&
+          rawDirOv.chimeAudioId.length > 0
+        ) {
+          ov.chimeAudioId = rawDirOv.chimeAudioId;
+        }
+        if (typeof rawDirOv.defaultAnnounceLcdGroupNo === "number") {
+          ov.defaultAnnounceLcdGroupNo = rawDirOv.defaultAnnounceLcdGroupNo;
+        }
+        if (typeof rawDirOv.defaultArriveLcdGroupNo === "number") {
+          ov.defaultArriveLcdGroupNo = rawDirOv.defaultArriveLcdGroupNo;
+        }
+        if (typeof rawDirOv.defaultDepartLcdGroupNo === "number") {
+          ov.defaultDepartLcdGroupNo = rawDirOv.defaultDepartLcdGroupNo;
+        }
+        if (Object.keys(ov).length > 0) {
+          normalizedByDir[dir] = ov;
+        }
+      }
+      if (Object.keys(normalizedByDir).length > 0) {
+        commonAudio.byDirection = normalizedByDir;
+      }
+    }
 
     // 方向・停留所・運行パターン・便の構築
     const normalizeStop = (
@@ -1221,6 +1287,18 @@ export class PresetService {
     preset.commonAudio.defaultDepartLcdGroupNo = remapNumber(
       preset.commonAudio.defaultDepartLcdGroupNo,
     );
+    for (const dirOv of Object.values(preset.commonAudio.byDirection ?? {})) {
+      if (!dirOv) continue;
+      dirOv.defaultAnnounceLcdGroupNo = remapNumber(
+        dirOv.defaultAnnounceLcdGroupNo,
+      );
+      dirOv.defaultArriveLcdGroupNo = remapNumber(
+        dirOv.defaultArriveLcdGroupNo,
+      );
+      dirOv.defaultDepartLcdGroupNo = remapNumber(
+        dirOv.defaultDepartLcdGroupNo,
+      );
+    }
 
     for (const dir of Object.values(preset.directions)) {
       for (const step of dir.preStartSteps ?? []) {
@@ -1329,6 +1407,12 @@ export class PresetService {
     preset.commonAudio.chimeAudioId = remapTargetRef(
       preset.commonAudio.chimeAudioId,
     );
+    for (const dirOv of Object.values(preset.commonAudio.byDirection ?? {})) {
+      if (!dirOv) continue;
+      dirOv.arriveOpenAudioId = remapTargetRef(dirOv.arriveOpenAudioId);
+      dirOv.departCloseAudioId = remapTargetRef(dirOv.departCloseAudioId);
+      dirOv.chimeAudioId = remapTargetRef(dirOv.chimeAudioId);
+    }
 
     for (const dir of Object.values(preset.directions)) {
       for (const step of dir.preStartSteps ?? []) {
@@ -1523,6 +1607,10 @@ export class PresetService {
     // 始発前の例外ステップ (-1)
     pushExceptionSteps(dirConfig?.preStartSteps, -1);
 
+    const effectiveCommon = PresetService.resolveEffectiveCommonAudio(
+      preset,
+      direction,
+    );
     const doorEnabled = preset.doorOperationEnabled;
     const standardPhases: {
       id: StandardPhaseId;
@@ -1540,7 +1628,7 @@ export class PresetService {
             first: false,
             middle: true,
             last: true,
-            defaultLcdGroupNo: preset.commonAudio.defaultAnnounceLcdGroupNo,
+            defaultLcdGroupNo: effectiveCommon.defaultAnnounceLcdGroupNo,
             defaultAudioId: undefined,
           },
           {
@@ -1549,8 +1637,8 @@ export class PresetService {
             first: true,
             middle: true,
             last: true,
-            defaultLcdGroupNo: preset.commonAudio.defaultArriveLcdGroupNo,
-            defaultAudioId: preset.commonAudio.arriveOpenAudioId,
+            defaultLcdGroupNo: effectiveCommon.defaultArriveLcdGroupNo,
+            defaultAudioId: effectiveCommon.arriveOpenAudioId,
           },
           {
             id: "depart_close",
@@ -1558,8 +1646,8 @@ export class PresetService {
             first: true,
             middle: true,
             last: false,
-            defaultLcdGroupNo: preset.commonAudio.defaultDepartLcdGroupNo,
-            defaultAudioId: preset.commonAudio.departCloseAudioId,
+            defaultLcdGroupNo: effectiveCommon.defaultDepartLcdGroupNo,
+            defaultAudioId: effectiveCommon.departCloseAudioId,
           },
         ]
       : [
@@ -1569,7 +1657,7 @@ export class PresetService {
             first: true,
             middle: true,
             last: true,
-            defaultLcdGroupNo: preset.commonAudio.defaultAnnounceLcdGroupNo,
+            defaultLcdGroupNo: effectiveCommon.defaultAnnounceLcdGroupNo,
             defaultAudioId: undefined,
           },
         ];
@@ -2092,12 +2180,85 @@ export class PresetService {
   }
 
   /**
+   * 連続再生グループから方向フィルタ付きの正規化済みアイテム配列を取得する（旧 audioIds のみのデータにも後方互換）
+   */
+  static getAudioGroupItems(group: AudioGroup | undefined): AudioGroupItem[] {
+    if (!group) return [];
+    if (Array.isArray(group.items) && group.items.length > 0) {
+      return group.items
+        .filter(
+          (it) => typeof it?.audioId === "string" && it.audioId.length > 0,
+        )
+        .map((it) => ({
+          audioId: it.audioId,
+          direction:
+            it.direction === "outbound" || it.direction === "inbound"
+              ? it.direction
+              : "both",
+        }));
+    }
+    return (group.audioIds ?? [])
+      .filter((id) => typeof id === "string" && id.length > 0)
+      .map((audioId) => ({ audioId, direction: "both" as const }));
+  }
+
+  /**
+   * 連続再生グループの `items` と後方互換用 `audioIds` を同期更新する
+   */
+  static syncAudioGroupItems(group: AudioGroup, items: AudioGroupItem[]): void {
+    const normalized: AudioGroupItem[] = items
+      .filter((it) => typeof it?.audioId === "string" && it.audioId.length > 0)
+      .map((it) => ({
+        audioId: it.audioId,
+        direction:
+          it.direction === "outbound" || it.direction === "inbound"
+            ? it.direction
+            : "both",
+      }));
+    group.items = normalized;
+    group.audioIds = normalized.map((it) => it.audioId);
+  }
+
+  /**
+   * 指定方向に対する実効的な共通音声・既定 LCD 設定を解決する（未指定項目は共通設定を継承）
+   */
+  static resolveEffectiveCommonAudio(
+    preset: RoutePreset,
+    direction: DirectionId,
+  ): DirectionalCommonAudioOverride {
+    const base = preset.commonAudio;
+    const ov = base.byDirection?.[direction];
+    return {
+      arriveOpenAudioId:
+        ov?.arriveOpenAudioId && ov.arriveOpenAudioId.length > 0
+          ? ov.arriveOpenAudioId
+          : base.arriveOpenAudioId,
+      departCloseAudioId:
+        ov?.departCloseAudioId && ov.departCloseAudioId.length > 0
+          ? ov.departCloseAudioId
+          : base.departCloseAudioId,
+      chimeAudioId:
+        ov?.chimeAudioId && ov.chimeAudioId.length > 0
+          ? ov.chimeAudioId
+          : base.chimeAudioId,
+      defaultAnnounceLcdGroupNo:
+        ov?.defaultAnnounceLcdGroupNo ?? base.defaultAnnounceLcdGroupNo,
+      defaultArriveLcdGroupNo:
+        ov?.defaultArriveLcdGroupNo ?? base.defaultArriveLcdGroupNo,
+      defaultDepartLcdGroupNo:
+        ov?.defaultDepartLcdGroupNo ?? base.defaultDepartLcdGroupNo,
+    };
+  }
+
+  /**
    * 単体音声IDまたは音声グループID("group:番号")から再生対象のObject URL配列とファイル名配列を解決する
+   * @param direction 現在の運行方向（指定時は "both" または一致方向のグループアイテムのみ抽出、省略時は全件）
    */
   static resolveAudioSequence(
     preset: RoutePreset,
     audioUrls: Record<string, string>,
     targetId?: string,
+    direction?: DirectionId,
   ): { urls: string[]; fileNames: string[] } {
     if (!targetId || targetId === "__NONE__") {
       return { urls: [], fileNames: [] };
@@ -2106,14 +2267,23 @@ export class PresetService {
     if (targetId.startsWith("group:")) {
       const groupNo = targetId.slice(6);
       const group = preset.audioGroups?.[groupNo];
-      if (!group || group.audioIds.length === 0) {
+      const items = PresetService.getAudioGroupItems(group);
+      if (items.length === 0) {
         return { urls: [], fileNames: [] };
       }
       const urls: string[] = [];
       const fileNames: string[] = [];
-      for (const id of group.audioIds) {
-        const url = audioUrls[id];
-        const fName = preset.audios[id]?.fileName;
+      for (const item of items) {
+        if (
+          direction &&
+          item.direction &&
+          item.direction !== "both" &&
+          item.direction !== direction
+        ) {
+          continue;
+        }
+        const url = audioUrls[item.audioId];
+        const fName = preset.audios[item.audioId]?.fileName;
         if (url) urls.push(url);
         if (fName) fileNames.push(fName);
       }
@@ -2138,6 +2308,7 @@ export class PresetService {
     stopIndex: number,
     playAudioSlots?: string[],
     directAudioId?: string,
+    direction?: DirectionId,
   ): { urls: string[]; fileNames: string[] } {
     const allUrls: string[] = [];
     const allFileNames: string[] = [];
@@ -2151,6 +2322,7 @@ export class PresetService {
         preset,
         audioUrls,
         targetId,
+        direction,
       );
       allUrls.push(...seq.urls);
       allFileNames.push(...seq.fileNames);
@@ -2161,6 +2333,7 @@ export class PresetService {
         preset,
         audioUrls,
         directAudioId,
+        direction,
       );
       allUrls.push(...seq.urls);
       allFileNames.push(...seq.fileNames);
@@ -2365,6 +2538,18 @@ export class PresetService {
     if (preset.commonAudio.chimeAudioId === targetRef) {
       preset.commonAudio.chimeAudioId = "";
     }
+    for (const dirOv of Object.values(preset.commonAudio.byDirection ?? {})) {
+      if (!dirOv) continue;
+      if (dirOv.arriveOpenAudioId === targetRef) {
+        delete dirOv.arriveOpenAudioId;
+      }
+      if (dirOv.departCloseAudioId === targetRef) {
+        delete dirOv.departCloseAudioId;
+      }
+      if (dirOv.chimeAudioId === targetRef) {
+        delete dirOv.chimeAudioId;
+      }
+    }
 
     for (const dir of Object.values(preset.directions)) {
       for (const step of dir.preStartSteps ?? []) {
@@ -2411,6 +2596,18 @@ export class PresetService {
     }
     if (preset.commonAudio.defaultDepartLcdGroupNo === targetNum) {
       preset.commonAudio.defaultDepartLcdGroupNo = undefined;
+    }
+    for (const dirOv of Object.values(preset.commonAudio.byDirection ?? {})) {
+      if (!dirOv) continue;
+      if (dirOv.defaultAnnounceLcdGroupNo === targetNum) {
+        delete dirOv.defaultAnnounceLcdGroupNo;
+      }
+      if (dirOv.defaultArriveLcdGroupNo === targetNum) {
+        delete dirOv.defaultArriveLcdGroupNo;
+      }
+      if (dirOv.defaultDepartLcdGroupNo === targetNum) {
+        delete dirOv.defaultDepartLcdGroupNo;
+      }
     }
 
     for (const dir of Object.values(preset.directions)) {
@@ -2491,8 +2688,8 @@ export class PresetService {
       if (!targetId || targetId === "__NONE__") return;
       if (targetId.startsWith("group:")) {
         const grp = preset.audioGroups?.[targetId.slice(6)];
-        for (const id of grp?.audioIds ?? []) {
-          if (id) used.add(id);
+        for (const item of PresetService.getAudioGroupItems(grp)) {
+          if (item.audioId) used.add(item.audioId);
         }
       } else {
         used.add(targetId);
@@ -2502,10 +2699,16 @@ export class PresetService {
     addTarget(preset.commonAudio.arriveOpenAudioId);
     addTarget(preset.commonAudio.departCloseAudioId);
     addTarget(preset.commonAudio.chimeAudioId);
+    for (const dirOv of Object.values(preset.commonAudio.byDirection ?? {})) {
+      if (!dirOv) continue;
+      addTarget(dirOv.arriveOpenAudioId);
+      addTarget(dirOv.departCloseAudioId);
+      addTarget(dirOv.chimeAudioId);
+    }
 
     for (const grp of Object.values(preset.audioGroups ?? {})) {
-      for (const id of grp.audioIds) {
-        if (id) used.add(id);
+      for (const item of PresetService.getAudioGroupItems(grp)) {
+        if (item.audioId) used.add(item.audioId);
       }
     }
 
@@ -2552,10 +2755,16 @@ export class PresetService {
     check(preset.commonAudio.arriveOpenAudioId);
     check(preset.commonAudio.departCloseAudioId);
     check(preset.commonAudio.chimeAudioId);
+    for (const dirOv of Object.values(preset.commonAudio.byDirection ?? {})) {
+      if (!dirOv) continue;
+      check(dirOv.arriveOpenAudioId);
+      check(dirOv.departCloseAudioId);
+      check(dirOv.chimeAudioId);
+    }
 
     for (const grp of Object.values(preset.audioGroups ?? {})) {
-      for (const id of grp.audioIds) {
-        if (id === audioId) count += 1;
+      for (const item of PresetService.getAudioGroupItems(grp)) {
+        if (item.audioId === audioId) count += 1;
       }
     }
     for (const dir of Object.values(preset.directions)) {

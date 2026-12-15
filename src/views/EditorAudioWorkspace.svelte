@@ -4,7 +4,11 @@
   import FieldDropdown from "../components/FieldDropdown.svelte";
   import FieldFileButton from "../components/FieldFileButton.svelte";
   import { PresetService } from "../core/preset";
-  import type { RoutePreset } from "../core/types";
+  import type {
+    AudioDirectionFilter,
+    DirectionId,
+    RoutePreset,
+  } from "../core/types";
   import type { EditorState } from "../states/editorState.svelte";
 
   // --- Props ---
@@ -16,6 +20,59 @@
     preset: RoutePreset;
     editor: EditorState;
   } = $props();
+
+  // --- Derived ---
+
+  let outboundLabel = $derived(preset.directions.outbound?.label || "下り");
+  let inboundLabel = $derived(preset.directions.inbound?.label || "上り");
+
+  let commonAudioTargetOptions = $derived(
+    editor.commonAudioScope === "common"
+      ? editor.audioTargetOptions
+      : [
+          { value: "", label: "共通と同じ" },
+          ...editor.audioTargetOptions.slice(1),
+        ],
+  );
+
+  let commonLcdOptions = $derived(
+    editor.commonAudioScope === "common"
+      ? editor.lcdGroupOptions
+      : [
+          { value: "", label: "共通と同じ" },
+          ...editor.lcdGroupOptions.slice(1),
+        ],
+  );
+
+  let directionFilterButtons = $derived<
+    { value: AudioDirectionFilter; label: string }[]
+  >([
+    { value: "both", label: "両方" },
+    { value: "outbound", label: outboundLabel },
+    { value: "inbound", label: inboundLabel },
+  ]);
+
+  let commonScopeButtons = $derived<
+    { value: "common" | DirectionId; label: string; hasOverride: boolean }[]
+  >([
+    { value: "common", label: "共通", hasOverride: false },
+    {
+      value: "outbound",
+      label: outboundLabel,
+      hasOverride: editor.hasDirectionalCommonOverride("outbound"),
+    },
+    {
+      value: "inbound",
+      label: inboundLabel,
+      hasOverride: editor.hasDirectionalCommonOverride("inbound"),
+    },
+  ]);
+
+  function getCommonPreviewDirection(): DirectionId | undefined {
+    return editor.commonAudioScope === "common"
+      ? undefined
+      : editor.commonAudioScope;
+  }
 </script>
 
 <!-- ワークスペース③：音声（Audio Library） -->
@@ -27,6 +84,29 @@
         <i>campaign</i>
         <span>共通音・LCD</span>
       </h6>
+
+      <div
+        class="scope-switch-group"
+        role="group"
+        aria-label="共通音の対象方向"
+      >
+        {#each commonScopeButtons as btn (btn.value)}
+          <button
+            type="button"
+            class={editor.commonAudioScope === btn.value
+              ? "primary small no-margin scope-btn"
+              : "border small no-margin scope-btn"}
+            aria-pressed={editor.commonAudioScope === btn.value}
+            onclick={() => (editor.commonAudioScope = btn.value)}
+          >
+            <span>{btn.label}</span>
+            {#if btn.hasOverride}
+              <span class="override-dot" aria-label="個別設定あり">●</span>
+            {/if}
+          </button>
+        {/each}
+      </div>
+
       <button
         type="button"
         class="border small no-margin"
@@ -44,13 +124,12 @@
         <span class="small-text bold">開け音</span>
         <div class="row compact-row">
           <FieldDropdown
-            value={preset.commonAudio.arriveOpenAudioId ?? ""}
-            options={editor.audioTargetOptions}
+            value={editor.getScopedCommonAudio("arriveOpenAudioId")}
+            options={commonAudioTargetOptions}
             ariaLabel="標準到着・開扉音"
             full={true}
-            onchange={(val) => {
-              preset.commonAudio.arriveOpenAudioId = val;
-            }}
+            onchange={(val) =>
+              editor.setScopedCommonAudio("arriveOpenAudioId", val)}
           />
           <FieldFileButton
             label="読込"
@@ -64,10 +143,14 @@
           <button
             type="button"
             class="circle border small"
-            disabled={!preset.commonAudio.arriveOpenAudioId}
+            disabled={!editor.getScopedCommonAudio("arriveOpenAudioId") ||
+              editor.getScopedCommonAudio("arriveOpenAudioId") === "__NONE__"}
             aria-label="開扉音を試聴"
             onclick={() =>
-              editor.playTargetAudio(preset.commonAudio.arriveOpenAudioId)}
+              editor.playTargetAudio(
+                editor.getScopedCommonAudio("arriveOpenAudioId"),
+                getCommonPreviewDirection(),
+              )}
           >
             <i>play_arrow</i>
           </button>
@@ -78,13 +161,12 @@
         <span class="small-text bold">閉め音</span>
         <div class="row compact-row">
           <FieldDropdown
-            value={preset.commonAudio.departCloseAudioId ?? ""}
-            options={editor.audioTargetOptions}
+            value={editor.getScopedCommonAudio("departCloseAudioId")}
+            options={commonAudioTargetOptions}
             ariaLabel="標準発車・閉扉音"
             full={true}
-            onchange={(val) => {
-              preset.commonAudio.departCloseAudioId = val;
-            }}
+            onchange={(val) =>
+              editor.setScopedCommonAudio("departCloseAudioId", val)}
           />
           <FieldFileButton
             label="読込"
@@ -98,10 +180,14 @@
           <button
             type="button"
             class="circle border small"
-            disabled={!preset.commonAudio.departCloseAudioId}
+            disabled={!editor.getScopedCommonAudio("departCloseAudioId") ||
+              editor.getScopedCommonAudio("departCloseAudioId") === "__NONE__"}
             aria-label="閉扉音を試聴"
             onclick={() =>
-              editor.playTargetAudio(preset.commonAudio.departCloseAudioId)}
+              editor.playTargetAudio(
+                editor.getScopedCommonAudio("departCloseAudioId"),
+                getCommonPreviewDirection(),
+              )}
           >
             <i>play_arrow</i>
           </button>
@@ -112,13 +198,11 @@
         <span class="small-text bold">チャイム</span>
         <div class="row compact-row">
           <FieldDropdown
-            value={preset.commonAudio.chimeAudioId ?? ""}
-            options={editor.audioTargetOptions}
+            value={editor.getScopedCommonAudio("chimeAudioId")}
+            options={commonAudioTargetOptions}
             ariaLabel="共通チャイム音"
             full={true}
-            onchange={(val) => {
-              preset.commonAudio.chimeAudioId = val;
-            }}
+            onchange={(val) => editor.setScopedCommonAudio("chimeAudioId", val)}
           />
           <FieldFileButton
             label="読込"
@@ -132,10 +216,14 @@
           <button
             type="button"
             class="circle border small"
-            disabled={!preset.commonAudio.chimeAudioId}
+            disabled={!editor.getScopedCommonAudio("chimeAudioId") ||
+              editor.getScopedCommonAudio("chimeAudioId") === "__NONE__"}
             aria-label="チャイム音を試聴"
             onclick={() =>
-              editor.playTargetAudio(preset.commonAudio.chimeAudioId)}
+              editor.playTargetAudio(
+                editor.getScopedCommonAudio("chimeAudioId"),
+                getCommonPreviewDirection(),
+              )}
           >
             <i>play_arrow</i>
           </button>
@@ -147,48 +235,33 @@
 
     <div class="common-audio-grid">
       <FieldDropdown
-        value={preset.commonAudio.defaultAnnounceLcdGroupNo !== undefined
-          ? String(preset.commonAudio.defaultAnnounceLcdGroupNo)
-          : ""}
-        options={editor.lcdGroupOptions}
+        value={editor.getScopedCommonLcd("defaultAnnounceLcdGroupNo")}
+        options={commonLcdOptions}
         label="案内 LCD"
         full={true}
-        onchange={(val) => {
-          preset.commonAudio.defaultAnnounceLcdGroupNo = val
-            ? Number(val)
-            : undefined;
-        }}
+        onchange={(val) =>
+          editor.setScopedCommonLcd("defaultAnnounceLcdGroupNo", val)}
       />
       <FieldDropdown
-        value={preset.commonAudio.defaultArriveLcdGroupNo !== undefined
-          ? String(preset.commonAudio.defaultArriveLcdGroupNo)
-          : ""}
-        options={editor.lcdGroupOptions}
+        value={editor.getScopedCommonLcd("defaultArriveLcdGroupNo")}
+        options={commonLcdOptions}
         label="開け LCD"
         full={true}
-        onchange={(val) => {
-          preset.commonAudio.defaultArriveLcdGroupNo = val
-            ? Number(val)
-            : undefined;
-        }}
+        onchange={(val) =>
+          editor.setScopedCommonLcd("defaultArriveLcdGroupNo", val)}
       />
       <FieldDropdown
-        value={preset.commonAudio.defaultDepartLcdGroupNo !== undefined
-          ? String(preset.commonAudio.defaultDepartLcdGroupNo)
-          : ""}
-        options={editor.lcdGroupOptions}
+        value={editor.getScopedCommonLcd("defaultDepartLcdGroupNo")}
+        options={commonLcdOptions}
         label="閉め LCD"
         full={true}
-        onchange={(val) => {
-          preset.commonAudio.defaultDepartLcdGroupNo = val
-            ? Number(val)
-            : undefined;
-        }}
+        onchange={(val) =>
+          editor.setScopedCommonLcd("defaultDepartLcdGroupNo", val)}
       />
     </div>
   </article>
 
-  <!-- 音声グループ（連続再生シーケンス） -->
+  <!-- 音声グループ（連続再生シーケンス・上下方向別出し分け対応） -->
   <article class="border round surface-container-low">
     <div class="row wrap">
       <h6 class="small max no-margin">
@@ -212,6 +285,10 @@
     {:else}
       <div class="group-stack">
         {#each editor.sortedAudioGroups as [groupNo, grp], gIdx (groupNo)}
+          {@const groupItems = PresetService.getAudioGroupItems(grp)}
+          {@const hasDirectionalSplit = groupItems.some(
+            (it) => it.direction === "outbound" || it.direction === "inbound",
+          )}
           <div class="surface-container round small-padding group-card">
             <div class="row wrap">
               <span class="chip tiny fill bold no-margin">#{groupNo}</span>
@@ -240,14 +317,39 @@
               >
                 <i>arrow_downward</i>
               </button>
-              <button
-                type="button"
-                class="circle border small"
-                aria-label="グループを試聴"
-                onclick={() => editor.playTargetAudio(`group:${groupNo}`)}
-              >
-                <i>play_arrow</i>
-              </button>
+              {#if hasDirectionalSplit}
+                <button
+                  type="button"
+                  class="border small no-margin dir-preview-btn"
+                  title={`${outboundLabel}として試聴`}
+                  aria-label={`${outboundLabel}としてグループを試聴`}
+                  onclick={() =>
+                    editor.playTargetAudio(`group:${groupNo}`, "outbound")}
+                >
+                  <i>play_arrow</i>
+                  <span>{outboundLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  class="border small no-margin dir-preview-btn"
+                  title={`${inboundLabel}として試聴`}
+                  aria-label={`${inboundLabel}としてグループを試聴`}
+                  onclick={() =>
+                    editor.playTargetAudio(`group:${groupNo}`, "inbound")}
+                >
+                  <i>play_arrow</i>
+                  <span>{inboundLabel}</span>
+                </button>
+              {:else}
+                <button
+                  type="button"
+                  class="circle border small"
+                  aria-label="グループを試聴"
+                  onclick={() => editor.playTargetAudio(`group:${groupNo}`)}
+                >
+                  <i>play_arrow</i>
+                </button>
+              {/if}
               <button
                 type="button"
                 class="circle transparent small"
@@ -258,18 +360,43 @@
               </button>
             </div>
 
-            {#if grp.audioIds.length === 0}
+            {#if groupItems.length === 0}
               <p class="small-text muted-text no-margin">
                 再生する音声が登録されていません。
               </p>
             {:else}
               <ul class="list no-space">
-                {#each grp.audioIds as audioId, idx (`${audioId}-${idx}`)}
-                  <li class="row small-padding">
+                {#each groupItems as item, idx (`${item.audioId}-${idx}`)}
+                  {@const activeDir = item.direction ?? "both"}
+                  <li class="row wrap small-padding group-audio-item">
                     <span class="small-text">{idx + 1}.</span>
                     <span class="max truncate small-text">
-                      {preset.audios[audioId]?.originalName ?? audioId}
+                      {preset.audios[item.audioId]?.originalName ??
+                        item.audioId}
                     </span>
+                    <div
+                      class="dir-filter-group"
+                      role="group"
+                      aria-label="再生方向"
+                    >
+                      {#each directionFilterButtons as dirBtn (dirBtn.value)}
+                        <button
+                          type="button"
+                          class={activeDir === dirBtn.value
+                            ? "chip tiny primary no-margin dir-filter-chip"
+                            : "chip tiny border no-margin dir-filter-chip"}
+                          aria-pressed={activeDir === dirBtn.value}
+                          onclick={() =>
+                            editor.setGroupAudioDirection(
+                              groupNo,
+                              idx,
+                              dirBtn.value,
+                            )}
+                        >
+                          {dirBtn.label}
+                        </button>
+                      {/each}
+                    </div>
                     <button
                       type="button"
                       class="circle transparent small"
@@ -282,7 +409,7 @@
                     <button
                       type="button"
                       class="circle transparent small"
-                      disabled={idx === grp.audioIds.length - 1}
+                      disabled={idx === groupItems.length - 1}
                       aria-label="下へ移動"
                       onclick={() => editor.moveGroupAudio(groupNo, idx, 1)}
                     >
@@ -424,13 +551,6 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
   }
 
-  .group-stack,
-  .workspace-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
   .common-audio-grid {
     display: grid;
     gap: 0.65rem;
@@ -449,8 +569,53 @@
     gap: 0.4rem;
   }
 
+  .dir-filter-chip {
+    padding-inline: 0.5rem;
+  }
+
+  .dir-filter-group {
+    align-items: center;
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 0.2rem;
+  }
+
+  .dir-preview-btn {
+    gap: 0.15rem;
+    padding-inline: 0.55rem;
+    white-space: nowrap;
+  }
+
+  .group-audio-item {
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .group-stack,
+  .workspace-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
   .muted-text {
     opacity: 0.78;
+  }
+
+  .override-dot {
+    font-size: 0.65rem;
+    line-height: 1;
+  }
+
+  .scope-btn {
+    gap: 0.3rem;
+    padding-inline: 0.7rem;
+  }
+
+  .scope-switch-group {
+    align-items: center;
+    display: inline-flex;
+    gap: 0.25rem;
   }
 
   .truncate {

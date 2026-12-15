@@ -1,5 +1,5 @@
 import { PresetService } from "./preset";
-import type { RoutePreset } from "./types";
+import type { DirectionId, RoutePreset } from "./types";
 
 /**
  * 車載器およびエディタで共通利用する音声シーケンス再生管理クラス
@@ -69,6 +69,7 @@ export class AudioPlayerService {
     stopIndex: number,
     playAudioSlots?: string[],
     directAudioId?: string,
+    direction?: DirectionId,
   ): string[] {
     this.stop();
     const { urls, fileNames } = PresetService.resolveStepAudios(
@@ -77,6 +78,7 @@ export class AudioPlayerService {
       stopIndex,
       playAudioSlots,
       directAudioId,
+      direction,
     );
     this.playUrls(urls);
     return fileNames;
