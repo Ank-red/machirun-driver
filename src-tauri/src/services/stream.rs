@@ -1,5 +1,4 @@
-use super::lcd_sync::{ASSET_REVISION, AUDIO_BLOBS_CACHE, IMAGE_BLOBS_CACHE, LCD_STATE};
-use crate::models::lcd::LcdServerState;
+use super::lcd_sync::{ASSET_REVISION, AUDIO_BLOBS_CACHE};
 use lazy_static::lazy_static;
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
@@ -17,13 +16,13 @@ use std::time::{Duration, Instant};
 use std::os::windows::process::CommandExt;
 
 /// 配信映像の横幅 (720p)
-const VIDEO_WIDTH: usize = 1280;
+pub(crate) const VIDEO_WIDTH: usize = 1280;
 /// 配信映像の縦幅 (720p)
-const VIDEO_HEIGHT: usize = 720;
+pub(crate) const VIDEO_HEIGHT: usize = 720;
 /// 配信映像のフレームレート
 const VIDEO_FPS: u64 = 15;
-/// 1フレームあたりのRGBAバイト数
-const FRAME_BYTE_LEN: usize = VIDEO_WIDTH * VIDEO_HEIGHT * 4;
+/// 1フレームあたりのRGBAバイト数 (1280 * 720 * 4 = 3,686,400)
+pub(crate) const FRAME_BYTE_LEN: usize = VIDEO_WIDTH * VIDEO_HEIGHT * 4;
 
 /// 配信音声のサンプルレート (48kHz)
 pub(crate) const AUDIO_SAMPLE_RATE: usize = 48_000;
@@ -43,19 +42,6 @@ const MAX_DECODED_AUDIO_CACHE_BYTES: usize = 32 * 1024 * 1024;
 
 /// 一時ファイル衝突防止用カウンタ
 static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
-
-/// 映像フレーム合成スレッドの世代番号（古い合成スレッドによる上書きを防止）
-static FRAME_COMPOSE_GEN: AtomicU64 = AtomicU64::new(0);
-
-/// 映像フレーム合成の新しい世代番号を発行する
-fn next_compose_gen() -> u64 {
-    FRAME_COMPOSE_GEN.fetch_add(1, Ordering::SeqCst) + 1
-}
-
-/// 指定された世代番号が既に古くなっているかを判定する
-fn is_stale_compose_gen(compose_gen: u64) -> bool {
-    FRAME_COMPOSE_GEN.load(Ordering::SeqCst) != compose_gen
-}
 
 /// `ASSET_REVISION` 連動・最大バイト数制限付き LRU 音声 PCM キャッシュ
 struct DecodedAudioCache {
@@ -152,20 +138,15 @@ struct StreamSession {
 lazy_static! {
     /// 現在の配信セッション
     static ref SESSION: Mutex<Option<StreamSession>> = Mutex::new(None);
-    /// 最新の合成済みRGBAフレーム (1280x720)
+    /// フロントエンド Canvas から受信した最新の RGBA フレーム (1280x720)
     static ref CURRENT_FRAME: Arc<Mutex<Vec<u8>>> =
         Arc::new(Mutex::new(create_black_frame()));
     /// 再生待ちPCMサンプルキュー (48kHz / ステレオ / i16)
     static ref AUDIO_PCM_QUEUE: Arc<Mutex<VecDeque<i16>>> =
         Arc::new(Mutex::new(VecDeque::new()));
-    /// AVIFデコード済みRGBAキャッシュ (fileName -> RGBA)
-    static ref DECODED_IMAGE_CACHE: Mutex<(u64, HashMap<String, Vec<u8>>)> =
-        Mutex::new((0, HashMap::new()));
     /// Opusデコード済みPCMキャッシュ (`ASSET_REVISION` 連動・最大 32MB LRU)
     static ref DECODED_AUDIO_CACHE: Mutex<DecodedAudioCache> =
         Mutex::new(DecodedAudioCache::new(MAX_DECODED_AUDIO_CACHE_BYTES));
-    /// 直近で合成したフレームの識別キー
-    static ref LAST_FRAME_KEY: Mutex<String> = Mutex::new(String::new());
     /// 検出済み FFmpeg 実行パスのキャッシュ（頻繁なステータス確認での子プロセス生成を回避）
     static ref CACHED_FFMPEG_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 }
@@ -177,6 +158,25 @@ fn create_black_frame() -> Vec<u8> {
         chunk[3] = 255;
     }
     buf
+}
+
+/// フロントエンドから送られた 1280×720 RGBA バイト列を検証して `CURRENT_FRAME` をアトミックに差し替える
+pub(crate) fn update_current_frame(rgba_bytes: &[u8]) -> Result<(), String> {
+    if rgba_bytes.len() != FRAME_BYTE_LEN {
+        return Err(format!(
+            "LCD フレームのバイト長が不正です（期待: {FRAME_BYTE_LEN}, 実際: {}）",
+            rgba_bytes.len()
+        ));
+    }
+    let mut frame = CURRENT_FRAME
+        .lock()
+        .map_err(|_| "配信フレームバッファのロック取得に失敗しました".to_string())?;
+    if frame.len() == FRAME_BYTE_LEN {
+        frame.copy_from_slice(rgba_bytes);
+    } else {
+        *frame = rgba_bytes.to_vec();
+    }
+    Ok(())
 }
 
 /// Windows環境で子プロセスのコンソールウィンドウ非表示フラグを付与する
@@ -260,127 +260,6 @@ fn resolve_ffmpeg_path_uncached() -> Option<PathBuf> {
     None
 }
 
-/// 透過ストリーム付きAVIFと通常画像の双方に対応して1280x720 RGBAへデコードする
-fn decode_image_bytes(ffmpeg: &PathBuf, temp_path: &PathBuf) -> Option<Vec<u8>> {
-    // 1. AVIFのアルファ補助ストリーム (0:v:1) がある場合は alphamerge で透過合成
-    let mut alpha_cmd = Command::new(ffmpeg);
-    alpha_cmd
-        .args(["-hide_banner", "-loglevel", "error", "-i"])
-        .arg(temp_path)
-        .args([
-            "-filter_complex",
-            "[0:v:0][0:v:1]alphamerge,scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=0x00000000",
-            "-frames:v",
-            "1",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "rgba",
-            "pipe:1",
-        ])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    apply_no_window(&mut alpha_cmd);
-
-    if let Ok(out) = alpha_cmd.output()
-        && out.status.success()
-        && out.stdout.len() == FRAME_BYTE_LEN
-    {
-        return Some(out.stdout);
-    }
-
-    // 2. 単一ストリーム画像としてのフォールバックデコード
-    let mut std_cmd = Command::new(ffmpeg);
-    std_cmd
-        .args(["-hide_banner", "-loglevel", "error", "-i"])
-        .arg(temp_path)
-        .args([
-            "-vf",
-            "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=0x00000000",
-            "-frames:v",
-            "1",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "rgba",
-            "pipe:1",
-        ])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    apply_no_window(&mut std_cmd);
-
-    let out = std_cmd.output().ok()?;
-    if out.status.success() && out.stdout.len() == FRAME_BYTE_LEN {
-        Some(out.stdout)
-    } else {
-        None
-    }
-}
-
-/// AVIFバイナリをFFmpegで1280x720のRGBA生データへデコードする（キャッシュ付き）
-fn get_decoded_rgba(file_name: &str, rev: u64) -> Option<Vec<u8>> {
-    {
-        let mut cache = DECODED_IMAGE_CACHE.lock().ok()?;
-        if cache.0 != rev {
-            cache.0 = rev;
-            cache.1.clear();
-        }
-        if let Some(hit) = cache.1.get(file_name) {
-            return Some(hit.clone());
-        }
-    }
-
-    let raw_bytes = {
-        let locked = IMAGE_BLOBS_CACHE.lock().ok()?;
-        locked.get(file_name).cloned()?
-    };
-
-    let ffmpeg = resolve_ffmpeg_path()?;
-    let seq = TEMP_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
-    let temp_path =
-        std::env::temp_dir().join(format!("machirun_img_{}_{}.avif", std::process::id(), seq));
-    fs::write(&temp_path, &raw_bytes).ok()?;
-
-    let rgba_opt = decode_image_bytes(&ffmpeg, &temp_path);
-    let _ = fs::remove_file(&temp_path);
-
-    let rgba = rgba_opt?;
-    if let Ok(mut cache) = DECODED_IMAGE_CACHE.lock()
-        && cache.0 == rev
-    {
-        cache.1.insert(file_name.to_string(), rgba.clone());
-    }
-
-    Some(rgba)
-}
-
-/// 透過付きRGBAレイヤーをベースバッファへアルファ合成する (Source-Over)
-fn blend_rgba_layer(dst: &mut [u8], src: &[u8]) {
-    for (d, s) in dst
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .zip(src.as_chunks::<4>().0)
-    {
-        let a = s[3] as u32;
-        if a == 0 {
-            continue;
-        }
-        if a == 255 {
-            d[0] = s[0];
-            d[1] = s[1];
-            d[2] = s[2];
-            d[3] = 255;
-        } else {
-            let inv = 255 - a;
-            d[0] = ((s[0] as u32 * a + d[0] as u32 * inv) / 255) as u8;
-            d[1] = ((s[1] as u32 * a + d[1] as u32 * inv) / 255) as u8;
-            d[2] = ((s[2] as u32 * a + d[2] as u32 * inv) / 255) as u8;
-            d[3] = 255;
-        }
-    }
-}
-
 /// テキスト内に含まれる RTMP / RTMPS URL のストリームキー・クエリ・認証情報をマスクする
 /// （例: `rtmp://host/app/secret?token=1` -> `rtmp://host/app/***`）
 pub(crate) fn mask_rtmp_url(text: &str) -> String {
@@ -434,14 +313,12 @@ fn mask_single_rtmp_url(url: &str) -> String {
     let scheme = &url[..scheme_sep];
     let after_scheme = &url[scheme_sep + 3..];
 
-    // パス・クエリ・フラグメント開始位置を探す
     let path_or_query_start = after_scheme
         .find(['/', '?', '#'])
         .unwrap_or(after_scheme.len());
     let raw_authority = &after_scheme[..path_or_query_start];
     let remainder = &after_scheme[path_or_query_start..];
 
-    // user:pass@host の資格情報が含まれる場合はホスト部のみ残す
     let host = match raw_authority.rsplit_once('@') {
         Some((_, h)) => h,
         None => raw_authority,
@@ -465,198 +342,6 @@ fn mask_single_rtmp_url(url: &str) -> String {
     } else {
         format!("{scheme}://{host}/***")
     }
-}
-
-/// 停留所連動レイヤーの items マップから `0 <= k <= active_idx` を満たす最大整数キーの画像 ID を O(items.len()) で探索する
-fn resolve_linked_layer_item(items: &serde_json::Value, active_idx: i64) -> Option<String> {
-    if active_idx < 0 {
-        return None;
-    }
-    let map = items.as_object()?;
-    let mut best: Option<(i64, &str)> = None;
-    for (raw_key, val) in map {
-        let Some(id) = val.as_str() else {
-            continue;
-        };
-        if id.is_empty() || raw_key.is_empty() || !raw_key.bytes().all(|b| b.is_ascii_digit()) {
-            continue;
-        }
-        let Ok(key_idx) = raw_key.parse::<i64>() else {
-            continue;
-        };
-        if key_idx >= 0 && key_idx <= active_idx && best.is_none_or(|(best_k, _)| key_idx > best_k)
-        {
-            best = Some((key_idx, id));
-        }
-    }
-    best.map(|(_, id)| id.to_string())
-}
-
-/// JSON値（数値または数値文字列）からレイヤー番号を抽出する
-/// （増分操作の予約語 `"+1"` は描画用インデックスではないため除外する）
-fn parse_layer_index(val: Option<&serde_json::Value>) -> Option<i64> {
-    match val {
-        Some(serde_json::Value::Number(n)) => n.as_i64().or_else(|| n.as_f64().map(|f| f as i64)),
-        Some(serde_json::Value::String(s)) => {
-            let trimmed = s.trim();
-            if trimmed == "+1" {
-                return None;
-            }
-            trimmed.parse::<i64>().ok()
-        }
-        _ => None,
-    }
-}
-
-/// 現在のLCD状態から表示すべき画像ファイル名一覧（下→上の順）を解決する
-fn resolve_visible_image_files(state: &LcdServerState) -> Vec<String> {
-    let mut files = Vec::new();
-    let Some(preset) = state.preset.as_ref() else {
-        return files;
-    };
-
-    let group_no = if state.group_no.is_empty() {
-        "1"
-    } else {
-        state.group_no.as_str()
-    };
-    let Some(slide) = preset
-        .get("lcdGroups")
-        .and_then(|g| g.get(group_no))
-        .and_then(|g| g.get("slides"))
-        .and_then(|s| s.get(state.slide_idx))
-    else {
-        return files;
-    };
-
-    let images = preset.get("images");
-
-    if let Some(base_id) = slide.get("baseImageId").and_then(|v| v.as_str())
-        && !base_id.is_empty()
-        && let Some(fname) = images
-            .and_then(|m| m.get(base_id))
-            .and_then(|a| a.get("fileName"))
-            .and_then(|v| v.as_str())
-    {
-        files.push(fname.to_string());
-    }
-
-    if let (Some(visible_layers), Some(layer_slots)) = (
-        slide.get("visibleLayers").and_then(|v| v.as_array()),
-        preset.get("layerSlots"),
-    ) {
-        let overrides = slide.get("layerOverrides");
-
-        for slot_val in visible_layers {
-            let Some(slot_key) = slot_val.as_str() else {
-                continue;
-            };
-            let Some(slot) = layer_slots.get(slot_key) else {
-                continue;
-            };
-            let Some(items) = slot.get("items") else {
-                continue;
-            };
-
-            let active_idx_val = overrides
-                .and_then(|o| o.get(slot_key))
-                .filter(|v| !v.is_null())
-                .or_else(|| state.layer_indices.get(slot_key));
-
-            let Some(active_idx) = parse_layer_index(active_idx_val) else {
-                continue;
-            };
-
-            let linked = slot
-                .get("linkedToCsvStop")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(true);
-            let default_id = slot
-                .get("defaultItemId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-
-            let mut hash_id = String::new();
-            if !linked {
-                if let Some(id) = items.get(active_idx.to_string()).and_then(|v| v.as_str())
-                    && !id.is_empty()
-                {
-                    hash_id = id.to_string();
-                }
-                if hash_id.is_empty() {
-                    hash_id = default_id.to_string();
-                }
-            } else {
-                if let Some(id) = resolve_linked_layer_item(items, active_idx) {
-                    hash_id = id;
-                }
-                if hash_id.is_empty() {
-                    hash_id = default_id.to_string();
-                }
-            }
-
-            if !hash_id.is_empty()
-                && let Some(fname) = images
-                    .and_then(|m| m.get(&hash_id))
-                    .and_then(|a| a.get("fileName"))
-                    .and_then(|v| v.as_str())
-            {
-                files.push(fname.to_string());
-            }
-        }
-    }
-
-    files
-}
-
-/// 現在のLCD状態から配信用フレームを再合成する
-///
-/// `compose_gen` が最新の `FRAME_COMPOSE_GEN` と一致しなくなった場合は古い合成結果として破棄する。
-fn rebuild_frame_from_state(state: &LcdServerState, compose_gen: u64) -> bool {
-    if is_stale_compose_gen(compose_gen) {
-        return false;
-    }
-
-    let rev = ASSET_REVISION.load(Ordering::SeqCst);
-    let files = resolve_visible_image_files(state);
-    let key = format!("{}|{}", rev, files.join(","));
-
-    if let Ok(last_key) = LAST_FRAME_KEY.lock()
-        && *last_key == key
-    {
-        return !is_stale_compose_gen(compose_gen);
-    }
-
-    let mut composed = create_black_frame();
-    let mut all_decoded = true;
-    for fname in &files {
-        if is_stale_compose_gen(compose_gen) {
-            return false;
-        }
-        if let Some(layer_rgba) = get_decoded_rgba(fname, rev) {
-            blend_rgba_layer(&mut composed, &layer_rgba);
-        } else {
-            all_decoded = false;
-        }
-    }
-
-    if let Ok(mut frame) = CURRENT_FRAME.lock() {
-        if is_stale_compose_gen(compose_gen) {
-            return false;
-        }
-        *frame = composed;
-    } else {
-        return false;
-    }
-
-    if all_decoded && let Ok(mut last_key) = LAST_FRAME_KEY.lock() {
-        if is_stale_compose_gen(compose_gen) {
-            return false;
-        }
-        *last_key = key;
-    }
-
-    true
 }
 
 /// Ogg OpusバイナリをFFmpegで48kHzステレオPCM(i16)へデコードする（`ASSET_REVISION` 連動キャッシュ付き）
@@ -730,36 +415,6 @@ pub(crate) fn clear_pcm_queue() {
     }
 }
 
-/// 画像キャッシュ更新時に最新状態で配信フレームを再合成する
-pub fn on_assets_updated() {
-    if !is_streaming_now() {
-        return;
-    }
-    if let Ok(mut last_key) = LAST_FRAME_KEY.lock() {
-        last_key.clear();
-    }
-    if let Ok(locked) = LCD_STATE.lock() {
-        let state_clone = locked.clone();
-        let compose_gen = next_compose_gen();
-        thread::spawn(move || {
-            let _ = rebuild_frame_from_state(&state_clone, compose_gen);
-        });
-    }
-}
-
-/// フロントエンドのLCD状態同期時に呼び出し、配信中の映像フレームを更新する
-pub fn on_state_synced(state: &LcdServerState) {
-    if !is_streaming_now() {
-        return;
-    }
-
-    let state_clone = state.clone();
-    let compose_gen = next_compose_gen();
-    thread::spawn(move || {
-        let _ = rebuild_frame_from_state(&state_clone, compose_gen);
-    });
-}
-
 /// ノンブロッキングでTCP接続を待機し、停止フラグが立ったら即座に抜ける
 fn accept_with_cancel(
     listener: TcpListener,
@@ -799,13 +454,6 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
 
     stop_stream_internal();
 
-    if let Ok(mut key) = LAST_FRAME_KEY.lock() {
-        key.clear();
-    }
-    if let Ok(locked) = LCD_STATE.lock() {
-        let compose_gen = next_compose_gen();
-        let _ = rebuild_frame_from_state(&locked, compose_gen);
-    }
     if let Ok(mut q) = AUDIO_PCM_QUEUE.lock() {
         q.clear();
     }
@@ -1069,7 +717,6 @@ pub fn stop_stream_internal() -> StreamStatus {
         }
     }
     clear_pcm_queue();
-    let _ = next_compose_gen();
     get_stream_status_internal()
 }
 
@@ -1103,180 +750,44 @@ pub fn get_stream_status_internal() -> StreamStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
-    fn blends_transparent_and_opaque_rgba_pixels() {
-        let mut dst = vec![0, 0, 200, 255, 100, 100, 100, 255, 10, 20, 30, 255];
-        let src = vec![200, 0, 0, 0, 255, 0, 0, 255, 210, 20, 30, 128];
+    fn update_current_frame_validates_exact_length_and_replaces_buffer() {
+        assert!(update_current_frame(&[0u8; 16]).is_err());
+        assert!(update_current_frame(&vec![0u8; FRAME_BYTE_LEN - 1]).is_err());
+        assert!(update_current_frame(&vec![0u8; FRAME_BYTE_LEN + 1]).is_err());
 
-        blend_rgba_layer(&mut dst, &src);
+        let mut frame = vec![0u8; FRAME_BYTE_LEN];
+        frame[0] = 12;
+        frame[1] = 34;
+        frame[2] = 56;
+        frame[3] = 255;
+        frame[FRAME_BYTE_LEN - 1] = 255;
 
-        // 完全透明: 元ピクセルを維持
-        assert_eq!(&dst[0..4], &[0, 0, 200, 255]);
-        // 完全不透明: 上書き
-        assert_eq!(&dst[4..8], &[255, 0, 0, 255]);
-        // 半透明: アルファ合成され不透明出力
-        assert_eq!(dst[11], 255);
-        assert!(dst[8] > 100 && dst[8] < 120);
-    }
+        assert!(update_current_frame(&frame).is_ok());
 
-    #[test]
-    fn parses_numeric_and_string_layer_indices() {
-        assert_eq!(parse_layer_index(Some(&json!(3))), Some(3));
-        assert_eq!(parse_layer_index(Some(&json!(" 12 "))), Some(12));
-        assert_eq!(parse_layer_index(Some(&json!("+1"))), None);
-        assert_eq!(parse_layer_index(Some(&json!("invalid"))), None);
-        assert_eq!(parse_layer_index(None), None);
-    }
-
-    #[test]
-    fn resolves_visible_image_files_with_inheritance_and_overrides() {
-        let preset = json!({
-            "images": {
-                "base": { "fileName": "base.avif" },
-                "s0": { "fileName": "stop0.avif" },
-                "s2": { "fileName": "stop2.avif" },
-                "ov": { "fileName": "override.avif" }
-            },
-            "layerSlots": {
-                "stop": {
-                    "linkedToCsvStop": true,
-                    "defaultItemId": "",
-                    "items": { "0": "s0", "2": "s2" }
-                },
-                "badge": {
-                    "linkedToCsvStop": false,
-                    "defaultItemId": "",
-                    "items": { "9": "ov" }
-                }
-            },
-            "lcdGroups": {
-                "1": {
-                    "slides": [{
-                        "baseImageId": "base",
-                        "visibleLayers": ["stop", "badge"],
-                        "layerOverrides": { "badge": 9 }
-                    }]
-                }
-            }
-        });
-
-        let mut layer_indices = HashMap::new();
-        layer_indices.insert("stop".to_string(), json!(1));
-        let state = LcdServerState {
-            preset: Some(preset),
-            group_no: "1".to_string(),
-            slide_idx: 0,
-            layer_indices,
-            playing_audio_files: vec![],
-            audio_nonce: 0,
-            asset_revision: 1,
-        };
-
-        // stop=1 は未設定のため直前の stop=0 ("stop0.avif") を継承し、badge は override=9 ("override.avif") を採用
-        let files = resolve_visible_image_files(&state);
-        assert_eq!(files, vec!["base.avif", "stop0.avif", "override.avif"]);
+        let locked = CURRENT_FRAME.lock().expect("lock frame");
+        assert_eq!(locked.len(), FRAME_BYTE_LEN);
+        assert_eq!(&locked[0..4], &[12, 34, 56, 255]);
+        assert_eq!(locked[FRAME_BYTE_LEN - 1], 255);
     }
 
     #[test]
     fn decoded_audio_cache_evicts_lru_and_resets_on_revision_change() {
-        // 最大 8 バイト = i16 4 サンプル分
         let mut cache = DecodedAudioCache::new(8);
         cache.insert(1, "a.opus".to_string(), vec![1, 2]);
         cache.insert(1, "b.opus".to_string(), vec![3, 4]);
-        assert_eq!(cache.get(1, "a.opus"), Some(vec![1, 2])); // a を最新に更新
+        assert_eq!(cache.get(1, "a.opus"), Some(vec![1, 2]));
 
-        // c を入れると最も古い b が破棄され、a と c が残る
         cache.insert(1, "c.opus".to_string(), vec![5, 6]);
         assert_eq!(cache.get(1, "b.opus"), None);
         assert_eq!(cache.get(1, "a.opus"), Some(vec![1, 2]));
         assert_eq!(cache.get(1, "c.opus"), Some(vec![5, 6]));
 
-        // 上限超過エントリは格納されない
         cache.insert(1, "huge.opus".to_string(), vec![0; 10]);
         assert_eq!(cache.get(1, "huge.opus"), None);
 
-        // revision が変わると全クリアされる
         assert_eq!(cache.get(2, "a.opus"), None);
-    }
-
-    #[test]
-    fn stale_compose_generation_does_not_overwrite_frame_or_key() {
-        let stale_gen = next_compose_gen();
-        let sentinel_key = format!("sentinel|{}", stale_gen);
-        {
-            let mut frame = CURRENT_FRAME.lock().unwrap();
-            frame[0] = 42;
-            frame[1] = 84;
-            frame[2] = 126;
-        }
-        {
-            let mut key = LAST_FRAME_KEY.lock().unwrap();
-            *key = sentinel_key.clone();
-        }
-
-        // 新しい世代へ進んだ後では、古い世代の合成は一切反映されない
-        let fresh_gen = next_compose_gen();
-        assert_ne!(stale_gen, fresh_gen);
-
-        let empty_state = LcdServerState::default();
-        assert!(!rebuild_frame_from_state(&empty_state, stale_gen));
-
-        let frame = CURRENT_FRAME.lock().unwrap();
-        assert_eq!(&frame[0..3], &[42, 84, 126]);
-        drop(frame);
-
-        let key = LAST_FRAME_KEY.lock().unwrap();
-        assert_eq!(*key, sentinel_key);
-        drop(key);
-
-        // 最新世代であれば正常に再合成が反映される
-        assert!(rebuild_frame_from_state(&empty_state, fresh_gen));
-        let updated_frame = CURRENT_FRAME.lock().unwrap();
-        assert_eq!(&updated_frame[0..4], &[0, 0, 0, 255]);
-    }
-
-    #[test]
-    fn resolves_huge_active_idx_in_constant_items_time() {
-        let preset = json!({
-            "images": {
-                "s0": { "fileName": "stop0.avif" },
-                "s42": { "fileName": "stop42.avif" }
-            },
-            "layerSlots": {
-                "stop": {
-                    "linkedToCsvStop": true,
-                    "defaultItemId": "",
-                    "items": { "0": "s0", "42": "s42" }
-                }
-            },
-            "lcdGroups": {
-                "1": {
-                    "slides": [{
-                        "baseImageId": "",
-                        "visibleLayers": ["stop"]
-                    }]
-                }
-            }
-        });
-
-        let mut layer_indices = HashMap::new();
-        layer_indices.insert("stop".to_string(), json!(1_000_000_000i64));
-        let state = LcdServerState {
-            preset: Some(preset),
-            group_no: "1".to_string(),
-            slide_idx: 0,
-            layer_indices,
-            playing_audio_files: vec![],
-            audio_nonce: 0,
-            asset_revision: 1,
-        };
-
-        let start = Instant::now();
-        let files = resolve_visible_image_files(&state);
-        assert_eq!(files, vec!["stop42.avif"]);
-        assert!(start.elapsed() < Duration::from_millis(100));
     }
 
     #[test]

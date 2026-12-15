@@ -60,8 +60,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
-            commands::lcd::sync_lcd_to_rust,
-            commands::lcd::register_image_blobs,
+            commands::lcd::push_lcd_frame,
+            commands::lcd::dispatch_broadcast_audio,
             commands::lcd::register_audio_blobs,
             commands::lcd::clear_broadcast_audio,
             commands::file::save_mchrn_file,
