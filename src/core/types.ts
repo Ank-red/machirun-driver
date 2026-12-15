@@ -1,4 +1,4 @@
-// --- Asset & Preset Types ---
+// --- Asset & Preset Types (v2 Schema) ---
 
 /** 変換後のAVIF画像ファイルと元の表示名の紐づけ情報 */
 export interface ImageAsset {
@@ -24,7 +24,13 @@ export interface AudioGroup {
   audioIds: string[];
 }
 
-/** ベース画像の上に重ねる透過画像レイヤースロットの定義 */
+/** 運行方向識別子（下り/往路・上り/復路） */
+export type DirectionId = "outbound" | "inbound";
+
+/** 標準進行フェーズの識別子 */
+export type StandardPhaseId = "announce" | "arrive_open" | "depart_close";
+
+/** ベース画像や要素の上に重ねる透過画像レイヤースロットの定義 */
 export interface LayerSlot {
   /** エディタ上の表示名 (例: "停留所名レイヤー") */
   name: string;
@@ -32,17 +38,19 @@ export interface LayerSlot {
   linkedToCsvStop?: boolean;
   /** 全停留所共通のデフォルト画像ID（未指定停留所の初期値） */
   defaultItemId?: string;
-  /** 停留所番号（またはレイヤー番号）から ImageAsset のハッシュIDへのマップ（空文字は「前を維持」） */
+  /** 停留所番号（またはレイヤー番号）から ImageAsset のハッシュIDへのマップ（下り／共通） */
   items: Record<string, string>;
+  /** 方向別の停留所連動画像マップ（未設定方向は `items` にフォールバック） */
+  directionItems?: Partial<Record<DirectionId, Record<string, string>>>;
 }
 
-/** 停留所進行やフェーズに応じて再生する音声レイヤースロットの定義 */
+/** 停留所進行やフェーズに応じて再生する音声レイヤースロットの定義（v1互換・補助） */
 export interface AudioSlot {
   /** エディタ上の表示名 (例: "次停留所案内", "到着・開扉放送") */
   name: string;
   /** 停留所データ表の各行で個別に指定するかどうかのフラグ */
   linkedToCsvStop?: boolean;
-  /** 空欄（未指定）の停留所で、直前の停留所の音声を引き継ぐかどうか（運賃表・行先案内型） */
+  /** 空欄（未指定）の停留所で、直前の停留所の音声を引き継ぐかどうか */
   inheritPrevious?: boolean;
   /** 全停留所共通または初期値となる AudioAsset ID または "group:<番号>" */
   defaultItemId?: string;
@@ -50,16 +58,97 @@ export interface AudioSlot {
   items: Record<string, string>;
 }
 
-/** 車内LCDの1枚分のスライド定義 */
+/** レイヤー番号の操作指示値（番号指定、"+1" で進める、null で非表示） */
+export type LayerOperationValue = number | "+1" | null;
+
+// --- LCD Canvas Element Types (1280x720 仮想解像度) ---
+
+/** 全 LCD 要素に共通する配置・可視プロパティ */
+export interface LcdElementBase {
+  /** 要素の一意ID */
+  id: string;
+  /** レイヤースタック上の表示名 */
+  name: string;
+  /** 表示/非表示フラグ */
+  visible: boolean;
+  /** エディタ上の移動・リサイズロックフラグ */
+  locked: boolean;
+  /** 仮想キャンバス上の X 座標 (0〜1280) */
+  x: number;
+  /** 仮想キャンバス上の Y 座標 (0〜720) */
+  y: number;
+  /** 仮想キャンバス上の幅 */
+  width: number;
+  /** 仮想キャンバス上の高さ */
+  height: number;
+  /** 不透明度 (0〜1) */
+  opacity: number;
+  /** 指定した動的変数が空文字のとき要素自体を非表示にする（例: "{prev_stop}"） */
+  hideWhenEmptyVar?: string;
+}
+
+/** 図形要素（角丸長方形・楕円・線分） */
+export interface LcdShapeElement extends LcdElementBase {
+  type: "shape";
+  shapeKind: "rect" | "ellipse" | "line";
+  /** 角丸半径（rect 時のみ） */
+  borderRadius?: number;
+  /** 塗りつぶし色（HEX または "{route_color}" / "{custom_color}" / "transparent"） */
+  fillColor: string;
+  /** 枠線色（HEX またはカラー変数 / "transparent"） */
+  strokeColor: string;
+  /** 枠線・線分の太さ (px) */
+  strokeWidth: number;
+}
+
+/** 画像要素（固定画像またはレイヤースロット連動） */
+export interface LcdImageElement extends LcdElementBase {
+  type: "image";
+  sourceMode: "static" | "slot";
+  /** sourceMode === "static" 時の画像ハッシュID */
+  imageId?: string;
+  /** sourceMode === "slot" 時の LayerSlot キー */
+  layerSlotKey?: string;
+  /** スライド固定のレイヤー番号（未指定・null の場合は運行状態に連動） */
+  slotFixedIndex?: number | null;
+  /** 枠内への画像フィット方式 */
+  fit: "contain" | "cover" | "fill";
+}
+
+/** テキスト要素（動的変数展開・横縮小/省略/折り返し対応） */
+export interface LcdTextElement extends LcdElementBase {
+  type: "text";
+  /** 動的変数を含むテンプレート文字列（例: "次は {stop_name}"） */
+  template: string;
+  /** フォントサイズ (px, 1280×720基準) */
+  fontSize: number;
+  /** フォントウェイト */
+  fontWeight: 400 | 700 | 900;
+  /** 文字色（HEX またはカラー変数） */
+  color: string;
+  /** 文字縁取り色（HEX またはカラー変数 / "transparent"） */
+  strokeColor: string;
+  /** 文字縁取り太さ (px, 0 で無効) */
+  strokeWidth: number;
+  /** 水平揃え */
+  align: "left" | "center" | "right";
+  /** 垂直揃え */
+  verticalAlign: "top" | "middle" | "bottom";
+  /** 枠幅超過時の処理（shrink: 横倍率縮小 / truncate: 三点リーダー / wrap: 折り返し） */
+  overflow: "shrink" | "truncate" | "wrap";
+}
+
+/** 車内 LCD スライド上の描画要素ユニオン型 */
+export type LcdElement = LcdShapeElement | LcdImageElement | LcdTextElement;
+
+/** 車内LCDの1枚分のスライド定義 (v2) */
 export interface LcdSlide {
-  /** ベース画像の ImageAsset ハッシュID */
-  baseImageId: string;
-  /** ループ再生時の表示秒数 */
+  /** ループ再生時の表示秒数 (1〜300) */
   durationSec: number;
-  /** 重ねて表示する LayerSlot のキー配列（配列順＝下から重ねる順） */
-  visibleLayers: string[];
-  /** スライド個別に特定のレイヤー番号を固定表示する場合の上書きマップ */
-  layerOverrides?: Record<string, number>;
+  /** スライド背景色（HEX またはカラー変数、既定 "#000000"） */
+  backgroundColor: string;
+  /** 下から順に描画するキャンバス要素配列 */
+  elements: LcdElement[];
 }
 
 /** 車内LCDの表示グループ（ループ単位）の定義 */
@@ -72,35 +161,134 @@ export interface LcdGroup {
   slides: LcdSlide[];
 }
 
-/** レイヤー番号の操作指示値（番号指定、"+1" で進める、null で非表示） */
-export type LayerOperationValue = number | "+1" | null;
+// --- Direction, Service Pattern, Timetable & Stop Override Types ---
 
-/** 1停留所あたりの共通進行パターンの1フェーズ定義 */
-export interface ProgressionPhase {
-  /** フェーズID */
-  id: string;
-  /** 車載器上に表示するフェーズ名（例: "案内", "到着 (ドア開)", "発車 (ドア閉)"） */
-  label: string;
-  /** このフェーズで切り替えるLCDグループ番号（undefinedで変更なし） */
+/** 停留所子階層における個別フェーズの上書き設定 */
+export interface StopPhaseOverride {
+  /** この停留所で当該フェーズを実行するか（undefined = 標準サイクル継承） */
+  enabled?: boolean;
+  /** 再生音声上書き（"" / undefined = 継承, "__NONE__" = 無音化, audioId または "group:<番号>"） */
+  audioTargetId?: string;
+  /** 切替先 LCD グループ番号の上書き（undefined = 既定継承） */
   lcdGroupNo?: number;
-  /** このフェーズで再生する AudioSlot キーの配列（チェックボックスONの項目） */
-  playAudioSlots: string[];
-  /** 始発停留所（#0）でこのフェーズを実行するかどうか */
-  applyAtFirstStop: boolean;
-  /** 途中停留所（#1〜#N-1）でこのフェーズを実行するかどうか */
-  applyAtMiddleStops: boolean;
-  /** 終点停留所（#N）でこのフェーズを実行するかどうか */
-  applyAtLastStop: boolean;
 }
 
-/** 1回のメイン操作（右矢印キー等）で実行されるアクションステップ（自動合成後または例外差し込み用） */
+/** 停留所直後または始発前に差し込む例外ステップ定義 */
+export interface StopExceptionStep {
+  /** ステップ一意ID */
+  id: string;
+  /** 車載器上に表示するステップラベル */
+  label: string;
+  /** 再生する音声IDまたは "group:<番号>" / "__NONE__" */
+  playAudioId?: string;
+  /** 切り替える LCD グループ番号 */
+  setLcdGroupNo?: number;
+  /** 非連動レイヤー等の更新指示 */
+  setLayers?: Record<string, LayerOperationValue>;
+}
+
+/** 停留所ごとの子階層オーバーライド設定 */
+export interface StopBehaviorOverride {
+  /** フェーズごとの上書き設定（announce / arrive_open / depart_close） */
+  phases?: Partial<Record<StandardPhaseId, StopPhaseOverride>>;
+  /** この停留所の直後に差し込む例外ステップ一覧 */
+  afterSteps?: StopExceptionStep[];
+}
+
+/** 方向別のマスター停留所定義 */
+export interface MasterStop {
+  /** 停留所一意ID */
+  id: string;
+  /** 停留所名 */
+  name: string;
+  /** 停留所行から直接割り当てる基本の「次停留所案内音声」（"" / "__NONE__" / audioId / "group:<番号>"） */
+  announceAudioId?: string;
+  /** 必要時のみ設定するフェーズ別上書き・例外差し込みステップ */
+  override?: StopBehaviorOverride;
+}
+
+/** 上下方向ごとの停留所構成と方向表示名 */
+export interface DirectionConfig {
+  /** 方向ID ("outbound" | "inbound") */
+  id: DirectionId;
+  /** 車載器・エディタ・{direction_name} で用いる表示名（例: "下り", "上り", "内回り"） */
+  label: string;
+  /** 進行順に並んだマスター停留所配列 */
+  stops: MasterStop[];
+  /** 始発停留所の前に差し込む例外ステップ配列 */
+  preStartSteps?: StopExceptionStep[];
+}
+
+/** 運行パターン（平日・土休日・臨時等）の定義 */
+export interface ServicePattern {
+  /** パターン一意ID */
+  id: string;
+  /** パターン表示名（例: "平日", "土休日", "臨時"） */
+  name: string;
+  /** 営業日自動選択でマッチする曜日配列（0=日, 1=月, ..., 6=土。空配列は手動選択専用） */
+  autoMatchDays: number[];
+}
+
+/** 1つの停留所における到着・発車予定時刻 */
+export interface StopSchedule {
+  /** 停留所名 */
+  name: string;
+  /** 到着予定時刻 (HH:MM 形式、無しは null) */
+  arrival: string | null;
+  /** 発車予定時刻 (HH:MM 形式、無しは null) */
+  departure: string | null;
+  /** 当該方向のマスター停留所配列におけるインデックス */
+  masterIndex: number;
+}
+
+/** 1便分の正規化運行ダイヤ情報 (v2) */
+export interface BusTrip {
+  /** 便の一意ID */
+  id: string;
+  /** 所属する運行パターンID */
+  patternId: string;
+  /** 運行方向 ("outbound" | "inbound") */
+  direction: DirectionId;
+  /** 便番号・列車番号 */
+  tripNumber: string;
+  /** 運用番号（折り返し次便の自動検索に使用） */
+  operationNumber: string;
+  /** 行き先（未指定時は当該便の終着停留所名へフォールバック） */
+  destination: string;
+  /** 連続する次の便番号（明示指定時、次便継続検索で最優先） */
+  nextTripNumber?: string;
+  /** 備考 */
+  remarks?: string;
+  /** 停車する停留所のスケジュール配列（通過・非経由は除外済み） */
+  stops: StopSchedule[];
+}
+
+/** 標準サイクル共通音声・既定LCDグループ設定 */
+export interface CommonAudioConfig {
+  /** 標準の到着・開扉音（audioId または "group:<番号>"） */
+  arriveOpenAudioId?: string;
+  /** 標準の発車・閉扉音（audioId または "group:<番号>"） */
+  departCloseAudioId?: string;
+  /** 共通チャイム音（音声グループ構成や既定案内補助用、任意） */
+  chimeAudioId?: string;
+  /** 案内フェーズの既定 LCD グループ番号（既定: 1） */
+  defaultAnnounceLcdGroupNo?: number;
+  /** 到着・開扉フェーズの既定 LCD グループ番号（未指定時は現状維持） */
+  defaultArriveLcdGroupNo?: number;
+  /** 発車・閉扉フェーズの既定 LCD グループ番号（未指定時は現状維持） */
+  defaultDepartLcdGroupNo?: number;
+}
+
+/** 1回のメイン操作（右矢印キー等）で実行されるアクションステップ（自動合成後） */
 export interface ActionStep {
   /** ステップ番号（1始まりの連番） */
   stepNo: number;
   /** 車載器上に表示するステップラベル */
   label: string;
-  /** 自動生成元の進行フェーズID（ランタイム参照用） */
-  phaseId?: string;
+  /** 自動生成元の進行フェーズID */
+  phaseId?: StandardPhaseId | string;
+  /** 対象マスター停留所のID */
+  stopId?: string;
   /** 例外アクションの差し込み位置（-1: 始発の前, 0〜N: 指定停留所インデックスの直後） */
   insertAfterStopIdx?: number;
   /** ダイヤ表示の停留所インデックス指定、または "+1" で1つ進める */
@@ -109,9 +297,9 @@ export interface ActionStep {
   masterStopIndex?: number;
   /** 各画像レイヤースロットの番号更新指示 */
   setLayers?: Record<string, LayerOperationValue>;
-  /** このステップで鳴らす音声スロットキー配列（チェックボックス方式） */
+  /** このステップで鳴らす音声スロットキー配列（旧互換） */
   playAudioSlots?: string[];
-  /** 旧仕様互換または例外ステップ直接指定用の単体音声ID / "group:<番号>" */
+  /** 単体音声ID / "group:<番号>" / "__NONE__" */
   playAudioId?: string;
   /** 切り替える LcdGroup の番号 */
   setLcdGroupNo?: number;
@@ -127,39 +315,71 @@ export interface InterruptAction {
   shortcutKey: string;
   /** 割り込み時に切り替えるLCDグループ番号（undefinedで維持） */
   lcdGroupNo?: number;
-  /** 割り込み時に再生する音声スロットキー配列（チェックボックス方式） */
+  /** 割り込み時に再生する音声スロットキー配列（旧互換） */
   playAudioSlots: string[];
-  /** 直接指定の音声IDまたは "group:<番号>" */
+  /** 直接指定の音声IDまたは "group:<番号>" / "__NONE__" */
   playAudioId?: string;
 }
 
-/** 路線・方向ごとのプリセット全体構造 (preset.json) */
+/** 路線プリセット全体構造 (preset.json v2) */
 export interface RoutePreset {
+  /** スキーマバージョン（v2 固定） */
+  schemaVersion: 2;
   meta: {
-    /** プリセット名（路線・方向名） */
+    /** プリセット名（路線名・パッケージ名） */
     name: string;
     /** 路線名（表示用、未設定時は空文字） */
-    routeName?: string;
+    routeName: string;
     /** 路線カラー（#RRGGBB形式、未設定時は既定グリーン） */
-    routeColor?: string;
+    routeColor: string;
     /** カスタムテーマ／アクセントカラー（#RRGGBB形式、未設定時は既定グリーン） */
-    customColor?: string;
+    customColor: string;
   };
+  /** 開閉サイクル（案内→到着・開扉→発車・閉扉）を有効にするか（false は案内のみ） */
+  doorOperationEnabled: boolean;
+  /** 標準サイクルの共通音声・既定LCDグループ設定 */
+  commonAudio: CommonAudioConfig;
+  /** 上下方向ごとのマスター停留所・例外設定 */
+  directions: Record<DirectionId, DirectionConfig>;
+  /** 運行パターン一覧（平日・土休日等） */
+  servicePatterns: ServicePattern[];
+  /** 全方向・全パターンの正規化運行便配列 */
+  trips: BusTrip[];
   images: Record<string, ImageAsset>;
   layerSlots: Record<string, LayerSlot>;
   audios: Record<string, AudioAsset>;
-  audioGroups?: Record<string, AudioGroup>;
+  audioGroups: Record<string, AudioGroup>;
   audioSlots: Record<string, AudioSlot>;
   lcdGroups: Record<string, LcdGroup>;
-  /** 停留所インデックス -> (フェーズID -> 上書きするLCDグループ番号) のマップ */
-  stopLcdOverrides?: Record<string, Record<string, number>>;
-  /** 共通の進行フェーズ定義配列 */
-  progressionPhases: ProgressionPhase[];
-  /** 例外差し込みアクションステップ配列（旧プリセット読込時はレガシーステップを保持） */
-  actions: ActionStep[];
   /** ショートカット割り込みアクション配列 */
   interrupts: InterruptAction[];
 }
+
+/** 動的変数の解決結果マップ */
+export interface LcdVariableMap {
+  route_name: string;
+  route_color: string;
+  custom_color: string;
+  direction_name: string;
+  pattern_name: string;
+  trip_number: string;
+  operation_number: string;
+  destination: string;
+  stop_name: string;
+  prev_stop: string;
+  next_stop: string;
+  after_next_stop: string;
+  prev_master_stop: string;
+  next_master_stop: string;
+  stop_number: string;
+  total_stops: string;
+  arrival_time: string;
+  departure_time: string;
+  current_time: string;
+}
+
+/** 動的変数キーのユニオン型 */
+export type LcdVariableKey = keyof LcdVariableMap;
 
 /** アクションステップ畳み込み計算後の解決済み状態 */
 export interface ResolvedActionState {
@@ -170,31 +390,12 @@ export interface ResolvedActionState {
   layerIndices: Record<string, number | null>;
 }
 
-// --- Timetable Types ---
-
-/** 1つの停留所における到着・発車予定時刻 */
-export interface StopSchedule {
-  name: string;
-  arrival: string | null;
-  departure: string | null;
-  /** CSV全体のマスター停留所リストにおけるインデックス */
-  masterIndex?: number;
-}
-
-/** 1便分の運行ダイヤ情報 */
-export interface BusTrip {
-  trainNumber: string;
-  operationDay: string;
-  operationNumber: string;
-  destination: string;
-  stops: StopSchedule[];
-}
-
 // --- Archive & App State Types ---
 
 /** メモリ上に保持する展開済みアーカイブデータ */
 export interface LoadedArchive {
   preset: RoutePreset;
+  /** v1 互換用に保持する生 CSV 文字列（v2 では原則空文字） */
   timetableCsv: string;
   /** fileName ("xxx.avif") から画像バイナリへのマップ */
   imageBlobs: Record<string, Uint8Array>;
@@ -237,14 +438,10 @@ export interface ConvertedAssetResult<T> {
   objectUrl: string;
 }
 
-/** Rust側ローカルHTTPサーバーへ同期するLCD・音声状態のペイロード */
-export interface LcdSyncPayload {
-  preset: RoutePreset | null;
-  groupNo: string;
-  slideIdx: number;
-  layerIndices: Record<string, LayerOperationValue>;
-  playingAudioFiles?: string[];
-  audioNonce?: number;
+/** Rust側へ放送音声再生を指示する軽量トリガーペイロード */
+export interface AudioDispatchPayload {
+  playingAudioFiles: string[];
+  audioNonce: number;
 }
 
 // --- Changelog & Release Types ---
