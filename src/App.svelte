@@ -542,7 +542,7 @@
     inset-block-start: calc(var(--machirun-titlebar-height, 2.25rem) + 4.85rem);
     inset-inline: 0;
     justify-content: center;
-    padding: clamp(0.65rem, 1.8vmin, 1.5rem);
+    padding: 0.45rem 0.75rem 0.75rem;
     position: fixed;
     z-index: 40;
   }
@@ -553,15 +553,16 @@
     border-radius: 1.25rem;
     box-shadow: var(--elevate3, 0 18px 42px rgba(0, 0, 0, 0.42));
     box-sizing: border-box;
+    block-size: 100%;
     color: var(--on-surface);
     display: flex;
     flex-direction: column;
-    inline-size: min(94vw, 88rem);
+    inline-size: 100%;
     inset: auto;
     margin: 0;
     max-block-size: 100%;
-    max-inline-size: 100%;
-    min-block-size: min(72vh, 42rem);
+    max-inline-size: none;
+    min-block-size: 0;
     overflow: auto;
     padding: 0;
     position: relative;
@@ -577,9 +578,9 @@
   .editor-view-main {
     box-sizing: border-box;
     inline-size: 100%;
-    margin-inline: auto;
-    max-inline-size: min(98vw, 112rem);
-    padding-inline: clamp(0.5rem, 1.5vw, 1.25rem);
+    margin-inline: 0;
+    max-inline-size: none;
+    padding-inline: 0.75rem;
   }
 
   .toolbar-action-group,

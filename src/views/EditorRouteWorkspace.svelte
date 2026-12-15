@@ -794,9 +794,9 @@
   }
 
   .pattern-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
+    display: grid;
+    gap: 0.6rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
   }
 
   .pattern-row {

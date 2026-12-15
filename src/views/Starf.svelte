@@ -555,7 +555,7 @@
   }
 
   .schedule-diff-value {
-    font-size: clamp(1.5rem, 4.1vmin, 3.35rem);
+    font-size: clamp(1.5rem, 4.2vmin, 4rem);
     font-variant-numeric: tabular-nums;
     line-height: 1.15;
     white-space: nowrap;
@@ -567,7 +567,7 @@
   }
 
   .schedule-time {
-    font-size: clamp(1.75rem, 4.8vmin, 4rem);
+    font-size: clamp(1.75rem, 5vmin, 4.8rem);
     font-variant-numeric: tabular-nums;
     line-height: 1.15;
   }
@@ -664,7 +664,7 @@
 
   .stop-name-heading {
     align-self: center;
-    font-size: clamp(1.7rem, 5vmin, 4.2rem);
+    font-size: clamp(1.7rem, 5.2vmin, 5.2rem);
     line-height: 1.2;
     margin: 0;
     min-width: 0;
@@ -683,7 +683,7 @@
   }
 
   .trip-selector-wrap {
-    max-inline-size: min(92vw, 24rem);
+    max-inline-size: min(92vw, 32rem);
     min-width: 0;
   }
 

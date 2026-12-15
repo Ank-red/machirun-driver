@@ -424,7 +424,12 @@
 </div>
 
 <style>
-  .asset-list,
+  .asset-list {
+    display: grid;
+    gap: 0.55rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  }
+
   .group-stack,
   .workspace-stack {
     display: flex;

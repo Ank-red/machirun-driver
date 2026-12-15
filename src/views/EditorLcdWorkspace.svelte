@@ -53,6 +53,20 @@
   let currentPreviewStep = $derived(
     editor.previewActions[editor.previewActionIdx] ?? null,
   );
+
+  let selectedGroupIndex = $derived(
+    editor.sortedLcdGroups.findIndex(
+      ([no]) => no === editor.selectedLcdGroupNo,
+    ),
+  );
+
+  let selectedElementIndex = $derived(
+    editor.currentSlide?.elements.findIndex(
+      (e) => e.id === editor.selectedElementId,
+    ) ?? -1,
+  );
+
+  let elementCount = $derived(editor.currentSlide?.elements.length ?? 0);
 </script>
 
 <!-- ワークスペース②：LCD Studio（固定3ペイン／モバイル切替） -->
@@ -81,62 +95,69 @@
     >
       <div class="pane-scroll">
         <!-- LCD グループ -->
-        <div class="row">
-          <span class="small-text bold max">LCD グループ</span>
+        <div class="row compact-row">
+          <span class="small-text bold max truncate">LCD グループ</span>
           <button
             type="button"
-            class="border small no-margin"
+            class="circle transparent small layer-icon-btn"
+            title="LCD グループを追加"
+            aria-label="LCD グループを追加"
             onclick={() => editor.addLcdGroup()}
           >
             <i>add</i>
-            <span>追加</span>
+          </button>
+          <button
+            type="button"
+            class="circle transparent small layer-icon-btn"
+            disabled={selectedGroupIndex <= 0}
+            title="選択中グループを上へ"
+            aria-label="選択中グループを上へ"
+            onclick={() => editor.moveLcdGroup(editor.selectedLcdGroupNo, -1)}
+          >
+            <i>arrow_upward</i>
+          </button>
+          <button
+            type="button"
+            class="circle transparent small layer-icon-btn"
+            disabled={selectedGroupIndex < 0 ||
+              selectedGroupIndex >= editor.sortedLcdGroups.length - 1}
+            title="選択中グループを下へ"
+            aria-label="選択中グループを下へ"
+            onclick={() => editor.moveLcdGroup(editor.selectedLcdGroupNo, 1)}
+          >
+            <i>arrow_downward</i>
+          </button>
+          <button
+            type="button"
+            class="circle transparent small layer-icon-btn"
+            disabled={editor.sortedLcdGroups.length <= 1 ||
+              selectedGroupIndex < 0}
+            title="選択中グループを削除"
+            aria-label="選択中グループを削除"
+            onclick={() => editor.removeLcdGroup(editor.selectedLcdGroupNo)}
+          >
+            <i>delete</i>
           </button>
         </div>
 
         <div class="group-list">
-          {#each editor.sortedLcdGroups as [groupNo, grp], gIdx (groupNo)}
+          {#each editor.sortedLcdGroups as [groupNo, grp] (groupNo)}
             <div
-              class="group-item round"
+              class="group-item small-round"
               class:selected={editor.selectedLcdGroupNo === groupNo}
             >
               <button
                 type="button"
-                class="transparent small max left-align group-select-btn"
+                class="transparent max left-align item-name-btn"
+                title={`#${groupNo} ${grp.name}`}
                 onclick={() => {
                   editor.selectedLcdGroupNo = groupNo;
                   editor.selectedSlideIndex = 0;
                   editor.selectedElementId = "";
                 }}
               >
-                <span class="bold">#{groupNo}</span>
-                <span class="truncate">{grp.name}</span>
-              </button>
-              <button
-                type="button"
-                class="circle transparent small"
-                disabled={gIdx === 0}
-                aria-label="グループを上へ"
-                onclick={() => editor.moveLcdGroup(groupNo, -1)}
-              >
-                <i>arrow_upward</i>
-              </button>
-              <button
-                type="button"
-                class="circle transparent small"
-                disabled={gIdx === editor.sortedLcdGroups.length - 1}
-                aria-label="グループを下へ"
-                onclick={() => editor.moveLcdGroup(groupNo, 1)}
-              >
-                <i>arrow_downward</i>
-              </button>
-              <button
-                type="button"
-                class="circle transparent small"
-                disabled={editor.sortedLcdGroups.length <= 1}
-                aria-label="グループ削除"
-                onclick={() => editor.removeLcdGroup(groupNo)}
-              >
-                <i>delete</i>
+                <span class="bold group-no-badge">#{groupNo}</span>
+                <span class="truncate item-name-text">{grp.name}</span>
               </button>
             </div>
           {/each}
@@ -247,6 +268,59 @@
           </button>
         </div>
 
+        <div
+          class="layer-action-bar"
+          role="group"
+          aria-label="選択中レイヤー操作"
+        >
+          <button
+            type="button"
+            class="border small no-margin"
+            disabled={selectedElementIndex < 0 ||
+              selectedElementIndex >= elementCount - 1}
+            title="選択中の要素を前面へ移動"
+            aria-label="前面へ"
+            onclick={() => editor.moveElementOrder(editor.selectedElementId, 1)}
+          >
+            <i>arrow_upward</i>
+            <span>前面</span>
+          </button>
+          <button
+            type="button"
+            class="border small no-margin"
+            disabled={selectedElementIndex <= 0}
+            title="選択中の要素を背面へ移動"
+            aria-label="背面へ"
+            onclick={() =>
+              editor.moveElementOrder(editor.selectedElementId, -1)}
+          >
+            <i>arrow_downward</i>
+            <span>背面</span>
+          </button>
+          <button
+            type="button"
+            class="border small no-margin"
+            disabled={selectedElementIndex < 0}
+            title="選択中の要素を複製"
+            aria-label="複製"
+            onclick={() => editor.duplicateSelectedElement()}
+          >
+            <i>content_copy</i>
+            <span>複製</span>
+          </button>
+          <button
+            type="button"
+            class="border small no-margin"
+            disabled={selectedElementIndex < 0}
+            title="選択中の要素を削除"
+            aria-label="要素削除"
+            onclick={() => editor.removeElement(editor.selectedElementId)}
+          >
+            <i>delete</i>
+            <span>削除</span>
+          </button>
+        </div>
+
         {#if editor.currentSlide}
           {@const reversedElements = [
             ...editor.currentSlide.elements,
@@ -255,30 +329,31 @@
             <p class="small-text muted-text">要素がありません。</p>
           {:else}
             <div class="layer-stack">
-              {#each reversedElements as el, revIdx (el.id)}
-                {@const actualIdx =
-                  editor.currentSlide.elements.length - 1 - revIdx}
+              {#each reversedElements as el (el.id)}
                 <div
-                  class="layer-row round"
+                  class="layer-row small-round"
                   class:selected={editor.selectedElementId === el.id}
+                  class:hidden-layer={!el.visible}
                 >
                   <button
                     type="button"
-                    class="transparent small max left-align group-select-btn"
+                    class="transparent max left-align item-name-btn"
+                    title={el.name}
                     onclick={() => (editor.selectedElementId = el.id)}
                   >
-                    <i class="tiny">
+                    <i class="small layer-type-icon">
                       {el.type === "text"
                         ? "title"
                         : el.type === "image"
                           ? "image"
                           : "shapes"}
                     </i>
-                    <span class="truncate">{el.name}</span>
+                    <span class="truncate item-name-text">{el.name}</span>
                   </button>
                   <button
                     type="button"
-                    class="circle transparent small"
+                    class="circle transparent small layer-icon-btn"
+                    title={el.visible ? "非表示にする" : "表示する"}
                     aria-label={el.visible ? "非表示にする" : "表示する"}
                     onclick={() => (el.visible = !el.visible)}
                   >
@@ -286,38 +361,12 @@
                   </button>
                   <button
                     type="button"
-                    class="circle transparent small"
+                    class="circle transparent small layer-icon-btn"
+                    title={el.locked ? "ロック解除" : "ロック"}
                     aria-label={el.locked ? "ロック解除" : "ロック"}
                     onclick={() => (el.locked = !el.locked)}
                   >
                     <i>{el.locked ? "lock" : "lock_open"}</i>
-                  </button>
-                  <button
-                    type="button"
-                    class="circle transparent small"
-                    disabled={actualIdx ===
-                      editor.currentSlide.elements.length - 1}
-                    aria-label="前面へ"
-                    onclick={() => editor.moveElementOrder(el.id, 1)}
-                  >
-                    <i>arrow_upward</i>
-                  </button>
-                  <button
-                    type="button"
-                    class="circle transparent small"
-                    disabled={actualIdx === 0}
-                    aria-label="背面へ"
-                    onclick={() => editor.moveElementOrder(el.id, -1)}
-                  >
-                    <i>arrow_downward</i>
-                  </button>
-                  <button
-                    type="button"
-                    class="circle transparent small"
-                    aria-label="要素削除"
-                    onclick={() => editor.removeElement(el.id)}
-                  >
-                    <i>delete</i>
                   </button>
                 </div>
               {/each}
@@ -861,6 +910,9 @@
   }
 
   .canvas-card {
+    inline-size: 100%;
+    margin-inline: auto;
+    max-inline-size: calc((100vh - 18rem) * 16 / 9);
     overflow: hidden;
   }
 
@@ -890,14 +942,21 @@
   .group-item,
   .layer-row {
     align-items: center;
+    border-left: 3px solid transparent;
     display: flex;
     gap: 0.15rem;
-    padding: 0.15rem 0.25rem;
+    padding: 0.12rem 0.25rem;
   }
 
   .group-item.selected,
   .layer-row.selected {
-    background-color: rgba(16, 111, 16, 0.18);
+    background-color: color-mix(in srgb, var(--primary) 16%, transparent);
+    border-left-color: var(--primary);
+  }
+
+  .group-item.selected .item-name-text,
+  .layer-row.selected .item-name-text {
+    font-weight: 700;
   }
 
   .group-list,
@@ -907,11 +966,57 @@
     gap: 0.2rem;
   }
 
-  .group-select-btn {
+  .group-no-badge {
+    flex-shrink: 0;
+    font-size: 0.85rem;
+    opacity: 0.82;
+  }
+
+  .hidden-layer .item-name-btn {
+    opacity: 0.55;
+  }
+
+  .item-name-btn {
+    block-size: auto;
+    flex: 1 1 auto;
+    font-size: 0.92rem;
+    gap: 0.45rem;
     justify-content: flex-start;
+    line-height: 1.35;
     margin: 0;
+    min-block-size: 2.25rem;
     min-width: 0;
-    padding-inline: 0.45rem;
+    padding: 0.3rem 0.45rem;
+  }
+
+  .item-name-text {
+    font-size: 0.92rem;
+    font-weight: 500;
+  }
+
+  .layer-action-bar {
+    display: grid;
+    gap: 0.3rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .layer-action-bar button {
+    gap: 0.15rem;
+    padding-inline: 0.25rem;
+    white-space: nowrap;
+  }
+
+  .layer-icon-btn {
+    block-size: 1.9rem;
+    flex-shrink: 0;
+    inline-size: 1.9rem;
+    margin: 0;
+    padding: 0;
+  }
+
+  .layer-type-icon {
+    flex-shrink: 0;
+    opacity: 0.82;
   }
 
   .lcd-studio-shell {
@@ -924,7 +1029,11 @@
     align-items: start;
     display: grid;
     gap: 0.75rem;
-    grid-template-columns: 17.5rem minmax(0, 1fr) 19rem;
+    grid-template-columns: clamp(20rem, 24vw, 32rem) minmax(0, 1fr) clamp(
+        19.5rem,
+        23vw,
+        30rem
+      );
   }
 
   .mobile-pane-tabs {
@@ -996,6 +1105,10 @@
   }
 
   @media (max-width: 1120px) {
+    .canvas-card {
+      max-inline-size: none;
+    }
+
     .lcd-three-pane {
       grid-template-columns: minmax(0, 1fr);
     }
