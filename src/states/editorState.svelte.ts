@@ -64,6 +64,8 @@ export class EditorState {
   readonly shortcutKeyOptions = [
     { value: "Space", label: "Space" },
     { value: "Enter", label: "Enter" },
+    { value: "ArrowUp", label: "↑ (上矢印)" },
+    { value: "ArrowDown", label: "↓ (下矢印)" },
     { value: "Digit1", label: "1" },
     { value: "Digit2", label: "2" },
     { value: "Digit3", label: "3" },
@@ -546,17 +548,20 @@ export class EditorState {
   }
 
   moveMasterStop(idx: number, delta: -1 | 1): void {
-    const stops = this.deps.getPreset().directions[this.editingDirection].stops;
-    const target = idx + delta;
-    if (target < 0 || target >= stops.length) return;
-    const temp = stops[idx];
-    stops[idx] = stops[target];
-    stops[target] = temp;
+    PresetService.swapMasterStopOrder(
+      this.deps.getPreset(),
+      this.editingDirection,
+      idx,
+      idx + delta,
+    );
   }
 
   removeMasterStop(idx: number): void {
-    const stops = this.deps.getPreset().directions[this.editingDirection].stops;
-    stops.splice(idx, 1);
+    PresetService.removeMasterStopAt(
+      this.deps.getPreset(),
+      this.editingDirection,
+      idx,
+    );
   }
 
   setStopPhaseOverride(

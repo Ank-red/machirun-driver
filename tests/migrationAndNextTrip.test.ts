@@ -827,4 +827,135 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
       "s1.opus",
     ]);
   });
+
+  test("マスター停留所の並び替え・削除で運行便 masterIndex と連動レイヤーが追従し、audioSlots も参照数に含まれる", () => {
+    const preset = PresetService.createDefault();
+    preset.audios = {
+      aud_a: { fileName: "a.opus", originalName: "a.wav" },
+      aud_b: { fileName: "b.opus", originalName: "b.wav" },
+      aud_c: { fileName: "c.opus", originalName: "c.wav" },
+      aud_slot: { fileName: "slot.opus", originalName: "slot.wav" },
+    };
+    preset.directions.outbound.stops = [
+      { id: "s0", name: "駅前", announceAudioId: "aud_a" },
+      { id: "s1", name: "市役所", announceAudioId: "aud_b" },
+      { id: "s2", name: "空港", announceAudioId: "aud_c" },
+    ];
+    preset.directions.inbound.stops = [
+      { id: "i0", name: "空港" },
+      { id: "i1", name: "駅前" },
+    ];
+    preset.trips = [
+      {
+        id: "t_out",
+        patternId: preset.servicePatterns[0].id,
+        direction: "outbound",
+        tripNumber: "101",
+        operationNumber: "",
+        destination: "空港",
+        stops: [
+          {
+            name: "駅前",
+            masterIndex: 0,
+            arrival: null,
+            departure: "08:00",
+          },
+          {
+            name: "市役所",
+            masterIndex: 1,
+            arrival: null,
+            departure: "08:05",
+          },
+          {
+            name: "空港",
+            masterIndex: 2,
+            arrival: "08:15",
+            departure: null,
+          },
+        ],
+      },
+      {
+        id: "t_in",
+        patternId: preset.servicePatterns[0].id,
+        direction: "inbound",
+        tripNumber: "102",
+        operationNumber: "",
+        destination: "駅前",
+        stops: [
+          {
+            name: "空港",
+            masterIndex: 0,
+            arrival: null,
+            departure: "08:30",
+          },
+          {
+            name: "駅前",
+            masterIndex: 1,
+            arrival: "08:45",
+            departure: null,
+          },
+        ],
+      },
+    ];
+    preset.layerSlots = {
+      stop_img: {
+        name: "停留所画像",
+        linkedToCsvStop: true,
+        items: { "0": "img0", "1": "img1", "2": "img2" },
+      },
+    };
+    preset.audioSlots = {
+      legacy: {
+        name: "旧互換スロット",
+        defaultItemId: "aud_slot",
+        items: { "0": "aud_slot" },
+      },
+    };
+
+    // 1. audioSlots 参照数が countAudioReferences に反映される
+    expect(PresetService.countAudioReferences(preset, "aud_slot")).toBe(2);
+
+    // 2. 下りの 1 番（市役所）と 2 番（空港）を入れ替え → 下り便と連動レイヤーのみ追従、上り便は不変
+    expect(PresetService.swapMasterStopOrder(preset, "outbound", 1, 2)).toBe(
+      true,
+    );
+    expect(preset.directions.outbound.stops.map((s) => s.name)).toEqual([
+      "駅前",
+      "空港",
+      "市役所",
+    ]);
+    expect(preset.trips[0].stops.map((s) => s.masterIndex)).toEqual([0, 2, 1]);
+    expect(preset.trips[1].stops.map((s) => s.masterIndex)).toEqual([0, 1]);
+    expect(preset.layerSlots.stop_img.items).toEqual({
+      "0": "img0",
+      "1": "img2",
+      "2": "img1",
+    });
+
+    // 入れ替え後も「市役所」の案内ステップは引き続き aud_b を鳴らす
+    const actionsAfterSwap = PresetService.buildEffectiveActions(
+      preset,
+      "outbound",
+      preset.trips[0].stops,
+    );
+    const shiyakushoAnn = actionsAfterSwap.find(
+      (a) => a.label === "市役所（案内）",
+    );
+    expect(shiyakushoAnn?.playAudioId).toBe("aud_b");
+
+    // 3. 下りの 1 番（空港）を削除 → 下り便から該当停車が除外され、後続インデックス（2 -> 1）が詰まる
+    expect(PresetService.removeMasterStopAt(preset, "outbound", 1)).toBe(true);
+    expect(preset.directions.outbound.stops.map((s) => s.name)).toEqual([
+      "駅前",
+      "市役所",
+    ]);
+    expect(preset.trips[0].stops.map((s) => [s.name, s.masterIndex])).toEqual([
+      ["駅前", 0],
+      ["市役所", 1],
+    ]);
+    expect(preset.layerSlots.stop_img.items).toEqual({
+      "0": "img0",
+      "1": "img1",
+    });
+  });
 });

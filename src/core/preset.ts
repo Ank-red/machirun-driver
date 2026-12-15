@@ -2822,6 +2822,12 @@ export class PresetService {
         }
       }
     }
+    for (const slot of Object.values(preset.audioSlots ?? {})) {
+      check(slot.defaultItemId);
+      for (const val of Object.values(slot.items)) {
+        check(val);
+      }
+    }
     for (const intr of preset.interrupts ?? []) {
       check(intr.playAudioId);
     }
@@ -2893,5 +2899,150 @@ export class PresetService {
     }
 
     return summary;
+  }
+
+  /**
+   * 停留所連動マップ（数値文字列キー）の 2 つのインデックスを入れ替える内部ヘルパー
+   */
+  private static swapIndexKeysInRecord(
+    map: Record<string, string>,
+    idxA: number,
+    idxB: number,
+  ): void {
+    const keyA = String(idxA);
+    const keyB = String(idxB);
+    const hasA = Object.hasOwn(map, keyA);
+    const hasB = Object.hasOwn(map, keyB);
+    const valA = map[keyA];
+    const valB = map[keyB];
+
+    if (hasB) {
+      map[keyA] = valB;
+    } else {
+      delete map[keyA];
+    }
+    if (hasA) {
+      map[keyB] = valA;
+    } else {
+      delete map[keyB];
+    }
+  }
+
+  /**
+   * 停留所連動マップ（数値文字列キー）から指定インデックスを削除し、後続キーを 1 つ詰める内部ヘルパー
+   */
+  private static removeIndexKeyInRecord(
+    map: Record<string, string>,
+    removedIdx: number,
+  ): void {
+    const rebuilt: Record<string, string> = {};
+    for (const [key, val] of Object.entries(map)) {
+      if (!/^\d+$/.test(key)) {
+        rebuilt[key] = val;
+        continue;
+      }
+      const num = Number(key);
+      if (num < removedIdx) {
+        rebuilt[key] = val;
+      } else if (num > removedIdx) {
+        rebuilt[String(num - 1)] = val;
+      }
+    }
+    for (const key of Object.keys(map)) {
+      delete map[key];
+    }
+    Object.assign(map, rebuilt);
+  }
+
+  /**
+   * 指定方向のマスター停留所 2 件の順序を入れ替え、同一方向の運行便 `masterIndex` と
+   * 停留所連動レイヤースロットのインデックス参照を同時に追従更新する
+   */
+  static swapMasterStopOrder(
+    preset: RoutePreset,
+    direction: DirectionId,
+    idxA: number,
+    idxB: number,
+  ): boolean {
+    const stops = preset.directions[direction]?.stops;
+    if (
+      !stops ||
+      idxA === idxB ||
+      idxA < 0 ||
+      idxB < 0 ||
+      idxA >= stops.length ||
+      idxB >= stops.length
+    ) {
+      return false;
+    }
+
+    const temp = stops[idxA];
+    stops[idxA] = stops[idxB];
+    stops[idxB] = temp;
+
+    for (const trip of preset.trips) {
+      if (trip.direction !== direction) continue;
+      for (const stop of trip.stops) {
+        if (stop.masterIndex === idxA) {
+          stop.masterIndex = idxB;
+        } else if (stop.masterIndex === idxB) {
+          stop.masterIndex = idxA;
+        }
+      }
+    }
+
+    for (const slot of Object.values(preset.layerSlots ?? {})) {
+      if (slot.linkedToCsvStop === false) continue;
+      const dirMap = slot.directionItems?.[direction];
+      if (dirMap) {
+        PresetService.swapIndexKeysInRecord(dirMap, idxA, idxB);
+      }
+      if (direction === "outbound" && slot.items) {
+        PresetService.swapIndexKeysInRecord(slot.items, idxA, idxB);
+      }
+    }
+
+    return true;
+  }
+
+  /**
+   * 指定方向のマスター停留所を削除し、同一方向の運行便 `masterIndex` と
+   * 停留所連動レイヤースロットのインデックス参照を同時に追従更新する
+   */
+  static removeMasterStopAt(
+    preset: RoutePreset,
+    direction: DirectionId,
+    removedIdx: number,
+  ): boolean {
+    const stops = preset.directions[direction]?.stops;
+    if (!stops || removedIdx < 0 || removedIdx >= stops.length) {
+      return false;
+    }
+
+    stops.splice(removedIdx, 1);
+
+    for (const trip of preset.trips) {
+      if (trip.direction !== direction) continue;
+      trip.stops = trip.stops
+        .filter((stop) => stop.masterIndex !== removedIdx)
+        .map((stop) =>
+          typeof stop.masterIndex === "number" && stop.masterIndex > removedIdx
+            ? { ...stop, masterIndex: stop.masterIndex - 1 }
+            : stop,
+        );
+    }
+
+    for (const slot of Object.values(preset.layerSlots ?? {})) {
+      if (slot.linkedToCsvStop === false) continue;
+      const dirMap = slot.directionItems?.[direction];
+      if (dirMap) {
+        PresetService.removeIndexKeyInRecord(dirMap, removedIdx);
+      }
+      if (direction === "outbound" && slot.items) {
+        PresetService.removeIndexKeyInRecord(slot.items, removedIdx);
+      }
+    }
+
+    return true;
   }
 }
