@@ -4,6 +4,9 @@ import type { DirectionId, RoutePreset } from "./types";
 /** デコード済み AudioBuffer キャッシュの上限件数 */
 const MAX_DECODED_BUFFER_CACHE = 64;
 
+/** 複数の放送音声を連続再生する際に曲間へ挿入する既定の無音間隔（ミリ秒） */
+export const DEFAULT_INTER_AUDIO_GAP_MS = 500;
+
 /**
  * 車載器およびエディタで共通利用する音声シーケンス再生管理クラス
  *
@@ -21,6 +24,50 @@ export class AudioPlayerService {
   private fallbackAudio: HTMLAudioElement | null = null;
   private muted: boolean = false;
   private playGeneration: number = 0;
+  private readonly interAudioGapMs: number;
+  private gapTimerId: ReturnType<typeof setTimeout> | null = null;
+  private gapTimerResolve: (() => void) | null = null;
+
+  constructor(interAudioGapMs: number = DEFAULT_INTER_AUDIO_GAP_MS) {
+    this.interAudioGapMs = Math.max(0, interAudioGapMs);
+  }
+
+  /**
+   * 進行中の曲間待機タイマーをキャンセルし、待機 Promise を解放する
+   */
+  private clearGapTimer(): void {
+    if (this.gapTimerId !== null) {
+      clearTimeout(this.gapTimerId);
+      this.gapTimerId = null;
+    }
+    if (this.gapTimerResolve) {
+      const resolve = this.gapTimerResolve;
+      this.gapTimerResolve = null;
+      resolve();
+    }
+  }
+
+  /**
+   * 連続再生の曲間として指定ミリ秒だけ待機する（途中で stop された場合は即時終了）
+   */
+  private waitInterAudioGap(generation: number): Promise<void> {
+    if (this.interAudioGapMs <= 0 || generation !== this.playGeneration) {
+      return Promise.resolve();
+    }
+    this.clearGapTimer();
+    return new Promise<void>((resolve) => {
+      if (generation !== this.playGeneration) {
+        resolve();
+        return;
+      }
+      this.gapTimerResolve = resolve;
+      this.gapTimerId = setTimeout(() => {
+        this.gapTimerId = null;
+        this.gapTimerResolve = null;
+        resolve();
+      }, this.interAudioGapMs);
+    });
+  }
 
   /**
    * 共有 AudioContext とミュート制御用 GainNode を遅延初期化する
@@ -89,7 +136,7 @@ export class AudioPlayerService {
   }
 
   /**
-   * Web Audio API を用いて複数 URL を途切れず順番に再生する
+   * Web Audio API を用いて複数 URL を曲間 0.5 秒空けて順番に再生する
    */
   private async playSequenceWithWebAudio(
     ctx: AudioContext,
@@ -97,7 +144,7 @@ export class AudioPlayerService {
     urls: string[],
     generation: number,
   ): Promise<void> {
-    // 後続トラック（チャイム直後の停留所案内等）も先行デコードして継ぎ目遅延をなくす
+    // 後続トラック（チャイム直後の停留所案内等）も先行デコードして準備する
     const bufferPromises = urls.map((url) => this.decodeAudioUrl(ctx, url));
 
     if (ctx.state === "suspended") {
@@ -108,11 +155,17 @@ export class AudioPlayerService {
       }
     }
 
+    let hasPlayedAny = false;
     for (const bufferPromise of bufferPromises) {
       if (generation !== this.playGeneration) return;
       const buffer = await bufferPromise;
       if (generation !== this.playGeneration) return;
       if (!buffer) continue;
+
+      if (hasPlayedAny) {
+        await this.waitInterAudioGap(generation);
+        if (generation !== this.playGeneration) return;
+      }
 
       await new Promise<void>((resolve) => {
         if (generation !== this.playGeneration) {
@@ -145,6 +198,8 @@ export class AudioPlayerService {
           resolve();
         }
       });
+
+      hasPlayedAny = true;
     }
   }
 
@@ -172,7 +227,18 @@ export class AudioPlayerService {
       const nextUrl = urls[idx++];
       audio.src = nextUrl;
       audio.muted = this.muted;
-      audio.onended = playNext;
+      audio.onended = () => {
+        if (generation !== this.playGeneration) return;
+        if (idx < urls.length && this.interAudioGapMs > 0) {
+          this.clearGapTimer();
+          this.gapTimerId = setTimeout(() => {
+            this.gapTimerId = null;
+            playNext();
+          }, this.interAudioGapMs);
+        } else {
+          playNext();
+        }
+      };
       audio.onerror = () => {
         console.error("Audio Load Error:", nextUrl);
         playNext();
@@ -191,6 +257,7 @@ export class AudioPlayerService {
    */
   stop(): void {
     this.playGeneration += 1;
+    this.clearGapTimer();
 
     if (this.activeSource) {
       const src = this.activeSource;
@@ -235,7 +302,7 @@ export class AudioPlayerService {
   }
 
   /**
-   * 複数の音声URLを順番に連続再生する
+   * 複数の音声URLを曲間 0.5 秒空けて順番に連続再生する
    * @param urls 再生するObject URLの配列
    */
   playUrls(urls: string[]): void {

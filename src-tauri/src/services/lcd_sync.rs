@@ -95,6 +95,24 @@ pub(crate) fn push_lcd_frame(rgba_bytes: &[u8]) -> Result<(), String> {
     stream::update_current_frame(rgba_bytes)
 }
 
+/// 連続再生する複数音声ファイルの間に挿入する無音時間（ミリ秒）
+pub(crate) const INTER_AUDIO_GAP_MS: usize = 500;
+
+/// 48kHz ステレオ i16 PCM における曲間無音サンプル数（0.5秒 = 24,000フレーム × 2ch = 48,000サンプル）
+pub(crate) const INTER_AUDIO_GAP_SAMPLES: usize =
+    (stream::AUDIO_SAMPLE_RATE * INTER_AUDIO_GAP_MS / 1000) * stream::AUDIO_CHANNELS;
+
+/// デコード済み PCM チャンクを結合バッファへ追加する（2本目以降の非空チャンクの前に 0.5 秒の無音を挿入）
+pub(crate) fn append_pcm_with_gap(combined: &mut Vec<i16>, pcm: &[i16]) {
+    if pcm.is_empty() {
+        return;
+    }
+    if !combined.is_empty() {
+        combined.resize(combined.len() + INTER_AUDIO_GAP_SAMPLES, 0);
+    }
+    combined.extend_from_slice(pcm);
+}
+
 /// ステップ進行・割り込み音声のトリガーを検知し、有効な出力先（RTMP配信・マイク割り込み）へ
 /// 1回のデコードで共通供給する
 pub(crate) fn dispatch_broadcast_audio(payload: AudioDispatchPayload) {
@@ -121,7 +139,7 @@ pub(crate) fn dispatch_broadcast_audio(payload: AudioDispatchPayload) {
                 return;
             }
             if let Some(pcm) = stream::decode_opus_to_pcm(&fname) {
-                combined.extend_from_slice(&pcm);
+                append_pcm_with_gap(&mut combined, &pcm);
             }
         }
         if AUDIO_DISPATCH_GEN.load(Ordering::SeqCst) != dispatch_gen {
@@ -193,5 +211,33 @@ mod tests {
         bad.extend_from_slice(&100u32.to_le_bytes());
         bad.extend_from_slice(b"short");
         assert!(parse_blob_sync_payload(&bad).is_err());
+    }
+
+    #[test]
+    fn append_pcm_with_gap_inserts_half_second_silence_between_tracks() {
+        let mut combined = Vec::new();
+        // 空チャンクは無視される
+        append_pcm_with_gap(&mut combined, &[]);
+        assert!(combined.is_empty());
+
+        // 1本目には無音が付かない
+        append_pcm_with_gap(&mut combined, &[100, -100]);
+        assert_eq!(combined, vec![100, -100]);
+
+        // 途中の空チャンクでは余分な無音が入らない
+        append_pcm_with_gap(&mut combined, &[]);
+        assert_eq!(combined.len(), 2);
+
+        // 2本目の前に正確に 0.5 秒（48,000 サンプル）の無音が挿入される
+        append_pcm_with_gap(&mut combined, &[200, -200]);
+        assert_eq!(INTER_AUDIO_GAP_SAMPLES, 48_000);
+        assert_eq!(combined.len(), 2 + INTER_AUDIO_GAP_SAMPLES + 2);
+        assert_eq!(&combined[0..2], &[100, -100]);
+        assert!(
+            combined[2..2 + INTER_AUDIO_GAP_SAMPLES]
+                .iter()
+                .all(|&s| s == 0)
+        );
+        assert_eq!(&combined[2 + INTER_AUDIO_GAP_SAMPLES..], &[200, -200]);
     }
 }

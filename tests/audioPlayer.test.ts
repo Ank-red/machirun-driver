@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { AudioPlayerService } from "../src/core/audioPlayer";
+import {
+  AudioPlayerService,
+  DEFAULT_INTER_AUDIO_GAP_MS,
+} from "../src/core/audioPlayer";
 
 /** モック AudioBufferSourceNode */
 class MockBufferSourceNode {
@@ -8,7 +11,6 @@ class MockBufferSourceNode {
   stopped = false;
   disconnected = false;
   connectedTo: unknown = null;
-
   private readonly onStart: (node: MockBufferSourceNode) => void;
 
   constructor(onStart: (node: MockBufferSourceNode) => void) {
@@ -124,8 +126,16 @@ async function flushMicrotasks(): Promise<void> {
   }
 }
 
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 describe("AudioPlayerService", () => {
-  test("Web Audio API 経路でチャイムと停留所案内の複数音声を順番に最後まで再生し、ミュートも即時反映される", async () => {
+  test("既定の曲間インターバル定数が 500ms（0.5秒）である", () => {
+    expect(DEFAULT_INTER_AUDIO_GAP_MS).toBe(500);
+  });
+
+  test("Web Audio API 経路でチャイムと停留所案内の間に間隔を空けて順番に最後まで再生し、ミュートも即時反映される", async () => {
     let createdCtx: MockAudioContext | null = null;
     (globalThis as { AudioContext?: unknown }).AudioContext = class extends (
       MockAudioContext
@@ -145,7 +155,7 @@ describe("AudioPlayerService", () => {
       } as Response;
     }) as typeof fetch;
 
-    const player = new AudioPlayerService();
+    const player = new AudioPlayerService(25);
     player.playUrls(["blob:chime", "blob:announce", "blob:extra"]);
     await flushMicrotasks();
 
@@ -163,17 +173,23 @@ describe("AudioPlayerService", () => {
     player.setMuted(false);
     expect(ctx.gainNode.gain.value).toBe(1);
 
-    // 1本目終了 → 2本目（停留所案内）が確実に開始される
+    // 1本目終了直後はまだ曲間待機中で2本目が開始されない
     ctx.startedNodes[0].triggerEnded();
     await flushMicrotasks();
+    expect(ctx.startedNodes.length).toBe(1);
+
+    // 曲間経過後に2本目（停留所案内）が開始される
+    await waitMs(45);
     expect(ctx.startedNodes.length).toBe(2);
     expect(
       (ctx.startedNodes[1].buffer as unknown as { __label: string }).__label,
     ).toBe("blob:announce");
 
-    // 2本目終了 → 3本目が開始される
+    // 2本目終了 → 曲間待機後に3本目が開始される
     ctx.startedNodes[1].triggerEnded();
     await flushMicrotasks();
+    expect(ctx.startedNodes.length).toBe(2);
+    await waitMs(45);
     expect(ctx.startedNodes.length).toBe(3);
     expect(
       (ctx.startedNodes[2].buffer as unknown as { __label: string }).__label,
@@ -183,6 +199,41 @@ describe("AudioPlayerService", () => {
     ctx.startedNodes[2].triggerEnded();
     await flushMicrotasks();
     expect(ctx.startedNodes.length).toBe(3);
+  });
+
+  test("曲間待機中に stop() を呼ぶと待機タイマーが即キャンセルされ2本目が再生されない", async () => {
+    let createdCtx: MockAudioContext | null = null;
+    (globalThis as { AudioContext?: unknown }).AudioContext = class extends (
+      MockAudioContext
+    ) {
+      constructor() {
+        super();
+        createdCtx = this;
+      }
+    };
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const bytes = new TextEncoder().encode(url);
+      return {
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => bytes.buffer,
+      } as Response;
+    }) as typeof fetch;
+
+    const player = new AudioPlayerService(40);
+    player.playUrls(["blob:chime", "blob:announce"]);
+    await flushMicrotasks();
+    expect(createdCtx!.startedNodes.length).toBe(1);
+
+    // 1本目終了で曲間待機に入った直後に stop() する
+    createdCtx!.startedNodes[0].triggerEnded();
+    await flushMicrotasks();
+    player.stop();
+
+    // 曲間時間より長く待っても2本目が再生されないこと
+    await waitMs(70);
+    expect(createdCtx!.startedNodes.length).toBe(1);
   });
 
   test("Web Audio API 経路で1本目のデコードに失敗してもチェーンを止めず2本目を再生する", async () => {
@@ -209,7 +260,7 @@ describe("AudioPlayerService", () => {
         } as Response;
       }) as typeof fetch;
 
-      const player = new AudioPlayerService();
+      const player = new AudioPlayerService(25);
       player.playUrls(["blob:broken", "blob:announce"]);
       await flushMicrotasks();
 
@@ -243,7 +294,7 @@ describe("AudioPlayerService", () => {
       } as Response;
     }) as typeof fetch;
 
-    const player = new AudioPlayerService();
+    const player = new AudioPlayerService(25);
     player.playUrls(["blob:chime", "blob:old_announce"]);
     await flushMicrotasks();
 
@@ -254,7 +305,7 @@ describe("AudioPlayerService", () => {
 
     // 停止後に古いノードの終了通知が来ても2本目は始まらない
     firstNode.triggerEnded();
-    await flushMicrotasks();
+    await waitMs(45);
     expect(createdCtx!.startedNodes.length).toBe(1);
 
     // 新しいシーケンスへ即座に切り替えられる
@@ -267,14 +318,14 @@ describe("AudioPlayerService", () => {
     ).toBe("blob:new_announce");
   });
 
-  test("AudioContext 非対応環境では単一 HTMLAudioElement を再利用し、エラー時も次トラックへ進む", async () => {
+  test("AudioContext 非対応環境では単一 HTMLAudioElement を再利用し、曲間待機とエラー時スキップを行う", async () => {
     (globalThis as { AudioContext?: unknown }).AudioContext = undefined;
     (globalThis as { Audio?: unknown }).Audio = MockHtmlAudioElement;
 
     const origError = console.error;
     console.error = () => {};
     try {
-      const player = new AudioPlayerService();
+      const player = new AudioPlayerService(25);
       player.playUrls(["blob:chime", "blob:bad", "blob:announce"]);
       await flushMicrotasks();
 
@@ -282,11 +333,15 @@ describe("AudioPlayerService", () => {
       const elem = MockHtmlAudioElement.instances[0];
       expect(elem.playedSrcs).toEqual(["blob:chime"]);
 
+      // 1本目終了直後は曲間待機中
       elem.triggerEnded();
       await flushMicrotasks();
+      expect(elem.playedSrcs).toEqual(["blob:chime"]);
+
+      await waitMs(45);
       expect(elem.playedSrcs).toEqual(["blob:chime", "blob:bad"]);
 
-      // 2本目でロードエラーが起きても3本目へ継続する
+      // 2本目でロードエラーが起きても待機なしで3本目へ継続する
       elem.triggerError();
       await flushMicrotasks();
       expect(elem.playedSrcs).toEqual([
