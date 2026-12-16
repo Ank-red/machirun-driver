@@ -958,4 +958,73 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
       "1": "img1",
     });
   });
+
+  test("下り側に設定した始発前ステップが上り便でも認識され、上り専用設定があればそちらが優先される", () => {
+    const preset = PresetService.createDefault();
+    preset.doorOperationEnabled = true;
+    preset.audios = {
+      aud_pre_common: { fileName: "pre_common.opus", originalName: "pre.wav" },
+      aud_pre_in: { fileName: "pre_in.opus", originalName: "pre_in.wav" },
+    };
+    preset.directions.outbound.stops = [
+      { id: "o0", name: "駅前" },
+      { id: "o1", name: "空港" },
+    ];
+    preset.directions.inbound.stops = [
+      { id: "i0", name: "空港" },
+      { id: "i1", name: "駅前" },
+    ];
+    preset.directions.outbound.preStartSteps = [
+      {
+        id: "pre_1",
+        label: "始発前 業務放送",
+        playAudioId: "aud_pre_common",
+      },
+    ];
+    preset.directions.inbound.preStartSteps = [];
+
+    const inboundTripStops = [
+      { name: "空港", arrival: null, departure: "09:00", masterIndex: 0 },
+      { name: "駅前", arrival: "09:20", departure: null, masterIndex: 1 },
+    ];
+
+    // 1. 上り側が空のときは下り側の始発前設定を共通継承して認識される
+    const actionsInherited = PresetService.buildEffectiveActions(
+      preset,
+      "inbound",
+      inboundTripStops,
+    );
+    expect(actionsInherited[0]?.insertAfterStopIdx).toBe(-1);
+    expect(actionsInherited[0]?.label).toBe("始発前 業務放送");
+    expect(actionsInherited[0]?.playAudioId).toBe("aud_pre_common");
+
+    const ctrlInherited = PresetService.resolveDriverControlState({
+      preset,
+      effectiveActions: actionsInherited,
+      tripStops: inboundTripStops,
+      currentActionIdx: -1,
+      currentStopIdx: 0,
+      nextContinuousTripShortLabel: "",
+    });
+    expect(ctrlInherited.nextActionKind).toBe("step");
+    expect(ctrlInherited.nextTargetIdx).toBe(0);
+    expect(ctrlInherited.nextButtonLabel).toBe("始発前 業務放送");
+
+    // 2. 上り側に個別の始発前ステップを追加した場合は上り専用設定が優先される
+    preset.directions.inbound.preStartSteps = [
+      {
+        id: "pre_in_1",
+        label: "上り始発前 業務放送",
+        playAudioId: "aud_pre_in",
+      },
+    ];
+    const actionsOverridden = PresetService.buildEffectiveActions(
+      preset,
+      "inbound",
+      inboundTripStops,
+    );
+    expect(actionsOverridden[0]?.insertAfterStopIdx).toBe(-1);
+    expect(actionsOverridden[0]?.label).toBe("上り始発前 業務放送");
+    expect(actionsOverridden[0]?.playAudioId).toBe("aud_pre_in");
+  });
 });

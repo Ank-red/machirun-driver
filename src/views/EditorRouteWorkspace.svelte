@@ -40,6 +40,12 @@
 
   let currentDirConfig = $derived(preset.directions[editor.editingDirection]);
 
+  let isInheritingPreStartSteps = $derived(
+    editor.editingDirection === "inbound" &&
+      (currentDirConfig.preStartSteps?.length ?? 0) === 0 &&
+      (preset.directions.outbound?.preStartSteps?.length ?? 0) > 0,
+  );
+
   let interruptDirectionOptions = $derived<
     { value: AudioDirectionFilter; label: string }[]
   >([
@@ -360,6 +366,20 @@
               />
               <button
                 type="button"
+                class="circle border small"
+                disabled={!step.playAudioId || step.playAudioId === "__NONE__"}
+                aria-label="始発前ステップを試聴"
+                title="始発前ステップを試聴"
+                onclick={() =>
+                  editor.playTargetAudio(
+                    step.playAudioId,
+                    editor.editingDirection,
+                  )}
+              >
+                <i>play_arrow</i>
+              </button>
+              <button
+                type="button"
                 class="circle transparent small"
                 aria-label="始発前ステップを削除"
                 onclick={() => editor.removePreStartStep(sIdx)}
@@ -369,6 +389,11 @@
             </div>
           {/each}
         </div>
+      {:else if isInheritingPreStartSteps}
+        <p class="small-text muted-text no-margin">
+          {preset.directions.outbound
+            .label}の始発前設定を共通使用中（追加すると{currentDirConfig.label}専用で上書き）
+        </p>
       {/if}
     </div>
 

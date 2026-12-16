@@ -1535,6 +1535,24 @@ export class PresetService {
   }
 
   /**
+   * 指定方向で実行すべき始発前ステップ配列を解決する
+   * 上り方向で個別の始発前ステップが未設定の場合は、下り方向の設定を共通設定として継承する
+   */
+  static resolvePreStartSteps(
+    preset: RoutePreset,
+    direction: DirectionId,
+  ): StopExceptionStep[] {
+    const ownSteps = preset.directions[direction]?.preStartSteps ?? [];
+    if (ownSteps.length > 0) {
+      return ownSteps;
+    }
+    if (direction === "inbound") {
+      return preset.directions.outbound?.preStartSteps ?? [];
+    }
+    return [];
+  }
+
+  /**
    * 指定方向のマスター停留所配列・便別停車リスト・開閉サイクル設定・停留所子階層オーバーライドから、
    * 車載器で実行する全アクションステップ配列を自動構築する
    * @param preset 対象のプリセット
@@ -1604,8 +1622,11 @@ export class PresetService {
       }
     };
 
-    // 始発前の例外ステップ (-1)
-    pushExceptionSteps(dirConfig?.preStartSteps, -1);
+    // 始発前の例外ステップ (-1)（上り未設定時は下り設定を共通継承）
+    pushExceptionSteps(
+      PresetService.resolvePreStartSteps(preset, direction),
+      -1,
+    );
 
     const effectiveCommon = PresetService.resolveEffectiveCommonAudio(
       preset,
