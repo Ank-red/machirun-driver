@@ -1,5 +1,11 @@
 # 更新履歴
 
+## [2.0.0-pre.2] - 2026-12-17
+
+### 🐛 修正
+
+- 始発前の放送が上り便で認識されない問題を修正 ([`c09b01d`](https://github.com/Ank-red/machirun-driver/commit/c09b01d))
+
 ## [2.0.0-pre.1] - 2026-12-16
 
 ### ✨ 追加
@@ -439,12 +445,3 @@
 
 - デフォルトのウィンドウサイズを変更 ([`f2d26ca`](https://github.com/Ank-red/machirun-driver/commit/f2d26ca))
 - AppImageのURLが間違っていたのを修正 ([`2095465`](https://github.com/Ank-red/machirun-driver/commit/2095465))
-- BeerCSS導入 ([`c3a5fa2`](https://github.com/Ank-red/machirun-driver/commit/c3a5fa2))
-- アプリ名をMachirun Driverに変更。メインのバイナリ名をアプリ名とは別指定化。また、Linuxでのアプリ名指定のためのdesktopファイルを設置 ([`3d393d6`](https://github.com/Ank-red/machirun-driver/commit/3d393d6))
-- アイコン更新 ([`af2d5ab`](https://github.com/Ank-red/machirun-driver/commit/af2d5ab))
-
-## [0.0.5] - 2026-11-05
-
-### 📝 その他
-
-- Linux版がビルドエラーしないよう修正 ([`da4abf7`](https://github.com/Ank-red/machirun-driver/commit/da4abf7))
