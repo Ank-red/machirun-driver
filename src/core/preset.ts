@@ -115,6 +115,8 @@ export interface LcdVariableContext {
   masterStopIndex: number;
   /** 現在時刻（省略時は現在日時） */
   now?: Date;
+  /** 分単位に整形済みの現在時刻文字列（HH:MM、指定時は毎秒の Date 再評価を回避） */
+  currentTime?: string;
 }
 
 /** 範囲外データ集計サマリー */
@@ -2415,7 +2417,6 @@ export class PresetService {
   static resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
     const { preset, direction, pattern, trip, stopIndex, masterStopIndex } =
       ctx;
-    const now = ctx.now ?? new Date();
     const dirConfig = preset.directions[direction];
     const masterStops = dirConfig?.stops ?? [];
     const tripStops = trip?.stops ?? [];
@@ -2476,9 +2477,14 @@ export class PresetService {
       masterStops[masterStops.length - 1]?.name ||
       "";
 
-    const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(
-      now.getMinutes(),
-    ).padStart(2, "0")}`;
+    const currentTime =
+      ctx.currentTime ??
+      (() => {
+        const now = ctx.now ?? new Date();
+        return `${String(now.getHours()).padStart(2, "0")}:${String(
+          now.getMinutes(),
+        ).padStart(2, "0")}`;
+      })();
 
     return {
       route_name: preset.meta.routeName.trim() || preset.meta.name.trim(),

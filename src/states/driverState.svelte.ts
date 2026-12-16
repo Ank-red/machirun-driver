@@ -330,12 +330,23 @@ export class DriverState {
     this.audioBlobs = $derived(this.activeItem?.audioBlobs ?? {});
     this.audioUrls = $derived(this.activeItem?.audioUrls ?? {});
 
-    this.autoPatternId = $derived(
-      TimetableService.resolveAutoServicePatternId(
+    // 午前4時未満を前日扱いする営業日キー（1日1回のみ変化し、毎秒のパターン再計算を回避）
+    const businessDateKey = $derived.by(() => {
+      const d = new Date(this.now.getTime());
+      if (d.getHours() < 4) {
+        d.setDate(d.getDate() - 1);
+      }
+      return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    });
+
+    this.autoPatternId = $derived.by(() => {
+      const [year, month, day] = businessDateKey.split("-").map(Number);
+      // 営業日確定済みの正午 Date を渡すことで午前4時境界の二重補正を防ぐ
+      return TimetableService.resolveAutoServicePatternId(
         this.preset.servicePatterns,
-        this.now,
-      ),
-    );
+        new Date(year, month, day, 12, 0, 0),
+      );
+    });
 
     this.activePatternId = $derived.by(() => {
       if (this.patternSelectionMode === "manual") {
@@ -468,7 +479,7 @@ export class DriverState {
         trip: this.currentTrip,
         stopIndex: this.currentStopIdx,
         masterStopIndex: this.currentMasterStopIdx,
-        now: this.now,
+        currentTime: this.currentClockLabel,
       }),
     );
 
@@ -476,9 +487,14 @@ export class DriverState {
       this.activeItem ? isPresetItemDirty(this.activeItem) : false,
     );
 
-    this.hasAnyDirtyPreset = $derived(
-      this.loadedPresets.some((item) => isPresetItemDirty(item)),
-    );
+    // アクティブプリセットの dirty 結果を再利用し、編集中スナップショット生成の重複を避ける
+    this.hasAnyDirtyPreset = $derived.by(() => {
+      if (this.isDirty) return true;
+      const activeId = this.activePresetId;
+      return this.loadedPresets.some(
+        (item) => item.id !== activeId && isPresetItemDirty(item),
+      );
+    });
 
     this.globalKeysHeaderBadge = $derived.by(() => {
       if (!IS_TAURI) {

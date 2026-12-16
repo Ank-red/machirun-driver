@@ -138,8 +138,8 @@ struct StreamSession {
 lazy_static! {
     /// 現在の配信セッション
     static ref SESSION: Mutex<Option<StreamSession>> = Mutex::new(None);
-    /// フロントエンド Canvas から受信した最新の RGBA フレーム (1280x720)
-    static ref CURRENT_FRAME: Arc<Mutex<Vec<u8>>> =
+    /// フロントエンド Canvas から受信した最新の RGBA フレーム (1280x720・共有参照で毎フレームコピーを回避)
+    static ref CURRENT_FRAME: Arc<Mutex<Arc<[u8]>>> =
         Arc::new(Mutex::new(create_black_frame()));
     /// 再生待ちPCMサンプルキュー (48kHz / ステレオ / i16)
     static ref AUDIO_PCM_QUEUE: Arc<Mutex<VecDeque<i16>>> =
@@ -152,12 +152,12 @@ lazy_static! {
 }
 
 /// 不透明な黒画面フレーム (RGBA) を生成する
-fn create_black_frame() -> Vec<u8> {
+fn create_black_frame() -> Arc<[u8]> {
     let mut buf = vec![0u8; FRAME_BYTE_LEN];
     for chunk in buf.as_chunks_mut::<4>().0 {
         chunk[3] = 255;
     }
-    buf
+    Arc::from(buf)
 }
 
 /// フロントエンドから送られた 1280×720 RGBA バイト列を検証して `CURRENT_FRAME` をアトミックに差し替える
@@ -168,14 +168,12 @@ pub(crate) fn update_current_frame(rgba_bytes: &[u8]) -> Result<(), String> {
             rgba_bytes.len()
         ));
     }
+    // コピー自体はロック外で完了させ、ロック区間は共有参照の差し替えのみにとどめる
+    let next_frame: Arc<[u8]> = Arc::from(rgba_bytes);
     let mut frame = CURRENT_FRAME
         .lock()
         .map_err(|_| "配信フレームバッファのロック取得に失敗しました".to_string())?;
-    if frame.len() == FRAME_BYTE_LEN {
-        frame.copy_from_slice(rgba_bytes);
-    } else {
-        *frame = rgba_bytes.to_vec();
-    }
+    *frame = next_frame;
     Ok(())
 }
 
@@ -574,7 +572,7 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
         while v_running.load(Ordering::SeqCst) {
             let frame_bytes = CURRENT_FRAME
                 .lock()
-                .map(|f| f.clone())
+                .map(|f| Arc::clone(&f))
                 .unwrap_or_else(|_| create_black_frame());
 
             if pipe_in.write_all(&frame_bytes).is_err() {
