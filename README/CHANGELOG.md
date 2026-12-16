@@ -438,10 +438,3 @@
 ### 📝 その他
 
 - 車載器のデザインをより見やすく調整 ([`e55d5c0`](https://github.com/Ank-red/machirun-driver/commit/e55d5c0))
-
-## [0.0.6] - 2026-11-05
-
-### 📝 その他
-
-- デフォルトのウィンドウサイズを変更 ([`f2d26ca`](https://github.com/Ank-red/machirun-driver/commit/f2d26ca))
-- AppImageのURLが間違っていたのを修正 ([`2095465`](https://github.com/Ank-red/machirun-driver/commit/2095465))
