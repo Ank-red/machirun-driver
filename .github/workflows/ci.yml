@@ -1,4 +1,4 @@
-name: CI
+name: CI・リリース・公式サイト配備
 
 on:
   pull_request:
@@ -9,6 +9,24 @@ on:
     branches:
       - prime
       - develop
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: "Pre-release 判定 (auto: タグから自動判定 / true: 強制 Pre-release / false: 安定版)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - "auto"
+          - "true"
+          - "false"
+      deploy_site:
+        description: "公式ダウンロードページ（GitHub Pages）を手動で再配備する"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -83,3 +101,182 @@ jobs:
 
       - name: Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+
+  prepare-release:
+    name: Prepare Draft Release
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/prime' || startsWith(github.ref, 'refs/tags/')))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      skipped: ${{ steps.draft.outputs.skipped }}
+      tag_name: ${{ steps.draft.outputs.tag_name }}
+      is_prerelease: ${{ steps.draft.outputs.is_prerelease }}
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Tag & create single draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease || 'auto' }}
+        run: bunx @ankred/toolkit-dev ci-release --draft --title-prefix "Machirun Driver" --prerelease "$INPUT_PRERELEASE"
+
+  build-tauri:
+    name: Build & Publish (${{ matrix.label }})
+    needs: [prepare-release]
+    if: needs.prepare-release.outputs.skipped != 'true'
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            label: Windows (x64 NSIS)
+            args: "--target x86_64-pc-windows-msvc"
+          - platform: ubuntu-24.04
+            label: Linux (x64 deb/rpm/AppImage)
+            args: ""
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Install Linux system dependencies (for Tauri & device_query)
+        if: matrix.platform == 'ubuntu-24.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libx11-dev \
+            libssl-dev \
+            libgtk-3-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            rpm
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build and upload Tauri bundle to shared draft release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        with:
+          releaseId: ${{ needs.prepare-release.outputs.release_id }}
+          releaseDraft: true
+          includeUpdaterJson: true
+          args: ${{ matrix.args }}
+
+  finalize-release:
+    name: Publish GitHub Release
+    needs: [prepare-release, build-tauri]
+    if: needs.prepare-release.outputs.skipped != 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Fix latest.json URLs & publish draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.prepare-release.outputs.release_id }}
+          TAG_NAME: ${{ needs.prepare-release.outputs.tag_name }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease || 'auto' }}
+        run: bunx @ankred/toolkit-dev ci-release --finalize --fix-updater-json --release-id "$RELEASE_ID" --tag "$TAG_NAME" --prerelease "$INPUT_PRERELEASE"
+
+  # 公式ダウンロードページは安定版の公開時または手動指定時のみ更新する
+  deploy-site:
+    name: Deploy Official Site (GitHub Pages)
+    needs: [verify, prepare-release, finalize-release]
+    if: ${{ !failure() && !cancelled() && needs.verify.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.deploy_site == true) || (needs.finalize-release.result == 'success' && needs.prepare-release.outputs.is_prerelease != 'true')) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build official site
+        run: bun run build:site
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
