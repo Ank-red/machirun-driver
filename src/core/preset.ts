@@ -1147,7 +1147,14 @@ export class PresetService {
       });
     };
 
-    if (imported.format === "oudia") {
+    if (imported.format === "oudia" || imported.format === "optdia_project") {
+      if (
+        imported.routeColor &&
+        (!preset.meta.routeColor.trim() ||
+          preset.meta.routeColor.toLowerCase() === DEFAULT_ROUTE_COLOR)
+      ) {
+        preset.meta.routeColor = imported.routeColor;
+      }
       const outNames = imported.stopNamesByDirection.outbound ?? [];
       const inNames = imported.stopNamesByDirection.inbound ?? [];
       preset.directions.outbound.stops = rebuildStops("outbound", outNames);

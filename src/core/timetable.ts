@@ -1,4 +1,10 @@
 import {
+  isOptDiaProjectBytes,
+  type OptDiaRouteOption,
+  type ParsedOptDiaProject,
+  parseOptDiaProjectBytes,
+} from "./optdiaParser";
+import {
   decodeTimetableBytes,
   inferAutoMatchDays,
   isOuDiaFormat,
@@ -27,13 +33,15 @@ export interface ScheduleDiffInfo {
   diffMinutes: number | null;
 }
 
-/** ダイヤファイル取り込み結果（OuDia / OuDiaSecond / OptDia CSV 共通） */
+/** ダイヤファイル取り込み結果（OuDia / OuDiaSecond / OptDia プロジェクト / OptDia CSV 共通） */
 export interface ImportedTimetableData {
   /** 判定された元ファイル形式 */
-  format: "oudia" | "optdia_csv";
-  /** 路線名候補（OuDia の Rosenmei 等、無い場合は空文字） */
+  format: "oudia" | "optdia_project" | "optdia_csv";
+  /** 路線名候補（OuDia の Rosenmei / OptDia の route_name 等、無い場合は空文字） */
   routeName: string;
-  /** 取り込み対象となった方向（OuDia は両方向、CSV は指定単一方向） */
+  /** 路線カラー候補（OptDia の line_color 等、未指定時は undefined） */
+  routeColor?: string;
+  /** 取り込み対象となった方向（OuDia / OptDia プロジェクトは両方向、CSV は指定単一方向） */
   directions: DirectionId[];
   /** 方向別のマスター停留所名配列 */
   stopNamesByDirection: Partial<Record<DirectionId, string[]>>;
@@ -270,11 +278,45 @@ export class TimetableService {
   }
 
   /**
-   * 任意形式のダイヤファイル生バイト列（`.oud` / `.oud2` / OptDia `.csv`）を
-   * 文字コード自動判別（UTF-8 → Shift_JIS）のうえ統一構造へパースする
+   * バイト列が OptDia プロジェクト形式（`.optd` gzip または未圧縮 JSON）であれば
+   * スキーマバージョン検証のうえ全路線候補を返す。他形式の場合は null を返す。
+   */
+  static inspectOptDiaProject(
+    bytes: Uint8Array,
+    fileName: string = "",
+  ): ParsedOptDiaProject | null {
+    if (!isOptDiaProjectBytes(bytes, fileName)) {
+      return null;
+    }
+    return parseOptDiaProjectBytes(bytes);
+  }
+
+  /**
+   * OptDia プロジェクト内の選択済み 1 路線を統一取り込みデータへ変換する
+   */
+  static toImportedTimetableFromOptDiaRoute(
+    route: OptDiaRouteOption,
+  ): ImportedTimetableData {
+    return {
+      format: "optdia_project",
+      routeName: route.routeName,
+      routeColor: route.routeColor,
+      directions: ["outbound", "inbound"],
+      stopNamesByDirection: {
+        outbound: route.outboundStopNames,
+        inbound: route.inboundStopNames,
+      },
+      servicePatterns: route.servicePatterns,
+      trips: route.trips,
+    };
+  }
+
+  /**
+   * 任意形式のダイヤファイル生バイト列（`.optd` / `.oud` / `.oud2` / OptDia `.csv`）を
+   * 自動判別のうえ統一構造へパースする
    * @param bytes ファイルのバイト列
    * @param fileName ファイル名（形式判別に使用）
-   * @param options CSV 取り込み時の対象方向・既存パターン
+   * @param options CSV 取り込み時の対象方向・既存パターン、OptDia の対象路線 ID
    * @returns 統一取り込みデータ
    */
   static importTimetableBytes(
@@ -283,8 +325,28 @@ export class TimetableService {
     options: {
       targetDirection?: DirectionId;
       existingPatterns?: ServicePattern[];
+      routeId?: string;
     } = {},
   ): ImportedTimetableData {
+    const optdia = TimetableService.inspectOptDiaProject(bytes, fileName);
+    if (optdia) {
+      const selectedRoute =
+        (options.routeId
+          ? optdia.routes.find((r) => r.routeId === options.routeId)
+          : undefined) ?? optdia.routes[0];
+      if (!selectedRoute) {
+        return {
+          format: "optdia_project",
+          routeName: "",
+          directions: ["outbound", "inbound"],
+          stopNamesByDirection: { outbound: [], inbound: [] },
+          servicePatterns: [],
+          trips: [],
+        };
+      }
+      return TimetableService.toImportedTimetableFromOptDiaRoute(selectedRoute);
+    }
+
     const text = decodeTimetableBytes(bytes);
     if (isOuDiaFormat(text, fileName)) {
       const parsed: ParsedOuDiaResult = parseOuDiaText(text);

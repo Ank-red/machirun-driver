@@ -1,5 +1,6 @@
 import { ArchiveService } from "../core/archive";
 import { AudioPlayerService } from "../core/audioPlayer";
+import type { OptDiaRouteOption } from "../core/optdiaParser";
 import {
   clonePlainObject,
   createDefaultLcdElements,
@@ -101,6 +102,12 @@ export class EditorState {
 
   /** 新規運行パターン名入力欄 */
   newPatternName = $state("");
+
+  /** 複数路線を含む OptDia (.optd) 読込時の路線選択待ち状態 */
+  pendingOptDiaImport = $state<{
+    fileName: string;
+    routes: OptDiaRouteOption[];
+  } | null>(null);
 
   // --- Workspace 2: LCD Studio ---
 
@@ -452,7 +459,7 @@ export class EditorState {
   // --- Workspace 1: Route, Timetable, Stops & Interrupts ---
 
   /**
-   * ダイヤファイル（.oud / .oud2 / OptDia .csv）を自動判別して取り込む
+   * ダイヤファイル（.optd / .oud / .oud2 / OptDia .csv）を自動判別して取り込む
    */
   async importTimetableFiles(
     files: FileList | null,
@@ -460,9 +467,33 @@ export class EditorState {
   ): Promise<void> {
     const file = files?.[0];
     if (!file) return;
+    this.pendingOptDiaImport = null;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const preset = this.deps.getPreset();
+
+      const optdiaProject = TimetableService.inspectOptDiaProject(
+        bytes,
+        file.name,
+      );
+      if (optdiaProject) {
+        if (optdiaProject.routes.length === 0) {
+          this.deps.onNotice?.(
+            `ダイヤデータを検出できませんでした (${file.name})`,
+          );
+          return;
+        }
+        if (optdiaProject.routes.length > 1) {
+          this.pendingOptDiaImport = {
+            fileName: file.name,
+            routes: optdiaProject.routes,
+          };
+          return;
+        }
+        this.applyOptDiaRoute(optdiaProject.routes[0], file.name);
+        return;
+      }
+
       const imported = TimetableService.importTimetableBytes(bytes, file.name, {
         targetDirection,
         existingPatterns: $state.snapshot(preset.servicePatterns),
@@ -492,6 +523,44 @@ export class EditorState {
         `ダイヤの読み込みに失敗しました (${file.name}): ${err instanceof Error ? err.message : String(err)}`,
       );
     }
+  }
+
+  /**
+   * 複数路線を持つ OptDia プロジェクトから選択した 1 路線を取り込む
+   */
+  confirmOptDiaRouteImport(routeId: string): void {
+    const pending = this.pendingOptDiaImport;
+    if (!pending) return;
+    const route = pending.routes.find((r) => r.routeId === routeId);
+    if (!route) return;
+    this.pendingOptDiaImport = null;
+    this.applyOptDiaRoute(route, pending.fileName);
+  }
+
+  /**
+   * OptDia 路線選択をキャンセルする
+   */
+  cancelOptDiaRouteImport(): void {
+    this.pendingOptDiaImport = null;
+  }
+
+  private applyOptDiaRoute(route: OptDiaRouteOption, fileName: string): void {
+    const preset = this.deps.getPreset();
+    const imported = TimetableService.toImportedTimetableFromOptDiaRoute(route);
+    const stopTotal =
+      (imported.stopNamesByDirection.outbound?.length ?? 0) +
+      (imported.stopNamesByDirection.inbound?.length ?? 0);
+    if (stopTotal === 0 && imported.trips.length === 0) {
+      this.deps.onNotice?.(
+        `選択した路線にダイヤデータがありませんでした (${fileName})`,
+      );
+      return;
+    }
+    PresetService.applyImportedTimetable(preset, imported);
+    this.previewActionIdx = 0;
+    this.deps.onNotice?.(
+      `OptDia「${route.routeName}」を読み込みました（パターン ${preset.servicePatterns.length} 件 / 便 ${imported.trips.length} 本）`,
+    );
   }
 
   addServicePattern(): void {

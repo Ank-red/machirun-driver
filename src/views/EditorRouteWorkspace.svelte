@@ -192,7 +192,7 @@
       <FieldFileButton
         label="ダイヤ読込"
         icon="upload_file"
-        accept=".oud,.oud2,.csv,text/csv,text/plain"
+        accept=".optd,.oud,.oud2,.csv,application/gzip,application/json,text/csv,text/plain"
         variant="primary small"
         onselect={(files) =>
           void editor.importTimetableFiles(files, editor.editingDirection)}
@@ -200,9 +200,49 @@
     </div>
 
     <p class="small-text muted-text">
-      OuDia (<code>.oud</code> / <code>.oud2</code>) と OptDia (<code>.csv</code
-      >：{currentDirConfig.label}へ取込) に対応
+      OptDia (<code>.optd</code>: スキーマ 2026.11.001 /
+      <code>.csv</code>：{currentDirConfig.label}へ取込) と OuDia (<code
+        >.oud</code
+      >
+      /
+      <code>.oud2</code>) に対応
     </p>
+
+    {#if editor.pendingOptDiaImport}
+      <div class="surface-container round small-padding optdia-route-picker">
+        <div class="row wrap">
+          <span class="small-text bold max">
+            取り込む路線を選択（{editor.pendingOptDiaImport.fileName}）
+          </span>
+          <button
+            type="button"
+            class="border small no-margin"
+            onclick={() => editor.cancelOptDiaRouteImport()}
+          >
+            キャンセル
+          </button>
+        </div>
+        <div class="optdia-route-list">
+          {#each editor.pendingOptDiaImport.routes as route (route.routeId)}
+            <button
+              type="button"
+              class="border small optdia-route-btn no-margin"
+              onclick={() => editor.confirmOptDiaRouteImport(route.routeId)}
+            >
+              <span
+                class="optdia-route-dot"
+                style:background-color={route.routeColor ?? DEFAULT_ROUTE_COLOR}
+              ></span>
+              <span class="max left-align truncate">{route.routeName}</span>
+              <span class="small-text muted-text">
+                下り {route.outboundTripCount} / 上り {route.inboundTripCount}
+              </span>
+            </button>
+          {/each}
+        </div>
+      </div>
+      <div class="small-space"></div>
+    {/if}
 
     <div class="pattern-list">
       {#each preset.servicePatterns as pattern (pattern.id)}
@@ -850,6 +890,34 @@
   .phase-audio-dropdown {
     flex: 1 1 12rem;
     min-width: 0;
+  }
+
+  .optdia-route-btn {
+    align-items: center;
+    display: flex;
+    gap: 0.5rem;
+    justify-content: flex-start;
+    padding-inline: 0.75rem;
+    width: 100%;
+  }
+
+  .optdia-route-dot {
+    border-radius: 50%;
+    flex-shrink: 0;
+    height: 0.7rem;
+    width: 0.7rem;
+  }
+
+  .optdia-route-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .optdia-route-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
   }
 
   .phase-badge {

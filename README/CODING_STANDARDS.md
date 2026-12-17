@@ -23,12 +23,12 @@
 - `src/views/`: 画面層（親画面は `View` 接尾辞なしの `Starf.svelte` / `Editor.svelte` / `Settings.svelte` / `Info.svelte`、1 画面専用サブ部品は `EditorRouteWorkspace.svelte` / `EditorLcdWorkspace.svelte` / `EditorLcdCanvas.svelte` / `EditorAudioWorkspace.svelte` / `SettingsMicInjectCard.svelte` / `SettingsVrOverlayCard.svelte` として直下にフラット配置）。
 - `src/components/`: 2 画面以上（または `App.svelte` シェル）で再利用する汎用 UI 部品（`BarHeader.svelte`, `BarTitle.svelte`, `FieldDropdown.svelte`, `FieldFileButton.svelte`）。
 - `src/states/`: Svelte 5 Runes を用いた画面・機能別状態管理（`editorState.svelte.ts`, `driverState.svelte.ts`, `windowState.svelte.ts`, `settingsState.svelte.ts`, `infoState.svelte.ts`, `siteReleaseState.svelte.ts`, `vrOverlayState.svelte.ts`）。
-- `src/core/`: ドメイン型定義（`types.ts`）および UI 非依存の純粋ロジック・サービス群（`PresetService`, `TimetableService`, `oudiaParser.ts`, `lcdRenderer.ts`, `ArchiveService`, `AudioPlayerService`, `LcdSyncService`, `StreamService`, `MicInjectService`, `MicInjectCardPresenter`, `VrOverlayService`, `UpdaterService` 等）。
+- `src/core/`: ドメイン型定義（`types.ts`）および UI 非依存の純粋ロジック・サービス群（`PresetService`, `TimetableService`, `oudiaParser.ts`, `optdiaParser.ts`, `lcdRenderer.ts`, `ArchiveService`, `AudioPlayerService`, `LcdSyncService`, `StreamService`, `MicInjectService`, `MicInjectCardPresenter`, `VrOverlayService`, `UpdaterService` 等）。
 - `site/`: 公式ダウンロード＆使い方ページ（`site/index.html`, `site/site.ts`, `site/Site.svelte`）。`vite.site.config.ts`（`bun run build:site`）により静的サイトを `dist-site/` へ生成し、`.github/workflows/deploy-site.yml` で GitHub Pages（`https://machirun-driver.ank.red/`）へ公開する（安定版リリース公開時のみ）（乗客ポータル `machirun` は運行案内・マップを担当）。
 - `scripts/`:
   - `fetchFfmpeg.ts`: 固定リリースタグ＆ SHA-256 検証付きで OS 別 FFmpeg 静的ビルドを取得し `src-tauri/binaries/` へ配置
   - `buildMigrationManifest.ts`: 旧リポジトリ（`Ank-red/machirun`）からの移行用 `latest.json` 再署名スクリプト
-- `tests/`: TypeScript 側の単体テストを一括集約（`archive.test.ts`, `audioPlayer.test.ts`, `fetchFfmpeg.test.ts`, `lcdVariablesAndRenderer.test.ts`, `migrationAndNextTrip.test.ts`, `oudiaParser.test.ts`, `preset.test.ts`, `siteReleases.test.ts`, `vrOverlay.test.ts`）。
+- `tests/`: TypeScript 側の単体テストを一括集約（`archive.test.ts`, `audioPlayer.test.ts`, `fetchFfmpeg.test.ts`, `lcdVariablesAndRenderer.test.ts`, `migrationAndNextTrip.test.ts`, `optdiaParser.test.ts`, `oudiaParser.test.ts`, `preset.test.ts`, `siteReleases.test.ts`, `vrOverlay.test.ts`）。
 
 ### 1.2 バックエンド（`src-tauri/`）
 
