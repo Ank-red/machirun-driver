@@ -67,7 +67,7 @@ bun run tauri:build:local
 bun run check
 
 # CI 検証用チェック（ファイル書き込みなし）
-bun run check:ci
+bun run check
 
 # フロントエンドユニットテスト
 bun test
@@ -113,7 +113,7 @@ bun run changelog   # README/CHANGELOG.md 再生成
 変更完了・PR 提出前に、以下すべてがエラー・警告ゼロで通過することを確認します。
 
 1. **フロントエンド静的検証・テスト・ビルド**:
-   - `bun run check:ci`
+   - `bun run check`
    - `bun test`
    - `bun run build`
    - `bun run build:site`

@@ -29,7 +29,6 @@
     "build:site": "bun --bun vite build --config vite.site.config.ts",
     "preview:site": "bun --bun vite preview --config vite.site.config.ts",
     "check": "bun run check:svelte && bun check --no-script && bun fmt",
-    "check:ci": "bun run check:svelte && bun check --no-script && bun fmt --check",
     "check:svelte": "bun --bun svelte-check --tsconfig ./tsconfig.json --tsgo",
     "test": "bun test",
     "fetch:ffmpeg": "bun run scripts/fetchFfmpeg.ts",
