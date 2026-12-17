@@ -89,6 +89,11 @@ pub(crate) fn invalidate_audio_dispatch() {
     AUDIO_DISPATCH_GEN.fetch_add(1, Ordering::SeqCst);
 }
 
+/// 最後に配信した音声ノンスを 0 に戻す（再読み込み後の初回音声重複誤判定を防ぐ）
+pub(crate) fn reset_audio_nonce() {
+    LAST_DISPATCHED_AUDIO_NONCE.store(0, Ordering::SeqCst);
+}
+
 /// フロントエンド Canvas で描画済みの 1280×720 RGBA 生フレームを受け取り、
 /// バイト長を検証したうえで配信フレームバッファをアトミックに差し替える
 pub(crate) fn push_lcd_frame(rgba_bytes: &[u8]) -> Result<(), String> {
@@ -173,6 +178,7 @@ pub(crate) fn sync_audio_blobs(keep_names: HashSet<String>, upserts: Vec<(String
 /// RTMP 配信およびマイク割り込み双方の放送音声キューと進行中デコードを一括クリアする
 pub(crate) fn clear_broadcast_audio() {
     invalidate_audio_dispatch();
+    reset_audio_nonce();
     stream::clear_pcm_queue();
     mic_inject::clear_pcm_queue();
 }
@@ -239,5 +245,12 @@ mod tests {
                 .all(|&s| s == 0)
         );
         assert_eq!(&combined[2 + INTER_AUDIO_GAP_SAMPLES..], &[200, -200]);
+    }
+
+    #[test]
+    fn reset_audio_nonce_clears_last_dispatched_value() {
+        LAST_DISPATCHED_AUDIO_NONCE.store(1, Ordering::SeqCst);
+        reset_audio_nonce();
+        assert_eq!(LAST_DISPATCHED_AUDIO_NONCE.load(Ordering::SeqCst), 0);
     }
 }

@@ -14,16 +14,38 @@ pub(crate) fn set_enabled(enabled: bool) {
     GLOBAL_KEYS_ENABLED.store(enabled, Ordering::SeqCst);
 }
 
-/// 押下されたキーと Shift 修飾状態からフロントエンドへ通知するキーコード文字列を決定する
+/// Ctrl / Alt / Meta（Win/Cmd）のいずれかが押下中かを判定する
+fn has_blocking_modifier(keys: &[Keycode]) -> bool {
+    keys.iter().any(|k| {
+        matches!(
+            k,
+            Keycode::LControl
+                | Keycode::RControl
+                | Keycode::LAlt
+                | Keycode::RAlt
+                | Keycode::LMeta
+                | Keycode::RMeta
+        )
+    })
+}
+
+/// 押下されたキーと修飾キー状態からフロントエンドへ通知するキーコード文字列を決定する
 fn resolve_emitted_key(
     keycode: Keycode,
     default_code: &'static str,
     shift_pressed: bool,
-) -> &'static str {
-    if keycode == Keycode::Right && shift_pressed {
-        return "Shift+ArrowRight";
+    blocking_modifier_pressed: bool,
+) -> Option<&'static str> {
+    if blocking_modifier_pressed {
+        return None;
     }
-    default_code
+    if shift_pressed {
+        if keycode == Keycode::Right {
+            return Some("Shift+ArrowRight");
+        }
+        return None;
+    }
+    Some(default_code)
 }
 
 /// グローバル入力を監視し、押下されたキーをフロントエンドへ `global-key` イベントとして通知するスレッドを起動する
@@ -59,12 +81,21 @@ pub(crate) fn spawn_listener(app_handle: AppHandle) {
             let enabled = GLOBAL_KEYS_ENABLED.load(Ordering::Relaxed);
             let keys = device_state.get_keys();
             let shift_pressed = keys.contains(&Keycode::LShift) || keys.contains(&Keycode::RShift);
+            let blocking_modifier_pressed = has_blocking_modifier(&keys);
 
             for (i, (keycode, code_str)) in watched_keys.iter().enumerate() {
                 let is_pressed = keys.contains(keycode);
-                // 無効中も prev_pressed を追従させ、再有効化直後の押しっぱなし誤発火を防ぐ
-                if enabled && is_pressed && !prev_pressed[i] {
-                    let emitted = resolve_emitted_key(*keycode, code_str, shift_pressed);
+                // 無効中・修飾キー押下中も prev_pressed を追従させ、修飾キーを先に離した際の誤発火を防ぐ
+                if enabled
+                    && is_pressed
+                    && !prev_pressed[i]
+                    && let Some(emitted) = resolve_emitted_key(
+                        *keycode,
+                        code_str,
+                        shift_pressed,
+                        blocking_modifier_pressed,
+                    )
+                {
                     let _ = app_handle.emit("global-key", emitted);
                 }
                 prev_pressed[i] = is_pressed;
@@ -82,16 +113,58 @@ mod tests {
     #[test]
     fn shift_arrow_right_resolves_to_skip_shortcut() {
         assert_eq!(
-            resolve_emitted_key(Keycode::Right, "ArrowRight", true),
-            "Shift+ArrowRight"
+            resolve_emitted_key(Keycode::Right, "ArrowRight", true, false),
+            Some("Shift+ArrowRight")
         );
         assert_eq!(
-            resolve_emitted_key(Keycode::Right, "ArrowRight", false),
-            "ArrowRight"
+            resolve_emitted_key(Keycode::Right, "ArrowRight", false, false),
+            Some("ArrowRight")
         );
         assert_eq!(
-            resolve_emitted_key(Keycode::Left, "ArrowLeft", true),
-            "ArrowLeft"
+            resolve_emitted_key(Keycode::Left, "ArrowLeft", true, false),
+            None
         );
+        assert_eq!(
+            resolve_emitted_key(Keycode::Space, "Space", true, false),
+            None
+        );
+        assert_eq!(
+            resolve_emitted_key(Keycode::Enter, "Enter", true, false),
+            None
+        );
+        assert_eq!(
+            resolve_emitted_key(Keycode::Key1, "Digit1", true, false),
+            None
+        );
+    }
+
+    #[test]
+    fn blocking_modifiers_suppress_all_global_keys() {
+        assert_eq!(
+            resolve_emitted_key(Keycode::Right, "ArrowRight", false, true),
+            None
+        );
+        assert_eq!(
+            resolve_emitted_key(Keycode::Right, "ArrowRight", true, true),
+            None
+        );
+        assert_eq!(
+            resolve_emitted_key(Keycode::Enter, "Enter", false, true),
+            None
+        );
+        assert_eq!(
+            resolve_emitted_key(Keycode::Space, "Space", false, true),
+            None
+        );
+
+        assert!(has_blocking_modifier(&[Keycode::LControl, Keycode::Right]));
+        assert!(has_blocking_modifier(&[Keycode::RControl]));
+        assert!(has_blocking_modifier(&[Keycode::LAlt, Keycode::Enter]));
+        assert!(has_blocking_modifier(&[Keycode::RAlt]));
+        assert!(has_blocking_modifier(&[Keycode::LMeta, Keycode::Left]));
+        assert!(has_blocking_modifier(&[Keycode::RMeta]));
+        assert!(!has_blocking_modifier(&[Keycode::LShift, Keycode::Right]));
+        assert!(!has_blocking_modifier(&[Keycode::RShift]));
+        assert!(!has_blocking_modifier(&[Keycode::Right]));
     }
 }

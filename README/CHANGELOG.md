@@ -38,6 +38,15 @@
 - 停留所の並び替えや削除を行うと運行便の停車位置や音声参照がずれる問題を修正 ([`57edbea`](https://github.com/Ank-red/machirun-driver/commit/57edbea))
 - マイク割り込み放送を開始するとエラーになる問題を修正 ([`85f2fec`](https://github.com/Ank-red/machirun-driver/commit/85f2fec))
 
+## [1.5.0-pre.2] - 2026-12-16
+
+### 🐛 修正
+
+- ファイル読込時の前回フォルダ記憶と設定画面のテーマカラー入力表示を修正 ([`9176c00`](https://github.com/Ank-red/machirun-driver/commit/9176c00))
+- メニューからのアップデート確認で未保存キャンセル時やエラー時の案内が正しく表示されない問題を修正 ([`3187c7e`](https://github.com/Ank-red/machirun-driver/commit/3187c7e))
+- 再読み込み直後の初回放送音声が鳴らない問題とショートカット再読み込み時の確認漏れを修正 ([`fc3db17`](https://github.com/Ank-red/machirun-driver/commit/fc3db17))
+- 修飾キーを併用した他アプリの操作で車載器ショートカットが誤反応する問題を修正 ([`212e143`](https://github.com/Ank-red/machirun-driver/commit/212e143))
+
 ## [1.5.0-pre.1] - 2026-12-16
 
 ### 🛠️ 変更・改善
@@ -442,3 +451,56 @@
 - 三段階式のときのステータス位置を調整 ([`194959d`](https://github.com/Ank-red/machirun-driver/commit/194959d))
 - ドロップダウンメニューをモダンなデザインに変更 ([`741eede`](https://github.com/Ank-red/machirun-driver/commit/741eede))
 - ウィンドウタイトルもMachirun Driverに統一 ([`ae1dbc9`](https://github.com/Ank-red/machirun-driver/commit/ae1dbc9))
+
+## [0.0.7] - 2026-11-05
+
+### 📝 その他
+
+- 車載器のデザインをより見やすく調整 ([`e55d5c0`](https://github.com/Ank-red/machirun-driver/commit/e55d5c0))
+
+## [0.0.6] - 2026-11-05
+
+### 📝 その他
+
+- デフォルトのウィンドウサイズを変更 ([`f2d26ca`](https://github.com/Ank-red/machirun-driver/commit/f2d26ca))
+- AppImageのURLが間違っていたのを修正 ([`2095465`](https://github.com/Ank-red/machirun-driver/commit/2095465))
+- BeerCSS導入 ([`c3a5fa2`](https://github.com/Ank-red/machirun-driver/commit/c3a5fa2))
+- アプリ名をMachirun Driverに変更。メインのバイナリ名をアプリ名とは別指定化。また、Linuxでのアプリ名指定のためのdesktopファイルを設置 ([`3d393d6`](https://github.com/Ank-red/machirun-driver/commit/3d393d6))
+- アイコン更新 ([`af2d5ab`](https://github.com/Ank-red/machirun-driver/commit/af2d5ab))
+
+## [0.0.5] - 2026-11-05
+
+### 📝 その他
+
+- Linux版がビルドエラーしないよう修正 ([`da4abf7`](https://github.com/Ank-red/machirun-driver/commit/da4abf7))
+- Debian向けのパッケージも生成するよう変更 AppImageのリンクも表示するよう変更 ([`8adbc2c`](https://github.com/Ank-red/machirun-driver/commit/8adbc2c))
+- Windows版のインストーラーで「実行」と「ショートカットの作成」をデフォルトでオフにするよう変更 ([`cd3bead`](https://github.com/Ank-red/machirun-driver/commit/cd3bead))
+
+## [0.0.4] - 2026-11-04
+
+### 📝 その他
+
+- app-v0.0.4 ([`93f62d3`](https://github.com/Ank-red/machirun-driver/commit/93f62d3))
+- 細かいタイトル部の文言の変更 ([`23b0de1`](https://github.com/Ank-red/machirun-driver/commit/23b0de1))
+
+## [0.0.3] - 2026-11-04
+
+### 📝 その他
+
+- app-v0.0.3 ([`5001f29`](https://github.com/Ank-red/machirun-driver/commit/5001f29))
+- 生成された実行ファイルを起動してもなにも表示されない不具合の修正 ([`30b7ca1`](https://github.com/Ank-red/machirun-driver/commit/30b7ca1))
+
+## [0.0.2] - 2026-11-04
+
+### 📝 その他
+
+- アイコンが生成されていない等のビルドエラーの原因を修正 ([`5649236`](https://github.com/Ank-red/machirun-driver/commit/5649236))
+- README更新 ([`48422df`](https://github.com/Ank-red/machirun-driver/commit/48422df))
+
+## [0.0.1] - 2026-11-04
+
+### 📝 その他
+
+- Tauriを導入しデスクトップアプリ化 ([`77a2940`](https://github.com/Ank-red/machirun-driver/commit/77a2940))
+- 余分なアセットの削除 ([`7389474`](https://github.com/Ank-red/machirun-driver/commit/7389474))
+- 鋸倉経由を実装 ([`123ab11`](https://github.com/Ank-red/machirun-driver/commit/123ab11))
