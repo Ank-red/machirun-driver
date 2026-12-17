@@ -1,5 +1,15 @@
 # 更新履歴
 
+## [2.0.0-pre.4] - 2026-12-17
+
+### ✨ 追加
+
+- OptDia形式のダイヤファイル読み込みと複数路線の選択取込に対応 ([`0f7367a`](https://github.com/Ank-red/machirun-driver/commit/0f7367a))
+
+### 🛠️ 変更・改善
+
+- CI/リリース/公式サイト配備を単一 ci.yml へ統合し release スクリプトを 1 行化 ([`c71b91c`](https://github.com/Ank-red/machirun-driver/commit/c71b91c))
+
 ## [2.0.0-pre.2] - 2026-12-17
 
 ### 🐛 修正
@@ -432,9 +442,3 @@
 - 三段階式のときのステータス位置を調整 ([`194959d`](https://github.com/Ank-red/machirun-driver/commit/194959d))
 - ドロップダウンメニューをモダンなデザインに変更 ([`741eede`](https://github.com/Ank-red/machirun-driver/commit/741eede))
 - ウィンドウタイトルもMachirun Driverに統一 ([`ae1dbc9`](https://github.com/Ank-red/machirun-driver/commit/ae1dbc9))
-
-## [0.0.7] - 2026-11-05
-
-### 📝 その他
-
-- 車載器のデザインをより見やすく調整 ([`e55d5c0`](https://github.com/Ank-red/machirun-driver/commit/e55d5c0))
