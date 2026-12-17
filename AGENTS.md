@@ -52,7 +52,7 @@
 コード・ワークフロー・UI・ドキュメントを変更したら、完了報告前に以下がエラー・警告ゼロで通過することを確認する：
 
 - **フロントエンド & 独立公式配布サイト**:
-  - `bun run check`（CI 同等検証: `bun run check`）
+  - `bun run check`
   - `bun test`
   - `bun run build`
   - `bun run build:site`

@@ -66,9 +66,6 @@ bun run tauri:build:local
 # フロントエンド型・Svelte・フォーマット検証（自動整形あり）
 bun run check
 
-# CI 検証用チェック（ファイル書き込みなし）
-bun run check
-
 # フロントエンドユニットテスト
 bun test
 
