@@ -1,6 +1,6 @@
 [package]
 name = "machirun-driver"
-version = "1.5.0"
+version = "2.0.0-pre.4"
 description = "VRChatワールド「町林市 - ドライブ＆フライト」バス運転手向け車載器・LCD・放送配信アプリ"
 authors = ["ANKRED"]
 license = "GPL-3.0-only"
@@ -30,7 +30,7 @@ device_query = "2.1"
 lazy_static = "1.4"
 rfd = "0.15"
 base64 = "0.22"
-toolkit-vr = { git = "https://github.com/Ank-red/toolkit-vr.git", branch = "prime" }
+toolkit-vr = "1.0"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 cpal = "0.18"

@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { clonePlainObject } from "./preset";
-import type { LcdSyncPayload } from "./types";
+import { LCD_FRAME_BYTE_LEN } from "./lcdRenderer";
+import type { AudioDispatchPayload } from "./types";
 
 /** Tauriデスクトップ環境で動作しているかどうかの判定フラグ（BarHeader.svelte共用） */
 export const IS_TAURI =
@@ -74,16 +74,16 @@ export function packBlobSyncPayload(
 }
 
 /**
- * Rust 側（RTMP 配信・マイク割り込み放送・VR 手首パネル）への LCD 状態と素材の同期を担うサービスクラス
+ * Rust 側（RTMP 配信・マイク割り込み放送）への RGBA フレーム送出および音声同期を担うサービスクラス
  */
 export class LcdSyncService {
-  /** 直近で Rust 側へ登録済みの画像バイナリ参照キャッシュ（差分転送用） */
-  private static syncedImages = new Map<string, Uint8Array>();
-
   /** 直近で Rust 側へ登録済みの音声バイナリ参照キャッシュ（差分転送用） */
   private static syncedAudios = new Map<string, Uint8Array>();
 
-  /** Blob 登録と LCD 状態同期の順序を保証する単一直列キュー */
+  /** 直近で Rust 側へ送出した描画状態キー（イベント駆動差分同期用） */
+  private static lastPushedFrameKey = "";
+
+  /** 音声登録・フレーム送出・音声トリガーの順序を保証する単一直列キュー */
   private static syncQueue: Promise<void> = Promise.resolve();
 
   /**
@@ -96,129 +96,108 @@ export class LcdSyncService {
   }
 
   /**
-   * 指定キャッシュと現行バイナリマップの差分のみを Raw IPC で Rust 側へ同期する
-   */
-  private static async syncBlobMap(
-    command: "register_image_blobs" | "register_audio_blobs",
-    syncedCache: Map<string, Uint8Array>,
-    currentBlobs: Record<string, Uint8Array>,
-  ): Promise<void> {
-    if (!IS_TAURI) return;
-
-    const entries = Object.entries(currentBlobs);
-    const keepNames = entries.map(([name]) => name);
-    const currentKeySet = new Set(keepNames);
-
-    let hasRemoval = false;
-    for (const prevKey of syncedCache.keys()) {
-      if (!currentKeySet.has(prevKey)) {
-        hasRemoval = true;
-        break;
-      }
-    }
-
-    const upserts: [string, Uint8Array][] = [];
-    for (const [name, bytes] of entries) {
-      if (syncedCache.get(name) !== bytes) {
-        upserts.push([name, bytes]);
-      }
-    }
-
-    if (!hasRemoval && upserts.length === 0) {
-      return;
-    }
-
-    const payload = packBlobSyncPayload(keepNames, upserts);
-    try {
-      await invoke(command, payload);
-      syncedCache.clear();
-      for (const [name, bytes] of entries) {
-        syncedCache.set(name, bytes);
-      }
-    } catch (err) {
-      syncedCache.clear();
-      console.error(`Failed to invoke ${command}:`, err);
-    }
-  }
-
-  /**
-   * 画像バイナリ一式を Rust 側のキャッシュへ差分登録する（直列キュー経由）
-   * @param imageBlobs ファイル名から AVIF バイナリへのマップ
-   */
-  static registerImageBlobs(
-    imageBlobs: Record<string, Uint8Array>,
-  ): Promise<void> {
-    const snapshot = { ...imageBlobs };
-    return LcdSyncService.enqueue(() =>
-      LcdSyncService.syncBlobMap(
-        "register_image_blobs",
-        LcdSyncService.syncedImages,
-        snapshot,
-      ),
-    );
-  }
-
-  /**
    * 音声バイナリ一式を Rust 側のキャッシュへ差分登録する（直列キュー経由）
    * @param audioBlobs ファイル名から Opus バイナリへのマップ
    */
   static registerAudioBlobs(
     audioBlobs: Record<string, Uint8Array>,
   ): Promise<void> {
+    if (!IS_TAURI) return Promise.resolve();
     const snapshot = { ...audioBlobs };
-    return LcdSyncService.enqueue(() =>
-      LcdSyncService.syncBlobMap(
-        "register_audio_blobs",
-        LcdSyncService.syncedAudios,
-        snapshot,
-      ),
-    );
-  }
 
-  /**
-   * 画像・音声バイナリの差分登録を同一キューへ直列投入する
-   * （直後の `syncState` より必ず先に Rust 側キャッシュへ反映させる）
-   */
-  static enqueueAssets(
-    imageBlobs: Record<string, Uint8Array>,
-    audioBlobs: Record<string, Uint8Array>,
-  ): Promise<void> {
-    const imageSnapshot = { ...imageBlobs };
-    const audioSnapshot = { ...audioBlobs };
     return LcdSyncService.enqueue(async () => {
-      await LcdSyncService.syncBlobMap(
-        "register_image_blobs",
-        LcdSyncService.syncedImages,
-        imageSnapshot,
-      );
-      await LcdSyncService.syncBlobMap(
-        "register_audio_blobs",
-        LcdSyncService.syncedAudios,
-        audioSnapshot,
-      );
+      const entries = Object.entries(snapshot);
+      const keepNames = entries.map(([name]) => name);
+      const currentKeySet = new Set(keepNames);
+
+      let hasRemoval = false;
+      for (const prevKey of LcdSyncService.syncedAudios.keys()) {
+        if (!currentKeySet.has(prevKey)) {
+          hasRemoval = true;
+          break;
+        }
+      }
+
+      const upserts: [string, Uint8Array][] = [];
+      for (const [name, bytes] of entries) {
+        if (LcdSyncService.syncedAudios.get(name) !== bytes) {
+          upserts.push([name, bytes]);
+        }
+      }
+
+      if (!hasRemoval && upserts.length === 0) {
+        return;
+      }
+
+      const payload = packBlobSyncPayload(keepNames, upserts);
+      try {
+        await invoke("register_audio_blobs", payload);
+        LcdSyncService.syncedAudios.clear();
+        for (const [name, bytes] of entries) {
+          LcdSyncService.syncedAudios.set(name, bytes);
+        }
+      } catch (err) {
+        LcdSyncService.syncedAudios.clear();
+        console.error("Failed to invoke register_audio_blobs:", err);
+      }
     });
   }
 
   /**
-   * 現在のプリセット構造と LCD 表示状態を Rust 側へ直列同期する
-   * @param payload 同期する LCD 状態ペイロード
+   * 描画状態キーが前回送出分から変化した場合のみ、
+   * 1280×720 RGBA 生バイト列（3,686,400 bytes）を Raw IPC (`push_lcd_frame`) で Rust 側へ送出する
+   * @param renderKey 解決済みの描画状態キー
+   * @param produceRgbaBytes キー変化時のみ呼び出される RGBA ラスタライズ関数
+   * @param force 配信開始直前など、同一キーでも強制再送したい場合は true
    */
-  static syncState(payload: LcdSyncPayload): Promise<void> {
+  static pushFrameIfChanged(
+    renderKey: string,
+    produceRgbaBytes: () => Uint8Array,
+    force: boolean = false,
+  ): Promise<void> {
     if (!IS_TAURI) return Promise.resolve();
-    const state = {
-      preset: payload.preset ? clonePlainObject(payload.preset) : null,
-      group_no: String(payload.groupNo),
-      slide_idx: Number(payload.slideIdx),
-      layer_indices: clonePlainObject(payload.layerIndices),
-      playing_audio_files: payload.playingAudioFiles ?? [],
-      audio_nonce: payload.audioNonce ?? 0,
-    };
+    if (!force && renderKey === LcdSyncService.lastPushedFrameKey) {
+      return Promise.resolve();
+    }
+
+    const rgba = produceRgbaBytes();
+    if (rgba.byteLength !== LCD_FRAME_BYTE_LEN) {
+      console.error(
+        `Invalid LCD frame size: expected ${LCD_FRAME_BYTE_LEN}, got ${rgba.byteLength}`,
+      );
+      return Promise.resolve();
+    }
+
+    LcdSyncService.lastPushedFrameKey = renderKey;
+    // コピーして非同期送信中の元バッファ上書きを防止
+    const payload = new Uint8Array(rgba.byteLength);
+    payload.set(rgba);
 
     return LcdSyncService.enqueue(async () => {
       try {
-        await invoke("sync_lcd_to_rust", { state });
+        await invoke("push_lcd_frame", payload);
       } catch (err) {
-        console.error("Failed to sync LCD state:", err);
+        LcdSyncService.lastPushedFrameKey = "";
+        console.error("Failed to invoke push_lcd_frame:", err);
+      }
+    });
+  }
+
+  /**
+   * 放送音声トリガーを Rust 側（RTMP 配信・マイク割り込み共通 PCM 供給）へ送出する
+   * @param payload 再生音声ファイル名配列と単調増加ノンス
+   */
+  static dispatchBroadcastAudio(payload: AudioDispatchPayload): Promise<void> {
+    if (!IS_TAURI) return Promise.resolve();
+    const cleanPayload: AudioDispatchPayload = {
+      playingAudioFiles: [...payload.playingAudioFiles],
+      audioNonce: Number(payload.audioNonce) || 0,
+    };
+    return LcdSyncService.enqueue(async () => {
+      try {
+        await invoke("dispatch_broadcast_audio", { payload: cleanPayload });
+      } catch (err) {
+        console.error("Failed to invoke dispatch_broadcast_audio:", err);
       }
     });
   }
@@ -227,7 +206,7 @@ export class LcdSyncService {
    * フロントエンド側の送信済みキャッシュ記録をクリアする（テスト・再同期用）
    */
   static resetSyncCache(): void {
-    LcdSyncService.syncedImages.clear();
     LcdSyncService.syncedAudios.clear();
+    LcdSyncService.lastPushedFrameKey = "";
   }
 }

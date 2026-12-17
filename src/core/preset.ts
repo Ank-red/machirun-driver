@@ -1,14 +1,34 @@
+import { type ImportedTimetableData, TimetableService } from "./timetable";
 import type {
   ActionStep,
+  AudioDirectionFilter,
   AudioGroup,
+  AudioGroupItem,
   AudioSlot,
+  BusTrip,
+  CommonAudioConfig,
+  DirectionConfig,
+  DirectionalCommonAudioOverride,
+  DirectionId,
+  DriverControlState,
   LayerOperationValue,
   LayerSlot,
+  LcdElement,
   LcdGroup,
+  LcdImageElement,
+  LcdShapeElement,
   LcdSlide,
-  ProgressionPhase,
+  LcdTextElement,
+  LcdVariableKey,
+  LcdVariableMap,
+  MasterStop,
   ResolvedActionState,
   RoutePreset,
+  ServicePattern,
+  StandardPhaseId,
+  StopBehaviorOverride,
+  StopExceptionStep,
+  StopPhaseOverride,
   StopSchedule,
 } from "./types";
 
@@ -18,14 +38,145 @@ export const DEFAULT_ROUTE_COLOR = "#106f10";
 /** カスタムテーマ／アクセントカラーの既定値 */
 export const DEFAULT_CUSTOM_COLOR = "#106f10";
 
+/** LCD 仮想解像度（幅） */
+export const LCD_VIRTUAL_WIDTH = 1280;
+
+/** LCD 仮想解像度（高さ） */
+export const LCD_VIRTUAL_HEIGHT = 720;
+
+/** スライド表示秒数の既定値（秒） */
+export const DEFAULT_SLIDE_DURATION_SEC = 8;
+
 /** 日本語＋数値自然順ソート用の Collator */
 const NATURAL_NAME_COLLATOR = new Intl.Collator("ja", {
   numeric: true,
   sensitivity: "base",
 });
 
-/** スライド表示秒数の既定値（秒） */
-export const DEFAULT_SLIDE_DURATION_SEC = 8;
+/** エディタ挿入チップ・変数一覧表示用の動的変数メタ定義 */
+export const LCD_VARIABLE_DEFINITIONS: readonly {
+  key: LcdVariableKey;
+  token: `{${LcdVariableKey}}`;
+  label: string;
+  isColor?: boolean;
+}[] = [
+  { key: "stop_name", token: "{stop_name}", label: "現在/次停留所名" },
+  { key: "prev_stop", token: "{prev_stop}", label: "1つ前の停車停留所" },
+  { key: "next_stop", token: "{next_stop}", label: "1つ先の停車停留所" },
+  {
+    key: "after_next_stop",
+    token: "{after_next_stop}",
+    label: "2つ先の停車停留所",
+  },
+  {
+    key: "prev_master_stop",
+    token: "{prev_master_stop}",
+    label: "前の路線停留所(通過含)",
+  },
+  {
+    key: "next_master_stop",
+    token: "{next_master_stop}",
+    label: "次の路線停留所(通過含)",
+  },
+  { key: "destination", token: "{destination}", label: "行き先" },
+  { key: "route_name", token: "{route_name}", label: "路線名" },
+  { key: "direction_name", token: "{direction_name}", label: "方向名" },
+  { key: "pattern_name", token: "{pattern_name}", label: "運行パターン名" },
+  { key: "trip_number", token: "{trip_number}", label: "便番号" },
+  { key: "operation_number", token: "{operation_number}", label: "運用番号" },
+  { key: "stop_number", token: "{stop_number}", label: "現在停留所番号" },
+  { key: "total_stops", token: "{total_stops}", label: "総停車数" },
+  { key: "arrival_time", token: "{arrival_time}", label: "予定着時刻" },
+  { key: "departure_time", token: "{departure_time}", label: "予定発時刻" },
+  { key: "current_time", token: "{current_time}", label: "現在時刻" },
+  {
+    key: "route_color",
+    token: "{route_color}",
+    label: "路線カラー",
+    isColor: true,
+  },
+  {
+    key: "custom_color",
+    token: "{custom_color}",
+    label: "カスタムカラー",
+    isColor: true,
+  },
+];
+
+/** 動的変数解決の入力コンテキスト */
+export interface LcdVariableContext {
+  preset: RoutePreset;
+  direction: DirectionId;
+  pattern?: ServicePattern | null;
+  trip?: BusTrip | null;
+  /** 選択中便の停車配列基準インデックス */
+  stopIndex: number;
+  /** マスター停留所配列基準インデックス */
+  masterStopIndex: number;
+  /** 現在時刻（省略時は現在日時） */
+  now?: Date;
+  /** 分単位に整形済みの現在時刻文字列（HH:MM、指定時は毎秒の Date 再評価を回避） */
+  currentTime?: string;
+}
+
+/** 範囲外データ集計サマリー */
+export interface OutOfRangeStopDataSummary {
+  layerItemCount: number;
+  audioItemCount: number;
+  lcdOverrideCount: number;
+  ghostActionCount: number;
+  totalCount: number;
+}
+
+/** v1 レガシープリセット読込用の緩やかな入力型 */
+interface LegacyV1Slide {
+  baseImageId?: string;
+  durationSec?: unknown;
+  visibleLayers?: string[];
+  layerOverrides?: Record<string, number>;
+  backgroundColor?: string;
+  elements?: unknown[];
+}
+
+interface LegacyV1Phase {
+  id: string;
+  label: string;
+  lcdGroupNo?: number;
+  playAudioSlots?: string[];
+  applyAtFirstStop?: boolean;
+  applyAtMiddleStops?: boolean;
+  applyAtLastStop?: boolean;
+}
+
+interface LegacyRoutePresetLike {
+  schemaVersion?: number;
+  meta?: Partial<RoutePreset["meta"]>;
+  doorOperationEnabled?: boolean;
+  commonAudio?: Partial<CommonAudioConfig>;
+  directions?: Partial<Record<DirectionId, Partial<DirectionConfig>>>;
+  servicePatterns?: ServicePattern[];
+  trips?: BusTrip[];
+  images?: RoutePreset["images"];
+  layerSlots?: RoutePreset["layerSlots"];
+  audios?: RoutePreset["audios"];
+  audioGroups?: RoutePreset["audioGroups"];
+  audioSlots?: RoutePreset["audioSlots"];
+  lcdGroups?: Record<
+    string,
+    { name?: string; loop?: boolean; slides?: LegacyV1Slide[] }
+  >;
+  stopLcdOverrides?: Record<string, Record<string, number>>;
+  progressionPhases?: LegacyV1Phase[];
+  actions?: ActionStep[];
+  interrupts?: RoutePreset["interrupts"];
+}
+
+/**
+ * 短い一意 ID を生成する
+ */
+export function createShortId(prefix: string): string {
+  return `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`;
+}
 
 /**
  * Svelte 5 `$state` Proxy を含むオブジェクトでも `DataCloneError` を起こさず安全にディープコピーする
@@ -42,10 +193,6 @@ export function clonePlainObject<T>(value: T): T {
 
 /**
  * スライド表示秒数（durationSec）の入力値を 1〜300 の整数秒へ正規化する
- * （空欄・null・NaN・無限大・0以下の混入を防止する）
- * @param raw 入力値
- * @param fallback 不正値時のフォールバック秒数
- * @returns 正規化済み秒数
  */
 function normalizeSlideDuration(
   raw: unknown,
@@ -61,75 +208,353 @@ function normalizeSlideDuration(
   return Math.min(300, Math.max(1, Math.round(num)));
 }
 
-/** 停留所数減少時に検出・整理される範囲外データの件数サマリー */
-export interface OutOfRangeStopDataSummary {
-  layerItemCount: number;
-  audioItemCount: number;
-  lcdOverrideCount: number;
-  ghostActionCount: number;
-  totalCount: number;
+/**
+ * 数値を安全な範囲に丸める
+ */
+function clampNumber(
+  raw: unknown,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
 }
 
 /**
- * プリセットの生成・マイグレーション・状態解決・編集操作を一元管理するサービスクラス
+ * v1 の進行フェーズIDを v2 の標準フェーズIDへ変換する
+ */
+function mapLegacyPhaseId(rawPhaseId: string): StandardPhaseId {
+  const lower = rawPhaseId.toLowerCase();
+  if (lower.includes("arrive") || lower.includes("open")) return "arrive_open";
+  if (lower.includes("depart") || lower.includes("close")) {
+    return "depart_close";
+  }
+  return "announce";
+}
+
+/**
+ * LcdElement 1 件を安全に正規化する
+ */
+function normalizeLcdElement(
+  raw: unknown,
+  fallbackIdx: number,
+): LcdElement | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const obj = raw as Record<string, unknown>;
+  const type = obj.type;
+  if (type !== "shape" && type !== "image" && type !== "text") return null;
+
+  const base = {
+    id:
+      typeof obj.id === "string" && obj.id.trim().length > 0
+        ? obj.id
+        : createShortId("el"),
+    name:
+      typeof obj.name === "string" && obj.name.trim().length > 0
+        ? obj.name
+        : `要素 ${fallbackIdx + 1}`,
+    visible: typeof obj.visible === "boolean" ? obj.visible : true,
+    locked: typeof obj.locked === "boolean" ? obj.locked : false,
+    x: Math.round(clampNumber(obj.x, -2560, 2560, 0)),
+    y: Math.round(clampNumber(obj.y, -1440, 1440, 0)),
+    width: Math.round(clampNumber(obj.width, 0, 3840, 320)),
+    height: Math.round(clampNumber(obj.height, 0, 2160, 120)),
+    opacity: clampNumber(obj.opacity, 0, 1, 1),
+    hideWhenEmptyVar:
+      typeof obj.hideWhenEmptyVar === "string" &&
+      obj.hideWhenEmptyVar.trim().length > 0
+        ? obj.hideWhenEmptyVar.trim()
+        : undefined,
+  };
+
+  if (type === "shape") {
+    const kind =
+      obj.shapeKind === "ellipse" || obj.shapeKind === "line"
+        ? obj.shapeKind
+        : "rect";
+    const shape: LcdShapeElement = {
+      ...base,
+      type: "shape",
+      shapeKind: kind,
+      borderRadius: Math.round(clampNumber(obj.borderRadius, 0, 720, 0)),
+      fillColor:
+        typeof obj.fillColor === "string" ? obj.fillColor : "{route_color}",
+      strokeColor:
+        typeof obj.strokeColor === "string" ? obj.strokeColor : "transparent",
+      strokeWidth: Math.round(clampNumber(obj.strokeWidth, 0, 64, 0)),
+    };
+    return shape;
+  }
+
+  if (type === "image") {
+    const sourceMode = obj.sourceMode === "slot" ? "slot" : "static";
+    const fit = obj.fit === "cover" || obj.fit === "fill" ? obj.fit : "contain";
+    const img: LcdImageElement = {
+      ...base,
+      type: "image",
+      sourceMode,
+      imageId: typeof obj.imageId === "string" ? obj.imageId : "",
+      layerSlotKey:
+        typeof obj.layerSlotKey === "string" ? obj.layerSlotKey : "",
+      slotFixedIndex:
+        typeof obj.slotFixedIndex === "number" &&
+        Number.isFinite(obj.slotFixedIndex)
+          ? Math.max(0, Math.round(obj.slotFixedIndex))
+          : null,
+      fit,
+    };
+    return img;
+  }
+
+  const weight =
+    obj.fontWeight === 400 || obj.fontWeight === 900 ? obj.fontWeight : 700;
+  const align =
+    obj.align === "center" || obj.align === "right" ? obj.align : "left";
+  const verticalAlign =
+    obj.verticalAlign === "top" || obj.verticalAlign === "bottom"
+      ? obj.verticalAlign
+      : "middle";
+  const overflow =
+    obj.overflow === "truncate" || obj.overflow === "wrap"
+      ? obj.overflow
+      : "shrink";
+
+  const textEl: LcdTextElement = {
+    ...base,
+    type: "text",
+    template: typeof obj.template === "string" ? obj.template : "",
+    fontSize: Math.round(clampNumber(obj.fontSize, 8, 300, 48)),
+    fontWeight: weight,
+    color: typeof obj.color === "string" ? obj.color : "#ffffff",
+    strokeColor:
+      typeof obj.strokeColor === "string" ? obj.strokeColor : "transparent",
+    strokeWidth: Math.round(clampNumber(obj.strokeWidth, 0, 32, 0)),
+    align,
+    verticalAlign,
+    overflow,
+  };
+  return textEl;
+}
+
+/**
+ * 初期スライド用のバス標準 LCD 要素セットを生成する
+ */
+export function createDefaultLcdElements(): LcdElement[] {
+  return [
+    {
+      id: "el_header_bar",
+      name: "上部路線カラー帯",
+      type: "shape",
+      shapeKind: "rect",
+      x: 0,
+      y: 0,
+      width: 1280,
+      height: 124,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      borderRadius: 0,
+      fillColor: "{route_color}",
+      strokeColor: "transparent",
+      strokeWidth: 0,
+    },
+    {
+      id: "el_route_name",
+      name: "路線名・方向",
+      type: "text",
+      x: 44,
+      y: 20,
+      width: 760,
+      height: 44,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      template: "{route_name}  {direction_name}",
+      fontSize: 32,
+      fontWeight: 700,
+      color: "#ffffff",
+      strokeColor: "transparent",
+      strokeWidth: 0,
+      align: "left",
+      verticalAlign: "middle",
+      overflow: "shrink",
+    },
+    {
+      id: "el_destination",
+      name: "行き先表示",
+      type: "text",
+      x: 44,
+      y: 66,
+      width: 820,
+      height: 44,
+      opacity: 0.95,
+      visible: true,
+      locked: false,
+      template: "{destination} ゆき",
+      fontSize: 30,
+      fontWeight: 700,
+      color: "#ffffff",
+      strokeColor: "transparent",
+      strokeWidth: 0,
+      align: "left",
+      verticalAlign: "middle",
+      overflow: "shrink",
+      hideWhenEmptyVar: "{destination}",
+    },
+    {
+      id: "el_clock",
+      name: "現在時刻",
+      type: "text",
+      x: 1020,
+      y: 26,
+      width: 216,
+      height: 72,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      template: "{current_time}",
+      fontSize: 48,
+      fontWeight: 900,
+      color: "#ffffff",
+      strokeColor: "transparent",
+      strokeWidth: 0,
+      align: "right",
+      verticalAlign: "middle",
+      overflow: "shrink",
+    },
+    {
+      id: "el_next_badge",
+      name: "つぎは ラベル",
+      type: "text",
+      x: 56,
+      y: 170,
+      width: 220,
+      height: 52,
+      opacity: 0.85,
+      visible: true,
+      locked: false,
+      template: "つぎは",
+      fontSize: 36,
+      fontWeight: 700,
+      color: "#cbd5e1",
+      strokeColor: "transparent",
+      strokeWidth: 0,
+      align: "left",
+      verticalAlign: "middle",
+      overflow: "shrink",
+    },
+    {
+      id: "el_stop_name",
+      name: "現在・次停留所名",
+      type: "text",
+      x: 56,
+      y: 230,
+      width: 1168,
+      height: 180,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      template: "{stop_name}",
+      fontSize: 112,
+      fontWeight: 900,
+      color: "#ffffff",
+      strokeColor: "transparent",
+      strokeWidth: 0,
+      align: "left",
+      verticalAlign: "middle",
+      overflow: "shrink",
+    },
+    {
+      id: "el_prev_stop_box",
+      name: "前停留所枠",
+      type: "shape",
+      shapeKind: "rect",
+      x: 56,
+      y: 520,
+      width: 340,
+      height: 112,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      borderRadius: 16,
+      fillColor: "#1e293b",
+      strokeColor: "#475569",
+      strokeWidth: 2,
+      hideWhenEmptyVar: "{prev_stop}",
+    },
+    {
+      id: "el_prev_stop_text",
+      name: "前停留所名",
+      type: "text",
+      x: 76,
+      y: 540,
+      width: 300,
+      height: 72,
+      opacity: 0.9,
+      visible: true,
+      locked: false,
+      template: "前: {prev_stop}",
+      fontSize: 32,
+      fontWeight: 700,
+      color: "#e2e8f0",
+      strokeColor: "transparent",
+      strokeWidth: 0,
+      align: "left",
+      verticalAlign: "middle",
+      overflow: "shrink",
+      hideWhenEmptyVar: "{prev_stop}",
+    },
+    {
+      id: "el_next_stop_box",
+      name: "次停留所枠",
+      type: "shape",
+      shapeKind: "rect",
+      x: 440,
+      y: 520,
+      width: 380,
+      height: 112,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      borderRadius: 16,
+      fillColor: "#1e293b",
+      strokeColor: "{route_color}",
+      strokeWidth: 3,
+      hideWhenEmptyVar: "{next_stop}",
+    },
+    {
+      id: "el_next_stop_text",
+      name: "その次停留所名",
+      type: "text",
+      x: 460,
+      y: 540,
+      width: 340,
+      height: 72,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      template: "その次: {next_stop}",
+      fontSize: 32,
+      fontWeight: 700,
+      color: "#ffffff",
+      strokeColor: "transparent",
+      strokeWidth: 0,
+      align: "left",
+      verticalAlign: "middle",
+      overflow: "shrink",
+      hideWhenEmptyVar: "{next_stop}",
+    },
+  ];
+}
+
+/**
+ * プリセットの生成・v1→v2 非破壊マイグレーション・動的変数解決・ステップ構築・編集操作を一元管理するサービスクラス
  */
 export class PresetService {
   /**
-   * 進行パターンのテンプレート（1段階または3段階）を生成する
-   * @param pattern "1-step"（案内のみ）または "3-step"（案内・到着・発車）
-   * @returns ProgressionPhase の配列
-   */
-  static createPhaseTemplate(pattern: "1-step" | "3-step"): ProgressionPhase[] {
-    if (pattern === "1-step") {
-      return [
-        {
-          id: "phase_announce",
-          label: "案内",
-          lcdGroupNo: 1,
-          playAudioSlots: ["announce"],
-          applyAtFirstStop: true,
-          applyAtMiddleStops: true,
-          applyAtLastStop: true,
-        },
-      ];
-    }
-
-    return [
-      {
-        id: "phase_announce",
-        label: "次停留所案内",
-        lcdGroupNo: 1,
-        playAudioSlots: ["announce"],
-        applyAtFirstStop: false,
-        applyAtMiddleStops: true,
-        applyAtLastStop: true,
-      },
-      {
-        id: "phase_arrive",
-        label: "到着 (ドア開)",
-        lcdGroupNo: undefined,
-        playAudioSlots: ["arrive"],
-        applyAtFirstStop: true,
-        applyAtMiddleStops: true,
-        applyAtLastStop: true,
-      },
-      {
-        id: "phase_depart",
-        label: "発車 (ドア閉)",
-        lcdGroupNo: 1,
-        playAudioSlots: ["depart"],
-        applyAtFirstStop: true,
-        applyAtMiddleStops: true,
-        applyAtLastStop: false,
-      },
-    ];
-  }
-
-  /**
    * スライド表示秒数（durationSec）を 1〜300 の安全な整数秒へ正規化する
-   * @param raw 入力値
-   * @param fallback 不正値時のフォールバック秒数
-   * @returns 正規化済み秒数
    */
   static normalizeSlideDurationSec(
     raw: unknown,
@@ -140,9 +565,6 @@ export class PresetService {
 
   /**
    * HEX カラー文字列（#RRGGBB / #RGB）を小文字 6 桁 HEX へ正規化する
-   * @param raw 入力カラー文字列
-   * @param fallback 不正値・未設定時のフォールバックカラー
-   * @returns 正規化された `#rrggbb` 形式文字列
    */
   static normalizeHexColor(raw: unknown, fallback: string): string {
     if (typeof raw !== "string") return fallback;
@@ -160,17 +582,53 @@ export class PresetService {
   }
 
   /**
-   * 初期状態の空プリセットを生成する
-   * @returns 初期化された RoutePreset オブジェクト
+   * 初期状態の空 v2 プリセットを生成する
    */
   static createDefault(): RoutePreset {
     return {
+      schemaVersion: 2,
       meta: {
         name: "新規プリセット",
         routeName: "",
         routeColor: DEFAULT_ROUTE_COLOR,
         customColor: DEFAULT_CUSTOM_COLOR,
       },
+      doorOperationEnabled: true,
+      commonAudio: {
+        arriveOpenAudioId: "",
+        departCloseAudioId: "",
+        chimeAudioId: "",
+        defaultAnnounceLcdGroupNo: 1,
+        defaultArriveLcdGroupNo: undefined,
+        defaultDepartLcdGroupNo: 1,
+      },
+      directions: {
+        outbound: {
+          id: "outbound",
+          label: "下り",
+          stops: [],
+          preStartSteps: [],
+        },
+        inbound: {
+          id: "inbound",
+          label: "上り",
+          stops: [],
+          preStartSteps: [],
+        },
+      },
+      servicePatterns: [
+        {
+          id: "weekday",
+          name: "平日",
+          autoMatchDays: [1, 2, 3, 4, 5],
+        },
+        {
+          id: "holiday",
+          name: "土休日",
+          autoMatchDays: [0, 6],
+        },
+      ],
+      trips: [],
       images: {},
       layerSlots: {
         stop: { name: "停留所名レイヤー", linkedToCsvStop: true, items: {} },
@@ -178,111 +636,576 @@ export class PresetService {
       },
       audios: {},
       audioGroups: {},
-      audioSlots: {
-        announce: {
-          name: "次停留所放送",
-          linkedToCsvStop: true,
-          inheritPrevious: false,
-          items: {},
-        },
-        arrive: {
-          name: "到着・開扉放送",
-          linkedToCsvStop: true,
-          inheritPrevious: true,
-          items: {},
-        },
-        depart: {
-          name: "発車・閉扉放送",
-          linkedToCsvStop: true,
-          inheritPrevious: true,
-          items: {},
-        },
-      },
+      audioSlots: {},
       lcdGroups: {
         "1": {
           name: "通常走行ループ",
           loop: true,
           slides: [
             {
-              baseImageId: "",
               durationSec: 8,
-              visibleLayers: ["stop", "fare"],
+              backgroundColor: "#0b1220",
+              elements: createDefaultLcdElements(),
             },
           ],
         },
       },
-      stopLcdOverrides: {},
-      progressionPhases: PresetService.createPhaseTemplate("3-step"),
-      actions: [],
       interrupts: [],
     };
   }
 
   /**
-   * 旧バージョンのプリセット構造を最新構造へ非破壊マイグレーションする
+   * 旧 v1 プリセットまたは部分的な v2 プリセットを、非破壊で完全な v2 メモリ構造へ自動マイグレーションする
    * @param raw 読み込まれたプリセットオブジェクト
-   * @returns マイグレーション済みの RoutePreset
+   * @param legacyTimetableCsv 旧 v1 アーカイブ同梱の `timetable.csv` テキスト（任意）
+   * @returns v2 準拠の RoutePreset
    */
-  static ensureMigrated(raw: Partial<RoutePreset>): RoutePreset {
+  static ensureMigrated(
+    raw: unknown,
+    legacyTimetableCsv: string = "",
+  ): RoutePreset {
     const defaults = PresetService.createDefault();
-    const rawMeta = raw.meta;
-    const preset: RoutePreset = {
-      meta: {
-        name:
-          typeof rawMeta?.name === "string" && rawMeta.name.length > 0
-            ? rawMeta.name
-            : defaults.meta.name,
-        routeName:
-          typeof rawMeta?.routeName === "string" ? rawMeta.routeName : "",
-        routeColor: PresetService.normalizeHexColor(
-          rawMeta?.routeColor,
-          DEFAULT_ROUTE_COLOR,
-        ),
-        customColor: PresetService.normalizeHexColor(
-          rawMeta?.customColor,
-          DEFAULT_CUSTOM_COLOR,
-        ),
-      },
-      images: raw.images ?? {},
-      layerSlots: raw.layerSlots ?? defaults.layerSlots,
-      audios: raw.audios ?? {},
-      audioGroups: raw.audioGroups ?? {},
-      audioSlots: raw.audioSlots ?? defaults.audioSlots,
-      lcdGroups: raw.lcdGroups ?? defaults.lcdGroups,
-      stopLcdOverrides: raw.stopLcdOverrides ?? {},
-      progressionPhases:
-        raw.progressionPhases && raw.progressionPhases.length > 0
-          ? raw.progressionPhases
-          : defaults.progressionPhases,
-      actions: raw.actions ?? [],
-      interrupts: raw.interrupts ?? [],
+    const src = (
+      typeof raw === "object" && raw !== null ? raw : {}
+    ) as LegacyRoutePresetLike;
+    const isV2 = src.schemaVersion === 2;
+
+    const rawMeta = src.meta;
+    const meta: RoutePreset["meta"] = {
+      name:
+        typeof rawMeta?.name === "string" && rawMeta.name.length > 0
+          ? rawMeta.name
+          : defaults.meta.name,
+      routeName:
+        typeof rawMeta?.routeName === "string" ? rawMeta.routeName : "",
+      routeColor: PresetService.normalizeHexColor(
+        rawMeta?.routeColor,
+        DEFAULT_ROUTE_COLOR,
+      ),
+      customColor: PresetService.normalizeHexColor(
+        rawMeta?.customColor,
+        DEFAULT_CUSTOM_COLOR,
+      ),
     };
 
-    for (const step of preset.actions) {
-      if (!step.playAudioSlots) {
-        step.playAudioSlots = [];
+    const images = src.images ? clonePlainObject(src.images) : {};
+    const layerSlots: Record<string, LayerSlot> = src.layerSlots
+      ? clonePlainObject(src.layerSlots)
+      : isV2
+        ? {}
+        : clonePlainObject(defaults.layerSlots);
+    const audios = src.audios ? clonePlainObject(src.audios) : {};
+    const audioGroups: Record<string, AudioGroup> = {};
+    for (const [groupNo, rawGrp] of Object.entries(src.audioGroups ?? {})) {
+      if (!rawGrp) continue;
+      const cloned = clonePlainObject(rawGrp);
+      const grp: AudioGroup = {
+        name:
+          typeof cloned.name === "string" && cloned.name.length > 0
+            ? cloned.name
+            : `音声グループ ${groupNo}`,
+        audioIds: Array.isArray(cloned.audioIds) ? cloned.audioIds : [],
+        items: Array.isArray(cloned.items) ? cloned.items : undefined,
+      };
+      PresetService.syncAudioGroupItems(
+        grp,
+        PresetService.getAudioGroupItems(grp),
+      );
+      audioGroups[groupNo] = grp;
+    }
+    const audioSlots = src.audioSlots ? clonePlainObject(src.audioSlots) : {};
+    const interrupts = Array.isArray(src.interrupts)
+      ? clonePlainObject(src.interrupts).map((intr) => ({
+          ...intr,
+          direction:
+            intr.direction === "outbound" || intr.direction === "inbound"
+              ? intr.direction
+              : ("both" as AudioDirectionFilter),
+          playAudioSlots: Array.isArray(intr.playAudioSlots)
+            ? intr.playAudioSlots
+            : [],
+        }))
+      : [];
+
+    // LCD グループ＆スライドの正規化（v1 の baseImageId / visibleLayers を全画面 image 要素へ自動変換）
+    const lcdGroups: Record<string, LcdGroup> = {};
+    const rawGroups = src.lcdGroups;
+    if (rawGroups && Object.keys(rawGroups).length > 0) {
+      for (const [groupNo, rawGrp] of Object.entries(rawGroups)) {
+        const slides: LcdSlide[] = [];
+        const rawSlides = Array.isArray(rawGrp?.slides) ? rawGrp.slides : [];
+        for (const rawSlide of rawSlides) {
+          const durationSec = normalizeSlideDuration(rawSlide?.durationSec);
+          const backgroundColor =
+            typeof rawSlide?.backgroundColor === "string" &&
+            rawSlide.backgroundColor.trim().length > 0
+              ? rawSlide.backgroundColor.trim()
+              : "#000000";
+
+          if (Array.isArray(rawSlide?.elements)) {
+            const elements = rawSlide.elements
+              .map((el, idx) => normalizeLcdElement(el, idx))
+              .filter((el): el is LcdElement => el !== null);
+            slides.push({ durationSec, backgroundColor, elements });
+          } else {
+            // v1 スライド構造 → 全画面 image 要素配列へ自動変換
+            const elements: LcdElement[] = [];
+            if (
+              typeof rawSlide?.baseImageId === "string" &&
+              rawSlide.baseImageId.length > 0
+            ) {
+              elements.push({
+                id: createShortId("img_base"),
+                name: "ベース画像",
+                type: "image",
+                sourceMode: "static",
+                imageId: rawSlide.baseImageId,
+                fit: "contain",
+                x: 0,
+                y: 0,
+                width: LCD_VIRTUAL_WIDTH,
+                height: LCD_VIRTUAL_HEIGHT,
+                opacity: 1,
+                visible: true,
+                locked: false,
+              });
+            }
+            const visibleLayers = Array.isArray(rawSlide?.visibleLayers)
+              ? rawSlide.visibleLayers
+              : [];
+            for (const slotKey of visibleLayers) {
+              const slotName = layerSlots[slotKey]?.name ?? slotKey;
+              const fixedIdx = rawSlide?.layerOverrides?.[slotKey];
+              elements.push({
+                id: createShortId(`img_${slotKey}`),
+                name: slotName,
+                type: "image",
+                sourceMode: "slot",
+                layerSlotKey: slotKey,
+                slotFixedIndex:
+                  typeof fixedIdx === "number" && Number.isFinite(fixedIdx)
+                    ? fixedIdx
+                    : null,
+                fit: "contain",
+                x: 0,
+                y: 0,
+                width: LCD_VIRTUAL_WIDTH,
+                height: LCD_VIRTUAL_HEIGHT,
+                opacity: 1,
+                visible: true,
+                locked: false,
+              });
+            }
+            slides.push({ durationSec, backgroundColor, elements });
+          }
+        }
+        lcdGroups[groupNo] = {
+          name:
+            typeof rawGrp?.name === "string" && rawGrp.name.length > 0
+              ? rawGrp.name
+              : `LCDグループ ${groupNo}`,
+          loop: typeof rawGrp?.loop === "boolean" ? rawGrp.loop : true,
+          slides,
+        };
+      }
+    } else {
+      lcdGroups["1"] = clonePlainObject(defaults.lcdGroups["1"]);
+    }
+
+    // 共通音声設定と開閉サイクルフラグ
+    const legacyPhases = Array.isArray(src.progressionPhases)
+      ? src.progressionPhases
+      : [];
+    const doorOperationEnabled =
+      typeof src.doorOperationEnabled === "boolean"
+        ? src.doorOperationEnabled
+        : legacyPhases.length === 1
+          ? false
+          : true;
+
+    const commonAudio: CommonAudioConfig = {
+      arriveOpenAudioId:
+        src.commonAudio?.arriveOpenAudioId ??
+        audioSlots.arrive?.defaultItemId ??
+        "",
+      departCloseAudioId:
+        src.commonAudio?.departCloseAudioId ??
+        audioSlots.depart?.defaultItemId ??
+        "",
+      chimeAudioId: src.commonAudio?.chimeAudioId ?? "",
+      defaultAnnounceLcdGroupNo:
+        src.commonAudio?.defaultAnnounceLcdGroupNo ??
+        legacyPhases.find((p) => mapLegacyPhaseId(p.id) === "announce")
+          ?.lcdGroupNo ??
+        Number(Object.keys(lcdGroups)[0] ?? 1),
+      defaultArriveLcdGroupNo:
+        src.commonAudio?.defaultArriveLcdGroupNo ??
+        legacyPhases.find((p) => mapLegacyPhaseId(p.id) === "arrive_open")
+          ?.lcdGroupNo,
+      defaultDepartLcdGroupNo:
+        src.commonAudio?.defaultDepartLcdGroupNo ??
+        legacyPhases.find((p) => mapLegacyPhaseId(p.id) === "depart_close")
+          ?.lcdGroupNo ??
+        (doorOperationEnabled
+          ? Number(Object.keys(lcdGroups)[0] ?? 1)
+          : undefined),
+    };
+
+    if (src.commonAudio?.byDirection) {
+      const normalizedByDir: Partial<
+        Record<DirectionId, DirectionalCommonAudioOverride>
+      > = {};
+      for (const dir of ["outbound", "inbound"] as const) {
+        const rawDirOv = src.commonAudio.byDirection[dir];
+        if (!rawDirOv || typeof rawDirOv !== "object") continue;
+        const ov: DirectionalCommonAudioOverride = {};
+        if (
+          typeof rawDirOv.arriveOpenAudioId === "string" &&
+          rawDirOv.arriveOpenAudioId.length > 0
+        ) {
+          ov.arriveOpenAudioId = rawDirOv.arriveOpenAudioId;
+        }
+        if (
+          typeof rawDirOv.departCloseAudioId === "string" &&
+          rawDirOv.departCloseAudioId.length > 0
+        ) {
+          ov.departCloseAudioId = rawDirOv.departCloseAudioId;
+        }
+        if (
+          typeof rawDirOv.chimeAudioId === "string" &&
+          rawDirOv.chimeAudioId.length > 0
+        ) {
+          ov.chimeAudioId = rawDirOv.chimeAudioId;
+        }
+        if (typeof rawDirOv.defaultAnnounceLcdGroupNo === "number") {
+          ov.defaultAnnounceLcdGroupNo = rawDirOv.defaultAnnounceLcdGroupNo;
+        }
+        if (typeof rawDirOv.defaultArriveLcdGroupNo === "number") {
+          ov.defaultArriveLcdGroupNo = rawDirOv.defaultArriveLcdGroupNo;
+        }
+        if (typeof rawDirOv.defaultDepartLcdGroupNo === "number") {
+          ov.defaultDepartLcdGroupNo = rawDirOv.defaultDepartLcdGroupNo;
+        }
+        if (Object.keys(ov).length > 0) {
+          normalizedByDir[dir] = ov;
+        }
+      }
+      if (Object.keys(normalizedByDir).length > 0) {
+        commonAudio.byDirection = normalizedByDir;
       }
     }
 
-    for (const group of Object.values(preset.lcdGroups)) {
-      if (!Array.isArray(group.slides)) {
-        group.slides = [];
+    // 方向・停留所・運行パターン・便の構築
+    const normalizeStop = (
+      s: Partial<MasterStop>,
+      idx: number,
+    ): MasterStop => ({
+      id:
+        typeof s.id === "string" && s.id.trim().length > 0
+          ? s.id
+          : createShortId(`stop_${idx}`),
+      name: typeof s.name === "string" ? s.name : `停留所 ${idx + 1}`,
+      announceAudioId:
+        typeof s.announceAudioId === "string" ? s.announceAudioId : undefined,
+      override: s.override ? clonePlainObject(s.override) : undefined,
+    });
+
+    const normalizeDir = (
+      id: DirectionId,
+      fallbackLabel: string,
+      rawDir?: Partial<DirectionConfig>,
+    ): DirectionConfig => ({
+      id,
+      label:
+        typeof rawDir?.label === "string" && rawDir.label.trim().length > 0
+          ? rawDir.label.trim()
+          : fallbackLabel,
+      stops: Array.isArray(rawDir?.stops)
+        ? rawDir.stops.map((s, idx) => normalizeStop(s, idx))
+        : [],
+      preStartSteps: Array.isArray(rawDir?.preStartSteps)
+        ? clonePlainObject(rawDir.preStartSteps)
+        : [],
+    });
+
+    const directions: Record<DirectionId, DirectionConfig> = {
+      outbound: normalizeDir("outbound", "下り", src.directions?.outbound),
+      inbound: normalizeDir("inbound", "上り", src.directions?.inbound),
+    };
+
+    let servicePatterns: ServicePattern[] = Array.isArray(src.servicePatterns)
+      ? src.servicePatterns
+          .filter(
+            (p): p is ServicePattern =>
+              typeof p === "object" &&
+              p !== null &&
+              typeof p.id === "string" &&
+              typeof p.name === "string",
+          )
+          .map((p) => ({
+            id: p.id,
+            name: p.name,
+            autoMatchDays: Array.isArray(p.autoMatchDays)
+              ? p.autoMatchDays.filter(
+                  (d) => Number.isInteger(d) && d >= 0 && d <= 6,
+                )
+              : [],
+          }))
+      : [];
+
+    let trips: BusTrip[] = Array.isArray(src.trips)
+      ? clonePlainObject(src.trips).map((t, idx) => {
+          const legacyRec = t as BusTrip & { trainNumber?: string };
+          const stops: StopSchedule[] = Array.isArray(t.stops)
+            ? t.stops.map((st, sIdx) => ({
+                name: st.name ?? "",
+                arrival: st.arrival ?? null,
+                departure: st.departure ?? null,
+                masterIndex:
+                  typeof st.masterIndex === "number" && st.masterIndex >= 0
+                    ? st.masterIndex
+                    : sIdx,
+              }))
+            : [];
+          return {
+            id: t.id || createShortId(`trip_${idx}`),
+            patternId: t.patternId || servicePatterns[0]?.id || "daily",
+            direction: t.direction === "inbound" ? "inbound" : "outbound",
+            tripNumber:
+              t.tripNumber || legacyRec.trainNumber || String(idx + 1),
+            operationNumber: t.operationNumber ?? "",
+            destination: t.destination || stops[stops.length - 1]?.name || "",
+            nextTripNumber: t.nextTripNumber || undefined,
+            remarks: t.remarks || undefined,
+            stops,
+          };
+        })
+      : [];
+
+    // v1 の timetable.csv がある場合は outbound 方向へ非破壊マイグレーション
+    if (!isV2 && legacyTimetableCsv.trim().length > 0) {
+      const importedCsv = TimetableService.importOptDiaCsv(
+        legacyTimetableCsv,
+        "outbound",
+        [],
+      );
+      if (
+        importedCsv.stopNames.length > 0 &&
+        directions.outbound.stops.length === 0
+      ) {
+        directions.outbound.stops = importedCsv.stopNames.map((name, idx) => ({
+          id: `outbound_stop_${idx}`,
+          name,
+        }));
       }
-      for (const slide of group.slides) {
-        slide.durationSec = normalizeSlideDuration(slide.durationSec);
-        if (!Array.isArray(slide.visibleLayers)) {
-          slide.visibleLayers = [];
+      if (
+        importedCsv.servicePatterns.length > 0 &&
+        servicePatterns.length === 0
+      ) {
+        servicePatterns = importedCsv.servicePatterns;
+      }
+      if (importedCsv.trips.length > 0 && trips.length === 0) {
+        trips = importedCsv.trips;
+      }
+    }
+
+    // v1 の audioSlots / stopLcdOverrides / actions を outbound マスター停留所へ移行
+    if (!isV2) {
+      const announceSlot = audioSlots.announce;
+      const arriveSlot = audioSlots.arrive;
+      const departSlot = audioSlots.depart;
+
+      // 停留所別音声・LCD上書きを各 MasterStop にマッピング
+      directions.outbound.stops.forEach((stop, idx) => {
+        const key = String(idx);
+        const announceVal = announceSlot?.items?.[key];
+        if (announceVal && !stop.announceAudioId) {
+          stop.announceAudioId = announceVal;
+        }
+
+        const override: StopBehaviorOverride = stop.override ?? {};
+        const phases: Partial<Record<StandardPhaseId, StopPhaseOverride>> =
+          override.phases ?? {};
+
+        const arriveVal = arriveSlot?.items?.[key];
+        if (arriveVal) {
+          phases.arrive_open = {
+            ...(phases.arrive_open ?? {}),
+            audioTargetId: arriveVal,
+          };
+        }
+        const departVal = departSlot?.items?.[key];
+        if (departVal) {
+          phases.depart_close = {
+            ...(phases.depart_close ?? {}),
+            audioTargetId: departVal,
+          };
+        }
+
+        const legacyLcdMap = src.stopLcdOverrides?.[key];
+        if (legacyLcdMap) {
+          for (const [legacyPhaseId, groupNo] of Object.entries(legacyLcdMap)) {
+            const stdId = mapLegacyPhaseId(legacyPhaseId);
+            phases[stdId] = {
+              ...(phases[stdId] ?? {}),
+              lcdGroupNo: groupNo,
+            };
+          }
+        }
+
+        if (Object.keys(phases).length > 0) {
+          override.phases = phases;
+          stop.override = override;
+        }
+      });
+
+      // v1 例外ステップ (insertAfterStopIdx) を preStartSteps / afterSteps へ移行
+      if (Array.isArray(src.actions) && src.actions.length > 0) {
+        for (const step of src.actions) {
+          const exStep: StopExceptionStep = {
+            id: createShortId("ex"),
+            label: step.label || "特別案内",
+            playAudioId: step.playAudioId,
+            setLcdGroupNo: step.setLcdGroupNo,
+            setLayers: step.setLayers
+              ? clonePlainObject(step.setLayers)
+              : undefined,
+          };
+          if (step.insertAfterStopIdx === -1) {
+            directions.outbound.preStartSteps = [
+              ...(directions.outbound.preStartSteps ?? []),
+              exStep,
+            ];
+          } else if (
+            typeof step.insertAfterStopIdx === "number" &&
+            step.insertAfterStopIdx >= 0 &&
+            step.insertAfterStopIdx < directions.outbound.stops.length
+          ) {
+            const targetStop =
+              directions.outbound.stops[step.insertAfterStopIdx];
+            const ov = targetStop.override ?? {};
+            ov.afterSteps = [...(ov.afterSteps ?? []), exStep];
+            targetStop.override = ov;
+          }
         }
       }
     }
 
-    return preset;
+    if (servicePatterns.length === 0) {
+      servicePatterns = clonePlainObject(defaults.servicePatterns);
+    }
+
+    return {
+      schemaVersion: 2,
+      meta,
+      doorOperationEnabled,
+      commonAudio,
+      directions,
+      servicePatterns,
+      trips,
+      images,
+      layerSlots,
+      audios,
+      audioGroups,
+      audioSlots,
+      lcdGroups,
+      interrupts,
+    };
+  }
+
+  /**
+   * ダイヤファイル取込結果（OuDia / OuDiaSecond / OptDia CSV）をプリセットへ反映する
+   * 同名の既存停留所がある場合は案内音声・子階層オーバーライド設定を極力引き継ぐ
+   */
+  static applyImportedTimetable(
+    preset: RoutePreset,
+    imported: ImportedTimetableData,
+  ): void {
+    if (!preset.meta.routeName.trim() && imported.routeName.trim()) {
+      preset.meta.routeName = imported.routeName.trim();
+    }
+
+    const rebuildStops = (
+      dir: DirectionId,
+      nextNames: string[],
+    ): MasterStop[] => {
+      const existingByName = new Map<string, MasterStop>();
+      for (const st of preset.directions[dir]?.stops ?? []) {
+        if (!existingByName.has(st.name)) {
+          existingByName.set(st.name, st);
+        }
+      }
+      return nextNames.map((name, idx) => {
+        const prev = existingByName.get(name);
+        if (prev) {
+          return clonePlainObject(prev);
+        }
+        return {
+          id: createShortId(`${dir}_stop_${idx}`),
+          name,
+        };
+      });
+    };
+
+    if (imported.format === "oudia" || imported.format === "optdia_project") {
+      if (
+        imported.routeColor &&
+        (!preset.meta.routeColor.trim() ||
+          preset.meta.routeColor.toLowerCase() === DEFAULT_ROUTE_COLOR)
+      ) {
+        preset.meta.routeColor = imported.routeColor;
+      }
+      const outNames = imported.stopNamesByDirection.outbound ?? [];
+      const inNames = imported.stopNamesByDirection.inbound ?? [];
+      preset.directions.outbound.stops = rebuildStops("outbound", outNames);
+      preset.directions.inbound.stops = rebuildStops("inbound", inNames);
+      if (imported.servicePatterns.length > 0) {
+        preset.servicePatterns = clonePlainObject(imported.servicePatterns);
+      }
+      preset.trips = clonePlainObject(imported.trips);
+      return;
+    }
+
+    // OptDia CSV: 対象方向のみ更新し、もう一方の方向データは保持する
+    const targetDir = imported.directions[0] ?? "outbound";
+    const nextNames = imported.stopNamesByDirection[targetDir] ?? [];
+    preset.directions[targetDir].stops = rebuildStops(targetDir, nextNames);
+
+    // パターンをマージ
+    const mergedPatterns = clonePlainObject(preset.servicePatterns);
+    const idByName = new Map(mergedPatterns.map((p) => [p.name, p.id]));
+    const patternRemap = new Map<string, string>();
+    for (const impPat of imported.servicePatterns) {
+      const existingId = idByName.get(impPat.name);
+      if (existingId) {
+        patternRemap.set(impPat.id, existingId);
+      } else {
+        const freshId = mergedPatterns.some((p) => p.id === impPat.id)
+          ? createShortId("pat")
+          : impPat.id;
+        mergedPatterns.push({
+          id: freshId,
+          name: impPat.name,
+          autoMatchDays: [...impPat.autoMatchDays],
+        });
+        idByName.set(impPat.name, freshId);
+        patternRemap.set(impPat.id, freshId);
+      }
+    }
+    preset.servicePatterns = mergedPatterns;
+
+    const preservedOtherDirTrips = preset.trips.filter(
+      (t) => t.direction !== targetDir,
+    );
+    const remappedTrips = imported.trips.map((t) => ({
+      ...clonePlainObject(t),
+      patternId: patternRemap.get(t.patternId) ?? t.patternId,
+    }));
+    preset.trips = [...preservedOtherDirTrips, ...remappedTrips];
   }
 
   /**
    * 連番キーを持つレコードを数値昇順で整列したエントリ配列を返す
-   * @param record 対象のレコードオブジェクト
-   * @returns `[番号文字列, 値]` の数値昇順配列
    */
   static getSortedGroupEntries<T>(
     record: Record<string, T> | undefined,
@@ -301,8 +1224,6 @@ export class PresetService {
 
   /**
    * 画像・音声アセット辞書を `originalName` の自然順（例: 1, 2, 10）でソートした配列として返す
-   * @param assets 画像または音声アセットのマップ
-   * @returns `[hashId, asset]` の自然順ソート済み配列
    */
   static sortAssetEntries<T extends { originalName: string }>(
     assets: Record<string, T> | undefined,
@@ -315,8 +1236,6 @@ export class PresetService {
 
   /**
    * 連番キーを持つレコードから次に割り当てる番号文字列を算出する
-   * @param record 対象のレコードオブジェクト
-   * @returns 次の連番文字列 (例: "1", "2")
    */
   static getNextGroupNumber(record: Record<string, unknown>): string {
     const nums = Object.keys(record)
@@ -327,9 +1246,6 @@ export class PresetService {
 
   /**
    * LCDグループの並び順を変更して 1 からの連番へ再採番し、全参照番号を自動リマップする
-   * @param preset 対象のプリセット
-   * @param orderedGroupNos 希望する並び順の旧グループ番号配列
-   * @returns `旧番号文字列 -> 新番号文字列` のリマップ辞書
    */
   static reorderLcdGroups(
     preset: RoutePreset,
@@ -371,22 +1287,44 @@ export class PresetService {
       return mapped !== undefined ? Number(mapped) : oldVal;
     };
 
-    for (const phase of preset.progressionPhases) {
-      phase.lcdGroupNo = remapNumber(phase.lcdGroupNo);
+    preset.commonAudio.defaultAnnounceLcdGroupNo = remapNumber(
+      preset.commonAudio.defaultAnnounceLcdGroupNo,
+    );
+    preset.commonAudio.defaultArriveLcdGroupNo = remapNumber(
+      preset.commonAudio.defaultArriveLcdGroupNo,
+    );
+    preset.commonAudio.defaultDepartLcdGroupNo = remapNumber(
+      preset.commonAudio.defaultDepartLcdGroupNo,
+    );
+    for (const dirOv of Object.values(preset.commonAudio.byDirection ?? {})) {
+      if (!dirOv) continue;
+      dirOv.defaultAnnounceLcdGroupNo = remapNumber(
+        dirOv.defaultAnnounceLcdGroupNo,
+      );
+      dirOv.defaultArriveLcdGroupNo = remapNumber(
+        dirOv.defaultArriveLcdGroupNo,
+      );
+      dirOv.defaultDepartLcdGroupNo = remapNumber(
+        dirOv.defaultDepartLcdGroupNo,
+      );
     }
-    if (preset.stopLcdOverrides) {
-      for (const phaseMap of Object.values(preset.stopLcdOverrides)) {
-        for (const [phaseId, overrideNo] of Object.entries(phaseMap)) {
-          const mapped = remapNumber(overrideNo);
-          if (mapped !== undefined) {
-            phaseMap[phaseId] = mapped;
+
+    for (const dir of Object.values(preset.directions)) {
+      for (const step of dir.preStartSteps ?? []) {
+        step.setLcdGroupNo = remapNumber(step.setLcdGroupNo);
+      }
+      for (const stop of dir.stops) {
+        if (stop.override?.phases) {
+          for (const ph of Object.values(stop.override.phases)) {
+            if (ph) ph.lcdGroupNo = remapNumber(ph.lcdGroupNo);
           }
+        }
+        for (const ex of stop.override?.afterSteps ?? []) {
+          ex.setLcdGroupNo = remapNumber(ex.setLcdGroupNo);
         }
       }
     }
-    for (const step of preset.actions) {
-      step.setLcdGroupNo = remapNumber(step.setLcdGroupNo);
-    }
+
     for (const intr of preset.interrupts ?? []) {
       intr.lcdGroupNo = remapNumber(intr.lcdGroupNo);
     }
@@ -396,10 +1334,6 @@ export class PresetService {
 
   /**
    * 指定したLCDグループを1つ前または後ろへ移動し、参照番号を自動リマップする
-   * @param preset 対象のプリセット
-   * @param groupNo 移動対象のグループ番号文字列
-   * @param direction 移動方向 (-1: 上へ, 1: 下へ)
-   * @returns 移動が行われた場合はリマップ辞書、範囲外等で未変更時は null
    */
   static moveLcdGroup(
     preset: RoutePreset,
@@ -424,9 +1358,6 @@ export class PresetService {
 
   /**
    * 音声グループの並び順を変更して 1 からの連番へ再採番し、全 `"group:<番号>"` 参照を自動リマップする
-   * @param preset 対象のプリセット
-   * @param orderedGroupNos 希望する並び順の旧グループ番号配列
-   * @returns `旧番号文字列 -> 新番号文字列` のリマップ辞書
    */
   static reorderAudioGroups(
     preset: RoutePreset,
@@ -476,6 +1407,39 @@ export class PresetService {
       return newNo !== undefined ? `group:${newNo}` : targetId;
     };
 
+    preset.commonAudio.arriveOpenAudioId = remapTargetRef(
+      preset.commonAudio.arriveOpenAudioId,
+    );
+    preset.commonAudio.departCloseAudioId = remapTargetRef(
+      preset.commonAudio.departCloseAudioId,
+    );
+    preset.commonAudio.chimeAudioId = remapTargetRef(
+      preset.commonAudio.chimeAudioId,
+    );
+    for (const dirOv of Object.values(preset.commonAudio.byDirection ?? {})) {
+      if (!dirOv) continue;
+      dirOv.arriveOpenAudioId = remapTargetRef(dirOv.arriveOpenAudioId);
+      dirOv.departCloseAudioId = remapTargetRef(dirOv.departCloseAudioId);
+      dirOv.chimeAudioId = remapTargetRef(dirOv.chimeAudioId);
+    }
+
+    for (const dir of Object.values(preset.directions)) {
+      for (const step of dir.preStartSteps ?? []) {
+        step.playAudioId = remapTargetRef(step.playAudioId);
+      }
+      for (const stop of dir.stops) {
+        stop.announceAudioId = remapTargetRef(stop.announceAudioId);
+        if (stop.override?.phases) {
+          for (const ph of Object.values(stop.override.phases)) {
+            if (ph) ph.audioTargetId = remapTargetRef(ph.audioTargetId);
+          }
+        }
+        for (const ex of stop.override?.afterSteps ?? []) {
+          ex.playAudioId = remapTargetRef(ex.playAudioId);
+        }
+      }
+    }
+
     for (const slot of Object.values(preset.audioSlots ?? {})) {
       if (slot.defaultItemId !== undefined) {
         slot.defaultItemId = remapTargetRef(slot.defaultItemId) ?? "";
@@ -483,9 +1447,6 @@ export class PresetService {
       for (const [stopNo, val] of Object.entries(slot.items)) {
         slot.items[stopNo] = remapTargetRef(val) ?? val;
       }
-    }
-    for (const step of preset.actions) {
-      step.playAudioId = remapTargetRef(step.playAudioId);
     }
     for (const intr of preset.interrupts ?? []) {
       intr.playAudioId = remapTargetRef(intr.playAudioId);
@@ -496,10 +1457,6 @@ export class PresetService {
 
   /**
    * 指定した音声グループを1つ前または後ろへ移動し、全 `"group:<番号>"` 参照を自動リマップする
-   * @param preset 対象のプリセット
-   * @param groupNo 移動対象のグループ番号文字列
-   * @param direction 移動方向 (-1: 上へ, 1: 下へ)
-   * @returns 移動が行われた場合はリマップ辞書、範囲外等で未変更時は null
    */
   static moveAudioGroup(
     preset: RoutePreset,
@@ -524,8 +1481,6 @@ export class PresetService {
 
   /**
    * プリセットの初期レイヤー番号マップ（全て0）を生成する
-   * @param preset 対象のプリセット
-   * @returns 各スロットキーを0に初期化したマップ
    */
   static createInitialLayerIndices(
     preset: RoutePreset,
@@ -538,15 +1493,12 @@ export class PresetService {
   }
 
   /**
-   * 画像レイヤースロットと現在のインデックスから、表示すべき画像ハッシュIDを解決する
-   * （対象インデックスが空欄の場合は、それ以前の直近の有効な設定値またはデフォルト画像を継承する）
-   * @param slot 対象の画像レイヤースロット
-   * @param activeIdx 現在のインデックス
-   * @returns 解決された画像ハッシュID（非表示または未設定時は空文字）
+   * 画像レイヤースロットと現在のインデックス（および方向）から、表示すべき画像ハッシュIDを解決する
    */
   static resolveLayerImageHash(
     slot: LayerSlot | undefined,
     activeIdx: LayerOperationValue | undefined,
+    direction: DirectionId = "outbound",
   ): string {
     if (
       !slot ||
@@ -557,13 +1509,14 @@ export class PresetService {
       return "";
     }
 
+    const itemsMap = slot.directionItems?.[direction] ?? slot.items;
     const numericIdx = Number(activeIdx);
     if (!Number.isFinite(numericIdx)) {
       return slot.defaultItemId || "";
     }
 
     if (slot.linkedToCsvStop === false) {
-      return slot.items[String(numericIdx)] || slot.defaultItemId || "";
+      return itemsMap[String(numericIdx)] || slot.defaultItemId || "";
     }
 
     if (numericIdx < 0) {
@@ -572,7 +1525,7 @@ export class PresetService {
 
     let bestKey = -1;
     let bestHash = "";
-    for (const [rawKey, candidate] of Object.entries(slot.items)) {
+    for (const [rawKey, candidate] of Object.entries(itemsMap)) {
       if (!candidate) continue;
       if (!/^\d+$/.test(rawKey)) continue;
       const keyNum = Number(rawKey);
@@ -591,39 +1544,70 @@ export class PresetService {
   }
 
   /**
-   * マスター停留所一覧・便別停車リスト・進行フェーズ定義・例外差し込みステップから、
-   * 実際に車載器で実行する全アクションステップ配列を自動構築する
+   * 指定方向で実行すべき始発前ステップ配列を解決する
+   * 上り方向で個別の始発前ステップが未設定の場合は、下り方向の設定を共通設定として継承する
+   */
+  static resolvePreStartSteps(
+    preset: RoutePreset,
+    direction: DirectionId,
+  ): StopExceptionStep[] {
+    const ownSteps = preset.directions[direction]?.preStartSteps ?? [];
+    if (ownSteps.length > 0) {
+      return ownSteps;
+    }
+    if (direction === "inbound") {
+      return preset.directions.outbound?.preStartSteps ?? [];
+    }
+    return [];
+  }
+
+  /**
+   * 指定方向のマスター停留所配列・便別停車リスト・開閉サイクル設定・停留所子階層オーバーライドから、
+   * 車載器で実行する全アクションステップ配列を自動構築する
    * @param preset 対象のプリセット
-   * @param masterStops CSVから抽出されたマスター停留所名配列
-   * @param tripStops 現在選択中の便の停車リスト（区間便・通過便対応。省略時は全マスター停留所を停車扱い）
+   * @param direction 運行方向（"outbound" | "inbound"）
+   * @param tripStops 選択中便の停車リスト（省略時は当該方向の全マスター停留所を停車扱い）
    * @returns 実行用の ActionStep 配列
    */
   static buildEffectiveActions(
     preset: RoutePreset,
-    masterStops: string[],
+    direction: DirectionId = "outbound",
     tripStops?: StopSchedule[],
   ): ActionStep[] {
-    const targets: { name: string; tripStopIdx: number; masterIdx: number }[] =
+    const dirConfig = preset.directions[direction];
+    const masterStops = dirConfig?.stops ?? [];
+
+    const targets: {
+      name: string;
+      tripStopIdx: number;
+      masterIdx: number;
+      masterStop: MasterStop | undefined;
+    }[] =
       tripStops && tripStops.length > 0
         ? tripStops.map((stop, idx) => {
             const resolvedMaster =
-              typeof stop.masterIndex === "number" && stop.masterIndex >= 0
+              typeof stop.masterIndex === "number" &&
+              stop.masterIndex >= 0 &&
+              stop.masterIndex < masterStops.length
                 ? stop.masterIndex
-                : masterStops.indexOf(stop.name);
+                : masterStops.findIndex((m) => m.name === stop.name);
+            const finalMaster = resolvedMaster >= 0 ? resolvedMaster : idx;
             return {
               name: stop.name,
               tripStopIdx: idx,
-              masterIdx: resolvedMaster >= 0 ? resolvedMaster : idx,
+              masterIdx: finalMaster,
+              masterStop: masterStops[finalMaster],
             };
           })
-        : masterStops.map((name, idx) => ({
-            name,
+        : masterStops.map((stop, idx) => ({
+            name: stop.name,
             tripStopIdx: idx,
             masterIdx: idx,
+            masterStop: stop,
           }));
 
     if (targets.length === 0) {
-      return preset.actions;
+      return [];
     }
 
     const result: ActionStep[] = [];
@@ -631,67 +1615,161 @@ export class PresetService {
       .filter(([, slot]) => slot.linkedToCsvStop !== false)
       .map(([key]) => key);
 
-    const pushExceptionsFor = (masterStopIdx: number): void => {
-      for (const ex of preset.actions) {
-        if (ex.insertAfterStopIdx === masterStopIdx) {
-          result.push({ ...ex, stepNo: result.length + 1 });
-        }
+    const pushExceptionSteps = (
+      steps: StopExceptionStep[] | undefined,
+      insertAfterStopIdx: number,
+    ): void => {
+      for (const ex of steps ?? []) {
+        result.push({
+          stepNo: result.length + 1,
+          label: ex.label || "特別案内",
+          insertAfterStopIdx,
+          playAudioId: ex.playAudioId,
+          setLcdGroupNo: ex.setLcdGroupNo,
+          setLayers: ex.setLayers ? { ...ex.setLayers } : undefined,
+        });
       }
     };
 
-    // 始発前の例外ステップ (-1)
-    pushExceptionsFor(-1);
+    // 始発前の例外ステップ (-1)（上り未設定時は下り設定を共通継承）
+    pushExceptionSteps(
+      PresetService.resolvePreStartSteps(preset, direction),
+      -1,
+    );
+
+    const effectiveCommon = PresetService.resolveEffectiveCommonAudio(
+      preset,
+      direction,
+    );
+    const effectiveChimeId =
+      effectiveCommon.chimeAudioId &&
+      effectiveCommon.chimeAudioId !== "__NONE__"
+        ? effectiveCommon.chimeAudioId
+        : undefined;
+    const doorEnabled = preset.doorOperationEnabled;
+    const standardPhases: {
+      id: StandardPhaseId;
+      label: string;
+      first: boolean;
+      middle: boolean;
+      last: boolean;
+      defaultLcdGroupNo?: number;
+      defaultAudioId?: string;
+    }[] = doorEnabled
+      ? [
+          {
+            id: "announce",
+            label: "案内",
+            first: false,
+            middle: true,
+            last: true,
+            defaultLcdGroupNo: effectiveCommon.defaultAnnounceLcdGroupNo,
+            defaultAudioId: undefined,
+          },
+          {
+            id: "arrive_open",
+            label: "開け",
+            first: true,
+            middle: true,
+            last: true,
+            defaultLcdGroupNo: effectiveCommon.defaultArriveLcdGroupNo,
+            defaultAudioId: effectiveCommon.arriveOpenAudioId,
+          },
+          {
+            id: "depart_close",
+            label: "閉め",
+            first: true,
+            middle: true,
+            last: false,
+            defaultLcdGroupNo: effectiveCommon.defaultDepartLcdGroupNo,
+            defaultAudioId: effectiveCommon.departCloseAudioId,
+          },
+        ]
+      : [
+          {
+            id: "announce",
+            label: "案内",
+            first: true,
+            middle: true,
+            last: true,
+            defaultLcdGroupNo: effectiveCommon.defaultAnnounceLcdGroupNo,
+            defaultAudioId: undefined,
+          },
+        ];
 
     const lastIdx = targets.length - 1;
-    targets.forEach(({ name: stopName, tripStopIdx, masterIdx }) => {
-      const isFirst = tripStopIdx === 0;
-      const isLast = tripStopIdx === lastIdx && lastIdx > 0;
-      const isMiddle = !isFirst && !isLast;
+    targets.forEach(
+      ({ name: stopName, tripStopIdx, masterIdx, masterStop }) => {
+        const isFirst = tripStopIdx === 0;
+        const isLast = tripStopIdx === lastIdx && lastIdx > 0;
+        const isMiddle = !isFirst && !isLast;
+        const phaseOverrides = masterStop?.override?.phases;
 
-      const activePhases = preset.progressionPhases.filter(
-        (p) =>
-          (isFirst && p.applyAtFirstStop) ||
-          (isMiddle && p.applyAtMiddleStops) ||
-          (isLast && p.applyAtLastStop),
-      );
-
-      activePhases.forEach((phase, pIdx) => {
-        const isFirstPhaseOfStop = pIdx === 0;
-        const setLayers: Record<string, LayerOperationValue> = {};
-
-        if (isFirstPhaseOfStop) {
-          for (const key of linkedLayerKeys) {
-            setLayers[key] = masterIdx;
+        const activePhases = standardPhases.filter((ph) => {
+          const ov = phaseOverrides?.[ph.id];
+          if (typeof ov?.enabled === "boolean") {
+            return ov.enabled;
           }
-        }
-
-        const overrideLcd =
-          preset.stopLcdOverrides?.[String(masterIdx)]?.[phase.id];
-
-        result.push({
-          stepNo: result.length + 1,
-          label: `${stopName} - ${phase.label}`,
-          phaseId: phase.id,
-          setStopIndex: isFirstPhaseOfStop ? tripStopIdx : undefined,
-          masterStopIndex: isFirstPhaseOfStop ? masterIdx : undefined,
-          setLcdGroupNo: overrideLcd ?? phase.lcdGroupNo,
-          setLayers: isFirstPhaseOfStop ? setLayers : undefined,
-          playAudioSlots: [...phase.playAudioSlots],
+          return (
+            (isFirst && ph.first) ||
+            (isMiddle && ph.middle) ||
+            (isLast && ph.last)
+          );
         });
-      });
 
-      // 当該停留所の直後に差し込む例外ステップ（マスター停留所基準）
-      pushExceptionsFor(masterIdx);
-    });
+        activePhases.forEach((ph, pIdx) => {
+          const isFirstPhaseOfStop = pIdx === 0;
+          const setLayers: Record<string, LayerOperationValue> = {};
+          if (isFirstPhaseOfStop) {
+            for (const key of linkedLayerKeys) {
+              setLayers[key] = masterIdx;
+            }
+          }
+
+          const ov = phaseOverrides?.[ph.id];
+          let resolvedAudioId: string | undefined;
+          if (ov?.audioTargetId && ov.audioTargetId.length > 0) {
+            resolvedAudioId = ov.audioTargetId;
+          } else if (ph.id === "announce") {
+            resolvedAudioId = masterStop?.announceAudioId || undefined;
+          } else {
+            resolvedAudioId = ph.defaultAudioId || undefined;
+          }
+
+          const resolvedLcdGroupNo = ov?.lcdGroupNo ?? ph.defaultLcdGroupNo;
+          const prependAudioId =
+            ph.id === "announce" &&
+            effectiveChimeId !== undefined &&
+            Boolean(resolvedAudioId) &&
+            resolvedAudioId !== "__NONE__"
+              ? effectiveChimeId
+              : undefined;
+
+          result.push({
+            stepNo: result.length + 1,
+            label: `${stopName}（${ph.label}）`,
+            phaseId: ph.id,
+            stopId: masterStop?.id,
+            setStopIndex: isFirstPhaseOfStop ? tripStopIdx : undefined,
+            masterStopIndex: isFirstPhaseOfStop ? masterIdx : undefined,
+            setLcdGroupNo: resolvedLcdGroupNo,
+            setLayers: isFirstPhaseOfStop ? setLayers : undefined,
+            ...(prependAudioId ? { prependAudioId } : {}),
+            playAudioId: resolvedAudioId,
+            playAudioSlots: [],
+          });
+        });
+
+        // 停留所直後の例外差し込みステップ
+        pushExceptionSteps(masterStop?.override?.afterSteps, masterIdx);
+      },
+    );
 
     return result;
   }
 
   /**
    * 音声レイヤースロットと現在の停留所インデックスから、再生すべき音声ID（または "group:番号"）を解決する
-   * @param slot 対象の音声レイヤースロット
-   * @param stopIndex 現在の停留所インデックス
-   * @returns 解決された音声IDまたはグループ指定文字列（無音時は空文字）
    */
   static resolveAudioSlotTargetId(
     slot: AudioSlot | undefined,
@@ -744,11 +1822,6 @@ export class PresetService {
 
   /**
    * ステップまたは割り込みに明示的な無音化（`"__NONE__"`）指定が含まれるか判定する
-   * @param preset 対象のプリセット
-   * @param stopIndex 現在のマスター停留所インデックス
-   * @param playAudioSlots チェックされた音声スロットキーの配列
-   * @param directAudioId 直接指定された音声IDまたはグループID
-   * @returns 明示的な無音化指定が1件でも解決される場合は true
    */
   static hasExplicitMuteTarget(
     preset: RoutePreset,
@@ -804,19 +1877,15 @@ export class PresetService {
   /**
    * 先頭(0)から指定インデックスまでのアクションステップを順に畳み込み、
    * 停留所インデックス・LCDグループ番号・各レイヤー番号を算出する
-   * @param preset 対象のプリセット
-   * @param targetIdx 畳み込む最終ステップのインデックス（負数の場合は初期状態）
-   * @param maxStopIdx 停留所インデックスの上限値
-   * @param effectiveActions 自動構築済みのステップ配列（省略時は preset.actions）
-   * @returns 解決された状態オブジェクト
    */
   static resolveStateUpTo(
     preset: RoutePreset,
     targetIdx: number,
     maxStopIdx: number = Infinity,
-    effectiveActions: ActionStep[] = preset.actions,
+    effectiveActions: ActionStep[] = [],
   ): ResolvedActionState {
-    const defaultGroupNo = Object.keys(preset.lcdGroups)[0] ?? "1";
+    const defaultGroupNo =
+      PresetService.getSortedGroupEntries(preset.lcdGroups)[0]?.[0] ?? "1";
     const layerIndices = PresetService.createInitialLayerIndices(preset);
     const initialMasterStopIndex =
       effectiveActions.find((step) => step.masterStopIndex !== undefined)
@@ -873,12 +1942,6 @@ export class PresetService {
 
   /**
    * 指定された停留所インデックスへ到達する最初のアクションステップインデックスを算出する
-   * （例外差し込みステップを含め、resolveStateUpTo と同じ畳み込み規則で解決する）
-   * @param preset 対象のプリセット
-   * @param effectiveActions 自動構築済みのステップ配列
-   * @param targetStopIdx 到達先の停留所インデックス（0始まり）
-   * @param maxStopIdx 停留所インデックスの上限値
-   * @returns 該当する先頭アクションインデックス（見つからない場合は -1）
    */
   static findFirstActionIndexForStop(
     preset: RoutePreset,
@@ -898,7 +1961,6 @@ export class PresetService {
           return i;
         }
       }
-      // レガシー定義で setStopIndex: 0 が明示されない場合は始発前例外以外の先頭を返す
       const nonPreStartIdx = effectiveActions.findIndex(
         (step) => step.insertAfterStopIdx !== -1,
       );
@@ -927,12 +1989,6 @@ export class PresetService {
 
   /**
    * 現在の停留所・ステップ位置から、次にスキップ可能な停留所インデックスを返す
-   * @param preset 対象のプリセット
-   * @param effectiveActions 自動構築済みのステップ配列
-   * @param currentActionIdx 現在のアクションステップインデックス（-1 は運行準備中）
-   * @param currentStopIdx 現在の停留所インデックス
-   * @param totalStops 対象便の全停留所数
-   * @returns 次の停留所インデックス（スキップ不可の場合は null）
    */
   static findNextStopIndex(
     preset: RoutePreset,
@@ -964,30 +2020,313 @@ export class PresetService {
   }
 
   /**
+   * 車載器および VR オーバーレイ向けの操作ボタン状態（ドア開け・閉めの排他制御と次停留所進行先）を算出する
+   */
+  static resolveDriverControlState(params: {
+    preset: RoutePreset;
+    effectiveActions: ActionStep[];
+    tripStops: StopSchedule[];
+    currentActionIdx: number;
+    currentStopIdx: number;
+    nextContinuousTripShortLabel: string;
+  }): DriverControlState {
+    const {
+      preset,
+      effectiveActions,
+      tripStops,
+      currentActionIdx,
+      currentStopIdx,
+      nextContinuousTripShortLabel,
+    } = params;
+    const doorOperationEnabled = Boolean(preset.doorOperationEnabled);
+
+    if (effectiveActions.length === 0 || tripStops.length === 0) {
+      return {
+        doorOperationEnabled,
+        isDoorOpen: false,
+        openActionIdx: -1,
+        closeActionIdx: -1,
+        canDoorOpen: false,
+        canDoorClose: false,
+        nextActionKind: "none",
+        nextTargetIdx: -1,
+        nextButtonLabel: "次",
+        canPrimaryNext: false,
+        statusBadgeLabel: "",
+      };
+    }
+
+    const maxStopIdx = Math.max(0, tripStops.length - 1);
+    const actionStopIndices: number[] = [];
+    let runningStopIdx = 0;
+    for (let i = 0; i < effectiveActions.length; i++) {
+      const step = effectiveActions[i];
+      if (step?.insertAfterStopIdx === -1) {
+        actionStopIndices.push(-1);
+        continue;
+      }
+      if (step?.setStopIndex !== undefined) {
+        runningStopIdx =
+          step.setStopIndex === "+1"
+            ? Math.min(maxStopIdx, runningStopIdx + 1)
+            : Math.min(maxStopIdx, step.setStopIndex);
+      }
+      actionStopIndices.push(runningStopIdx);
+    }
+
+    const currentStep =
+      currentActionIdx >= 0 ? effectiveActions[currentActionIdx] : undefined;
+
+    if (doorOperationEnabled) {
+      let openActionIdx = -1;
+      let closeActionIdx = -1;
+      for (let i = 0; i < effectiveActions.length; i++) {
+        if (actionStopIndices[i] !== currentStopIdx) continue;
+        const ph = effectiveActions[i]?.phaseId;
+        if (ph === "arrive_open" && openActionIdx < 0) openActionIdx = i;
+        if (ph === "depart_close" && closeActionIdx < 0) closeActionIdx = i;
+      }
+
+      const isDoorOpen =
+        currentActionIdx >= 0 &&
+        actionStopIndices[currentActionIdx] === currentStopIdx &&
+        openActionIdx >= 0 &&
+        currentActionIdx >= openActionIdx &&
+        (closeActionIdx < 0 || currentActionIdx < closeActionIdx);
+
+      const canDoorOpen = openActionIdx >= 0 && !isDoorOpen;
+      const canDoorClose =
+        openActionIdx >= 0
+          ? closeActionIdx >= 0 && isDoorOpen
+          : closeActionIdx >= 0 && currentActionIdx !== closeActionIdx;
+
+      let nextActionKind: "step" | "next_trip" | "none" = "none";
+      let nextTargetIdx = -1;
+      let nextButtonLabel = "終点";
+
+      // 現在位置の直後で次停留所へ移る前に未実行の例外差し込みステップがあれば優先実行する
+      let pendingExceptionIdx = -1;
+      for (let i = currentActionIdx + 1; i < effectiveActions.length; i++) {
+        if (actionStopIndices[i] > currentStopIdx) break;
+        if (!effectiveActions[i]?.phaseId) {
+          pendingExceptionIdx = i;
+          break;
+        }
+      }
+
+      if (pendingExceptionIdx >= 0) {
+        nextActionKind = "step";
+        nextTargetIdx = pendingExceptionIdx;
+        nextButtonLabel =
+          effectiveActions[pendingExceptionIdx]?.label?.trim() || "次";
+      } else {
+        const nextStopIdx = PresetService.findNextStopIndex(
+          preset,
+          effectiveActions,
+          currentActionIdx,
+          currentStopIdx,
+          tripStops.length,
+        );
+        if (nextStopIdx !== null) {
+          const targetIdx = PresetService.findFirstActionIndexForStop(
+            preset,
+            effectiveActions,
+            nextStopIdx,
+            maxStopIdx,
+          );
+          if (targetIdx >= 0) {
+            nextActionKind = "step";
+            nextTargetIdx = targetIdx;
+            nextButtonLabel = tripStops[nextStopIdx]?.name?.trim() || "次";
+          }
+        } else {
+          const terminalArrived =
+            closeActionIdx >= 0
+              ? currentActionIdx >= closeActionIdx
+              : openActionIdx >= 0
+                ? currentActionIdx >= openActionIdx
+                : currentActionIdx >= effectiveActions.length - 1;
+          if (terminalArrived && nextContinuousTripShortLabel.trim()) {
+            nextActionKind = "next_trip";
+            nextButtonLabel = `次便 ${nextContinuousTripShortLabel.trim()}`;
+          }
+        }
+      }
+
+      const statusBadgeLabel =
+        currentActionIdx < 0
+          ? "待機中"
+          : currentStep && !currentStep.phaseId
+            ? currentStep.label
+            : isDoorOpen
+              ? "開扉中"
+              : "";
+
+      return {
+        doorOperationEnabled: true,
+        isDoorOpen,
+        openActionIdx,
+        closeActionIdx,
+        canDoorOpen,
+        canDoorClose,
+        nextActionKind,
+        nextTargetIdx,
+        nextButtonLabel,
+        canPrimaryNext: nextActionKind !== "none",
+        statusBadgeLabel,
+      };
+    }
+
+    // ドア開閉なし（1ボタンシンプル進行）
+    let nextActionKind: "step" | "next_trip" | "none" = "none";
+    let nextTargetIdx = -1;
+    let nextButtonLabel = "終点";
+
+    if (currentActionIdx + 1 < effectiveActions.length) {
+      const targetIdx = currentActionIdx + 1;
+      const nextStep = effectiveActions[targetIdx];
+      const targetStopIdx = actionStopIndices[targetIdx] ?? 0;
+      nextActionKind = "step";
+      nextTargetIdx = targetIdx;
+      if (nextStep && !nextStep.phaseId) {
+        nextButtonLabel = nextStep.label?.trim() || "次";
+      } else if (currentActionIdx < 0 && targetStopIdx === 0) {
+        nextButtonLabel = "開始";
+      } else {
+        nextButtonLabel = tripStops[targetStopIdx]?.name?.trim() || "次";
+      }
+    } else if (nextContinuousTripShortLabel.trim()) {
+      nextActionKind = "next_trip";
+      nextButtonLabel = `次便 ${nextContinuousTripShortLabel.trim()}`;
+    }
+
+    const statusBadgeLabel =
+      currentActionIdx < 0
+        ? "待機中"
+        : currentStep && !currentStep.phaseId
+          ? currentStep.label
+          : "";
+
+    return {
+      doorOperationEnabled: false,
+      isDoorOpen: false,
+      openActionIdx: -1,
+      closeActionIdx: -1,
+      canDoorOpen: false,
+      canDoorClose: false,
+      nextActionKind,
+      nextTargetIdx,
+      nextButtonLabel,
+      canPrimaryNext: nextActionKind !== "none",
+      statusBadgeLabel,
+    };
+  }
+
+  /**
+   * 連続再生グループから方向フィルタ付きの正規化済みアイテム配列を取得する（旧 audioIds のみのデータにも後方互換）
+   */
+  static getAudioGroupItems(group: AudioGroup | undefined): AudioGroupItem[] {
+    if (!group) return [];
+    if (Array.isArray(group.items) && group.items.length > 0) {
+      return group.items
+        .filter(
+          (it) => typeof it?.audioId === "string" && it.audioId.length > 0,
+        )
+        .map((it) => ({
+          audioId: it.audioId,
+          direction:
+            it.direction === "outbound" || it.direction === "inbound"
+              ? it.direction
+              : "both",
+        }));
+    }
+    return (group.audioIds ?? [])
+      .filter((id) => typeof id === "string" && id.length > 0)
+      .map((audioId) => ({ audioId, direction: "both" as const }));
+  }
+
+  /**
+   * 連続再生グループの `items` と後方互換用 `audioIds` を同期更新する
+   */
+  static syncAudioGroupItems(group: AudioGroup, items: AudioGroupItem[]): void {
+    const normalized: AudioGroupItem[] = items
+      .filter((it) => typeof it?.audioId === "string" && it.audioId.length > 0)
+      .map((it) => ({
+        audioId: it.audioId,
+        direction:
+          it.direction === "outbound" || it.direction === "inbound"
+            ? it.direction
+            : "both",
+      }));
+    group.items = normalized;
+    group.audioIds = normalized.map((it) => it.audioId);
+  }
+
+  /**
+   * 指定方向に対する実効的な共通音声・既定 LCD 設定を解決する（未指定項目は共通設定を継承）
+   */
+  static resolveEffectiveCommonAudio(
+    preset: RoutePreset,
+    direction: DirectionId,
+  ): DirectionalCommonAudioOverride {
+    const base = preset.commonAudio;
+    const ov = base.byDirection?.[direction];
+    return {
+      arriveOpenAudioId:
+        ov?.arriveOpenAudioId && ov.arriveOpenAudioId.length > 0
+          ? ov.arriveOpenAudioId
+          : base.arriveOpenAudioId,
+      departCloseAudioId:
+        ov?.departCloseAudioId && ov.departCloseAudioId.length > 0
+          ? ov.departCloseAudioId
+          : base.departCloseAudioId,
+      chimeAudioId:
+        ov?.chimeAudioId && ov.chimeAudioId.length > 0
+          ? ov.chimeAudioId
+          : base.chimeAudioId,
+      defaultAnnounceLcdGroupNo:
+        ov?.defaultAnnounceLcdGroupNo ?? base.defaultAnnounceLcdGroupNo,
+      defaultArriveLcdGroupNo:
+        ov?.defaultArriveLcdGroupNo ?? base.defaultArriveLcdGroupNo,
+      defaultDepartLcdGroupNo:
+        ov?.defaultDepartLcdGroupNo ?? base.defaultDepartLcdGroupNo,
+    };
+  }
+
+  /**
    * 単体音声IDまたは音声グループID("group:番号")から再生対象のObject URL配列とファイル名配列を解決する
-   * @param preset 対象のプリセット
-   * @param audioUrls 音声ハッシュIDからObject URLへのマップ
-   * @param targetId 再生対象のIDまたはグループ指定文字列
-   * @returns Object URL配列・ファイル名配列・先頭ファイル名
+   * @param direction 現在の運行方向（指定時は "both" または一致方向のグループアイテムのみ抽出、省略時は全件）
    */
   static resolveAudioSequence(
     preset: RoutePreset,
     audioUrls: Record<string, string>,
     targetId?: string,
+    direction?: DirectionId,
   ): { urls: string[]; fileNames: string[] } {
-    if (!targetId) return { urls: [], fileNames: [] };
+    if (!targetId || targetId === "__NONE__") {
+      return { urls: [], fileNames: [] };
+    }
 
     if (targetId.startsWith("group:")) {
       const groupNo = targetId.slice(6);
       const group = preset.audioGroups?.[groupNo];
-      if (!group || group.audioIds.length === 0) {
+      const items = PresetService.getAudioGroupItems(group);
+      if (items.length === 0) {
         return { urls: [], fileNames: [] };
       }
       const urls: string[] = [];
       const fileNames: string[] = [];
-      for (const id of group.audioIds) {
-        const url = audioUrls[id];
-        const fName = preset.audios[id]?.fileName;
+      for (const item of items) {
+        if (
+          direction &&
+          item.direction &&
+          item.direction !== "both" &&
+          item.direction !== direction
+        ) {
+          continue;
+        }
+        const url = audioUrls[item.audioId];
+        const fName = preset.audios[item.audioId]?.fileName;
         if (url) urls.push(url);
         if (fName) fileNames.push(fName);
       }
@@ -1003,14 +2342,8 @@ export class PresetService {
   }
 
   /**
-   * ステップまたは割り込みで指定された音声スロット配列（および直接指定ID）から、
-   * 現在の停留所インデックスに応じた再生URL配列と先頭ファイル名を解決する
-   * @param preset 対象のプリセット
-   * @param audioUrls 音声ハッシュIDからObject URLへのマップ
-   * @param stopIndex 現在の停留所インデックス
-   * @param playAudioSlots チェックされた音声スロットキーの配列
-   * @param directAudioId 直接指定された音声IDまたはグループID（オプション）
-   * @returns 結合されたObject URL配列と先頭ファイル名
+   * ステップまたは割り込みで指定された音声スロット配列および直接指定IDから、
+   * 再生URL配列とファイル名配列を解決する
    */
   static resolveStepAudios(
     preset: RoutePreset,
@@ -1018,9 +2351,11 @@ export class PresetService {
     stopIndex: number,
     playAudioSlots?: string[],
     directAudioId?: string,
+    direction?: DirectionId,
+    prependAudioId?: string,
   ): { urls: string[]; fileNames: string[] } {
-    const allUrls: string[] = [];
-    const allFileNames: string[] = [];
+    const bodyUrls: string[] = [];
+    const bodyFileNames: string[] = [];
 
     for (const slotKey of playAudioSlots ?? []) {
       const slot = preset.audioSlots?.[slotKey];
@@ -1031,127 +2366,352 @@ export class PresetService {
         preset,
         audioUrls,
         targetId,
+        direction,
       );
-      allUrls.push(...seq.urls);
-      allFileNames.push(...seq.fileNames);
+      bodyUrls.push(...seq.urls);
+      bodyFileNames.push(...seq.fileNames);
     }
 
-    if (directAudioId) {
+    if (directAudioId && directAudioId !== "__NONE__") {
       const seq = PresetService.resolveAudioSequence(
         preset,
         audioUrls,
         directAudioId,
+        direction,
       );
-      allUrls.push(...seq.urls);
-      allFileNames.push(...seq.fileNames);
+      bodyUrls.push(...seq.urls);
+      bodyFileNames.push(...seq.fileNames);
+    }
+
+    const hasBodyAudio = bodyUrls.length > 0 || bodyFileNames.length > 0;
+    if (
+      hasBodyAudio &&
+      directAudioId !== "__NONE__" &&
+      prependAudioId &&
+      prependAudioId !== "__NONE__"
+    ) {
+      const prependSeq = PresetService.resolveAudioSequence(
+        preset,
+        audioUrls,
+        prependAudioId,
+        direction,
+      );
+      // 既に案内本体（連続再生グループ等）の先頭が同一チャイムファイルである場合は二重再生を防止する
+      const isDuplicateSingleChime =
+        prependSeq.fileNames.length === 1 &&
+        bodyFileNames.length > 0 &&
+        bodyFileNames[0] === prependSeq.fileNames[0];
+      if (
+        !isDuplicateSingleChime &&
+        (prependSeq.urls.length > 0 || prependSeq.fileNames.length > 0)
+      ) {
+        return {
+          urls: [...prependSeq.urls, ...bodyUrls],
+          fileNames: [...prependSeq.fileNames, ...bodyFileNames],
+        };
+      }
     }
 
     return {
-      urls: allUrls,
-      fileNames: allFileNames,
+      urls: bodyUrls,
+      fileNames: bodyFileNames,
     };
   }
 
   /**
-   * 画像レイヤースロットを削除し、全スライドの可視レイヤー配列・個別上書き (`layerOverrides`)・
-   * アクションステップのレイヤー操作 (`setLayers`) からも孤立キーを除外する
-   * @param preset 対象のプリセット
-   * @param slotKey 削除するスロットのキー
+   * 現在の運行コンテキストから LCD キャンバス用の全動的変数を解決する
+   */
+  static resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
+    const { preset, direction, pattern, trip, stopIndex, masterStopIndex } =
+      ctx;
+    const dirConfig = preset.directions[direction];
+    const masterStops = dirConfig?.stops ?? [];
+    const tripStops = trip?.stops ?? [];
+
+    const hasTrip = tripStops.length > 0;
+    const clampedStopIdx = hasTrip
+      ? Math.max(0, Math.min(stopIndex, tripStops.length - 1))
+      : 0;
+    const currentTripStop = hasTrip ? tripStops[clampedStopIdx] : undefined;
+
+    const effectiveMasterIdx =
+      currentTripStop !== undefined
+        ? currentTripStop.masterIndex
+        : Math.max(
+            0,
+            Math.min(masterStopIndex, Math.max(0, masterStops.length - 1)),
+          );
+
+    const stopName =
+      currentTripStop?.name ?? masterStops[effectiveMasterIdx]?.name ?? "";
+    const prevStop =
+      hasTrip && clampedStopIdx > 0
+        ? (tripStops[clampedStopIdx - 1]?.name ?? "")
+        : !hasTrip && effectiveMasterIdx > 0
+          ? (masterStops[effectiveMasterIdx - 1]?.name ?? "")
+          : "";
+    const nextStop =
+      hasTrip && clampedStopIdx + 1 < tripStops.length
+        ? (tripStops[clampedStopIdx + 1]?.name ?? "")
+        : !hasTrip && effectiveMasterIdx + 1 < masterStops.length
+          ? (masterStops[effectiveMasterIdx + 1]?.name ?? "")
+          : "";
+    const afterNextStop =
+      hasTrip && clampedStopIdx + 2 < tripStops.length
+        ? (tripStops[clampedStopIdx + 2]?.name ?? "")
+        : !hasTrip && effectiveMasterIdx + 2 < masterStops.length
+          ? (masterStops[effectiveMasterIdx + 2]?.name ?? "")
+          : "";
+
+    const prevMasterStop =
+      effectiveMasterIdx > 0
+        ? (masterStops[effectiveMasterIdx - 1]?.name ?? "")
+        : "";
+    const nextMasterStop =
+      effectiveMasterIdx + 1 < masterStops.length
+        ? (masterStops[effectiveMasterIdx + 1]?.name ?? "")
+        : "";
+
+    const totalStops = hasTrip ? tripStops.length : masterStops.length;
+    const stopNumber =
+      totalStops > 0
+        ? String((hasTrip ? clampedStopIdx : effectiveMasterIdx) + 1)
+        : "0";
+
+    const destination =
+      trip?.destination?.trim() ||
+      tripStops[tripStops.length - 1]?.name ||
+      masterStops[masterStops.length - 1]?.name ||
+      "";
+
+    const currentTime =
+      ctx.currentTime ??
+      (() => {
+        const now = ctx.now ?? new Date();
+        return `${String(now.getHours()).padStart(2, "0")}:${String(
+          now.getMinutes(),
+        ).padStart(2, "0")}`;
+      })();
+
+    return {
+      route_name: preset.meta.routeName.trim() || preset.meta.name.trim(),
+      route_color: PresetService.normalizeHexColor(
+        preset.meta.routeColor,
+        DEFAULT_ROUTE_COLOR,
+      ),
+      custom_color: PresetService.normalizeHexColor(
+        preset.meta.customColor,
+        DEFAULT_CUSTOM_COLOR,
+      ),
+      direction_name:
+        dirConfig?.label?.trim() || (direction === "inbound" ? "上り" : "下り"),
+      pattern_name: pattern?.name ?? "",
+      trip_number: trip?.tripNumber ?? "",
+      operation_number: trip?.operationNumber ?? "",
+      destination,
+      stop_name: stopName,
+      prev_stop: prevStop,
+      next_stop: nextStop,
+      after_next_stop: afterNextStop,
+      prev_master_stop: prevMasterStop,
+      next_master_stop: nextMasterStop,
+      stop_number: stopNumber,
+      total_stops: String(totalStops),
+      arrival_time: currentTripStop?.arrival ?? "",
+      departure_time: currentTripStop?.departure ?? "",
+      current_time: currentTime,
+    };
+  }
+
+  /**
+   * テンプレート文字列内の `{variable}` を動的変数マップで一括展開する
+   */
+  static expandLcdTemplate(template: string, vars: LcdVariableMap): string {
+    if (!template || !template.includes("{")) return template;
+    return template.replace(/\{([a-z0-9_]+)\}/g, (match, rawKey: string) => {
+      if (Object.prototype.hasOwnProperty.call(vars, rawKey)) {
+        return vars[rawKey as LcdVariableKey];
+      }
+      return match;
+    });
+  }
+
+  /**
+   * 色指定文字列内の `{route_color}` / `{custom_color}` を HEX 色へ解決する
+   */
+  static resolveColorVariable(rawColor: string, vars: LcdVariableMap): string {
+    const trimmed = rawColor.trim();
+    if (!trimmed || trimmed.toLowerCase() === "transparent") {
+      return "transparent";
+    }
+    return PresetService.expandLcdTemplate(trimmed, vars);
+  }
+
+  /**
+   * `hideWhenEmptyVar` で指定された動的変数が空文字かどうかを判定する
+   * （`"{prev_stop}"` / `"prev_stop"` のどちらの表記も受け付ける）
+   */
+  static isLcdVariableEmpty(
+    vars: LcdVariableMap,
+    varExpr: string | undefined,
+  ): boolean {
+    if (!varExpr || !varExpr.trim()) return false;
+    const key = varExpr.trim().replace(/^\{|\}$/g, "");
+    if (!Object.prototype.hasOwnProperty.call(vars, key)) return false;
+    return vars[key as LcdVariableKey].trim().length === 0;
+  }
+
+  /**
+   * 画像レイヤースロットを削除し、全スライドの画像要素・例外ステップから孤立参照を解除する
    */
   static removeLayerSlot(preset: RoutePreset, slotKey: string): void {
     delete preset.layerSlots[slotKey];
     for (const group of Object.values(preset.lcdGroups)) {
       for (const slide of group.slides) {
-        slide.visibleLayers = slide.visibleLayers.filter((k) => k !== slotKey);
-        if (slide.layerOverrides && slotKey in slide.layerOverrides) {
-          delete slide.layerOverrides[slotKey];
+        for (const el of slide.elements) {
+          if (
+            el.type === "image" &&
+            el.sourceMode === "slot" &&
+            el.layerSlotKey === slotKey
+          ) {
+            el.layerSlotKey = "";
+          }
         }
       }
     }
-    for (const step of preset.actions) {
-      if (step.setLayers && slotKey in step.setLayers) {
-        delete step.setLayers[slotKey];
+    for (const dir of Object.values(preset.directions)) {
+      for (const step of dir.preStartSteps ?? []) {
+        if (step.setLayers && slotKey in step.setLayers) {
+          delete step.setLayers[slotKey];
+        }
+      }
+      for (const stop of dir.stops) {
+        for (const ex of stop.override?.afterSteps ?? []) {
+          if (ex.setLayers && slotKey in ex.setLayers) {
+            delete ex.setLayers[slotKey];
+          }
+        }
       }
     }
   }
 
   /**
-   * 音声レイヤースロットを削除し、進行フェーズ・ステップ・割り込みからも除外する
-   * @param preset 対象のプリセット
-   * @param slotKey 削除する音声スロットのキー
-   */
-  static removeAudioSlot(preset: RoutePreset, slotKey: string): void {
-    delete preset.audioSlots[slotKey];
-    for (const phase of preset.progressionPhases) {
-      phase.playAudioSlots = phase.playAudioSlots.filter((k) => k !== slotKey);
-    }
-    for (const step of preset.actions) {
-      if (step.playAudioSlots) {
-        step.playAudioSlots = step.playAudioSlots.filter((k) => k !== slotKey);
-      }
-    }
-    for (const intr of preset.interrupts) {
-      intr.playAudioSlots = intr.playAudioSlots.filter((k) => k !== slotKey);
-    }
-  }
-
-  /**
-   * 音声グループを削除し、各音声スロット・ステップ・割り込み内の "group:<番号>" 参照を解除する
-   * @param preset 対象のプリセット
-   * @param groupNo 削除する音声グループ番号
+   * 音声グループを削除し、プリセット内の全 `"group:<番号>"` 参照を解除する
    */
   static removeAudioGroup(preset: RoutePreset, groupNo: string): void {
     if (!preset.audioGroups) return;
     delete preset.audioGroups[groupNo];
 
     const targetRef = `group:${groupNo}`;
+    const clearIfMatch = (val?: string): string | undefined =>
+      val === targetRef ? undefined : val;
+
+    if (preset.commonAudio.arriveOpenAudioId === targetRef) {
+      preset.commonAudio.arriveOpenAudioId = "";
+    }
+    if (preset.commonAudio.departCloseAudioId === targetRef) {
+      preset.commonAudio.departCloseAudioId = "";
+    }
+    if (preset.commonAudio.chimeAudioId === targetRef) {
+      preset.commonAudio.chimeAudioId = "";
+    }
+    for (const dirOv of Object.values(preset.commonAudio.byDirection ?? {})) {
+      if (!dirOv) continue;
+      if (dirOv.arriveOpenAudioId === targetRef) {
+        delete dirOv.arriveOpenAudioId;
+      }
+      if (dirOv.departCloseAudioId === targetRef) {
+        delete dirOv.departCloseAudioId;
+      }
+      if (dirOv.chimeAudioId === targetRef) {
+        delete dirOv.chimeAudioId;
+      }
+    }
+
+    for (const dir of Object.values(preset.directions)) {
+      for (const step of dir.preStartSteps ?? []) {
+        step.playAudioId = clearIfMatch(step.playAudioId);
+      }
+      for (const stop of dir.stops) {
+        if (stop.announceAudioId === targetRef) stop.announceAudioId = "";
+        if (stop.override?.phases) {
+          for (const ph of Object.values(stop.override.phases)) {
+            if (ph && ph.audioTargetId === targetRef) {
+              ph.audioTargetId = "";
+            }
+          }
+        }
+        for (const ex of stop.override?.afterSteps ?? []) {
+          ex.playAudioId = clearIfMatch(ex.playAudioId);
+        }
+      }
+    }
+
     for (const slot of Object.values(preset.audioSlots ?? {})) {
       if (slot.defaultItemId === targetRef) slot.defaultItemId = "";
       for (const [no, val] of Object.entries(slot.items)) {
         if (val === targetRef) slot.items[no] = "";
       }
     }
-    for (const step of preset.actions) {
-      if (step.playAudioId === targetRef) step.playAudioId = undefined;
-    }
     for (const intr of preset.interrupts ?? []) {
-      if (intr.playAudioId === targetRef) intr.playAudioId = undefined;
+      intr.playAudioId = clearIfMatch(intr.playAudioId);
     }
   }
 
   /**
-   * LCDグループを削除し、進行フェーズ・停留所上書き・ステップ・割り込み内の参照を解除する
-   * @param preset 対象のプリセット
-   * @param groupNo 削除するLCDグループ番号
+   * LCDグループを削除し、共通設定・停留所上書き・例外ステップ・割り込みの参照を解除する
    */
   static removeLcdGroup(preset: RoutePreset, groupNo: string): void {
     delete preset.lcdGroups[groupNo];
 
     const targetNum = Number(groupNo);
-    for (const phase of preset.progressionPhases) {
-      if (phase.lcdGroupNo === targetNum) phase.lcdGroupNo = undefined;
+    if (preset.commonAudio.defaultAnnounceLcdGroupNo === targetNum) {
+      preset.commonAudio.defaultAnnounceLcdGroupNo = undefined;
     }
-    if (preset.stopLcdOverrides) {
-      for (const phaseMap of Object.values(preset.stopLcdOverrides)) {
-        for (const [phaseId, overrideNo] of Object.entries(phaseMap)) {
-          if (overrideNo === targetNum) delete phaseMap[phaseId];
+    if (preset.commonAudio.defaultArriveLcdGroupNo === targetNum) {
+      preset.commonAudio.defaultArriveLcdGroupNo = undefined;
+    }
+    if (preset.commonAudio.defaultDepartLcdGroupNo === targetNum) {
+      preset.commonAudio.defaultDepartLcdGroupNo = undefined;
+    }
+    for (const dirOv of Object.values(preset.commonAudio.byDirection ?? {})) {
+      if (!dirOv) continue;
+      if (dirOv.defaultAnnounceLcdGroupNo === targetNum) {
+        delete dirOv.defaultAnnounceLcdGroupNo;
+      }
+      if (dirOv.defaultArriveLcdGroupNo === targetNum) {
+        delete dirOv.defaultArriveLcdGroupNo;
+      }
+      if (dirOv.defaultDepartLcdGroupNo === targetNum) {
+        delete dirOv.defaultDepartLcdGroupNo;
+      }
+    }
+
+    for (const dir of Object.values(preset.directions)) {
+      for (const step of dir.preStartSteps ?? []) {
+        if (step.setLcdGroupNo === targetNum) step.setLcdGroupNo = undefined;
+      }
+      for (const stop of dir.stops) {
+        if (stop.override?.phases) {
+          for (const ph of Object.values(stop.override.phases)) {
+            if (ph && ph.lcdGroupNo === targetNum) {
+              ph.lcdGroupNo = undefined;
+            }
+          }
+        }
+        for (const ex of stop.override?.afterSteps ?? []) {
+          if (ex.setLcdGroupNo === targetNum) ex.setLcdGroupNo = undefined;
         }
       }
     }
-    for (const step of preset.actions) {
-      if (step.setLcdGroupNo === targetNum) step.setLcdGroupNo = undefined;
-    }
+
     for (const intr of preset.interrupts ?? []) {
       if (intr.lcdGroupNo === targetNum) intr.lcdGroupNo = undefined;
     }
   }
 
   /**
-   * 文字列配列（visibleLayers や playAudioSlots）に対するチェックボックスON/OFFを切り替える共通ヘルパー
-   * @param list 対象のキー配列
-   * @param key 追加・削除するキー
-   * @param checked チェック状態
-   * @returns 更新後の新しい配列
+   * 文字列配列に対するチェックボックスON/OFFを切り替える共通ヘルパー
    */
   static toggleKeyInList(
     list: string[] | undefined,
@@ -1166,104 +2726,18 @@ export class PresetService {
   }
 
   /**
-   * スライドの可視レイヤーのON/OFFを切り替える
-   * @param slide 対象のLCDスライド
-   * @param slotKey レイヤースロットのキー
-   * @param checked 表示する場合はtrue
-   */
-  static toggleSlideLayer(
-    slide: LcdSlide,
-    slotKey: string,
-    checked: boolean,
-  ): void {
-    slide.visibleLayers = PresetService.toggleKeyInList(
-      slide.visibleLayers,
-      slotKey,
-      checked,
-    );
-  }
-
-  /**
-   * アクションステップ配列の stepNo を 1 からの連番に振り直す
-   * @param actions アクションステップ配列
-   */
-  static renumberSteps(actions: ActionStep[]): void {
-    actions.forEach((step, idx) => {
-      step.stepNo = idx + 1;
-    });
-  }
-
-  /**
-   * 新規の例外差し込みアクションステップを末尾に追加する
-   * @param preset 対象のプリセット
-   */
-  static addExceptionStep(preset: RoutePreset): void {
-    preset.actions.push({
-      stepNo: preset.actions.length + 1,
-      label: "特別案内・業務放送",
-      insertAfterStopIdx: -1,
-      setStopIndex: undefined,
-      setLcdGroupNo: undefined,
-      setLayers: {},
-      playAudioSlots: [],
-      playAudioId: undefined,
-    });
-  }
-
-  /**
-   * 指定インデックスのアクションステップを複製して直後に挿入する
-   * （Svelte 5 `$state` Proxy が渡されても `DataCloneError` を起こさない）
-   * @param preset 対象のプリセット
-   * @param idx 複製元ステップのインデックス
-   */
-  static duplicateActionStep(preset: RoutePreset, idx: number): void {
-    const source = preset.actions[idx];
-    if (!source) return;
-    const clone: ActionStep = clonePlainObject(source);
-    preset.actions.splice(idx + 1, 0, clone);
-    PresetService.renumberSteps(preset.actions);
-  }
-
-  /**
-   * 指定インデックスのアクションステップを上下に移動する
-   * @param preset 対象のプリセット
-   * @param idx 移動元インデックス
-   * @param direction 移動方向 (-1: 上へ, 1: 下へ)
-   */
-  static moveActionStep(
-    preset: RoutePreset,
-    idx: number,
-    direction: -1 | 1,
-  ): void {
-    const targetIdx = idx + direction;
-    if (targetIdx < 0 || targetIdx >= preset.actions.length) return;
-    const temp = preset.actions[idx];
-    preset.actions[idx] = preset.actions[targetIdx];
-    preset.actions[targetIdx] = temp;
-    PresetService.renumberSteps(preset.actions);
-  }
-
-  /**
-   * 指定インデックスのアクションステップを削除する
-   * @param preset 対象のプリセット
-   * @param idx 削除するインデックス
-   */
-  static removeActionStep(preset: RoutePreset, idx: number): void {
-    preset.actions.splice(idx, 1);
-    PresetService.renumberSteps(preset.actions);
-  }
-
-  /**
    * プリセット内で現在参照されている全画像ハッシュIDの集合を返す
-   * @param preset 対象のプリセット
-   * @returns 使用中画像IDのSet
    */
   static collectUsedImageIds(preset: RoutePreset): Set<string> {
     const used = new Set<string>();
 
     for (const grp of Object.values(preset.lcdGroups)) {
       for (const slide of grp.slides) {
-        if (slide.baseImageId) used.add(slide.baseImageId);
+        for (const el of slide.elements) {
+          if (el.type === "image" && el.sourceMode === "static" && el.imageId) {
+            used.add(el.imageId);
+          }
+        }
       }
     }
 
@@ -1272,6 +2746,11 @@ export class PresetService {
       for (const imgId of Object.values(slot.items)) {
         if (imgId) used.add(imgId);
       }
+      for (const dirItems of Object.values(slot.directionItems ?? {})) {
+        for (const imgId of Object.values(dirItems ?? {})) {
+          if (imgId) used.add(imgId);
+        }
+      }
     }
 
     return used;
@@ -1279,8 +2758,6 @@ export class PresetService {
 
   /**
    * プリセット内で現在参照されている全音声ハッシュIDの集合を返す
-   * @param preset 対象のプリセット
-   * @returns 使用中音声IDのSet
    */
   static collectUsedAudioIds(preset: RoutePreset): Set<string> {
     const used = new Set<string>();
@@ -1288,17 +2765,44 @@ export class PresetService {
       if (!targetId || targetId === "__NONE__") return;
       if (targetId.startsWith("group:")) {
         const grp = preset.audioGroups?.[targetId.slice(6)];
-        for (const id of grp?.audioIds ?? []) {
-          if (id) used.add(id);
+        for (const item of PresetService.getAudioGroupItems(grp)) {
+          if (item.audioId) used.add(item.audioId);
         }
       } else {
         used.add(targetId);
       }
     };
 
+    addTarget(preset.commonAudio.arriveOpenAudioId);
+    addTarget(preset.commonAudio.departCloseAudioId);
+    addTarget(preset.commonAudio.chimeAudioId);
+    for (const dirOv of Object.values(preset.commonAudio.byDirection ?? {})) {
+      if (!dirOv) continue;
+      addTarget(dirOv.arriveOpenAudioId);
+      addTarget(dirOv.departCloseAudioId);
+      addTarget(dirOv.chimeAudioId);
+    }
+
     for (const grp of Object.values(preset.audioGroups ?? {})) {
-      for (const id of grp.audioIds) {
-        if (id) used.add(id);
+      for (const item of PresetService.getAudioGroupItems(grp)) {
+        if (item.audioId) used.add(item.audioId);
+      }
+    }
+
+    for (const dir of Object.values(preset.directions)) {
+      for (const step of dir.preStartSteps ?? []) {
+        addTarget(step.playAudioId);
+      }
+      for (const stop of dir.stops) {
+        addTarget(stop.announceAudioId);
+        if (stop.override?.phases) {
+          for (const ph of Object.values(stop.override.phases)) {
+            addTarget(ph?.audioTargetId);
+          }
+        }
+        for (const ex of stop.override?.afterSteps ?? []) {
+          addTarget(ex.playAudioId);
+        }
       }
     }
 
@@ -1309,10 +2813,6 @@ export class PresetService {
       }
     }
 
-    for (const step of preset.actions) {
-      addTarget(step.playAudioId);
-    }
-
     for (const intr of preset.interrupts ?? []) {
       addTarget(intr.playAudioId);
     }
@@ -1321,16 +2821,61 @@ export class PresetService {
   }
 
   /**
-   * 現在のマスター停留所数に対して範囲外となった停留所連動データ・幽霊例外ステップ件数を集計する
-   * （CSV 未読込時 `masterStopCount <= 0` は手組み作成中を保護するため 0 件扱いとする）
-   * @param preset 対象のプリセット
-   * @param masterStopCount 現在のマスター停留所数
-   * @returns 範囲外データの種別ごと・合計件数
+   * 指定した音声ハッシュIDがプリセット内で何箇所から参照されているかを数える
+   */
+  static countAudioReferences(preset: RoutePreset, audioId: string): number {
+    let count = 0;
+    const check = (val?: string): void => {
+      if (val === audioId) count += 1;
+    };
+
+    check(preset.commonAudio.arriveOpenAudioId);
+    check(preset.commonAudio.departCloseAudioId);
+    check(preset.commonAudio.chimeAudioId);
+    for (const dirOv of Object.values(preset.commonAudio.byDirection ?? {})) {
+      if (!dirOv) continue;
+      check(dirOv.arriveOpenAudioId);
+      check(dirOv.departCloseAudioId);
+      check(dirOv.chimeAudioId);
+    }
+
+    for (const grp of Object.values(preset.audioGroups ?? {})) {
+      for (const item of PresetService.getAudioGroupItems(grp)) {
+        if (item.audioId === audioId) count += 1;
+      }
+    }
+    for (const dir of Object.values(preset.directions)) {
+      for (const step of dir.preStartSteps ?? []) check(step.playAudioId);
+      for (const stop of dir.stops) {
+        check(stop.announceAudioId);
+        for (const ph of Object.values(stop.override?.phases ?? {})) {
+          check(ph?.audioTargetId);
+        }
+        for (const ex of stop.override?.afterSteps ?? []) {
+          check(ex.playAudioId);
+        }
+      }
+    }
+    for (const slot of Object.values(preset.audioSlots ?? {})) {
+      check(slot.defaultItemId);
+      for (const val of Object.values(slot.items)) {
+        check(val);
+      }
+    }
+    for (const intr of preset.interrupts ?? []) {
+      check(intr.playAudioId);
+    }
+    return count;
+  }
+
+  /**
+   * 現在のマスター停留所数に対して範囲外となったレイヤー連動データ件数を集計する
    */
   static countOutOfRangeStopData(
     preset: RoutePreset,
-    masterStopCount: number,
+    direction: DirectionId = "outbound",
   ): OutOfRangeStopDataSummary {
+    const masterStopCount = preset.directions[direction]?.stops.length ?? 0;
     if (masterStopCount <= 0) {
       return {
         layerItemCount: 0,
@@ -1344,101 +2889,194 @@ export class PresetService {
     let layerItemCount = 0;
     for (const slot of Object.values(preset.layerSlots ?? {})) {
       if (slot.linkedToCsvStop === false) continue;
-      for (const key of Object.keys(slot.items)) {
+      const itemsMap =
+        slot.directionItems?.[direction] ??
+        (direction === "outbound" ? slot.items : {});
+      for (const key of Object.keys(itemsMap)) {
         if (/^\d+$/.test(key) && Number(key) >= masterStopCount) {
           layerItemCount += 1;
         }
       }
     }
 
-    let audioItemCount = 0;
-    for (const slot of Object.values(preset.audioSlots ?? {})) {
-      if (slot.linkedToCsvStop === false) continue;
-      for (const key of Object.keys(slot.items)) {
-        if (/^\d+$/.test(key) && Number(key) >= masterStopCount) {
-          audioItemCount += 1;
-        }
-      }
-    }
-
-    let lcdOverrideCount = 0;
-    for (const key of Object.keys(preset.stopLcdOverrides ?? {})) {
-      if (/^\d+$/.test(key) && Number(key) >= masterStopCount) {
-        lcdOverrideCount += 1;
-      }
-    }
-
-    let ghostActionCount = 0;
-    for (const step of preset.actions ?? []) {
-      if (
-        typeof step.insertAfterStopIdx === "number" &&
-        step.insertAfterStopIdx >= masterStopCount
-      ) {
-        ghostActionCount += 1;
-      }
-    }
-
     return {
       layerItemCount,
-      audioItemCount,
-      lcdOverrideCount,
-      ghostActionCount,
-      totalCount:
-        layerItemCount + audioItemCount + lcdOverrideCount + ghostActionCount,
+      audioItemCount: 0,
+      lcdOverrideCount: 0,
+      ghostActionCount: 0,
+      totalCount: layerItemCount,
     };
   }
 
   /**
-   * 現在のマスター停留所数に対して範囲外となった停留所連動データ・幽霊例外ステップを一括削除する
-   * @param preset 対象のプリセット
-   * @param masterStopCount 現在のマスター停留所数
-   * @returns 削除された件数サマリー
+   * 現在のマスター停留所数に対して範囲外となったレイヤー連動データを一括削除する
    */
   static cleanupOutOfRangeStopData(
     preset: RoutePreset,
-    masterStopCount: number,
+    direction: DirectionId = "outbound",
   ): OutOfRangeStopDataSummary {
-    const summary = PresetService.countOutOfRangeStopData(
-      preset,
-      masterStopCount,
-    );
-    if (summary.totalCount === 0) return summary;
+    const summary = PresetService.countOutOfRangeStopData(preset, direction);
+    const masterStopCount = preset.directions[direction]?.stops.length ?? 0;
+    if (summary.totalCount === 0 || masterStopCount <= 0) return summary;
 
     for (const slot of Object.values(preset.layerSlots ?? {})) {
       if (slot.linkedToCsvStop === false) continue;
-      for (const key of Object.keys(slot.items)) {
+      const itemsMap =
+        slot.directionItems?.[direction] ??
+        (direction === "outbound" ? slot.items : undefined);
+      if (!itemsMap) continue;
+      for (const key of Object.keys(itemsMap)) {
         if (/^\d+$/.test(key) && Number(key) >= masterStopCount) {
-          delete slot.items[key];
+          delete itemsMap[key];
         }
       }
-    }
-
-    for (const slot of Object.values(preset.audioSlots ?? {})) {
-      if (slot.linkedToCsvStop === false) continue;
-      for (const key of Object.keys(slot.items)) {
-        if (/^\d+$/.test(key) && Number(key) >= masterStopCount) {
-          delete slot.items[key];
-        }
-      }
-    }
-
-    if (preset.stopLcdOverrides) {
-      for (const key of Object.keys(preset.stopLcdOverrides)) {
-        if (/^\d+$/.test(key) && Number(key) >= masterStopCount) {
-          delete preset.stopLcdOverrides[key];
-        }
-      }
-    }
-
-    if (summary.ghostActionCount > 0) {
-      preset.actions = preset.actions.filter(
-        (step) =>
-          typeof step.insertAfterStopIdx !== "number" ||
-          step.insertAfterStopIdx < masterStopCount,
-      );
-      PresetService.renumberSteps(preset.actions);
     }
 
     return summary;
+  }
+
+  /**
+   * 停留所連動マップ（数値文字列キー）の 2 つのインデックスを入れ替える内部ヘルパー
+   */
+  private static swapIndexKeysInRecord(
+    map: Record<string, string>,
+    idxA: number,
+    idxB: number,
+  ): void {
+    const keyA = String(idxA);
+    const keyB = String(idxB);
+    const hasA = Object.hasOwn(map, keyA);
+    const hasB = Object.hasOwn(map, keyB);
+    const valA = map[keyA];
+    const valB = map[keyB];
+
+    if (hasB) {
+      map[keyA] = valB;
+    } else {
+      delete map[keyA];
+    }
+    if (hasA) {
+      map[keyB] = valA;
+    } else {
+      delete map[keyB];
+    }
+  }
+
+  /**
+   * 停留所連動マップ（数値文字列キー）から指定インデックスを削除し、後続キーを 1 つ詰める内部ヘルパー
+   */
+  private static removeIndexKeyInRecord(
+    map: Record<string, string>,
+    removedIdx: number,
+  ): void {
+    const rebuilt: Record<string, string> = {};
+    for (const [key, val] of Object.entries(map)) {
+      if (!/^\d+$/.test(key)) {
+        rebuilt[key] = val;
+        continue;
+      }
+      const num = Number(key);
+      if (num < removedIdx) {
+        rebuilt[key] = val;
+      } else if (num > removedIdx) {
+        rebuilt[String(num - 1)] = val;
+      }
+    }
+    for (const key of Object.keys(map)) {
+      delete map[key];
+    }
+    Object.assign(map, rebuilt);
+  }
+
+  /**
+   * 指定方向のマスター停留所 2 件の順序を入れ替え、同一方向の運行便 `masterIndex` と
+   * 停留所連動レイヤースロットのインデックス参照を同時に追従更新する
+   */
+  static swapMasterStopOrder(
+    preset: RoutePreset,
+    direction: DirectionId,
+    idxA: number,
+    idxB: number,
+  ): boolean {
+    const stops = preset.directions[direction]?.stops;
+    if (
+      !stops ||
+      idxA === idxB ||
+      idxA < 0 ||
+      idxB < 0 ||
+      idxA >= stops.length ||
+      idxB >= stops.length
+    ) {
+      return false;
+    }
+
+    const temp = stops[idxA];
+    stops[idxA] = stops[idxB];
+    stops[idxB] = temp;
+
+    for (const trip of preset.trips) {
+      if (trip.direction !== direction) continue;
+      for (const stop of trip.stops) {
+        if (stop.masterIndex === idxA) {
+          stop.masterIndex = idxB;
+        } else if (stop.masterIndex === idxB) {
+          stop.masterIndex = idxA;
+        }
+      }
+    }
+
+    for (const slot of Object.values(preset.layerSlots ?? {})) {
+      if (slot.linkedToCsvStop === false) continue;
+      const dirMap = slot.directionItems?.[direction];
+      if (dirMap) {
+        PresetService.swapIndexKeysInRecord(dirMap, idxA, idxB);
+      }
+      if (direction === "outbound" && slot.items) {
+        PresetService.swapIndexKeysInRecord(slot.items, idxA, idxB);
+      }
+    }
+
+    return true;
+  }
+
+  /**
+   * 指定方向のマスター停留所を削除し、同一方向の運行便 `masterIndex` と
+   * 停留所連動レイヤースロットのインデックス参照を同時に追従更新する
+   */
+  static removeMasterStopAt(
+    preset: RoutePreset,
+    direction: DirectionId,
+    removedIdx: number,
+  ): boolean {
+    const stops = preset.directions[direction]?.stops;
+    if (!stops || removedIdx < 0 || removedIdx >= stops.length) {
+      return false;
+    }
+
+    stops.splice(removedIdx, 1);
+
+    for (const trip of preset.trips) {
+      if (trip.direction !== direction) continue;
+      trip.stops = trip.stops
+        .filter((stop) => stop.masterIndex !== removedIdx)
+        .map((stop) =>
+          typeof stop.masterIndex === "number" && stop.masterIndex > removedIdx
+            ? { ...stop, masterIndex: stop.masterIndex - 1 }
+            : stop,
+        );
+    }
+
+    for (const slot of Object.values(preset.layerSlots ?? {})) {
+      if (slot.linkedToCsvStop === false) continue;
+      const dirMap = slot.directionItems?.[direction];
+      if (dirMap) {
+        PresetService.removeIndexKeyInRecord(dirMap, removedIdx);
+      }
+      if (direction === "outbound" && slot.items) {
+        PresetService.removeIndexKeyInRecord(slot.items, removedIdx);
+      }
+    }
+
+    return true;
   }
 }

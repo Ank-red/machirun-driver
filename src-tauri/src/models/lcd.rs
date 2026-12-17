@@ -1,18 +1,13 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
-/// RTMP 配信・マイク割り込み放送・VR 手首パネルで共有する LCD および音声の同期状態
-///
-/// フロントエンドからは snake_case のキーで送られるため、命名変換は行わない。
+/// フロントエンドから Rust 側（RTMP 配信・マイク割り込み共通 PCM 供給）へ送る放送音声トリガー
 #[derive(Clone, Serialize, Deserialize, Default)]
-pub(crate) struct LcdServerState {
-    pub(crate) preset: Option<serde_json::Value>,
-    pub(crate) group_no: String,
-    pub(crate) slide_idx: usize,
-    pub(crate) layer_indices: HashMap<String, serde_json::Value>,
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AudioDispatchPayload {
+    /// 連続再生する Opus 音声ファイル名配列
     #[serde(default)]
     pub(crate) playing_audio_files: Vec<String>,
-    pub(crate) audio_nonce: u64,
+    /// 重複トリガー抑止用の単調増加カウンタ
     #[serde(default)]
-    pub(crate) asset_revision: u64,
+    pub(crate) audio_nonce: u64,
 }

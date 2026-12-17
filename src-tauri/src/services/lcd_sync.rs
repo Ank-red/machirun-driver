@@ -1,7 +1,7 @@
-//! フロントエンドから届く LCD 状態・画像・音声の保持と、放送音声の配信先への供給。
+//! フロントエンドから届く 1280×720 RGBA フレームおよび放送音声の保持・供給。
 
 use super::{mic_inject, stream};
-use crate::models::lcd::LcdServerState;
+use crate::models::lcd::AudioDispatchPayload;
 use lazy_static::lazy_static;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -80,10 +80,6 @@ static LAST_DISPATCHED_AUDIO_NONCE: AtomicU64 = AtomicU64::new(0);
 static AUDIO_DISPATCH_GEN: AtomicU64 = AtomicU64::new(0);
 
 lazy_static! {
-    pub(crate) static ref LCD_STATE: Arc<Mutex<LcdServerState>> =
-        Arc::new(Mutex::new(LcdServerState::default()));
-    pub(crate) static ref IMAGE_BLOBS_CACHE: Arc<Mutex<HashMap<String, Vec<u8>>>> =
-        Arc::new(Mutex::new(HashMap::new()));
     pub(crate) static ref AUDIO_BLOBS_CACHE: Arc<Mutex<HashMap<String, Vec<u8>>>> =
         Arc::new(Mutex::new(HashMap::new()));
 }
@@ -98,15 +94,39 @@ pub(crate) fn reset_audio_nonce() {
     LAST_DISPATCHED_AUDIO_NONCE.store(0, Ordering::SeqCst);
 }
 
+/// フロントエンド Canvas で描画済みの 1280×720 RGBA 生フレームを受け取り、
+/// バイト長を検証したうえで配信フレームバッファをアトミックに差し替える
+pub(crate) fn push_lcd_frame(rgba_bytes: &[u8]) -> Result<(), String> {
+    stream::update_current_frame(rgba_bytes)
+}
+
+/// 連続再生する複数音声ファイルの間に挿入する無音時間（ミリ秒）
+pub(crate) const INTER_AUDIO_GAP_MS: usize = 500;
+
+/// 48kHz ステレオ i16 PCM における曲間無音サンプル数（0.5秒 = 24,000フレーム × 2ch = 48,000サンプル）
+pub(crate) const INTER_AUDIO_GAP_SAMPLES: usize =
+    (stream::AUDIO_SAMPLE_RATE * INTER_AUDIO_GAP_MS / 1000) * stream::AUDIO_CHANNELS;
+
+/// デコード済み PCM チャンクを結合バッファへ追加する（2本目以降の非空チャンクの前に 0.5 秒の無音を挿入）
+pub(crate) fn append_pcm_with_gap(combined: &mut Vec<i16>, pcm: &[i16]) {
+    if pcm.is_empty() {
+        return;
+    }
+    if !combined.is_empty() {
+        combined.resize(combined.len() + INTER_AUDIO_GAP_SAMPLES, 0);
+    }
+    combined.extend_from_slice(pcm);
+}
+
 /// ステップ進行・割り込み音声のトリガーを検知し、有効な出力先（RTMP配信・マイク割り込み）へ
 /// 1回のデコードで共通供給する
-fn dispatch_audio_if_needed(state: &LcdServerState) {
-    if state.audio_nonce == 0 || state.playing_audio_files.is_empty() {
+pub(crate) fn dispatch_broadcast_audio(payload: AudioDispatchPayload) {
+    if payload.audio_nonce == 0 || payload.playing_audio_files.is_empty() {
         return;
     }
 
-    let prev = LAST_DISPATCHED_AUDIO_NONCE.swap(state.audio_nonce, Ordering::SeqCst);
-    if prev == state.audio_nonce {
+    let prev = LAST_DISPATCHED_AUDIO_NONCE.swap(payload.audio_nonce, Ordering::SeqCst);
+    if prev == payload.audio_nonce {
         return;
     }
 
@@ -114,7 +134,7 @@ fn dispatch_audio_if_needed(state: &LcdServerState) {
         return;
     }
 
-    let playing_files = state.playing_audio_files.clone();
+    let playing_files = payload.playing_audio_files;
     let dispatch_gen = AUDIO_DISPATCH_GEN.fetch_add(1, Ordering::SeqCst) + 1;
 
     thread::spawn(move || {
@@ -124,7 +144,7 @@ fn dispatch_audio_if_needed(state: &LcdServerState) {
                 return;
             }
             if let Some(pcm) = stream::decode_opus_to_pcm(&fname) {
-                combined.extend_from_slice(&pcm);
+                append_pcm_with_gap(&mut combined, &pcm);
             }
         }
         if AUDIO_DISPATCH_GEN.load(Ordering::SeqCst) != dispatch_gen {
@@ -135,35 +155,6 @@ fn dispatch_audio_if_needed(state: &LcdServerState) {
             mic_inject::replace_pcm_queue(&combined);
         }
     });
-}
-
-/// フロントエンドの LCD 状態を保持し、配信映像と放送音声へ反映する
-pub(crate) fn sync_state(mut state: LcdServerState) {
-    state.asset_revision = ASSET_REVISION.load(Ordering::SeqCst);
-    stream::on_state_synced(&state);
-    dispatch_audio_if_needed(&state);
-    if let Ok(mut locked) = LCD_STATE.lock() {
-        *locked = state;
-    }
-}
-
-/// 画像バイナリキャッシュを差分更新する（維持キー外を削除し、新規・変更分のみ差し替える）
-pub(crate) fn sync_image_blobs(keep_names: HashSet<String>, upserts: Vec<(String, Vec<u8>)>) {
-    let mut changed = !upserts.is_empty();
-    if let Ok(mut locked) = IMAGE_BLOBS_CACHE.lock() {
-        let before = locked.len();
-        locked.retain(|k, _| keep_names.contains(k));
-        if locked.len() != before {
-            changed = true;
-        }
-        for (k, v) in upserts {
-            locked.insert(k, v);
-        }
-    }
-    if changed {
-        ASSET_REVISION.fetch_add(1, Ordering::SeqCst);
-        stream::on_assets_updated();
-    }
 }
 
 /// 音声バイナリキャッシュを差分更新する（維持キー外を削除し、新規・変更分のみ差し替える）
@@ -205,17 +196,17 @@ mod tests {
     fn parse_blob_sync_payload_decodes_keeps_and_upserts() {
         let mut raw = Vec::new();
         raw.extend_from_slice(&2u32.to_le_bytes());
-        push_str(&mut raw, "a.avif");
-        push_str(&mut raw, "b.avif");
+        push_str(&mut raw, "a.opus");
+        push_str(&mut raw, "b.opus");
         raw.extend_from_slice(&1u32.to_le_bytes());
-        push_str(&mut raw, "b.avif");
+        push_str(&mut raw, "b.opus");
         raw.extend_from_slice(&3u32.to_le_bytes());
         raw.extend_from_slice(&[9, 8, 7]);
 
         let (keeps, upserts) = parse_blob_sync_payload(&raw).expect("valid payload");
-        assert!(keeps.contains("a.avif"));
-        assert!(keeps.contains("b.avif"));
-        assert_eq!(upserts, vec![("b.avif".to_string(), vec![9, 8, 7])]);
+        assert!(keeps.contains("a.opus"));
+        assert!(keeps.contains("b.opus"));
+        assert_eq!(upserts, vec![("b.opus".to_string(), vec![9, 8, 7])]);
     }
 
     #[test]
@@ -226,6 +217,34 @@ mod tests {
         bad.extend_from_slice(&100u32.to_le_bytes());
         bad.extend_from_slice(b"short");
         assert!(parse_blob_sync_payload(&bad).is_err());
+    }
+
+    #[test]
+    fn append_pcm_with_gap_inserts_half_second_silence_between_tracks() {
+        let mut combined = Vec::new();
+        // 空チャンクは無視される
+        append_pcm_with_gap(&mut combined, &[]);
+        assert!(combined.is_empty());
+
+        // 1本目には無音が付かない
+        append_pcm_with_gap(&mut combined, &[100, -100]);
+        assert_eq!(combined, vec![100, -100]);
+
+        // 途中の空チャンクでは余分な無音が入らない
+        append_pcm_with_gap(&mut combined, &[]);
+        assert_eq!(combined.len(), 2);
+
+        // 2本目の前に正確に 0.5 秒（48,000 サンプル）の無音が挿入される
+        append_pcm_with_gap(&mut combined, &[200, -200]);
+        assert_eq!(INTER_AUDIO_GAP_SAMPLES, 48_000);
+        assert_eq!(combined.len(), 2 + INTER_AUDIO_GAP_SAMPLES + 2);
+        assert_eq!(&combined[0..2], &[100, -100]);
+        assert!(
+            combined[2..2 + INTER_AUDIO_GAP_SAMPLES]
+                .iter()
+                .all(|&s| s == 0)
+        );
+        assert_eq!(&combined[2 + INTER_AUDIO_GAP_SAMPLES..], &[200, -200]);
     }
 
     #[test]

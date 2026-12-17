@@ -179,6 +179,8 @@ function validateParsedPresetRoot(raw: unknown): Partial<RoutePreset> {
 
   const objectFields = [
     "meta",
+    "commonAudio",
+    "directions",
     "images",
     "layerSlots",
     "audios",
@@ -196,7 +198,13 @@ function validateParsedPresetRoot(raw: unknown): Partial<RoutePreset> {
     }
   }
 
-  const arrayFields = ["progressionPhases", "actions", "interrupts"] as const;
+  const arrayFields = [
+    "servicePatterns",
+    "trips",
+    "progressionPhases",
+    "actions",
+    "interrupts",
+  ] as const;
   for (const field of arrayFields) {
     const val = raw[field];
     if (val !== undefined && !Array.isArray(val)) {
@@ -759,8 +767,10 @@ export class ArchiveService {
         strToU8(JSON.stringify(data.preset, null, 2)),
         { level: 9 },
       ],
-      "timetable.csv": [strToU8(data.timetableCsv), { level: 9 }],
     };
+    if (data.timetableCsv && data.timetableCsv.trim().length > 0) {
+      files["timetable.csv"] = [strToU8(data.timetableCsv), { level: 9 }];
+    }
 
     for (const [fileName, bin] of Object.entries(data.imageBlobs)) {
       files[`image/${fileName}`] = [bin, { level: 0 }];
@@ -865,7 +875,10 @@ export class ArchiveService {
       );
     }
     const validatedRaw = validateParsedPresetRoot(parsedRaw);
-    const preset: RoutePreset = PresetService.ensureMigrated(validatedRaw);
+    const preset: RoutePreset = PresetService.ensureMigrated(
+      validatedRaw,
+      timetableCsv,
+    );
     if (!preset.audioGroups) preset.audioGroups = {};
 
     const imageBlobs: Record<string, Uint8Array> = {};

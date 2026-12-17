@@ -2,8 +2,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ArchiveService } from "../core/archive";
 import { AudioPlayerService } from "../core/audioPlayer";
+import {
+  computeLcdRenderStateKey,
+  LcdImageCache,
+  OffscreenLcdRasterizer,
+} from "../core/lcdRenderer";
 import { IS_TAURI, LcdSyncService } from "../core/lcdSync";
-import { MicInjectService } from "../core/micInject";
+import { MIC_INJECT_NO_MIC_ID, MicInjectService } from "../core/micInject";
 import { PresetService } from "../core/preset";
 import { StreamService } from "../core/stream";
 import { TimetableService } from "../core/timetable";
@@ -11,13 +16,18 @@ import type {
   ActionStep,
   AvailableUpdateInfo,
   BusTrip,
+  DirectionId,
+  DriverControlState,
   DriverVrPanelState,
   LayerOperationValue,
+  LcdVariableMap,
   LoadedPresetItem,
+  MasterStop,
   MicInjectDeviceOption,
   MicInjectSettings,
   MicInjectStatus,
   RoutePreset,
+  ServicePattern,
   StopSchedule,
   StreamSettings,
   StreamStatus,
@@ -49,11 +59,17 @@ function isPresetItemDirty(item: LoadedPresetItem): boolean {
 }
 
 /**
- * 車載器アプリケーション全体の状態管理・運行ロジック・Tauri連携を担うクラス
+ * 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri連携を担うクラス
  */
 export class DriverState {
   /** 車載器運行用の音声プレイヤーインスタンス */
   private readonly driverAudioPlayer = new AudioPlayerService();
+
+  /** 配信フレーム用の画像デコードキャッシュ */
+  private readonly lcdImageCache: LcdImageCache;
+
+  /** バックグラウンド動作保証のオフスクリーン Canvas ラスタライザ */
+  private readonly offscreenRasterizer = new OffscreenLcdRasterizer();
 
   /** 画面リロード進行中フラグ（ブラウザ版 beforeunload 二重確認防止） */
   private isReloading = false;
@@ -90,24 +106,33 @@ export class DriverState {
   /** アップデートのダウンロード進捗詳細 */
   updateProgressEvent = $state<UpdateProgressEvent | null>(null);
 
-  // --- Driver Operation State ---
+  // --- Driver Operation State (v2: Pattern / Direction / Trip) ---
 
-  /** 選択中の運行便インデックス */
+  /** 運行パターンの選択モード（auto: 営業日自動選択 / manual: 手動選択） */
+  patternSelectionMode = $state<"auto" | "manual">("auto");
+
+  /** 手動選択時の運行パターンID */
+  manualPatternId = $state<string>("");
+
+  /** 選択中の運行方向（下り/上り） */
+  selectedDirection = $state<DirectionId>("outbound");
+
+  /** 選択中の運行便インデックス（パターン＆方向フィルタ後配列内） */
   selectedTripIdx = $state<number>(0);
 
   /** 現在の停留所インデックス（選択中便の停車リスト基準） */
   currentStopIdx = $state<number>(0);
 
-  /** 現在のマスター停留所インデックス（CSV全体基準・音声/上書き解決用） */
+  /** 現在のマスター停留所インデックス（当該方向のマスター停留所配列基準） */
   currentMasterStopIdx = $state<number>(0);
 
   /** 現在のアクションステップインデックス（-1は運行準備中） */
   currentActionIdx = $state<number>(-1);
 
-  /** OBS側で再生トリガーをかける音声ファイル名配列 */
+  /** 配信・マイク割り込み側で再生トリガーをかける音声ファイル名配列 */
   currentPlayingAudioFiles = $state<string[]>([]);
 
-  /** OBS側の音声再生トリガー用カウンタ */
+  /** 放送音声再生トリガー用単調増加カウンタ */
   audioNonce = $state<number>(0);
 
   /** 現在表示中のLCDグループ番号 */
@@ -121,6 +146,9 @@ export class DriverState {
     stop: 0,
     fare: 0,
   });
+
+  /** 画像デコード完了検知用のリアクティブリビジョン */
+  lcdImageCacheRev = $state<number>(1);
 
   /** 現在時刻 */
   now = $state<Date>(new Date());
@@ -172,11 +200,8 @@ export class DriverState {
   /** アクティブなプリセット構造 */
   readonly preset: RoutePreset;
 
-  /** アクティブなダイヤグラムCSV文字列 */
-  readonly timetableCsv: string;
-
-  /** アクティブな画像バイナリマップ */
-  readonly imageBlobs: Record<string, Uint8Array>;
+  /** アクティブな画像 Object URL マップ */
+  readonly imageUrls: Record<string, string>;
 
   /** アクティブな音声バイナリマップ */
   readonly audioBlobs: Record<string, Uint8Array>;
@@ -184,19 +209,32 @@ export class DriverState {
   /** アクティブな音声Object URLマップ */
   readonly audioUrls: Record<string, string>;
 
-  /** CSVから抽出されたマスター停留所リスト */
-  readonly masterStops: string[];
+  /** 営業日ルールに基づき自動判定された運行パターンID */
+  readonly autoPatternId: string;
 
-  /** 停留所データと進行パターンから自動構築された実行用アクションステップ配列 */
-  readonly effectiveActions: ActionStep[];
+  /** 現在有効な運行パターンID */
+  readonly activePatternId: string;
 
-  /** 実行可能なアクションステップが存在するかどうか */
-  readonly hasPresetActions: boolean;
+  /** 現在有効な運行パターン定義 */
+  readonly activePattern: ServicePattern | null;
 
-  /** CSVからパースされた全運行便データ */
-  readonly rawTrips: BusTrip[];
+  /** 運行パターン切替ドロップダウン用選択肢 */
+  readonly patternOptions: { value: string; label: string }[];
 
-  /** 当日運行対象の便リスト */
+  /** 運行パターン切替ドロップダウンの現在選択値（"__AUTO__" またはパターンID） */
+  readonly patternSelectValue: string;
+
+  /** 方向切替用の情報一覧 */
+  readonly directionOptions: {
+    id: DirectionId;
+    label: string;
+    tripCount: number;
+  }[];
+
+  /** 現在選択中方向のマスター停留所配列 */
+  readonly masterStops: MasterStop[];
+
+  /** 現在の運行パターン・方向で運行する便リスト */
   readonly activeTrips: BusTrip[];
 
   /** 現在選択されている便データ */
@@ -204,6 +242,30 @@ export class DriverState {
 
   /** 現在表示中の停留所スケジュール */
   readonly currentStop: StopSchedule | null;
+
+  /** 停留所データと開閉サイクル・子階層上書きから自動構築された実行用アクションステップ配列 */
+  readonly effectiveActions: ActionStep[];
+
+  /** 実行可能なアクションステップが存在するかどうか */
+  readonly hasPresetActions: boolean;
+
+  /** 終点（最終アクションステップ完了状態）に到達しているか */
+  readonly isAtTerminalComplete: boolean;
+
+  /** 終点到達時に提案する連続する次便（逆方向折り返し含む） */
+  readonly nextContinuousTrip: BusTrip | null;
+
+  /** 次便継続ボタンに表示する整形済みラベル */
+  readonly nextContinuousTripLabel: string;
+
+  /** ボタン・VR 表示向けの短い次便ラベル */
+  readonly nextContinuousTripShortLabel: string;
+
+  /** 車載器・VR オーバーレイ共通の進行ボタン状態 */
+  readonly controlState: DriverControlState;
+
+  /** 現在の運行状態から解決された LCD 動的変数マップ */
+  readonly lcdVariables: LcdVariableMap;
 
   /** 現在アクティブなプリセットに未保存の変更があるかどうか */
   readonly isDirty: boolean;
@@ -250,6 +312,10 @@ export class DriverState {
   readonly currentClockLabel: string;
 
   constructor() {
+    this.lcdImageCache = new LcdImageCache(() => {
+      this.lcdImageCacheRev = this.lcdImageCache.getRevision();
+    });
+
     this.activeItem = $derived(
       this.loadedPresets.find((p) => p.id === this.activePresetId) ??
         this.loadedPresets[0] ??
@@ -260,26 +326,84 @@ export class DriverState {
       this.activeItem?.preset ?? PresetService.createDefault(),
     );
 
-    this.timetableCsv = $derived(this.activeItem?.timetableCsv ?? "");
-    this.imageBlobs = $derived(this.activeItem?.imageBlobs ?? {});
+    this.imageUrls = $derived(this.activeItem?.imageUrls ?? {});
     this.audioBlobs = $derived(this.activeItem?.audioBlobs ?? {});
     this.audioUrls = $derived(this.activeItem?.audioUrls ?? {});
 
-    this.masterStops = $derived(
-      TimetableService.extractMasterStops(this.timetableCsv),
-    );
-
-    this.rawTrips = $derived.by(() => {
-      try {
-        return TimetableService.parseOptDiaCsv(this.timetableCsv);
-      } catch (err) {
-        console.error("CSV Parse Error:", err);
-        return [];
+    // 午前4時未満を前日扱いする営業日キー（1日1回のみ変化し、毎秒のパターン再計算を回避）
+    const businessDateKey = $derived.by(() => {
+      const d = new Date(this.now.getTime());
+      if (d.getHours() < 4) {
+        d.setDate(d.getDate() - 1);
       }
+      return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
     });
 
+    this.autoPatternId = $derived.by(() => {
+      const [year, month, day] = businessDateKey.split("-").map(Number);
+      // 営業日確定済みの正午 Date を渡すことで午前4時境界の二重補正を防ぐ
+      return TimetableService.resolveAutoServicePatternId(
+        this.preset.servicePatterns,
+        new Date(year, month, day, 12, 0, 0),
+      );
+    });
+
+    this.activePatternId = $derived.by(() => {
+      if (this.patternSelectionMode === "manual") {
+        const exists = this.preset.servicePatterns.some(
+          (p) => p.id === this.manualPatternId,
+        );
+        if (exists) return this.manualPatternId;
+      }
+      return this.autoPatternId;
+    });
+
+    this.activePattern = $derived(
+      this.preset.servicePatterns.find((p) => p.id === this.activePatternId) ??
+        this.preset.servicePatterns[0] ??
+        null,
+    );
+
+    this.patternSelectValue = $derived(
+      this.patternSelectionMode === "auto" ? "__AUTO__" : this.activePatternId,
+    );
+
+    this.patternOptions = $derived.by(() => {
+      const autoPat = this.preset.servicePatterns.find(
+        (p) => p.id === this.autoPatternId,
+      );
+      const autoLabel = autoPat ? `自動 (${autoPat.name})` : "自動";
+      return [
+        { value: "__AUTO__", label: autoLabel },
+        ...this.preset.servicePatterns.map((p) => ({
+          value: p.id,
+          label: p.name,
+        })),
+      ];
+    });
+
+    this.directionOptions = $derived(
+      (["outbound", "inbound"] as const).map((dir) => ({
+        id: dir,
+        label:
+          this.preset.directions[dir]?.label ||
+          (dir === "inbound" ? "上り" : "下り"),
+        tripCount: this.preset.trips.filter(
+          (t) => t.patternId === this.activePatternId && t.direction === dir,
+        ).length,
+      })),
+    );
+
+    this.masterStops = $derived(
+      this.preset.directions[this.selectedDirection]?.stops ?? [],
+    );
+
     this.activeTrips = $derived(
-      TimetableService.getTodayTrips(this.rawTrips, this.now),
+      this.preset.trips.filter(
+        (t) =>
+          t.patternId === this.activePatternId &&
+          t.direction === this.selectedDirection,
+      ),
     );
 
     this.currentTrip = $derived(this.activeTrips[this.selectedTripIdx] ?? null);
@@ -291,20 +415,86 @@ export class DriverState {
     this.effectiveActions = $derived(
       PresetService.buildEffectiveActions(
         this.preset,
-        this.masterStops,
+        this.selectedDirection,
         this.currentTrip?.stops,
       ),
     );
 
     this.hasPresetActions = $derived(this.effectiveActions.length > 0);
 
+    this.isAtTerminalComplete = $derived(
+      this.currentTrip !== null &&
+        this.hasPresetActions &&
+        this.currentActionIdx >= this.effectiveActions.length - 1,
+    );
+
+    this.nextContinuousTrip = $derived(
+      this.isAtTerminalComplete && this.currentTrip
+        ? TimetableService.findNextContinuousTrip(
+            this.preset.trips,
+            this.currentTrip,
+          )
+        : null,
+    );
+
+    this.nextContinuousTripLabel = $derived.by(() => {
+      const next = this.nextContinuousTrip;
+      if (!next) return "";
+      const dirLabel =
+        this.preset.directions[next.direction]?.label ||
+        (next.direction === "inbound" ? "上り" : "下り");
+      const firstDep = next.stops[0]?.departure ?? next.stops[0]?.arrival ?? "";
+      const timeSuffix = firstDep ? ` ${firstDep}` : "";
+      const destLabel = next.destination ? ` ${next.destination}` : "";
+      return `[${dirLabel}] ${next.tripNumber}便${destLabel}${timeSuffix}`;
+    });
+
+    this.nextContinuousTripShortLabel = $derived.by(() => {
+      const next = this.nextContinuousTrip;
+      if (!next) return "";
+      const destLabel = next.destination ? ` ${next.destination}` : "";
+      return `${next.tripNumber}便${destLabel}`.trim();
+    });
+
+    this.controlState = $derived(
+      PresetService.resolveDriverControlState({
+        preset: this.preset,
+        effectiveActions: this.effectiveActions,
+        tripStops: this.currentTrip?.stops ?? [],
+        currentActionIdx: this.currentActionIdx,
+        currentStopIdx: this.currentStopIdx,
+        nextContinuousTripShortLabel: this.nextContinuousTripShortLabel,
+      }),
+    );
+
+    this.currentClockLabel = $derived(
+      `${String(this.now.getHours()).padStart(2, "0")}:${String(this.now.getMinutes()).padStart(2, "0")}`,
+    );
+
+    this.lcdVariables = $derived(
+      PresetService.resolveLcdVariables({
+        preset: this.preset,
+        direction: this.selectedDirection,
+        pattern: this.activePattern,
+        trip: this.currentTrip,
+        stopIndex: this.currentStopIdx,
+        masterStopIndex: this.currentMasterStopIdx,
+        currentTime: this.currentClockLabel,
+      }),
+    );
+
     this.isDirty = $derived(
       this.activeItem ? isPresetItemDirty(this.activeItem) : false,
     );
 
-    this.hasAnyDirtyPreset = $derived(
-      this.loadedPresets.some((item) => isPresetItemDirty(item)),
-    );
+    // アクティブプリセットの dirty 結果を再利用し、編集中スナップショット生成の重複を避ける
+    this.hasAnyDirtyPreset = $derived.by(() => {
+      if (this.isDirty) return true;
+      const activeId = this.activePresetId;
+      return this.loadedPresets.some(
+        (item) => item.id !== activeId && isPresetItemDirty(item),
+      );
+    });
 
     this.globalKeysHeaderBadge = $derived.by(() => {
       if (!IS_TAURI) {
@@ -355,10 +545,16 @@ export class DriverState {
     });
 
     this.tripOptions = $derived(
-      this.activeTrips.map((trip, idx) => ({
-        value: idx,
-        label: `${trip.trainNumber}便 (${trip.operationNumber}) ${trip.destination}行`,
-      })),
+      this.activeTrips.map((trip, idx) => {
+        const dep = trip.stops[0]?.departure ?? trip.stops[0]?.arrival ?? "";
+        const opStr = trip.operationNumber ? ` (${trip.operationNumber})` : "";
+        const depStr = dep ? ` ${dep}` : "";
+        const destStr = trip.destination ? ` ${trip.destination}` : "";
+        return {
+          value: idx,
+          label: `${trip.tripNumber}便${destStr}${depStr}${opStr}`,
+        };
+      }),
     );
 
     this.presetOptions = $derived(
@@ -394,10 +590,6 @@ export class DriverState {
         this.loadedPresets.length > 1,
     );
 
-    this.currentClockLabel = $derived(
-      `${String(this.now.getHours()).padStart(2, "0")}:${String(this.now.getMinutes()).padStart(2, "0")}`,
-    );
-
     this.vrPanelState = $derived.by((): DriverVrPanelState => {
       const totalActions = this.effectiveActions.length;
       const totalStops = this.currentTrip?.stops.length ?? 0;
@@ -406,6 +598,13 @@ export class DriverState {
           ? (this.effectiveActions[this.currentActionIdx] ?? null)
           : null;
       const nextStep = this.effectiveActions[this.currentActionIdx + 1] ?? null;
+      const canContinueNext =
+        this.isAtTerminalComplete && this.nextContinuousTrip !== null;
+
+      const ctrl = this.controlState;
+      const primaryNextLabel = ctrl.canPrimaryNext
+        ? `${ctrl.nextButtonLabel} ▶`
+        : ctrl.nextButtonLabel;
 
       return {
         presetName: this.activeItem
@@ -417,15 +616,23 @@ export class DriverState {
         actionIndex: this.currentActionIdx,
         totalActions,
         currentStepLabel: currentStep?.label ?? "",
-        nextStepLabel: nextStep?.label ?? "",
+        nextStepLabel: canContinueNext
+          ? `次便 ${this.nextContinuousTripShortLabel}`
+          : (nextStep?.label ?? ""),
         nextSkipStopName: this.nextSkipStopName,
         canAdvance:
           this.currentTrip !== null &&
           this.hasPresetActions &&
-          this.currentActionIdx < totalActions - 1,
+          (this.currentActionIdx < totalActions - 1 || canContinueNext),
         canRetreat: this.hasPresetActions && this.currentActionIdx > -1,
         canSkipStop: this.canSkipNextStop,
         canCyclePreset: this.canCyclePreset,
+        doorOperationEnabled: ctrl.doorOperationEnabled,
+        canDoorOpen: ctrl.canDoorOpen,
+        canDoorClose: ctrl.canDoorClose,
+        isDoorOpen: ctrl.isDoorOpen,
+        primaryNextLabel,
+        canPrimaryNext: ctrl.canPrimaryNext,
         isDirty: this.isDirty,
         isStreaming: this.streamStatus.isStreaming,
         isMicActive: this.micInjectStatus.isActive,
@@ -482,17 +689,14 @@ export class DriverState {
         );
       if (!isStepKey && !isInterruptKey) return;
 
-      // 既定のスクロール・フォーカス移動等を抑止
       e.preventDefault();
 
-      // 非 Tauri ブラウザ環境、またはグローバルキー監視 OFF 時は DOM keydown で車載器操作を実行する
       if ((!IS_TAURI || !this.globalKeysEnabled) && !e.repeat) {
         this.dispatchDriverKey(keyCode);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
 
-    // Tauri 環境は Rust 側 CloseRequested ガードへ一本化し、beforeunload との競合・二重ダイアログを防ぐ
     const handleBeforeUnload = (e: BeforeUnloadEvent): void => {
       if (this.isReloading || !this.hasAnyDirtyPreset) return;
       e.preventDefault();
@@ -610,27 +814,120 @@ export class DriverState {
       clearInterval(timer);
       clearInterval(streamPoll);
       unlistenKey?.();
+      this.lcdImageCache.dispose();
     };
   }
 
   /**
-   * 車載器モード中（または配信稼働中）のLCD状態をRustサーバーへ同期する
-   * （Blobキャッシュの差分登録を同一キュー上で先行実行し、切替直後の音声空振りを防ぐ）
+   * 現在のプリセットの画像キャッシュを同期する
    */
-  syncLcdState(): void {
-    const isStandby = this.hasPresetActions && this.currentActionIdx === -1;
+  syncImageCache(): void {
+    this.lcdImageCache.syncUrls(this.imageUrls);
+  }
 
-    void LcdSyncService.enqueueAssets(this.imageBlobs, this.audioBlobs);
-    void LcdSyncService.syncState({
-      preset: isStandby ? null : $state.snapshot(this.preset),
-      groupNo: this.activeLcdGroupNo,
-      slideIdx: this.activeLcdSlideIdx,
-      layerIndices: $state.snapshot(this.activeLayerIndices),
-      playingAudioFiles: isStandby
-        ? []
-        : $state.snapshot(this.currentPlayingAudioFiles),
-      audioNonce: isStandby ? 0 : this.audioNonce,
+  /**
+   * RTMP 配信稼働中（または開始直前）かつ描画状態キーが変化した瞬間のみ、
+   * 1280×720 RGBA 生フレームを OffscreenCanvas でラスタライズして Rust Raw IPC (`push_lcd_frame`) へ送信する
+   */
+  syncLcdFrame(force: boolean = false): Promise<void> {
+    if (!force && !this.streamStatus.isStreaming) {
+      return Promise.resolve();
+    }
+
+    const isStandby =
+      !this.activeItem || (this.hasPresetActions && this.currentActionIdx < 0);
+    const group = this.preset.lcdGroups[this.activeLcdGroupNo];
+    const slide = isStandby
+      ? undefined
+      : (group?.slides[this.activeLcdSlideIdx] ?? group?.slides[0]);
+
+    const layerSlots = $state.snapshot(this.preset.layerSlots);
+    const activeLayerIndices = $state.snapshot(this.activeLayerIndices);
+    const slideSnapshot = slide ? $state.snapshot(slide) : undefined;
+    const variables = $state.snapshot(this.lcdVariables);
+    const direction = this.selectedDirection;
+
+    const renderKey = computeLcdRenderStateKey({
+      isStandby,
+      slide: slideSnapshot,
+      variables,
+      layerSlots,
+      activeLayerIndices,
+      direction,
+      imageCacheRevision: this.lcdImageCacheRev,
     });
+
+    return LcdSyncService.pushFrameIfChanged(
+      renderKey,
+      () =>
+        this.offscreenRasterizer.rasterize(slideSnapshot, {
+          variables,
+          layerSlots,
+          activeLayerIndices,
+          direction,
+          getImage: (hashId) => this.lcdImageCache.get(hashId),
+        }),
+      force,
+    );
+  }
+
+  /**
+   * 音声アセットキャッシュを登録したうえで、放送音声トリガーのみを Rust 側へ送信する
+   */
+  private dispatchAudioToRust(): void {
+    const isStandby = this.hasPresetActions && this.currentActionIdx < 0;
+    if (isStandby) return;
+    void LcdSyncService.registerAudioBlobs(this.audioBlobs);
+    void LcdSyncService.dispatchBroadcastAudio({
+      playingAudioFiles: $state.snapshot(this.currentPlayingAudioFiles),
+      audioNonce: this.audioNonce,
+    });
+  }
+
+  // --- Pattern / Direction / Trip Selection ---
+
+  /**
+   * 運行パターン選択を切り替える（"__AUTO__" で自動選択へ戻す）
+   */
+  selectServicePattern(value: string): void {
+    if (value === "__AUTO__") {
+      this.patternSelectionMode = "auto";
+    } else {
+      this.patternSelectionMode = "manual";
+      this.manualPatternId = value;
+    }
+    this.selectedTripIdx = 0;
+    this.applyStepAt(-1, false);
+  }
+
+  /**
+   * 運行方向（下り／上り）を切り替える
+   */
+  selectDirection(direction: DirectionId): void {
+    if (this.selectedDirection === direction) return;
+    this.selectedDirection = direction;
+    this.selectedTripIdx = 0;
+    this.applyStepAt(-1, false);
+  }
+
+  /**
+   * 終点完了後に検出された連続する次便（折り返し運用含む）へワンタップで継続移行する
+   */
+  continueToNextTrip(): void {
+    const next = this.nextContinuousTrip;
+    if (!next) return;
+
+    const nextLabel = this.nextContinuousTripLabel;
+    this.selectedDirection = next.direction;
+
+    const targetList = this.preset.trips.filter(
+      (t) =>
+        t.patternId === this.activePatternId && t.direction === next.direction,
+    );
+    const nextIdx = targetList.findIndex((t) => t.id === next.id);
+    this.selectedTripIdx = nextIdx >= 0 ? nextIdx : 0;
+    this.applyStepAt(-1, false);
+    this.showNotice(`次便へ継続しました: ${nextLabel}`);
   }
 
   // --- Handlers & Methods ---
@@ -666,7 +963,6 @@ export class DriverState {
       totalBytes: null,
       percent: 0,
     };
-    // 更新適用時のアプリ終了で Rust 側の未保存確認ダイアログが再割り込みしないよう事前解除する
     await ArchiveService.syncUnsavedState(false);
     try {
       await UpdaterService.downloadAndInstall((progress) => {
@@ -778,9 +1074,6 @@ export class DriverState {
     );
   }
 
-  /**
-   * グローバルキー監視フラグを Rust 側スレッドへ同期する
-   */
   private async syncGlobalKeysToRust(): Promise<void> {
     if (!IS_TAURI) return;
     try {
@@ -792,9 +1085,6 @@ export class DriverState {
     }
   }
 
-  /**
-   * ドロップダウン・メニュー・モーダル展開中やフォーム入力中の誤爆を判定する
-   */
   private isShortcutBlockedByUi(): boolean {
     if (typeof document === "undefined") return false;
     if (
@@ -819,15 +1109,17 @@ export class DriverState {
     return false;
   }
 
-  /**
-   * キーコードに応じて車載器のステップ進行・戻る・スキップ・割り込みを実行する
-   */
   private dispatchDriverKey(code: string): void {
     if (this.currentView !== "driver") return;
     if (this.isShortcutBlockedByUi()) return;
-    if (code === "Shift+ArrowRight") this.skipToNextStop();
-    else if (code === "ArrowRight") this.advanceStep();
-    else if (code === "ArrowLeft") this.retreatStep();
+    if (code === "Shift+ArrowRight") this.triggerPrimaryNext();
+    else if (code === "ArrowRight") {
+      if (this.preset.doorOperationEnabled) {
+        this.advanceStep();
+      } else {
+        this.triggerPrimaryNext();
+      }
+    } else if (code === "ArrowLeft") this.retreatStep();
     else this.triggerInterruptByKey(code);
   }
 
@@ -865,9 +1157,6 @@ export class DriverState {
     this.resetOperationState();
   }
 
-  /**
-   * プリセット項目が保持している画像・音声 Object URL をすべて解放する
-   */
   private revokePresetUrls(
     item: Pick<LoadedPresetItem, "imageUrls" | "audioUrls">,
   ): void {
@@ -879,9 +1168,6 @@ export class DriverState {
     }
   }
 
-  /**
-   * 車載器プレイヤーおよび Rust 側（RTMP 配信・マイク割り込み）の再生中音声を一括停止する
-   */
   private stopBroadcastAudio(): void {
     this.driverAudioPlayer.stop();
     this.currentPlayingAudioFiles = [];
@@ -895,11 +1181,22 @@ export class DriverState {
    */
   resetOperationState(): void {
     this.stopBroadcastAudio();
+    this.patternSelectionMode = "auto";
+    // 下りに便がなく上りのみ便がある場合は自動で上りを初期選択
+    const outTrips = this.preset.trips.filter(
+      (t) => t.patternId === this.activePatternId && t.direction === "outbound",
+    );
+    const inTrips = this.preset.trips.filter(
+      (t) => t.patternId === this.activePatternId && t.direction === "inbound",
+    );
+    this.selectedDirection =
+      outTrips.length === 0 && inTrips.length > 0 ? "inbound" : "outbound";
     this.selectedTripIdx = 0;
     this.currentActionIdx = -1;
     this.currentStopIdx = 0;
     this.currentMasterStopIdx = this.activeTrips[0]?.stops[0]?.masterIndex ?? 0;
-    this.activeLcdGroupNo = Object.keys(this.preset.lcdGroups)[0] ?? "1";
+    this.activeLcdGroupNo =
+      PresetService.getSortedGroupEntries(this.preset.lcdGroups)[0]?.[0] ?? "1";
     this.activeLcdSlideIdx = 0;
     this.activeLayerIndices = PresetService.createInitialLayerIndices(
       this.preset,
@@ -926,11 +1223,9 @@ export class DriverState {
   }
 
   /**
-   * 営業日切替（午前4時）やエディタでの CSV・グループ・レイヤー削除後に、
-   * 運行状態インデックスが範囲外や存在しないキーを参照しないよう自動クランプする
+   * 運行パターン切替やエディタ編集後に運行状態インデックスを安全な範囲へクランプする
    */
   clampOperationState(): void {
-    // 1. 運行便インデックスのクランプ
     const tripCount = this.activeTrips.length;
     if (tripCount === 0) {
       if (this.selectedTripIdx !== 0) this.selectedTripIdx = 0;
@@ -940,7 +1235,6 @@ export class DriverState {
       this.selectedTripIdx = tripCount - 1;
     }
 
-    // 2. アクションステップ・停留所インデックスのクランプ
     const actionCount = this.effectiveActions.length;
     if (actionCount === 0) {
       if (this.currentActionIdx !== -1) this.currentActionIdx = -1;
@@ -974,7 +1268,6 @@ export class DriverState {
       }
     }
 
-    // 3. LCD グループ番号・スライド番号のクランプ
     const groupKeys = Object.keys(this.preset.lcdGroups);
     if (
       groupKeys.length > 0 &&
@@ -985,7 +1278,6 @@ export class DriverState {
     }
     this.clampLcdSlideIndex();
 
-    // 4. レイヤー番号マップを現行 layerSlots キー集合へ整合させる（差分があるときのみ更新）
     const slotKeys = Object.keys(this.preset.layerSlots);
     const currentKeys = Object.keys(this.activeLayerIndices);
     const needsSync =
@@ -1099,9 +1391,7 @@ export class DriverState {
   }
 
   /**
-   * ブラウザ入力（FileList）から `.mchrn` ファイルを読み込む（非Tauriプレビュー用フォールバック）
-   * @param files 選択されたFileList
-   * @param replaceActive true の場合は現在アクティブなプリセットを差し替える
+   * ブラウザ入力（FileList）から `.mchrn` ファイルを読み込む
    */
   async handleOpenBrowserFiles(
     files: FileList,
@@ -1139,8 +1429,8 @@ export class DriverState {
     const targetPath = forceSaveAs ? undefined : this.activeItem.filePath;
     const savedPath = await ArchiveService.saveMchrn(
       {
-        preset: this.activeItem.preset,
-        timetableCsv: this.activeItem.timetableCsv,
+        preset: $state.snapshot(this.activeItem.preset),
+        timetableCsv: "",
         imageBlobs: this.activeItem.imageBlobs,
         audioBlobs: this.activeItem.audioBlobs,
       },
@@ -1151,6 +1441,7 @@ export class DriverState {
       if (IS_TAURI) {
         this.activeItem.filePath = savedPath;
       }
+      this.activeItem.timetableCsv = "";
       this.activeItem.fileName =
         savedPath.split(/[/\\]/).pop() ?? this.activeItem.fileName;
       this.activeItem.savedSnapshot = ArchiveService.createSnapshot(
@@ -1207,16 +1498,21 @@ export class DriverState {
   }
 
   /**
-   * 音声スロット配列（および直接指定ID）から音声を再生し、配信・マイク割り込み側へ同期する
-   * （音声なしステップや `__NONE__` 無音化時はモニター・配信音声の双方を揃えて停止する）
+   * ステップや割り込みの音声を解決してモニター再生および Rust 放送出力へ同期する
    */
-  playStepAudio(playAudioSlots?: string[], directAudioId?: string): void {
+  playStepAudio(
+    playAudioSlots?: string[],
+    directAudioId?: string,
+    prependAudioId?: string,
+  ): void {
     const { urls, fileNames } = PresetService.resolveStepAudios(
       this.preset,
       this.audioUrls,
       this.currentMasterStopIdx,
       playAudioSlots,
       directAudioId,
+      this.selectedDirection,
+      prependAudioId,
     );
 
     if (fileNames.length > 0 || urls.length > 0) {
@@ -1224,16 +1520,15 @@ export class DriverState {
       this.currentPlayingAudioFiles = fileNames;
       if (fileNames.length > 0) {
         this.audioNonce++;
+        this.dispatchAudioToRust();
       } else if (
         this.streamStatus.isStreaming ||
         this.micInjectStatus.isActive
       ) {
         void StreamService.clearAudio().catch(() => {});
       }
-      this.syncLcdState();
     } else {
       this.stopBroadcastAudio();
-      this.syncLcdState();
     }
   }
 
@@ -1241,7 +1536,13 @@ export class DriverState {
    * 指定インデックスのアクションステップ状態を適用する
    */
   applyStepAt(targetIdx: number, shouldPlayAudio: boolean): void {
-    if (this.effectiveActions.length === 0) return;
+    if (this.effectiveActions.length === 0) {
+      this.currentActionIdx = -1;
+      this.currentStopIdx = 0;
+      this.currentMasterStopIdx = 0;
+      this.stopBroadcastAudio();
+      return;
+    }
 
     if (targetIdx < 0) {
       this.currentActionIdx = -1;
@@ -1282,7 +1583,6 @@ export class DriverState {
     if (groupChanged) {
       this.activeLcdGroupNo = resolved.lcdGroupNo;
     }
-    // 運行開始時（準備中からの遷移）またはグループ切替時は必ず 1 枚目（0番）から開始する
     if (wasStandby || groupChanged || step?.setLcdGroupNo !== undefined) {
       this.activeLcdSlideIdx = 0;
     }
@@ -1290,19 +1590,61 @@ export class DriverState {
     this.activeLayerIndices = resolved.layerIndices;
 
     if (shouldPlayAudio) {
-      this.playStepAudio(step?.playAudioSlots, step?.playAudioId);
+      this.playStepAudio(
+        step?.playAudioSlots,
+        step?.playAudioId,
+        step?.prependAudioId,
+      );
     } else {
       this.stopBroadcastAudio();
     }
   }
 
   /**
+   * 現在停留所のドア開け（arrive_open）ステップを実行する（閉扉後からの再実行可）
+   */
+  triggerDoorOpen(): void {
+    if (!this.controlState.canDoorOpen || this.controlState.openActionIdx < 0) {
+      return;
+    }
+    this.applyStepAt(this.controlState.openActionIdx, true);
+  }
+
+  /**
+   * 現在停留所のドア閉め（depart_close）ステップを実行する（開扉中のみ実行可）
+   */
+  triggerDoorClose(): void {
+    if (
+      !this.controlState.canDoorClose ||
+      this.controlState.closeActionIdx < 0
+    ) {
+      return;
+    }
+    this.applyStepAt(this.controlState.closeActionIdx, true);
+  }
+
+  /**
+   * メインの「次（次停留所名）」ボタンを実行する
+   */
+  triggerPrimaryNext(): void {
+    const ctrl = this.controlState;
+    if (ctrl.nextActionKind === "step" && ctrl.nextTargetIdx >= 0) {
+      this.applyStepAt(ctrl.nextTargetIdx, true);
+    } else if (ctrl.nextActionKind === "next_trip") {
+      this.continueToNextTrip();
+    }
+  }
+
+  /**
    * アクションステップを1つ進める
+   * 終点完了状態で連続する次便が存在する場合はシームレスに次便へ継続する
    */
   advanceStep(): void {
     if (!this.currentTrip || !this.hasPresetActions) return;
     if (this.currentActionIdx < this.effectiveActions.length - 1) {
       this.applyStepAt(this.currentActionIdx + 1, true);
+    } else if (this.nextContinuousTrip) {
+      this.continueToNextTrip();
     }
   }
 
@@ -1318,7 +1660,6 @@ export class DriverState {
 
   /**
    * 次の停留所の先頭アクションステップへジャンプする
-   * （LCD と停留所表示を即時同期し、ジャンプ先ステップの音声を再生する）
    */
   skipToNextStop(): void {
     if (!this.currentTrip || !this.hasPresetActions) return;
@@ -1338,8 +1679,7 @@ export class DriverState {
   }
 
   /**
-   * 読み込み済みプリセットを次の項目へ循環切替する（VR オーバーレイ操作対応）
-   * 未保存変更がある場合や車載器画面以外では安全ガードで切替を抑止する
+   * 読み込み済みプリセットを次の項目へ循環切替する
    */
   cyclePreset(): void {
     if (this.currentView !== "driver") {
@@ -1372,16 +1712,18 @@ export class DriverState {
 
   /**
    * ショートカットキーに対応する割り込みアクションを実行する
-   * （同一キーに複数設定された場合は全件の音声を連結再生し、LCD 切替のみの割り込みでは再生中音声を止めない）
    */
   triggerInterruptByKey(keyCode: string): void {
     if (!this.currentTrip || this.currentActionIdx < 0) return;
     const matched = (this.preset.interrupts ?? []).filter(
-      (intr) => intr.shortcutKey === keyCode,
+      (intr) =>
+        intr.shortcutKey === keyCode &&
+        (!intr.direction ||
+          intr.direction === "both" ||
+          intr.direction === this.selectedDirection),
     );
     if (matched.length === 0) return;
 
-    let lcdChanged = false;
     const combinedUrls: string[] = [];
     const combinedFileNames: string[] = [];
     let anyExplicitMute = false;
@@ -1392,7 +1734,6 @@ export class DriverState {
         if (this.activeLcdGroupNo !== nextGroupNo) {
           this.activeLcdGroupNo = nextGroupNo;
           this.activeLcdSlideIdx = 0;
-          lcdChanged = true;
         }
         this.clampLcdSlideIndex();
       }
@@ -1403,6 +1744,7 @@ export class DriverState {
         this.currentMasterStopIdx,
         intr.playAudioSlots,
         intr.playAudioId,
+        this.selectedDirection,
       );
       combinedUrls.push(...resolved.urls);
       combinedFileNames.push(...resolved.fileNames);
@@ -1424,18 +1766,15 @@ export class DriverState {
       this.currentPlayingAudioFiles = combinedFileNames;
       if (combinedFileNames.length > 0) {
         this.audioNonce++;
+        this.dispatchAudioToRust();
       } else if (
         this.streamStatus.isStreaming ||
         this.micInjectStatus.isActive
       ) {
         void StreamService.clearAudio().catch(() => {});
       }
-      this.syncLcdState();
     } else if (anyExplicitMute) {
       this.stopBroadcastAudio();
-      this.syncLcdState();
-    } else if (lcdChanged) {
-      this.syncLcdState();
     }
   }
 
@@ -1448,6 +1787,7 @@ export class DriverState {
 
   /**
    * 直接RTMP配信を開始または停止する
+   * 配信開始直前に必ず最新の 1280×720 RGBA フレームを Rust 側へ強制同期する
    */
   async handleToggleStream(): Promise<void> {
     if (this.isTogglingStream) return;
@@ -1457,6 +1797,8 @@ export class DriverState {
         this.streamStatus = await StreamService.stop();
       } else {
         StreamService.saveSettings(this.streamSettings);
+        await LcdSyncService.registerAudioBlobs(this.audioBlobs);
+        await this.syncLcdFrame(true);
         this.streamStatus = await StreamService.start(this.streamSettings);
         this.showNotice(
           "配信を開始しました。視聴URLをVRChatの動画プレイヤーに貼り付けてください。",
@@ -1484,7 +1826,7 @@ export class DriverState {
   }
 
   /**
-   * マイク割り込み放送のステータスおよび接続候補（デバイス／ノード一覧）を再取得する
+   * マイク割り込み放送のステータスおよび接続候補を再取得する
    */
   async refreshMicInjectInfo(): Promise<void> {
     if (this.isRefreshingMicInject) return;
@@ -1496,6 +1838,21 @@ export class DriverState {
       ]);
       this.micInjectStatus = status;
       this.micInjectTargets = targets;
+      // Windows で保存済みターゲット ID が現在の物理マイク一覧に存在しない場合、自動選択へ正規化する
+      // （Linux は VRChat 起動前のノード名保持を許容するため変更しない）
+      const savedTargetId = this.micInjectSettings.targetId;
+      if (
+        status.platform === "windows" &&
+        savedTargetId !== "" &&
+        savedTargetId !== MIC_INJECT_NO_MIC_ID &&
+        !targets.some((t) => t.id === savedTargetId)
+      ) {
+        this.micInjectSettings = {
+          ...this.micInjectSettings,
+          targetId: "",
+        };
+        MicInjectService.saveSettings(this.micInjectSettings);
+      }
     } catch (err) {
       console.error("Failed to refresh mic inject info:", err);
     } finally {
@@ -1504,7 +1861,7 @@ export class DriverState {
   }
 
   /**
-   * マイク割り込み設定を保存する（稼働中であれば設定変更を反映するため再接続する）
+   * マイク割り込み設定を保存する
    */
   async handleSaveMicInjectSettings(reconnectIfActive = false): Promise<void> {
     MicInjectService.saveSettings(this.micInjectSettings);
@@ -1544,6 +1901,7 @@ export class DriverState {
         this.showNotice("マイク割り込み放送を停止しました");
       } else {
         MicInjectService.saveSettings(this.micInjectSettings);
+        await LcdSyncService.registerAudioBlobs(this.audioBlobs);
         this.micInjectStatus = await MicInjectService.start(
           this.micInjectSettings,
         );

@@ -16,7 +16,7 @@
 
 <!-- タイトルバーとは完全分離された固定ツールバーヘッダー -->
 <header class="fixed transparent app-header">
-  <nav class="responsive toolbar elevate padding app-toolbar">
+  <nav class="toolbar elevate padding app-toolbar">
     <span class="large-text bold left-margin title-label truncate">
       {title}
     </span>
@@ -45,7 +45,7 @@
     flex-wrap: wrap;
     gap: 0.4rem;
     justify-content: space-between;
-    max-inline-size: min(96vw, 108rem);
+    max-inline-size: none;
     min-block-size: 3.35rem;
     min-width: 0;
     padding: 0.4rem 0.7rem;

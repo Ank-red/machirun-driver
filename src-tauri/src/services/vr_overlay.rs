@@ -137,14 +137,14 @@ pub const EVENT_VR_OVERLAY_CONFIG_CHANGED: &str = "machirun://vr-overlay-config-
 /// VR オーバーレイ操作中にエラーが発生した際に送出するイベント名
 pub const EVENT_VR_OVERLAY_ERROR: &str = "machirun://vr-overlay-error";
 
+/// VR パネルボタン ID：ドア開け
+pub const BTN_DOOR_OPEN: &str = "door_open";
+
+/// VR パネルボタン ID：ドア閉め
+pub const BTN_DOOR_CLOSE: &str = "door_close";
+
 /// VR パネルボタン ID：次へ進む
 pub const BTN_STEP_NEXT: &str = "step_next";
-
-/// VR パネルボタン ID：前へ戻る
-pub const BTN_STEP_PREV: &str = "step_prev";
-
-/// VR パネルボタン ID：停留所スキップ
-pub const BTN_SKIP_STOP: &str = "skip_stop";
 
 /// VR パネルボタン ID：プリセット切替
 pub const BTN_CYCLE_PRESET: &str = "cycle_preset";
@@ -253,6 +253,24 @@ pub struct DriverVrPanelState {
     pub can_skip_stop: bool,
     /// プリセット切替ボタンが操作可能か
     pub can_cycle_preset: bool,
+    /// ドア開閉モードが有効か（true: 開け/閉め/次、false: 次のみ）
+    #[serde(default)]
+    pub door_operation_enabled: bool,
+    /// ドア開けボタンが操作可能か
+    #[serde(default)]
+    pub can_door_open: bool,
+    /// ドア閉めボタンが操作可能か
+    #[serde(default)]
+    pub can_door_close: bool,
+    /// 現在ドアが開扉中か
+    #[serde(default)]
+    pub is_door_open: bool,
+    /// 次へボタンの表示ラベル（例: "市民病院前 ▶" / "開始 ▶" / "終点"）
+    #[serde(default)]
+    pub primary_next_label: String,
+    /// 次へボタンが操作可能か
+    #[serde(default)]
+    pub can_primary_next: bool,
     /// 未保存の変更が存在するか
     pub is_dirty: bool,
     /// RTMP 直接配信が稼働中か
@@ -292,6 +310,12 @@ impl Default for DriverVrPanelState {
             can_retreat: false,
             can_skip_stop: false,
             can_cycle_preset: false,
+            door_operation_enabled: false,
+            can_door_open: false,
+            can_door_close: false,
+            is_door_open: false,
+            primary_next_label: String::new(),
+            can_primary_next: false,
             is_dirty: false,
             is_streaming: false,
             is_mic_active: false,
@@ -351,22 +375,22 @@ pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec {
 
     let badges = vec![
         StatusBadge {
-            label: "停留所進捗".to_string(),
+            label: "停留所".to_string(),
             value: progress_value,
             tone: progress_tone,
         },
         StatusBadge {
-            label: "現在停留所".to_string(),
+            label: "現在".to_string(),
             value: stop_value,
             tone: stop_tone,
         },
         StatusBadge {
-            label: "プリセット".to_string(),
+            label: "路線".to_string(),
             value: preset_value,
             tone: preset_tone,
         },
         StatusBadge {
-            label: "配信 / マイク".to_string(),
+            label: "出力".to_string(),
             value: broadcast_value.to_string(),
             tone: broadcast_tone,
         },
@@ -375,16 +399,13 @@ pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec {
     let buttons = driver_buttons(panel);
 
     let footer_note = if panel.total_actions == 0 {
-        Some("プリセットを読み込むと操作可能になります".to_string())
+        Some("データ未読込".to_string())
     } else if panel.action_index < 0 {
-        Some(format!("運行準備中 (0 / {})", panel.total_actions))
+        Some("待機中".to_string())
+    } else if panel.door_operation_enabled && panel.is_door_open {
+        Some("開扉中".to_string())
     } else {
-        Some(format!(
-            "Step {}/{}: {}",
-            panel.action_index + 1,
-            panel.total_actions,
-            panel.current_step_label
-        ))
+        None
     };
 
     PanelSpec {
@@ -425,23 +446,20 @@ pub fn build_head_locked_panel(panel: &DriverVrPanelState) -> PanelSpec {
     };
     let subtitle = if panel.total_stops > 0 {
         let current_no = (panel.stop_index + 1).min(panel.total_stops);
-        format!(
-            "{preset_label} ・ 停留所 {current_no} / {}",
-            panel.total_stops
-        )
+        format!("{preset_label}  {current_no}/{}", panel.total_stops)
     } else {
         preset_label
     };
 
     // 発車時刻がある停留所は発車、無い停留所（終点等）は到着を予定時刻とする
     let scheduled = parse_clock_minutes(&panel.scheduled_departure)
-        .map(|m| ("予定（発）", m))
-        .or_else(|| parse_clock_minutes(&panel.scheduled_arrival).map(|m| ("予定（着）", m)));
+        .map(|m| ("発", m))
+        .or_else(|| parse_clock_minutes(&panel.scheduled_arrival).map(|m| ("着", m)));
     let now = parse_clock_minutes(&panel.current_time);
 
     let (scheduled_label, scheduled_value, scheduled_tone) = match scheduled {
         Some((label, m)) => (label, format_clock_minutes(m), BadgeTone::Info),
-        None => ("予定時刻", "--".to_string(), BadgeTone::Neutral),
+        None => ("予定", "--".to_string(), BadgeTone::Neutral),
     };
     let (now_value, now_tone) = match now {
         Some(m) => (format_clock_minutes(m), BadgeTone::Neutral),
@@ -465,17 +483,17 @@ pub fn build_head_locked_panel(panel: &DriverVrPanelState) -> PanelSpec {
                 tone: scheduled_tone,
             },
             StatusBadge {
-                label: "現在時刻".to_string(),
+                label: "現在".to_string(),
                 value: now_value,
                 tone: now_tone,
             },
             StatusBadge {
-                label: "予定との差".to_string(),
+                label: "差".to_string(),
                 value: diff_value,
                 tone: diff_tone,
             },
             StatusBadge {
-                label: "配信 / マイク".to_string(),
+                label: "出力".to_string(),
                 value: broadcast_value.to_string(),
                 tone: broadcast_tone,
             },
@@ -492,11 +510,11 @@ fn broadcast_badge(panel: &DriverVrPanelState) -> (&'static str, BadgeTone) {
         panel.is_mic_active,
         panel.is_mic_connected,
     ) {
-        (true, true, _) => ("配信 + マイク", BadgeTone::Success),
-        (true, false, _) => ("RTMP 配信中", BadgeTone::Success),
-        (false, true, true) => ("マイク稼働中", BadgeTone::Success),
-        (false, true, false) => ("マイク待機中", BadgeTone::Warning),
-        (false, false, _) => ("オフライン", BadgeTone::Neutral),
+        (true, true, _) => ("配信+マイク", BadgeTone::Success),
+        (true, false, _) => ("配信中", BadgeTone::Success),
+        (false, true, true) => ("マイク", BadgeTone::Success),
+        (false, true, false) => ("待機", BadgeTone::Warning),
+        (false, false, _) => ("OFF", BadgeTone::Neutral),
     }
 }
 
@@ -553,81 +571,65 @@ fn schedule_diff_badge(now: i32, scheduled: i32) -> (String, BadgeTone) {
     }
 }
 
-/// 車載器の操作ボタン（次へ進む・前へ戻る・停留所スキップ・プリセット切替）を構築する
+/// 車載器の操作ボタン（ドア開閉あり: 開け・閉め・次 / ドア開閉なし: 次のみ、複数路線時のみ路線切替追加）を構築する
 fn driver_buttons(panel: &DriverVrPanelState) -> Vec<OverlayButton> {
-    let next_sub = if !panel.can_advance {
-        if panel.total_actions == 0 {
-            "運行データ未読込".to_string()
-        } else {
-            "終点ステップに到達".to_string()
-        }
-    } else if panel.action_index < 0 {
-        "運行開始".to_string()
-    } else if !panel.next_step_label.trim().is_empty() {
-        panel.next_step_label.clone()
+    let has_new_primary =
+        !panel.primary_next_label.trim().is_empty() || panel.door_operation_enabled;
+    let next_enabled = if has_new_primary {
+        panel.can_primary_next
     } else {
-        "次のステップを実行".to_string()
+        panel.can_advance
+    };
+    let next_label = if !panel.primary_next_label.trim().is_empty() {
+        panel.primary_next_label.trim().to_string()
+    } else if next_enabled {
+        "次 ▶".to_string()
+    } else {
+        "終点".to_string()
     };
 
-    let prev_sub = if !panel.can_retreat {
-        "運行準備中".to_string()
-    } else if panel.action_index == 0 {
-        "運行準備中へ戻る".to_string()
-    } else {
-        "1つ前へ戻る".to_string()
-    };
-
-    let skip_sub = if panel.can_skip_stop && !panel.next_skip_stop_name.trim().is_empty() {
-        panel.next_skip_stop_name.clone()
-    } else {
-        "次停留所なし".to_string()
-    };
-
-    let cycle_enabled = panel.can_cycle_preset && !panel.is_dirty && panel.in_driver_view;
-    let cycle_sub = if panel.is_dirty {
-        "未保存のため切替不可".to_string()
-    } else if !panel.in_driver_view {
-        "車載器表示時のみ有効".to_string()
-    } else if panel.loaded_preset_count <= 1 {
-        "他プリセットなし".to_string()
-    } else {
-        format!("{} 件を循環切替", panel.loaded_preset_count)
-    };
-
-    vec![
-        OverlayButton {
-            id: BTN_STEP_NEXT.to_string(),
-            label: "次へ進む ▶".to_string(),
-            sub_label: Some(next_sub),
-            style: ButtonStyle::Primary,
-            active: false,
-            enabled: panel.can_advance,
-        },
-        OverlayButton {
-            id: BTN_STEP_PREV.to_string(),
-            label: "◀ 前へ戻る".to_string(),
-            sub_label: Some(prev_sub),
-            style: ButtonStyle::Secondary,
-            active: false,
-            enabled: panel.can_retreat,
-        },
-        OverlayButton {
-            id: BTN_SKIP_STOP.to_string(),
-            label: "停留所スキップ ⏭".to_string(),
-            sub_label: Some(skip_sub),
+    let mut buttons = Vec::with_capacity(4);
+    if panel.door_operation_enabled {
+        buttons.push(OverlayButton {
+            id: BTN_DOOR_OPEN.to_string(),
+            label: "開け".to_string(),
+            sub_label: None,
+            style: ButtonStyle::Success,
+            active: panel.is_door_open,
+            enabled: panel.can_door_open,
+        });
+        buttons.push(OverlayButton {
+            id: BTN_DOOR_CLOSE.to_string(),
+            label: "閉め".to_string(),
+            sub_label: None,
             style: ButtonStyle::Warning,
             active: false,
-            enabled: panel.can_skip_stop,
-        },
-        OverlayButton {
+            enabled: panel.can_door_close,
+        });
+    }
+
+    buttons.push(OverlayButton {
+        id: BTN_STEP_NEXT.to_string(),
+        label: next_label,
+        sub_label: None,
+        style: ButtonStyle::Primary,
+        active: false,
+        enabled: next_enabled,
+    });
+
+    if panel.loaded_preset_count >= 2 {
+        let cycle_enabled = panel.can_cycle_preset && !panel.is_dirty && panel.in_driver_view;
+        buttons.push(OverlayButton {
             id: BTN_CYCLE_PRESET.to_string(),
-            label: "プリセット切替".to_string(),
-            sub_label: Some(cycle_sub),
+            label: "路線切替".to_string(),
+            sub_label: None,
             style: ButtonStyle::Secondary,
             active: false,
             enabled: cycle_enabled,
-        },
-    ]
+        });
+    }
+
+    buttons
 }
 
 /// SteamVR 起動・終了を受動監視するバックグラウンドウォッチャー
@@ -1039,7 +1041,7 @@ mod tests {
     }
 
     #[test]
-    fn builds_four_buttons_and_disables_cycle_preset_when_dirty() {
+    fn builds_door_and_next_buttons_and_disables_cycle_preset_when_dirty() {
         let mut state = DriverVrPanelState {
             preset_name: "町林循環線".to_string(),
             stop_name: "市役所前".to_string(),
@@ -1047,36 +1049,54 @@ mod tests {
             total_stops: 5,
             action_index: 3,
             total_actions: 12,
-            current_step_label: "市役所前 - 到着".to_string(),
-            next_step_label: "市役所前 - 発車".to_string(),
-            next_skip_stop_name: "中央公園".to_string(),
-            can_advance: true,
-            can_retreat: true,
-            can_skip_stop: true,
+            door_operation_enabled: true,
+            can_door_open: false,
+            can_door_close: true,
+            is_door_open: true,
+            primary_next_label: "中央公園 ▶".to_string(),
+            can_primary_next: true,
             can_cycle_preset: true,
             is_dirty: false,
             is_streaming: true,
-            is_mic_active: false,
-            is_mic_connected: false,
             loaded_preset_count: 3,
             in_driver_view: true,
             scheduled_arrival: "10:30".to_string(),
             scheduled_departure: "10:31".to_string(),
             current_time: "10:33".to_string(),
+            ..DriverVrPanelState::default()
         };
 
         let panel = build_driver_panel(&state);
         assert_eq!(panel.buttons.len(), 4);
-        assert_eq!(panel.buttons[0].id, BTN_STEP_NEXT);
-        assert_eq!(panel.buttons[1].id, BTN_STEP_PREV);
-        assert_eq!(panel.buttons[2].id, BTN_SKIP_STOP);
+        assert_eq!(panel.buttons[0].id, BTN_DOOR_OPEN);
+        assert_eq!(panel.buttons[0].label, "開け");
+        assert!(!panel.buttons[0].enabled);
+        assert_eq!(panel.buttons[1].id, BTN_DOOR_CLOSE);
+        assert_eq!(panel.buttons[1].label, "閉め");
+        assert!(panel.buttons[1].enabled);
+        assert_eq!(panel.buttons[2].id, BTN_STEP_NEXT);
+        assert_eq!(panel.buttons[2].label, "中央公園 ▶");
+        assert!(panel.buttons[2].enabled);
         assert_eq!(panel.buttons[3].id, BTN_CYCLE_PRESET);
         assert!(panel.buttons[3].enabled);
+        assert!(panel.buttons.iter().all(|b| b.sub_label.is_none()));
 
-        // 未保存変更時はプリセット切替ボタンを必ず無効化する
+        // 未保存変更時は路線切替ボタンを必ず無効化する
         state.is_dirty = true;
         let dirty_panel = build_driver_panel(&state);
         assert!(!dirty_panel.buttons[3].enabled);
+
+        // 単一プリセット時は路線切替を省き 3 ボタン構成にする
+        state.loaded_preset_count = 1;
+        let single_panel = build_driver_panel(&state);
+        assert_eq!(single_panel.buttons.len(), 3);
+
+        // ドア開閉なし＋単一プリセット時は次ボタン 1 つのみ
+        state.door_operation_enabled = false;
+        let simple_panel = build_driver_panel(&state);
+        assert_eq!(simple_panel.buttons.len(), 1);
+        assert_eq!(simple_panel.buttons[0].id, BTN_STEP_NEXT);
+        assert_eq!(simple_panel.buttons[0].label, "中央公園 ▶");
     }
 
     #[test]
@@ -1277,9 +1297,9 @@ mod tests {
         };
         let panel = build_panel_for(&state, PanelPlacement::HeadLocked);
         assert_eq!(panel.title, "市役所前");
-        assert_eq!(panel.subtitle, "町林循環線 ・ 停留所 2 / 5");
+        assert_eq!(panel.subtitle, "町林循環線  2/5");
         assert_eq!(panel.badges.len(), 4);
-        assert_eq!(panel.badges[0].label, "予定（発）");
+        assert_eq!(panel.badges[0].label, "発");
         assert_eq!(panel.badges[0].value, "10:31");
         assert_eq!(panel.badges[1].value, "10:34");
         assert_eq!(panel.badges[2].value, "3 分遅れ");
@@ -1327,7 +1347,7 @@ mod tests {
             ..DriverVrPanelState::default()
         };
         let panel = build_head_locked_panel(&terminal);
-        assert_eq!(panel.badges[0].label, "予定（着）");
+        assert_eq!(panel.badges[0].label, "着");
         assert_eq!(panel.badges[2].value, "あと 5 分");
 
         // 運行便が無い場合

@@ -36,6 +36,8 @@ const EVENT_VR_OVERLAY_ERROR = "machirun://vr-overlay-error";
 
 /** 有効な VR オーバーレイアクション ID 判定用セット */
 const VALID_ACTIONS = new Set<string>([
+  "door_open",
+  "door_close",
   "step_next",
   "step_prev",
   "skip_stop",

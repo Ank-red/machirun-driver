@@ -1,5 +1,43 @@
 # 更新履歴
 
+## [2.0.0-pre.4] - 2026-12-17
+
+### ✨ 追加
+
+- OptDia形式のダイヤファイル読み込みと複数路線の選択取込に対応 ([`0f7367a`](https://github.com/Ank-red/machirun-driver/commit/0f7367a))
+
+### 🛠️ 変更・改善
+
+- CI/リリース/公式サイト配備を単一 ci.yml へ統合し release スクリプトを 1 行化 ([`c71b91c`](https://github.com/Ank-red/machirun-driver/commit/c71b91c))
+
+## [2.0.0-pre.2] - 2026-12-17
+
+### 🐛 修正
+
+- 始発前の放送が上り便で認識されない問題を修正 ([`c09b01d`](https://github.com/Ank-red/machirun-driver/commit/c09b01d))
+
+## [2.0.0-pre.1] - 2026-12-16
+
+### ✨ 追加
+
+- 連続再生グループ内の個別音声や共通音・割り込みを上下方向ごとに出し分けられる機能を追加 ([`c396f54`](https://github.com/Ank-red/machirun-driver/commit/c396f54))
+- 車載器での上下方向・運行パターン切り替えと終点到着時の次便への継続操作に対応 ([`5c2bef9`](https://github.com/Ank-red/machirun-driver/commit/5c2bef9))
+- 上下方向や運行パターンに対応した新しい路線データ形式と複数形式のダイヤ読み込みに対応 ([`eff6c19`](https://github.com/Ank-red/machirun-driver/commit/eff6c19))
+
+### 🛠️ 変更・改善
+
+- 複数の放送音声を連続再生する際に0.5秒の間隔を空けるよう変更 ([`96ea7e7`](https://github.com/Ank-red/machirun-driver/commit/96ea7e7))
+- 車載器とVR表示の進行ボタンを開け・閉め・次の構成に刷新し画面全体の表記を簡潔化 ([`273c622`](https://github.com/Ank-red/machirun-driver/commit/273c622))
+- 車載器とエディタをウィンドウ幅いっぱいに広げレイヤー一覧の文字と操作を見やすく改善 ([`a43674e`](https://github.com/Ank-red/machirun-driver/commit/a43674e))
+- エディタを運行・画面デザイン・音声の3画面構成に刷新し案内ページを更新 ([`db443c9`](https://github.com/Ank-red/machirun-driver/commit/db443c9))
+- 車内案内画面に図形や文字を自由に配置できるようにしプレビューと配信映像の表示を統一 ([`36218df`](https://github.com/Ank-red/machirun-driver/commit/36218df))
+
+### 🐛 修正
+
+- マイク割り込み放送が一時的なバッファ通知で停止してしまう問題を修正 ([`a0a93f9`](https://github.com/Ank-red/machirun-driver/commit/a0a93f9))
+- 停留所の並び替えや削除を行うと運行便の停車位置や音声参照がずれる問題を修正 ([`57edbea`](https://github.com/Ank-red/machirun-driver/commit/57edbea))
+- マイク割り込み放送を開始するとエラーになる問題を修正 ([`85f2fec`](https://github.com/Ank-red/machirun-driver/commit/85f2fec))
+
 ## [1.5.0-pre.2] - 2026-12-16
 
 ### 🐛 修正
