@@ -1,0 +1,223 @@
+<script lang="ts">
+  // --- Imports ---
+
+  import FieldFileButton from "../components/FieldFileButton.svelte";
+  import { DEFAULT_ROUTE_COLOR } from "../core/preset.ts";
+  import type { RoutePreset } from "../core/types.ts";
+  import type { EditorState } from "../states/editorState.svelte.ts";
+
+  // --- Props ---
+
+  let {
+    preset = $bindable(),
+    editor,
+    currentDirectionLabel,
+  }: {
+    preset: RoutePreset;
+    editor: EditorState;
+    currentDirectionLabel: string;
+  } = $props();
+
+  const weekDayLabels = ["日", "月", "火", "水", "木", "金", "土"];
+</script>
+
+<!-- ダイヤ取込 & 運行パターン管理 -->
+<article
+  class="border round surface-container-low"
+  ondragover={(e) => e.preventDefault()}
+  ondrop={(e) =>
+    editor.handleFileDrop(
+      e,
+      (files) =>
+        void editor.importTimetableFiles(files, editor.editingDirection),
+    )}
+>
+  <div class="row wrap">
+    <h6 class="small max no-margin">
+      <i>calendar_month</i>
+      <span>ダイヤ</span>
+    </h6>
+    <span class="chip small border no-margin">
+      {preset.trips.length} 便
+    </span>
+    <FieldFileButton
+      label="ダイヤ読込"
+      icon="upload_file"
+      accept=".optd,.oud,.oud2,.csv,application/gzip,application/json,text/csv,text/plain"
+      variant="primary small"
+      onselect={(files) =>
+        void editor.importTimetableFiles(files, editor.editingDirection)}
+    />
+  </div>
+
+  <p class="small-text muted-text">
+    OptDia (<code>.optd</code>: スキーマ 2026.11.001 /
+    <code>.csv</code>：{currentDirectionLabel}へ取込) と OuDia (<code
+      >.oud</code
+    >
+    /
+    <code>.oud2</code>) に対応
+  </p>
+
+  {#if editor.pendingOptDiaImport}
+    <div class="surface-container round small-padding optdia-route-picker">
+      <div class="row wrap">
+        <span class="small-text bold max">
+          取り込む路線を選択（{editor.pendingOptDiaImport.fileName}）
+        </span>
+        <button
+          type="button"
+          class="border small no-margin"
+          onclick={() => editor.cancelOptDiaRouteImport()}
+        >
+          キャンセル
+        </button>
+      </div>
+      <div class="optdia-route-list">
+        {#each editor.pendingOptDiaImport.routes as route (route.routeId)}
+          <button
+            type="button"
+            class="border small optdia-route-btn no-margin"
+            onclick={() => editor.confirmOptDiaRouteImport(route.routeId)}
+          >
+            <span
+              class="optdia-route-dot"
+              style:background-color={route.routeColor ?? DEFAULT_ROUTE_COLOR}
+            ></span>
+            <span class="max left-align truncate">{route.routeName}</span>
+            <span class="small-text muted-text">
+              下り {route.outboundTripCount} / 上り {route.inboundTripCount}
+            </span>
+          </button>
+        {/each}
+      </div>
+    </div>
+    <div class="small-space"></div>
+  {/if}
+
+  <div class="pattern-list">
+    {#each preset.servicePatterns as pattern (pattern.id)}
+      {@const tripCount = preset.trips.filter(
+        (t) => t.patternId === pattern.id,
+      ).length}
+      <div class="pattern-row surface-container round small-padding">
+        <div class="row wrap">
+          <div class="field border small max no-margin">
+            <input
+              type="text"
+              bind:value={pattern.name}
+              aria-label="運行パターン名"
+              placeholder="パターン名"
+            />
+          </div>
+          <span class="chip tiny border no-margin">{tripCount} 便</span>
+          <button
+            type="button"
+            class="circle transparent small"
+            disabled={preset.servicePatterns.length <= 1}
+            aria-label="運行パターンを削除"
+            onclick={() => editor.removeServicePattern(pattern.id)}
+          >
+            <i>delete</i>
+          </button>
+        </div>
+        <div class="row wrap weekday-row">
+          <span class="small-text muted-text">曜日:</span>
+          {#each weekDayLabels as label, dayIdx (dayIdx)}
+            {@const active = pattern.autoMatchDays.includes(dayIdx)}
+            <button
+              type="button"
+              class={active
+                ? "chip tiny primary no-margin"
+                : "chip tiny border no-margin"}
+              aria-pressed={active}
+              onclick={() => editor.togglePatternDay(pattern.id, dayIdx)}
+            >
+              {label}
+            </button>
+          {/each}
+          {#if pattern.autoMatchDays.length === 0}
+            <span class="small-text muted-text">手動</span>
+          {/if}
+        </div>
+      </div>
+    {/each}
+  </div>
+
+  <div class="small-space"></div>
+  <div class="row wrap">
+    <div class="field border small max no-margin">
+      <input
+        type="text"
+        bind:value={editor.newPatternName}
+        placeholder="パターン名（例: 臨時）"
+      />
+    </div>
+    <button
+      type="button"
+      class="border small"
+      onclick={() => editor.addServicePattern()}
+    >
+      <i>add</i>
+      <span>追加</span>
+    </button>
+  </div>
+</article>
+
+<style>
+  .muted-text {
+    opacity: 0.78;
+  }
+
+  .optdia-route-btn {
+    align-items: center;
+    display: flex;
+    gap: 0.5rem;
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .optdia-route-dot {
+    border-radius: 50%;
+    flex-shrink: 0;
+    height: 0.75rem;
+    width: 0.75rem;
+  }
+
+  .optdia-route-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin-top: 0.5rem;
+  }
+
+  .optdia-route-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .pattern-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .pattern-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .truncate {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .weekday-row {
+    align-items: center;
+    gap: 0.3rem;
+  }
+</style>
