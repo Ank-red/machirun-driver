@@ -1,3 +1,4 @@
+/** OptDia パーサーの単体テスト */
 import { describe, expect, test } from "bun:test";
 import { gzipSync, strToU8 } from "fflate";
 import {
@@ -6,9 +7,9 @@ import {
   isOptDiaProjectBytes,
   parseOptDiaProjectBytes,
   SUPPORTED_OPTDIA_SCHEMA_VERSION,
-} from "../src/core/optdiaParser";
-import { DEFAULT_ROUTE_COLOR, PresetService } from "../src/core/preset";
-import { TimetableService } from "../src/core/timetable";
+} from "../src/core/optdiaParser.ts";
+import { DEFAULT_ROUTE_COLOR, PresetService } from "../src/core/preset.ts";
+import { TimetableService } from "../src/core/timetable.ts";
 
 function buildSampleProject(
   schemaVersion: unknown = SUPPORTED_OPTDIA_SCHEMA_VERSION,

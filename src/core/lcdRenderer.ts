@@ -1,4 +1,9 @@
-import { LCD_VIRTUAL_HEIGHT, LCD_VIRTUAL_WIDTH, PresetService } from "./preset";
+/** 1280×720 仮想 LCD キャンバスの描画キー生成および OffscreenCanvas ラスタライザ */
+import {
+  LCD_VIRTUAL_HEIGHT,
+  LCD_VIRTUAL_WIDTH,
+  PresetService,
+} from "./preset.ts";
 import type {
   DirectionId,
   LayerOperationValue,
@@ -10,7 +15,7 @@ import type {
   LcdTextElement,
   LcdVariableKey,
   LcdVariableMap,
-} from "./types";
+} from "./types.ts";
 
 /** 1280×720 RGBA 1フレームのバイト長 (3,686,400 bytes) */
 export const LCD_FRAME_BYTE_LEN = LCD_VIRTUAL_WIDTH * LCD_VIRTUAL_HEIGHT * 4;

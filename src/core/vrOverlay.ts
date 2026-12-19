@@ -1,6 +1,14 @@
+/** OpenVR 手首・視界固定オーバーレイの設定管理および Tauri IPC 連携サービス */
 import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { IS_TAURI } from "./lcdSync";
+import { listen } from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
+import {
+  IS_TAURI,
+  readStorageBoolean,
+  readStorageJson,
+  writeStorageBoolean,
+  writeStorageJson,
+} from "./platform.ts";
 import type {
   CoexistenceMode,
   DriverVrPanelState,
@@ -14,7 +22,7 @@ import type {
   VrOverlayConfig,
   VrOverlayStatus,
   VrTouchConfig,
-} from "./types";
+} from "./types.ts";
 
 /** VR オーバーレイ設定を永続化する localStorage キー */
 const OVERLAY_CONFIG_STORAGE_KEY = "machirun_driver_vr_overlay_config";
@@ -302,14 +310,11 @@ export class VrOverlayService {
    */
   static loadConfig(): VrOverlayConfig {
     const defaults = VrOverlayService.defaultConfig();
-    try {
-      const raw = localStorage.getItem(OVERLAY_CONFIG_STORAGE_KEY);
-      if (!raw) return defaults;
-      const parsed = JSON.parse(raw) as Partial<VrOverlayConfig>;
-      return VrOverlayService.normalizeConfig(parsed);
-    } catch {
-      return defaults;
-    }
+    const parsed = readStorageJson(
+      OVERLAY_CONFIG_STORAGE_KEY,
+    ) as Partial<VrOverlayConfig> | null;
+    if (!parsed || typeof parsed !== "object") return defaults;
+    return VrOverlayService.normalizeConfig(parsed);
   }
 
   /**
@@ -317,11 +322,7 @@ export class VrOverlayService {
    * @param config 保存する設定オブジェクト
    */
   static saveConfig(config: VrOverlayConfig): void {
-    try {
-      localStorage.setItem(OVERLAY_CONFIG_STORAGE_KEY, JSON.stringify(config));
-    } catch {
-      // 保存不可環境では無視
-    }
+    writeStorageJson(OVERLAY_CONFIG_STORAGE_KEY, config);
   }
 
   /**
@@ -329,11 +330,7 @@ export class VrOverlayService {
    * @returns 直近の選択が明示的にオンの場合のみ true
    */
   static loadEnabled(): boolean {
-    try {
-      return localStorage.getItem(OVERLAY_ENABLED_STORAGE_KEY) === "true";
-    } catch {
-      return false;
-    }
+    return readStorageBoolean(OVERLAY_ENABLED_STORAGE_KEY, false);
   }
 
   /**
@@ -341,11 +338,7 @@ export class VrOverlayService {
    * @param enabled オンにした場合は true
    */
   static saveEnabled(enabled: boolean): void {
-    try {
-      localStorage.setItem(OVERLAY_ENABLED_STORAGE_KEY, String(enabled));
-    } catch {
-      // 保存不可環境では無視
-    }
+    writeStorageBoolean(OVERLAY_ENABLED_STORAGE_KEY, enabled);
   }
 
   /**

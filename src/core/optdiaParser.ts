@@ -1,11 +1,12 @@
+/** OptDia (.optd) プロジェクト形式のダイヤデータ解析パーサー */
 import { Gunzip } from "fflate";
-import { inferAutoMatchDays, normalizeOuDiaClock } from "./oudiaParser";
+import { inferAutoMatchDays, normalizeOuDiaClock } from "./oudiaParser.ts";
 import type {
   BusTrip,
   DirectionId,
   ServicePattern,
   StopSchedule,
-} from "./types";
+} from "./types.ts";
 
 /** 本パーサーが受理する OptDia プロジェクトスキーマバージョン（破壊的変更防止のため厳密一致） */
 export const SUPPORTED_OPTDIA_SCHEMA_VERSION = "2026.11.001";

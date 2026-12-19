@@ -1,9 +1,9 @@
 <script lang="ts">
   // --- Imports ---
 
-  import { IS_TAURI } from "../core/lcdSync";
-  import { MicInjectService } from "../core/micInject";
-  import { DEFAULT_CUSTOM_COLOR } from "../core/preset";
+  import { MicInjectService } from "../core/micInject.ts";
+  import { IS_TAURI } from "../core/platform.ts";
+  import { DEFAULT_CUSTOM_COLOR } from "../core/preset.ts";
   import { StreamService } from "../core/stream";
   import type {
     CoexistenceMode,

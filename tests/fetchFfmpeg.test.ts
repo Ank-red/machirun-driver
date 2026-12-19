@@ -1,5 +1,6 @@
+/** FFmpeg 取得スクリプトの固定タグ・SHA-256 検証単体テスト */
 import { describe, expect, test } from "bun:test";
-import { getTargetInfo, verifySha256Hex } from "../scripts/fetchFfmpeg";
+import { getTargetInfo, verifySha256Hex } from "../scripts/fetchFfmpeg.ts";
 
 describe("fetchFfmpeg 固定タグ・SHA-256 検証", () => {
   test("win32 / linux のターゲットが固定タグ URL と 64 文字 SHA-256 でピン留めされている", () => {

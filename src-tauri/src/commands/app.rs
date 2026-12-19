@@ -1,3 +1,4 @@
+//! アプリ共通・グローバルキー監視の Tauri コマンド窓口
 use crate::services::{self, global_keys, unsaved};
 
 /// フロントエンドの未保存変更状態（isDirty）をRust側へ同期する

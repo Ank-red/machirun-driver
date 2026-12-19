@@ -1,10 +1,12 @@
+/** ボーダーレスウィンドウ操作・カラーモード・テーマアクセントカラーの状態管理 */
 import {
   applyBeerCssColorMode,
   applyBeerCssThemeColor,
 } from "@ankred/toolkit-ui/theme";
 import { createTauriWindowAdapter } from "@ankred/toolkit-ui/tauri";
 import type { TitlebarWindowAdapter } from "@ankred/toolkit-ui/types";
-import { DEFAULT_CUSTOM_COLOR, PresetService } from "../core/preset";
+import { readStorageString, writeStorageString } from "../core/platform.ts";
+import { DEFAULT_CUSTOM_COLOR, PresetService } from "../core/preset.ts";
 
 /** カラーモードを永続化する localStorage キー */
 const COLOR_MODE_STORAGE_KEY = "machirun_driver_color_mode";
@@ -98,11 +100,7 @@ export class WindowState {
   setColorMode(mode: "dark" | "light"): void {
     this.colorMode = mode;
     applyBeerCssColorMode(this.colorMode);
-    try {
-      localStorage.setItem(COLOR_MODE_STORAGE_KEY, this.colorMode);
-    } catch {
-      // 無視
-    }
+    writeStorageString(COLOR_MODE_STORAGE_KEY, this.colorMode);
   }
 
   /** BeerCSS のテーマアクセントカラーを動的に反映する */
@@ -118,13 +116,9 @@ export class WindowState {
   // --- Private Helpers ---
 
   private restoreColorMode(): void {
-    try {
-      const saved = localStorage.getItem(COLOR_MODE_STORAGE_KEY);
-      if (saved === "dark" || saved === "light") {
-        this.colorMode = saved;
-      }
-    } catch {
-      // 読み込み不可環境では既定のダークモードを使用
+    const saved = readStorageString(COLOR_MODE_STORAGE_KEY);
+    if (saved === "dark" || saved === "light") {
+      this.colorMode = saved;
     }
     applyBeerCssColorMode(this.colorMode);
   }

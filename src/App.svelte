@@ -7,9 +7,10 @@
   import BarTitle from "./components/BarTitle.svelte";
   import FieldDropdown from "./components/FieldDropdown.svelte";
   import FieldFileButton from "./components/FieldFileButton.svelte";
-  import { ArchiveService } from "./core/archive";
-  import { IS_TAURI, LcdSyncService } from "./core/lcdSync";
-  import { UpdaterService } from "./core/updater";
+  import { ArchiveService } from "./core/archive.ts";
+  import { LcdSyncService } from "./core/lcdSync.ts";
+  import { IS_TAURI } from "./core/platform.ts";
+  import { UpdaterService } from "./core/updater.ts";
   import {
     DriverState,
     type DriverViewMode,

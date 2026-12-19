@@ -1,9 +1,10 @@
+/** デスクトップアプリの起動エントリポイント（テーマ・マウント・旧 Service Worker 掃除） */
 import "beercss";
 import "material-dynamic-colors";
 import "./app.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
-import { IS_TAURI } from "./core/lcdSync";
+import { IS_TAURI } from "./core/platform.ts";
 
 // 旧バージョンが登録した Service Worker とそのキャッシュが残っていると古い画面が表示され続けるため、
 // 起動時にすべて解除・削除する（本アプリは Service Worker を使用しない）

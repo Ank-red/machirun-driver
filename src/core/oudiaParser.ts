@@ -1,9 +1,10 @@
+/** OuDia / OuDiaSecond (.oud / .oud2) 形式のダイヤデータ解析パーサー */
 import type {
   BusTrip,
   DirectionId,
   ServicePattern,
   StopSchedule,
-} from "./types";
+} from "./types.ts";
 
 /** OuDia / OuDiaSecond パース結果 */
 export interface ParsedOuDiaResult {

@@ -1,19 +1,20 @@
+/** アプリケーション自動アップデートの確認・ダウンロード・適用サービス */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { IS_TAURI } from "./lcdSync";
+import { IS_TAURI, readStorageString, writeStorageString } from "./platform.ts";
 import {
   compareReleaseSemver,
   parseSemverTag,
   validateReleaseDownloadUrl,
-} from "./siteReleases";
+} from "./siteReleases.ts";
 import type {
   AvailableUpdateInfo,
   UpdateChannel,
   UpdateCheckSummary,
   UpdateProgressEvent,
   UpdateScope,
-} from "./types";
+} from "./types.ts";
 
 /** 選択中のアップデートチャンネルを保持する localStorage キー */
 const CHANNEL_STORAGE_KEY = "machirun_driver_update_channel";
@@ -262,13 +263,9 @@ export class UpdaterService {
    * @returns 選択中のアップデートチャンネル
    */
   static getChannel(): UpdateChannel {
-    try {
-      const saved = localStorage.getItem(CHANNEL_STORAGE_KEY);
-      if (saved === "stable" || saved === "pre-release") {
-        return saved;
-      }
-    } catch {
-      // localStorage 利用不可環境では既定値へフォールバック
+    const saved = readStorageString(CHANNEL_STORAGE_KEY);
+    if (saved === "stable" || saved === "pre-release") {
+      return saved;
     }
     return __APP_VERSION__.includes("-") ? "pre-release" : "stable";
   }
@@ -278,11 +275,7 @@ export class UpdaterService {
    * @param channel 設定するチャンネル
    */
   static setChannel(channel: UpdateChannel): void {
-    try {
-      localStorage.setItem(CHANNEL_STORAGE_KEY, channel);
-    } catch {
-      // 無視
-    }
+    writeStorageString(CHANNEL_STORAGE_KEY, channel);
     UpdaterService.pendingSameMajorEndpoint = null;
     UpdaterService.pendingMajorUpgradeEndpoint = null;
     UpdaterService.lastCheckNotice = "";

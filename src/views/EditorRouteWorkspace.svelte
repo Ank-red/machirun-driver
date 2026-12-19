@@ -7,14 +7,15 @@
     DEFAULT_CUSTOM_COLOR,
     DEFAULT_ROUTE_COLOR,
     PresetService,
-  } from "../core/preset";
+  } from "../core/preset.ts";
   import type {
-    AudioDirectionFilter,
     DirectionId,
     RoutePreset,
     StandardPhaseId,
-  } from "../core/types";
-  import type { EditorState } from "../states/editorState.svelte";
+  } from "../core/types.ts";
+  import type { EditorState } from "../states/editorState.svelte.ts";
+  import EditorRouteInterruptsCard from "./EditorRouteInterruptsCard.svelte";
+  import EditorRouteTimetableCard from "./EditorRouteTimetableCard.svelte";
 
   // --- Props ---
 
@@ -25,8 +26,6 @@
     preset: RoutePreset;
     editor: EditorState;
   } = $props();
-
-  const weekDayLabels = ["日", "月", "火", "水", "木", "金", "土"];
 
   const phaseDefs: { id: StandardPhaseId; label: string }[] = [
     { id: "announce", label: "案内" },
@@ -45,14 +44,6 @@
       (currentDirConfig.preStartSteps?.length ?? 0) === 0 &&
       (preset.directions.outbound?.preStartSteps?.length ?? 0) > 0,
   );
-
-  let interruptDirectionOptions = $derived<
-    { value: AudioDirectionFilter; label: string }[]
-  >([
-    { value: "both", label: "両方" },
-    { value: "outbound", label: preset.directions.outbound?.label || "下り" },
-    { value: "inbound", label: preset.directions.inbound?.label || "上り" },
-  ]);
 </script>
 
 <!-- ワークスペース①：運行・ダイヤ -->
@@ -171,147 +162,11 @@
   </article>
 
   <!-- ダイヤ取込 & 運行パターン管理 -->
-  <article
-    class="border round surface-container-low"
-    ondragover={(e) => e.preventDefault()}
-    ondrop={(e) =>
-      editor.handleFileDrop(
-        e,
-        (files) =>
-          void editor.importTimetableFiles(files, editor.editingDirection),
-      )}
-  >
-    <div class="row wrap">
-      <h6 class="small max no-margin">
-        <i>calendar_month</i>
-        <span>ダイヤ</span>
-      </h6>
-      <span class="chip small border no-margin">
-        {preset.trips.length} 便
-      </span>
-      <FieldFileButton
-        label="ダイヤ読込"
-        icon="upload_file"
-        accept=".optd,.oud,.oud2,.csv,application/gzip,application/json,text/csv,text/plain"
-        variant="primary small"
-        onselect={(files) =>
-          void editor.importTimetableFiles(files, editor.editingDirection)}
-      />
-    </div>
-
-    <p class="small-text muted-text">
-      OptDia (<code>.optd</code>: スキーマ 2026.11.001 /
-      <code>.csv</code>：{currentDirConfig.label}へ取込) と OuDia (<code
-        >.oud</code
-      >
-      /
-      <code>.oud2</code>) に対応
-    </p>
-
-    {#if editor.pendingOptDiaImport}
-      <div class="surface-container round small-padding optdia-route-picker">
-        <div class="row wrap">
-          <span class="small-text bold max">
-            取り込む路線を選択（{editor.pendingOptDiaImport.fileName}）
-          </span>
-          <button
-            type="button"
-            class="border small no-margin"
-            onclick={() => editor.cancelOptDiaRouteImport()}
-          >
-            キャンセル
-          </button>
-        </div>
-        <div class="optdia-route-list">
-          {#each editor.pendingOptDiaImport.routes as route (route.routeId)}
-            <button
-              type="button"
-              class="border small optdia-route-btn no-margin"
-              onclick={() => editor.confirmOptDiaRouteImport(route.routeId)}
-            >
-              <span
-                class="optdia-route-dot"
-                style:background-color={route.routeColor ?? DEFAULT_ROUTE_COLOR}
-              ></span>
-              <span class="max left-align truncate">{route.routeName}</span>
-              <span class="small-text muted-text">
-                下り {route.outboundTripCount} / 上り {route.inboundTripCount}
-              </span>
-            </button>
-          {/each}
-        </div>
-      </div>
-      <div class="small-space"></div>
-    {/if}
-
-    <div class="pattern-list">
-      {#each preset.servicePatterns as pattern (pattern.id)}
-        {@const tripCount = preset.trips.filter(
-          (t) => t.patternId === pattern.id,
-        ).length}
-        <div class="pattern-row surface-container round small-padding">
-          <div class="row wrap">
-            <div class="field border small max no-margin">
-              <input
-                type="text"
-                bind:value={pattern.name}
-                aria-label="運行パターン名"
-                placeholder="パターン名"
-              />
-            </div>
-            <span class="chip tiny border no-margin">{tripCount} 便</span>
-            <button
-              type="button"
-              class="circle transparent small"
-              disabled={preset.servicePatterns.length <= 1}
-              aria-label="運行パターンを削除"
-              onclick={() => editor.removeServicePattern(pattern.id)}
-            >
-              <i>delete</i>
-            </button>
-          </div>
-          <div class="row wrap weekday-row">
-            <span class="small-text muted-text">曜日:</span>
-            {#each weekDayLabels as label, dayIdx (dayIdx)}
-              {@const active = pattern.autoMatchDays.includes(dayIdx)}
-              <button
-                type="button"
-                class={active
-                  ? "chip tiny primary no-margin"
-                  : "chip tiny border no-margin"}
-                aria-pressed={active}
-                onclick={() => editor.togglePatternDay(pattern.id, dayIdx)}
-              >
-                {label}
-              </button>
-            {/each}
-            {#if pattern.autoMatchDays.length === 0}
-              <span class="small-text muted-text">手動</span>
-            {/if}
-          </div>
-        </div>
-      {/each}
-    </div>
-
-    <div class="small-space"></div>
-    <div class="row wrap">
-      <div class="field border small max no-margin">
-        <input
-          type="text"
-          bind:value={editor.newPatternName}
-          placeholder="パターン名（例: 臨時）"
-        />
-      </div>
-      <button
-        type="button"
-        class="border small"
-        onclick={() => editor.addServicePattern()}
-      >
-        <i>add</i>
-        <span>追加</span>
-      </button>
-    </div>
-  </article>
+  <EditorRouteTimetableCard
+    bind:preset
+    {editor}
+    currentDirectionLabel={currentDirConfig.label}
+  />
 
   <!-- 編集方向切替 & 階層型停留所リスト -->
   <article class="border round surface-container-low">
@@ -724,106 +579,7 @@
   </article>
 
   <!-- 割り込みアクション（降車ボタン等） -->
-  <article class="border round surface-container-low">
-    <div class="row wrap">
-      <h6 class="small max no-margin">
-        <i>bolt</i>
-        <span>割り込み（降車ボタン等）</span>
-      </h6>
-      <button
-        type="button"
-        class="primary small"
-        onclick={() => editor.addInterrupt()}
-      >
-        <i>add</i>
-        <span>追加</span>
-      </button>
-    </div>
-
-    <div class="small-space"></div>
-
-    {#if preset.interrupts.length === 0}
-      <p class="small-text muted-text no-margin">未登録</p>
-    {:else}
-      <div class="sub-step-list">
-        {#each preset.interrupts as intr, idx (intr.id)}
-          <div class="row wrap surface-container round small-padding">
-            <div class="field border small max no-margin">
-              <input
-                type="text"
-                bind:value={intr.label}
-                aria-label="割り込みラベル"
-                placeholder="ラベル"
-              />
-            </div>
-            <FieldDropdown
-              bind:value={intr.shortcutKey}
-              options={editor.shortcutKeyOptions}
-              ariaLabel="ショートカットキー"
-            />
-            <FieldDropdown
-              value={intr.direction ?? "both"}
-              options={interruptDirectionOptions}
-              ariaLabel="対象方向"
-              onchange={(val) => {
-                intr.direction = val as AudioDirectionFilter;
-              }}
-            />
-            <FieldDropdown
-              value={intr.playAudioId ?? ""}
-              options={editor.audioTargetOptions}
-              ariaLabel="割り込み音声"
-              onchange={(val) => {
-                intr.playAudioId = val || undefined;
-              }}
-            />
-            <FieldFileButton
-              label="音声"
-              icon="audio_file"
-              accept="audio/*"
-              disabled={editor.isConverting}
-              variant="border small"
-              onselect={(files) =>
-                void editor.replaceInterruptAudio(idx, files)}
-            />
-            <FieldDropdown
-              value={intr.lcdGroupNo !== undefined
-                ? String(intr.lcdGroupNo)
-                : ""}
-              options={editor.lcdGroupOptions}
-              ariaLabel="割り込みLCD"
-              onchange={(val) => {
-                intr.lcdGroupNo = val ? Number(val) : undefined;
-              }}
-            />
-            <button
-              type="button"
-              class="circle border small"
-              disabled={!intr.playAudioId}
-              aria-label="割り込み音声を試聴"
-              onclick={() =>
-                editor.playTargetAudio(
-                  intr.playAudioId,
-                  intr.direction === "outbound" || intr.direction === "inbound"
-                    ? intr.direction
-                    : undefined,
-                )}
-            >
-              <i>play_arrow</i>
-            </button>
-            <button
-              type="button"
-              class="circle transparent small"
-              aria-label="割り込みを削除"
-              onclick={() => editor.removeInterrupt(idx)}
-            >
-              <i>delete</i>
-            </button>
-          </div>
-        {/each}
-      </div>
-    {/if}
-  </article>
+  <EditorRouteInterruptsCard bind:preset {editor} />
 </div>
 
 <style>
@@ -875,49 +631,9 @@
     opacity: 0.78;
   }
 
-  .pattern-list {
-    display: grid;
-    gap: 0.6rem;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
-  }
-
-  .pattern-row {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-  }
-
   .phase-audio-dropdown {
     flex: 1 1 12rem;
     min-width: 0;
-  }
-
-  .optdia-route-btn {
-    align-items: center;
-    display: flex;
-    gap: 0.5rem;
-    justify-content: flex-start;
-    padding-inline: 0.75rem;
-    width: 100%;
-  }
-
-  .optdia-route-dot {
-    border-radius: 50%;
-    flex-shrink: 0;
-    height: 0.7rem;
-    width: 0.7rem;
-  }
-
-  .optdia-route-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-
-  .optdia-route-picker {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
   }
 
   .phase-badge {
@@ -979,11 +695,6 @@
   .sub-step-row {
     align-items: center;
     gap: 0.4rem;
-  }
-
-  .weekday-row {
-    align-items: center;
-    gap: 0.3rem;
   }
 
   .workspace-stack {

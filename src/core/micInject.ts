@@ -1,11 +1,12 @@
+/** VRChat 向けマイク割り込み放送（補助モード）の設定管理と Rust 連携サービス */
 import { invoke } from "@tauri-apps/api/core";
-import { IS_TAURI } from "./lcdSync";
+import { IS_TAURI, readStorageJson, writeStorageJson } from "./platform.ts";
 import type {
   MicDuckingMode,
   MicInjectDeviceOption,
   MicInjectSettings,
   MicInjectStatus,
-} from "./types";
+} from "./types.ts";
 
 /** マイク割り込み設定を永続化する localStorage キー */
 const MIC_INJECT_SETTINGS_STORAGE_KEY = "machirun_mic_inject_settings";
@@ -43,35 +44,32 @@ export class MicInjectService {
    * @returns マイク割り込み設定オブジェクト
    */
   static loadSettings(): MicInjectSettings {
-    try {
-      const raw = localStorage.getItem(MIC_INJECT_SETTINGS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<MicInjectSettings>;
-        const broadcastVolume =
-          typeof parsed.broadcastVolume === "number" &&
-          Number.isFinite(parsed.broadcastVolume)
-            ? Math.min(2, Math.max(0, parsed.broadcastVolume))
-            : 0.8;
-        const micVolume =
-          typeof parsed.micVolume === "number" &&
-          Number.isFinite(parsed.micVolume)
-            ? Math.min(2, Math.max(0, parsed.micVolume))
-            : 1.0;
+    const parsed = readStorageJson(
+      MIC_INJECT_SETTINGS_STORAGE_KEY,
+    ) as Partial<MicInjectSettings> | null;
+    if (parsed && typeof parsed === "object") {
+      const broadcastVolume =
+        typeof parsed.broadcastVolume === "number" &&
+        Number.isFinite(parsed.broadcastVolume)
+          ? Math.min(2, Math.max(0, parsed.broadcastVolume))
+          : 0.8;
+      const micVolume =
+        typeof parsed.micVolume === "number" &&
+        Number.isFinite(parsed.micVolume)
+          ? Math.min(2, Math.max(0, parsed.micVolume))
+          : 1.0;
 
-        const duckingMode: MicDuckingMode =
-          parsed.duckingMode === "attenuate" || parsed.duckingMode === "mute"
-            ? parsed.duckingMode
-            : "off";
+      const duckingMode: MicDuckingMode =
+        parsed.duckingMode === "attenuate" || parsed.duckingMode === "mute"
+          ? parsed.duckingMode
+          : "off";
 
-        return {
-          targetId: typeof parsed.targetId === "string" ? parsed.targetId : "",
-          broadcastVolume,
-          micVolume,
-          duckingMode,
-        };
-      }
-    } catch {
-      // パース失敗時は既定値を使用
+      return {
+        targetId: typeof parsed.targetId === "string" ? parsed.targetId : "",
+        broadcastVolume,
+        micVolume,
+        duckingMode,
+      };
     }
 
     return {
@@ -87,10 +85,7 @@ export class MicInjectService {
    * @param settings 保存する設定
    */
   static saveSettings(settings: MicInjectSettings): void {
-    localStorage.setItem(
-      MIC_INJECT_SETTINGS_STORAGE_KEY,
-      JSON.stringify(settings),
-    );
+    writeStorageJson(MIC_INJECT_SETTINGS_STORAGE_KEY, settings);
   }
 
   /**

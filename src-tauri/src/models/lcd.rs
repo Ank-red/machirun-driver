@@ -1,3 +1,4 @@
+//! LCD 同期・放送音声トリガー用 DTO モデル
 use serde::{Deserialize, Serialize};
 
 /// フロントエンドから Rust 側（RTMP 配信・マイク割り込み共通 PCM 供給）へ送る放送音声トリガー

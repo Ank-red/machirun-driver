@@ -1,73 +1,20 @@
+/** ソフトウェア情報画面の状態管理・アップデート確認・変更履歴整形 */
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { buildReleaseSections } from "../core/changelog.ts";
 import type {
-  CommitEntry,
+  CategoryGroup,
+  CommitItem,
+  ReleaseSection,
+} from "../core/changelog.ts";
+import type {
   LicenseAttribution,
   UpdateChannel,
   UpdateCheckSummary,
   UpdateProgressEvent,
-} from "../core/types";
-import { UpdaterService } from "../core/updater";
+} from "../core/types.ts";
+import { UpdaterService } from "../core/updater.ts";
 
-/** 整形後のコミット表示アイテム */
-export interface CommitItem {
-  hash: string;
-  date: string;
-  message: string;
-}
-
-/** カテゴリごとに分類されたコミットグループ */
-export interface CategoryGroup {
-  key: string;
-  label: string;
-  icon: string;
-  commits: CommitItem[];
-}
-
-/** リリースバージョン単位のセクション */
-export interface ReleaseSection {
-  version: string;
-  date: string;
-  categories: CategoryGroup[];
-}
-
-/** コミットプレフィックスと表示カテゴリの定義 */
-const CATEGORY_RULES: {
-  key: string;
-  label: string;
-  icon: string;
-  prefixes: string[];
-}[] = [
-  {
-    key: "add",
-    label: "追加",
-    icon: "add_circle",
-    prefixes: ["add", "feat", "feature", "new"],
-  },
-  {
-    key: "change",
-    label: "変更・改善",
-    icon: "build",
-    prefixes: ["change", "update", "improve", "refactor", "perf", "style"],
-  },
-  {
-    key: "fix",
-    label: "修正",
-    icon: "bug_report",
-    prefixes: ["fix", "bugfix", "hotfix"],
-  },
-  {
-    key: "remove",
-    label: "削除",
-    icon: "delete",
-    prefixes: ["remove", "del", "delete", "clean"],
-  },
-  {
-    key: "other",
-    label: "その他",
-    icon: "commit",
-    prefixes: [],
-  },
-];
+export type { CategoryGroup, CommitItem, ReleaseSection };
 
 /** ソフトウェア情報画面で表示するライセンス・OSS 帰属一覧 */
 const LICENSE_ATTRIBUTIONS: LicenseAttribution[] = [
@@ -161,7 +108,7 @@ export class InfoState {
 
   constructor() {
     this.issuesUrl = `${this.repositoryUrl.replace(/\/+$/, "")}/issues`;
-    this.sections = this.buildReleaseSections(__APP_CHANGELOG__ ?? []);
+    this.sections = buildReleaseSections(__APP_CHANGELOG__ ?? []);
   }
 
   /**
@@ -239,89 +186,5 @@ export class InfoState {
     } finally {
       this.isCheckingUpdate = false;
     }
-  }
-
-  private buildReleaseSections(rawCommits: CommitEntry[]): ReleaseSection[] {
-    const rawSections: {
-      version: string;
-      date: string;
-      commits: CommitEntry[];
-    }[] = [];
-
-    let current = {
-      version: "最新 / 未リリース",
-      date: rawCommits[0]?.date ?? "",
-      commits: [] as CommitEntry[],
-    };
-
-    for (const c of rawCommits) {
-      const trimmed = c.subject.trim();
-      const isVersionOnly =
-        /^v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/i.test(trimmed);
-      const isInternalCommit =
-        /^(?:dev|chore|ci|test|build)(?:\([^)]*\))?!?\s*[:：]/i.test(trimmed) ||
-        /^temp$/i.test(trimmed);
-
-      if (c.versionTag) {
-        if (current.commits.length > 0) {
-          rawSections.push(current);
-        }
-        current = {
-          version: `v${c.versionTag}`,
-          date: c.date,
-          commits: [],
-        };
-        if (!isVersionOnly && !isInternalCommit) {
-          current.commits.push(c);
-        }
-      } else if (!isVersionOnly && !isInternalCommit) {
-        current.commits.push(c);
-      }
-    }
-
-    if (current.commits.length > 0) {
-      rawSections.push(current);
-    }
-
-    return rawSections.map((sec) => ({
-      version: sec.version,
-      date: sec.date,
-      categories: this.groupCommitsByCategory(sec.commits),
-    }));
-  }
-
-  private parseCommitSubject(subject: string): {
-    categoryKey: string;
-    cleanMessage: string;
-  } {
-    const match = subject.match(/^([a-zA-Z]+)(?:\([^)]+\))?\s*[:：]\s*(.+)$/);
-    if (match) {
-      const prefix = match[1].toLowerCase();
-      const body = match[2].trim();
-      for (const rule of CATEGORY_RULES) {
-        if (rule.prefixes.includes(prefix)) {
-          return { categoryKey: rule.key, cleanMessage: body };
-        }
-      }
-    }
-    return { categoryKey: "other", cleanMessage: subject.trim() };
-  }
-
-  private groupCommitsByCategory(commits: CommitEntry[]): CategoryGroup[] {
-    const map = new Map<string, CommitItem[]>();
-
-    for (const c of commits) {
-      const { categoryKey, cleanMessage } = this.parseCommitSubject(c.subject);
-      const list = map.get(categoryKey) ?? [];
-      list.push({ hash: c.hash, date: c.date, message: cleanMessage });
-      map.set(categoryKey, list);
-    }
-
-    return CATEGORY_RULES.filter((rule) => map.has(rule.key)).map((rule) => ({
-      key: rule.key,
-      label: rule.label,
-      icon: rule.icon,
-      commits: map.get(rule.key)!,
-    }));
   }
 }

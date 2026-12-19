@@ -397,7 +397,7 @@
                     </span>
 
                     <ul class="commit-list no-margin">
-                      {#each cat.commits as commit (commit.hash)}
+                      {#each cat.commits as commit, commitIdx (`${commit.hash}-${commitIdx}`)}
                         <li class="commit-item small-text">
                           <span class="max commit-msg">{commit.message}</span>
                           <code class="commit-hash muted">{commit.hash}</code>

@@ -1,3 +1,4 @@
+//! マイク割り込み放送の Tauri コマンド窓口
 use crate::error::AppResult;
 use crate::services::mic_inject::{
     self, MicInjectDeviceOption, MicInjectStartConfig, MicInjectStatus,

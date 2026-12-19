@@ -1,3 +1,4 @@
+//! Linux（PipeWire）向けマイク割り込み放送サービス
 use super::pipewire_parse::{
     PwInputNode, PwPortInfo, compute_link_pairs, find_broadcast_output_ports, parse_input_nodes,
     select_target_node,

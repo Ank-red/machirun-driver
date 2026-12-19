@@ -1,3 +1,4 @@
+/** ArchiveService の Zip Slip / Zip Bomb 対策およびバイナリパッキング単体テスト */
 import { describe, expect, spyOn, test } from "bun:test";
 import { strToU8, zipSync } from "fflate";
 import {
@@ -10,8 +11,8 @@ import {
   sanitizeMchrnFileName,
   validateSafeAssetFileName,
   validateZipEntryPath,
-} from "../src/core/archive";
-import { packBlobSyncPayload } from "../src/core/lcdSync";
+} from "../src/core/archive.ts";
+import { packBlobSyncPayload } from "../src/core/lcdSync.ts";
 
 /**
  * 指定エントリ名の Local File Header / Central Directory Header の uncompressed size を
