@@ -1,8 +1,7 @@
 //! `vr_overlay` モジュールのユニットテスト
 
 use super::*;
-
-use super::*;
+use toolkit_vr::{BadgeTone, PanelPlacement};
 
 #[test]
 fn identity_matches_driver_spec() {

@@ -1,8 +1,8 @@
 //! Windows マイク割り込み放送のユニットテスト
 
+use super::audio::fill_mixed_output;
 use super::*;
-
-use super::*;
+use cpal::{I24, U24};
 
 #[test]
 fn detects_vb_cable_sink_and_excludes_loopback_source() {

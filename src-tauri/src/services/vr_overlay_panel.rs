@@ -307,19 +307,3 @@ fn driver_buttons(panel: &DriverVrPanelState) -> Vec<OverlayButton> {
 
     buttons
 }
-
-/// SteamVR 起動・終了を受動監視するバックグラウンドウォッチャー
-struct VrOverlayWatcher {
-    stop_tx: mpsc::Sender<()>,
-    join_handle: Option<thread::JoinHandle<()>>,
-}
-
-impl VrOverlayWatcher {
-    /// 監視スレッドへ停止を通知して安全に終了を待機する（ロック外で呼ぶこと）
-    fn stop(mut self) {
-        let _ = self.stop_tx.send(());
-        if let Some(handle) = self.join_handle.take() {
-            let _ = handle.join();
-        }
-    }
-}

@@ -1,14 +1,11 @@
 //! Windows（VB-Cable / CPAL）向けマイク割り込み放送サービス
-use super::{
-    MicInjectDeviceOption, MicInjectStartConfig, MicInjectStatus, broadcast_volume,
-    mic_ducking_gain, mic_volume,
-};
+use super::{MicInjectDeviceOption, MicInjectStartConfig, MicInjectStatus};
 use crate::services::stream::{AUDIO_CHANNELS, AUDIO_SAMPLE_RATE, resolve_ffmpeg_path};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{Device, FromSample, I24, Sample, SampleFormat, SizedSample, StreamConfig, U24};
+use cpal::{Device, FromSample, Sample, SizedSample, StreamConfig};
 use lazy_static::lazy_static;
 use ringbuf::HeapRb;
-use ringbuf::traits::{Consumer, Observer, Producer, Split};
+use ringbuf::traits::{Observer, Producer, Split};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};

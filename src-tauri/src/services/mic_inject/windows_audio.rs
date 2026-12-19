@@ -1,14 +1,16 @@
 //! Windows 向け CPAL 入出力ストリーム構築・フォーマット候補収集・ミキシング補助
 
+use super::super::{broadcast_volume, mic_ducking_gain, mic_volume};
 use super::{
-    DUCKING_ATTENUATE_GAIN, DUCKING_HOLD_FRAMES, DUCKING_RELEASE_COEFF, MIC_DUCK_MODE,
-    MIC_VOLUME_BITS, TARGET_RATE, build_typed_input_stream, fill_converted_frame,
-    make_stream_error_handler, push_frame_aligned,
+    DuckingSmoother, LinearResampler, align_down_to_channels, build_typed_input_stream,
+    make_stream_error_handler, push_frame_aligned, soft_clip,
 };
-use cpal::traits::{DeviceTrait, StreamTrait};
-use cpal::{Device, Sample, SampleFormat, Stream, StreamConfig, SupportedStreamConfigRange};
+use crate::services::stream::{AUDIO_CHANNELS, AUDIO_SAMPLE_RATE};
+use cpal::traits::DeviceTrait;
+use cpal::{Device, FromSample, I24, Sample, SampleFormat, SizedSample, StreamConfig, U24};
+use ringbuf::traits::{Consumer, Observer, Producer};
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, mpsc};
 
 /// 指定した `SampleFormat` と `StreamConfig` で物理マイク入力ストリームを構築する（全 PCM フォーマット対応）
@@ -277,7 +279,7 @@ pub(super) fn collect_output_candidates(
 
 /// 出力バッファへ 1 コールバック分のミキシング結果をフレーム単位で書き込む
 #[allow(clippy::too_many_arguments)]
-fn fill_mixed_output<T, C>(
+pub(super) fn fill_mixed_output<T, C>(
     out: &mut [T],
     out_channels: usize,
     mic_cons: &mut C,
