@@ -4,25 +4,28 @@
 
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
-- 解析対象モジュール数: **78**
-- 総行数: **22,785** 行
-- 800 行超ファイル数: **2**
+- 解析対象モジュール数: **84**
+- 総行数: **22,525** 行
+- 800 行超ファイル数: **0**
 - doc 未記載の公開要素数: **3**
 
 | レイヤー | ファイル | 行数 | 要約 |
 | :--- | :--- | ---: | :--- |
-| `dist-site` | `dist-site/assets/index.hoEpmCQ5.js` | 139 | — |
+| `dist-site` | `dist-site/assets/index.D6ImbgVK.js` | 139 | — |
 | `scripts` | `scripts/buildMigrationManifest.ts` | 301 | 旧リポジトリ (Ank-red/machirun) 向け 橋渡し latest.json 生成スクリプト |
 | `scripts` | `scripts/fetchFfmpeg.ts` | 146 | 固定タグ・SHA-256 検証付きで OS 別 FFmpeg サイドカーを取得するスクリプト |
 | `scripts` | `scripts/viteReadmeAssets.ts` | 180 | Vite ビルド時に README 内ローカル画像パスおよび相対リンクを解決する補助 |
 | `site` | `site/site.ts` | 15 | 公式ダウンロード＆使い方ガイドページのマウントエントリ |
 | `src` | `src/app.d.ts` | 13 | アプリ全体のグローバル型宣言（@ankred/toolkit-dev/env および BeerCSS） |
-| `src/core` | `src/core/archive.ts` | 543 | .mchrn アーカイブの読み書き・検証・画像/音声アセット変換サービス |
+| `src/core` | `src/core/archive.ts` | 544 | .mchrn アーカイブの読み書き・検証・画像/音声アセット変換サービス |
 | `src/core` | `src/core/archiveValidation.ts` | 410 | .mchrn アーカイブの安全性検証・ストリーミング展開・バイナリパッキング補助 |
 | `src/core` | `src/core/audioPlayer.ts` | 370 | Web Audio API / HTMLAudioElement による順次音声再生プレイヤー |
 | `src/core` | `src/core/changelog.ts` | 179 | コミット履歴のバージョン・カテゴリ別整形ヘルパー |
+| `src/core` | `src/core/driverFileOps.ts` | 140 | 車載器のファイル読込・URL 解放・新規プリセット生成・UI ショートカット判定ヘルパー |
+| `src/core` | `src/core/driverStepOps.ts` | 206 | 車載器のステップ適用・割り込み解決・プリセット循環・クランプ計算ヘルパー |
 | `src/core` | `src/core/driverViewModels.ts` | 223 | 車載器ヘッダーバッジ・選択肢・次便ラベル・VR オーバーレイ表示モデルの純粋ビルダー |
-| `src/core` | `src/core/editorAudioOps.ts` | 196 | エディタのドロップダウン選択肢ビルダーおよびアセット・音声グループ操作 |
+| `src/core` | `src/core/editorAudioOps.ts` | 239 | エディタのドロップダウン選択肢ビルダーおよびアセット・音声グループ操作 |
+| `src/core` | `src/core/editorControllerOps.ts` | 113 | エディタのメディア変換登録およびスライド要素境界・レイヤースロット操作 |
 | `src/core` | `src/core/editorLcdOps.ts` | 125 | エディタ Workspace 2（LCD Studio）の純粋データ操作関数 |
 | `src/core` | `src/core/editorPresetOps.ts` | 198 | エディタのプリセット編集操作（要素生成・方向別共通設定・未使用アセット整理・停留所上書き） |
 | `src/core` | `src/core/editorRouteOps.ts` | 188 | エディタ Workspace 1（運行・ダイヤ・停留所・割り込み）の純粋データ操作関数 |
@@ -42,14 +45,17 @@
 | `src/core` | `src/core/presetMigration.ts` | 608 | v1→v2 プリセット自動マイグレーションおよびダイヤ取込反映処理 |
 | `src/core` | `src/core/siteReleases.ts` | 444 | GitHub Releases 一覧 API エンドポイント |
 | `src/core` | `src/core/stream.ts` | 130 | FFmpeg による直接 RTMP 配信の設定管理および Rust 連携サービス |
-| `src/core` | `src/core/timetable.ts` | 612 | ダイヤファイル自動判別取込・営業日パターン選択・次便継続検索サービス |
+| `src/core` | `src/core/timetable.ts` | 614 | ダイヤファイル自動判別取込・営業日パターン選択・次便継続検索サービス |
 | `src/core` | `src/core/types.ts` | 586 | 路線プリセット（.mchrn v2）・アーカイブ・更新情報のドメイン型定義 |
 | `src/core` | `src/core/typesRuntime.ts` | 278 | 配信・マイク割り込み・VR オーバーレイ・車載器操作状態の型定義 |
 | `src/core` | `src/core/updater.ts` | 536 | アプリケーション自動アップデートの確認・ダウンロード・適用サービス |
 | `src/core` | `src/core/vrOverlay.ts` | 521 | OpenVR 手首・視界固定オーバーレイの設定管理および Tauri IPC 連携サービス |
 | `src` | `src/main.ts` | 44 | デスクトップアプリの起動エントリポイント（テーマ・マウント・旧 Service Worker 掃除） |
-| `src/states` | `src/states/driverState.svelte.ts` | 1848 | 車載器・配信・更新・プリセット一覧の状態管理 |
-| `src/states` | `src/states/editorState.svelte.ts` | 1077 | 3 ワークスペース構成エディタの状態管理・アセット変換・Canvas 編集・プレビュー検証 |
+| `src/states` | `src/states/driverBroadcastState.svelte.ts` | 283 | 車載器の直接 RTMP 配信およびマイク割り込み放送の状態管理スライス |
+| `src/states` | `src/states/driverState.svelte.ts` | 772 | 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri 連携 |
+| `src/states` | `src/states/driverUpdateState.svelte.ts` | 111 | 車載器の自動アップデート確認・ダウンロード進捗・適用状態スライス |
+| `src/states` | `src/states/editorPreviewState.svelte.ts` | 218 | エディタ Workspace 2（LCD Studio）の選択・プレビュー検証バー状態スライス |
+| `src/states` | `src/states/editorState.svelte.ts` | 774 | 3 ワークスペース構成エディタの状態管理・アセット変換・Canvas 編集・プレビュー検証 |
 | `src/states` | `src/states/infoState.svelte.ts` | 191 | ソフトウェア情報画面の状態管理・アップデート確認・変更履歴整形 |
 | `src/states` | `src/states/settingsState.svelte.ts` | 105 | 設定画面（外観・配信・オーディオ・VRオーバーレイ連携）の状態管理 |
 | `src/states` | `src/states/siteReleaseState.svelte.ts` | 171 | 独立公式ダウンロード＆使い方ガイドページの状態管理 |
@@ -74,21 +80,21 @@
 | `src-tauri/src` | `src-tauri/src/services/lcd_sync.rs` | 257 | フロントエンドから届く 1280×720 RGBA フレームおよび放送音声の保持・供給。 |
 | `src-tauri/src` | `src-tauri/src/services/mchrn_file.rs` | 232 | .mchrn 路線プリセットファイルの保存・読み込み。 |
 | `src-tauri/src` | `src-tauri/src/services/mic_inject/linux.rs` | 554 | Linux（PipeWire）向けマイク割り込み放送サービス |
-| `src-tauri/src` | `src-tauri/src/services/mic_inject/mod.rs` | 359 | — |
-| `src-tauri/src` | `src-tauri/src/services/mic_inject/pipewire_parse.rs` | 565 | — |
-| `src-tauri/src` | `src-tauri/src/services/mic_inject/windows_audio.rs` | 527 | Windows 向け CPAL 入出力ストリーム構築・フォーマット候補収集・ミキシング補助 |
+| `src-tauri/src` | `src-tauri/src/services/mic_inject/mod.rs` | 360 | マイク割り込み放送（Windows / Linux）の共通エントリおよび状態型 |
+| `src-tauri/src` | `src-tauri/src/services/mic_inject/pipewire_parse.rs` | 566 | PipeWire（pw-dump / pw-link）出力の純粋パーサー |
+| `src-tauri/src` | `src-tauri/src/services/mic_inject/windows_audio.rs` | 526 | Windows 向け CPAL 入出力ストリーム構築・フォーマット候補収集・ミキシング補助 |
 | `src-tauri/src` | `src-tauri/src/services/mic_inject/windows_tests.rs` | 182 | Windows マイク割り込み放送のユニットテスト |
-| `src-tauri/src` | `src-tauri/src/services/mic_inject/windows.rs` | 780 | — |
+| `src-tauri/src` | `src-tauri/src/services/mic_inject/windows.rs` | 780 | Windows（VB-Cable / CPAL）向けマイク割り込み放送サービス |
 | `src-tauri/src` | `src-tauri/src/services/mod.rs` | 19 | 機能ごとの実処理。Tauri コマンド（commands/）からはここを呼び出す。 |
 | `src-tauri/src` | `src-tauri/src/services/stream_tests.rs` | 65 | stream モジュールのユニットテスト |
-| `src-tauri/src` | `src-tauri/src/services/stream.rs` | 751 | — |
+| `src-tauri/src` | `src-tauri/src/services/stream.rs` | 752 | FFmpeg による直接 RTMP 配信および音声デコードキャッシュサービス |
 | `src-tauri/src` | `src-tauri/src/services/unsaved.rs` | 55 | 未保存の変更の管理と、確認ダイアログの表示。 |
 | `src-tauri/src` | `src-tauri/src/services/updater.rs` | 282 | ソフトウェア自動更新（tauri-plugin-updater）モジュール。 |
-| `src-tauri/src` | `src-tauri/src/services/vr_overlay_panel.rs` | 328 | VR オーバーレイのパネルレイアウト・時刻差分バッジ・ボタン定義 |
+| `src-tauri/src` | `src-tauri/src/services/vr_overlay_panel.rs` | 326 | VR オーバーレイのパネルレイアウト・時刻差分バッジ・ボタン定義 |
 | `src-tauri/src` | `src-tauri/src/services/vr_overlay_tests.rs` | 375 | vr_overlay モジュールのユニットテスト |
 | `src-tauri/src` | `src-tauri/src/services/vr_overlay.rs` | 718 | Machirun Driver 向け SteamVR / OpenVR 腕時計型オーバーレイ統合モジュール。 |
-| `root` | `vite.config.ts` | 85 | — |
-| `root` | `vite.site.config.ts` | 80 | — |
+| `root` | `vite.config.ts` | 86 | デスクトップアプリ本体向け Vite ビルド設定 |
+| `root` | `vite.site.config.ts` | 81 | 公式ダウンロード＆使い方ページ向け Vite ビルド設定 |
 
 ## 2. モジュール依存関係図
 
@@ -103,8 +109,8 @@ flowchart LR
   n_src["src (2)"]
   n_src_tauri["src-tauri (1)"]
   n_src_tauri_src["src-tauri/src (31)"]
-  n_src_core["src/core (30)"]
-  n_src_states["src/states (7)"]
+  n_src_core["src/core (33)"]
+  n_src_states["src/states (10)"]
   n_root --> n_scripts
   n_src --> n_src_core
   n_src_states --> n_src_core
@@ -120,8 +126,10 @@ flowchart LR
 | `interface` | `CategoryGroup` | `src/core/changelog.ts` | カテゴリごとに分類されたコミットグループ |
 | `interface` | `ReleaseSection` | `src/core/changelog.ts` | リリースバージョン単位のセクション |
 | `interface` | `CategoryRule` | `src/core/changelog.ts` | コミットプレフィックスと表示カテゴリの定義 |
+| `interface` | `InterruptResolution` | `src/core/driverStepOps.ts` | 割り込みショートカット実行結果 |
 | `interface` | `HeaderBadgeModel` | `src/core/driverViewModels.ts` | ヘッダーのステータスボタン表示情報 |
 | `interface` | `SelectOption` | `src/core/editorAudioOps.ts` | エディタ共通のドロップダウン選択肢型 |
+| `interface` | `MediaRegisterDeps` | `src/core/editorControllerOps.ts` | メディアファイル変換・登録時に必要な最小依存コールバック |
 | `type` | `CommonAudioSlotKey` | `src/core/editorPresetOps.ts` | 方向別共通音声スロットキー |
 | `type` | `CommonLcdSlotKey` | `src/core/editorPresetOps.ts` | 方向別共通 LCD スロットキー |
 | `discriminated-union` | `TimetableImportOutcome` | `src/core/editorRouteOps.ts` | ダイヤ取込の解析結果（単一路線即時適用／複数路線選択待ち／失敗） |
@@ -215,10 +223,12 @@ flowchart LR
 | `interface` | `DriverControlState` | `src/core/typesRuntime.ts` | 車載器の操作ボタン状態（ドア開閉の排他制御および次停留所進行） |
 | `type` | `VrOverlayActionId` | `src/core/typesRuntime.ts` | VR オーバーレイパネルから送出される操作アクション ID |
 | `interface` | `SelectedUpdateEndpoints` | `src/core/updater.ts` | GitHub Releases 一覧から抽出した同一メジャー／メジャー引き上げ別エンドポイント |
+| `interface` | `DriverBroadcastDeps` | `src/states/driverBroadcastState.svelte.ts` | DriverBroadcastState が親状態と連携するためのコールバック群 |
 | `type` | `DriverViewMode` | `src/states/driverState.svelte.ts` | 車載器アプリの表示ビュー種別 |
+| `interface` | `DriverUpdateDeps` | `src/states/driverUpdateState.svelte.ts` | DriverUpdateState が親状態と連携するためのコールバック群 |
+| `type` | `LcdMobilePane` | `src/states/editorPreviewState.svelte.ts` | モバイル幅時の LCD Studio ペイン切替種別 |
 | `type` | `EditorWorkspaceTab` | `src/states/editorState.svelte.ts` | エディタの 3 ワークスペース種別 |
-| `type` | `LcdMobilePane` | `src/states/editorState.svelte.ts` | モバイル幅時の LCD Studio ペイン切替種別 |
-| `interface` | `EditorDeps` | `src/states/editorState.svelte.ts` | EditorState 初期化時に親コンポーネントから受け取るリアクティブ依存 |
+| `type` | `EditorDeps` | `src/states/editorState.svelte.ts` | EditorState 初期化時に親コンポーネントから受け取るリアクティブ依存 |
 | `type` | `SiteSection` | `src/states/siteReleaseState.svelte.ts` | 公式サイトのセクションタブ種別 |
 | `interface` | `VrOverlayStateDeps` | `src/states/vrOverlayState.svelte.ts` | VrOverlayState が外部状態（DriverState 等）と連携するためのコールバック群 |
 | `pub struct` | `MicInjectStatus` | `src-tauri/src/services/mic_inject/mod.rs` | フロントエンドへ返すマイク割り込み放送の稼働ステータス |
@@ -243,6 +253,7 @@ flowchart LR
 | `function` | `export async function main(): Promise<void>` | `scripts/fetchFfmpeg.ts` | FFmpeg の GPL 静的ビルドを固定タグから取得し、SHA-256 検証後に src-tauri/binaries/ へ配置する |
 | `function` | `export function rewriteReadmeHtmlLinks( html: string, repositoryUrl: string, branch: string = "prime", ): string` | `scripts/viteReadmeAssets.ts` | README 変換済み HTML 内の相対ドキュメントリンク (./README/*.md, ./LICENSE 等) を |
 | `function` | `export function readmeAssetsPlugin(projectRoot: string): Plugin` | `scripts/viteReadmeAssets.ts` | README/img/ 配下の画像ファイルを開発サーバー・プレビューサーバーで配信し、 |
+| `function` | `export function isPlainObject(value: unknown): value is Record<string, unknown>` | `src/core/archiveValidation.ts` | 値がプレーンオブジェクト（非 null・非配列の object）かどうかを判定する |
 | `function` | `export function sanitizeMchrnFileName(rawName: string): string` | `src/core/archiveValidation.ts` | OS 禁止文字・制御文字を除去して安全な .mchrn 保存用ファイル名を生成する |
 | `function` | `export function validateZipEntryPath(entryPath: string): boolean` | `src/core/archiveValidation.ts` | ZIPエントリパスが Zip Slip / 不正パスを含まない安全な相対パスかを検証する |
 | `function` | `export function validateSafeAssetFileName(fileName: string): boolean` | `src/core/archiveValidation.ts` | プリセット内アセットの単一ファイル名として安全かを検証する |
@@ -253,6 +264,14 @@ flowchart LR
 | `function` | `export function parseCommitSubject(subject: string):` | `src/core/changelog.ts` | コミット 1 行メッセージからカテゴリキーと本文を抽出する |
 | `function` | `export function groupCommitsByCategory(commits: CommitEntry[]): CategoryGroup[]` | `src/core/changelog.ts` | コミット配列をカテゴリルール順にグルーピングする |
 | `function` | `export function buildReleaseSections( rawCommits: CommitEntry[], ): ReleaseSection[]` | `src/core/changelog.ts` | ビルド時注入のフラット変更履歴をバージョン・カテゴリ単位のセクション配列へ整形する |
+| `function` | `export function isShortcutBlockedByUi(): boolean` | `src/core/driverFileOps.ts` | 入力欄・ドロップダウン・別ダイアログが開いているためショートカットをブロックすべきか判定する |
+| `function` | `export function revokePresetObjectUrls( item: Pick<LoadedPresetItem, "imageUrls" \| "audioUrls">, ): void` | `src/core/driverFileOps.ts` | プリセットが保持する画像・音声 Object URL をすべて解放する |
+| `function` | `export function createEmptyLoadedPresetItem(): LoadedPresetItem` | `src/core/driverFileOps.ts` | 空の新規プリセットアイテムを生成する |
+| `function` | `export function mergeRawFilesIntoPresets(params:` | `src/core/driverFileOps.ts` | 生ファイル配列を解析してプリセット一覧へ反映する |
+| `function` | `export function resolveInterruptExecution(params:` | `src/core/driverStepOps.ts` | ショートカットキーに対応する全割り込みアクションを評価して音声・LCD 切替指示を返す |
+| `function` | `export function resolveDriverResetState( preset: RoutePreset, activePatternId: string, ):` | `src/core/driverStepOps.ts` | 初期リセット時の運行方向・LCD グループ・レイヤー初期値を算出する |
+| `function` | `export function resolveNextCyclePreset( loadedPresets: LoadedPresetItem[], activePresetId: string, ): LoadedPresetItem \| null` | `src/core/driverStepOps.ts` | 次に循環切替すべきプリセットを返す |
+| `function` | `export function resolveStepTransition(params:` | `src/core/driverStepOps.ts` | 運行ステップインデックス適用後の状態遷移を算出する |
 | `function` | `export function computeBusinessDateKey(now: Date): string` | `src/core/driverViewModels.ts` | 営業日キー（午前4時未満は前日扱い）を YYYY-M-D 形式で返す |
 | `function` | `export function formatClockHHMM(now: Date): string` | `src/core/driverViewModels.ts` | 時刻を HH:MM 形式へ整形する |
 | `function` | `export function buildPatternOptions( patterns: ServicePattern[], autoPatternId: string, ):` | `src/core/driverViewModels.ts` | 運行パターンの選択肢配列を構築する |
@@ -272,6 +291,12 @@ flowchart LR
 | `function` | `export function setAudioGroupItemDirection( preset: RoutePreset, groupNo: string, idx: number, direction: AudioDirectionFilter,` | `src/core/editorAudioOps.ts` | 音声グループ内の指定インデックスの方向フィルタを更新する |
 | `function` | `export function removeAudioGroupItemAt( preset: RoutePreset, groupNo: string, idx: number, ): void` | `src/core/editorAudioOps.ts` | 音声グループ内の指定インデックスを削除する |
 | `function` | `export function removeUnusedAudioAsset( preset: RoutePreset, hashId: string, audioBlobs: Record<string, Uint8Array>, audioUrls: Record<string, string>,` | `src/core/editorAudioOps.ts` | 音声アセットの削除可否を判定し、未使用なら辞書・バイナリ・URL から削除する |
+| `function` | `export function addAudioGroupToPreset(preset: RoutePreset): void` | `src/core/editorAudioOps.ts` | 音声グループを新規追加する |
+| `function` | `export function appendAudiosToGroupInPreset( preset: RoutePreset, groupNo: string, audioIds: string[], ): void` | `src/core/editorAudioOps.ts` | 音声グループへ指定音声 ID 配列（方向は both）を末尾追加する |
+| `function` | `export function remapPendingGroupAudioMap( current: Record<string, string>, remap: Record<string, string>, ): Record<string, string>` | `src/core/editorAudioOps.ts` | 音声グループ番号リマップ結果に合わせて一時選択マップのキーを追従させる |
+| `function` | `export async function convertAndRegisterMedia( deps: MediaRegisterDeps, file: File, kind: "image" \| "audio", ): Promise<string \| null>` | `src/core/editorControllerOps.ts` | 画像または音声ファイルを AVIF / Opus へ変換してプリセット・バイナリ・URL マップへ登録する |
+| `function` | `export function addLayerSlotToPreset( preset: RoutePreset, rawName: string, ): void` | `src/core/editorControllerOps.ts` | 新規画像レイヤースロットをプリセットへ追加する |
+| `function` | `export function updateElementBoundsInSlide( slide: LcdSlide \| undefined, elementId: string, rect:` | `src/core/editorControllerOps.ts` | スライド内要素の位置・サイズを更新する（ロック中は無視） |
 | `function` | `export function addLcdGroupToPreset(preset: RoutePreset): string` | `src/core/editorLcdOps.ts` | 新規 LCD グループを追加し、割り当てた番号を返す |
 | `function` | `export function duplicateSlideInGroup( group: LcdGroup, slideIndex: number, slideSnapshot: LcdSlide, ): number` | `src/core/editorLcdOps.ts` | スライドを複製して直後へ挿入し、新しいインデックスを返す |
 | `function` | `export function duplicateElementInSlide( slide: LcdSlide, elementSnapshot: LcdElement, ): string` | `src/core/editorLcdOps.ts` | 要素を複製して同スライドの末尾へ追加し、新しい要素 ID を返す |
@@ -436,8 +461,7 @@ flowchart LR
 
 ### 800 行超ファイル警告
 
-- `src/states/driverState.svelte.ts`: **1848** 行
-- `src/states/editorState.svelte.ts`: **1077** 行
+- なし（全モジュールが 800 行以下です）
 
 ### doc 未記載の公開要素
 

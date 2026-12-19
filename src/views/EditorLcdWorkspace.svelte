@@ -2,7 +2,6 @@
   // --- Imports ---
 
   import FieldDropdown from "../components/FieldDropdown.svelte";
-  import { LCD_VARIABLE_DEFINITIONS } from "../core/preset.ts";
   import type { DirectionId, RoutePreset } from "../core/types.ts";
   import type {
     EditorState,

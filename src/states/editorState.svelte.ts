@@ -1,5 +1,4 @@
 /** 3 ワークスペース構成エディタの状態管理・アセット変換・Canvas 編集・プレビュー検証 */
-import { ArchiveService } from "../core/archive.ts";
 import { AudioPlayerService } from "../core/audioPlayer.ts";
 import {
   addAudioGroupToPreset,
@@ -16,6 +15,13 @@ import {
   setAudioGroupItemDirection,
 } from "../core/editorAudioOps.ts";
 import type { SelectOption } from "../core/editorAudioOps.ts";
+import {
+  addLayerSlotToPreset,
+  convertAndRegisterMedia,
+  EDITOR_SHORTCUT_KEY_OPTIONS,
+  updateElementBoundsInSlide,
+} from "../core/editorControllerOps.ts";
+import type { MediaRegisterDeps } from "../core/editorControllerOps.ts";
 import {
   addLcdGroupToPreset,
   duplicateElementInSlide,
@@ -58,31 +64,20 @@ import type {
   LcdVariableMap,
   MasterStop,
   ResolvedActionState,
-  RoutePreset,
   ServicePattern,
   StandardPhaseId,
   StopExceptionStep,
 } from "../core/types.ts";
+import { EditorPreviewState } from "./editorPreviewState.svelte.ts";
+import type { LcdMobilePane } from "./editorPreviewState.svelte.ts";
 
 /** エディタの 3 ワークスペース種別 */
 export type EditorWorkspaceTab = "route" | "lcd" | "audio";
 
-/** モバイル幅時の LCD Studio ペイン切替種別 */
-export type LcdMobilePane = "layers" | "canvas" | "inspector";
+export type { LcdMobilePane };
 
 /** EditorState 初期化時に親コンポーネントから受け取るリアクティブ依存 */
-export interface EditorDeps {
-  getPreset: () => RoutePreset;
-  getImageBlobs: () => Record<string, Uint8Array>;
-  setImageBlobs: (val: Record<string, Uint8Array>) => void;
-  getImageUrls: () => Record<string, string>;
-  setImageUrls: (val: Record<string, string>) => void;
-  getAudioBlobs: () => Record<string, Uint8Array>;
-  setAudioBlobs: (val: Record<string, Uint8Array>) => void;
-  getAudioUrls: () => Record<string, string>;
-  setAudioUrls: (val: Record<string, string>) => void;
-  onNotice?: (message: string) => void;
-}
+export type EditorDeps = MediaRegisterDeps;
 
 /**
  * 3 ワークスペース構成エディタ（運行・ダイヤ / LCD Studio / 音声）の
@@ -92,24 +87,14 @@ export class EditorState {
   /** エディタ試聴用の音声プレイヤー */
   private readonly previewAudio = new AudioPlayerService();
 
+  /** 親から受け取るリアクティブ依存 */
   private readonly deps: EditorDeps;
 
+  /** LCD Studio 選択・プレビュー検証バー状態スライス */
+  readonly preview: EditorPreviewState;
+
   /** 割り込みアクションで選択可能なショートカットキー一覧 */
-  readonly shortcutKeyOptions = [
-    { value: "Space", label: "Space" },
-    { value: "Enter", label: "Enter" },
-    { value: "ArrowUp", label: "↑ (上矢印)" },
-    { value: "ArrowDown", label: "↓ (下矢印)" },
-    { value: "Digit1", label: "1" },
-    { value: "Digit2", label: "2" },
-    { value: "Digit3", label: "3" },
-    { value: "Digit4", label: "4" },
-    { value: "Digit5", label: "5" },
-    { value: "Digit6", label: "6" },
-    { value: "Digit7", label: "7" },
-    { value: "Digit8", label: "8" },
-    { value: "Digit9", label: "9" },
-  ];
+  readonly shortcutKeyOptions = EDITOR_SHORTCUT_KEY_OPTIONS;
 
   // --- Global Editor State ---
 
@@ -142,39 +127,41 @@ export class EditorState {
     routes: OptDiaRouteOption[];
   } | null>(null);
 
-  // --- Workspace 2: LCD Studio ---
-
-  /** モバイル表示時のアクティブペイン */
-  lcdMobilePane = $state<LcdMobilePane>("canvas");
-
-  /** 編集中の LCD グループ番号 */
-  selectedLcdGroupNo = $state<string>("1");
-
-  /** 編集中のスライドインデックス */
-  selectedSlideIndex = $state<number>(0);
-
-  /** キャンバス上で選択中の要素 ID */
-  selectedElementId = $state<string>("");
-
-  /** プレビュー検証バー：方向 */
-  previewDirection = $state<DirectionId>("outbound");
-
-  /** プレビュー検証バー：運行パターン ID */
-  previewPatternId = $state<string>("");
-
-  /** プレビュー検証バー：運行便 ID（空文字でマスター停留所全停車扱い） */
-  previewTripId = $state<string>("");
-
-  /** プレビュー検証バー：ステップインデックス */
-  previewActionIdx = $state<number>(0);
-
-  /** 新規画像レイヤースロット名入力欄 */
-  newLayerSlotName = $state("");
-
   // --- Workspace 3: Audio Library ---
 
   /** 音声グループへの既存音声追加用一時選択マップ */
   pendingGroupAudioId = $state<Record<string, string>>({});
+
+  // --- Forwarded LCD Studio State (API 互換) ---
+
+  get lcdMobilePane(): LcdMobilePane { return this.preview.lcdMobilePane; }
+  set lcdMobilePane(value: LcdMobilePane) { this.preview.lcdMobilePane = value; }
+  get selectedLcdGroupNo(): string { return this.preview.selectedLcdGroupNo; }
+  set selectedLcdGroupNo(value: string) { this.preview.selectedLcdGroupNo = value; }
+  get selectedSlideIndex(): number { return this.preview.selectedSlideIndex; }
+  set selectedSlideIndex(value: number) { this.preview.selectedSlideIndex = value; }
+  get selectedElementId(): string { return this.preview.selectedElementId; }
+  set selectedElementId(value: string) { this.preview.selectedElementId = value; }
+  get previewDirection(): DirectionId { return this.preview.previewDirection; }
+  set previewDirection(value: DirectionId) { this.preview.previewDirection = value; }
+  get previewPatternId(): string { return this.preview.previewPatternId; }
+  set previewPatternId(value: string) { this.preview.previewPatternId = value; }
+  get previewTripId(): string { return this.preview.previewTripId; }
+  set previewTripId(value: string) { this.preview.previewTripId = value; }
+  get previewActionIdx(): number { return this.preview.previewActionIdx; }
+  set previewActionIdx(value: number) { this.preview.previewActionIdx = value; }
+  get newLayerSlotName(): string { return this.preview.newLayerSlotName; }
+  set newLayerSlotName(value: string) { this.preview.newLayerSlotName = value; }
+  get sortedLcdGroups(): [string, LcdGroup][] { return this.preview.sortedLcdGroups; }
+  get currentLcdGroup(): LcdGroup | undefined { return this.preview.currentLcdGroup; }
+  get currentSlide(): LcdSlide | undefined { return this.preview.currentSlide; }
+  get selectedElement(): LcdElement | null { return this.preview.selectedElement; }
+  get previewPattern(): ServicePattern | null { return this.preview.previewPattern; }
+  get previewTrips(): BusTrip[] { return this.preview.previewTrips; }
+  get previewTrip(): BusTrip | null { return this.preview.previewTrip; }
+  get previewActions(): ActionStep[] { return this.preview.previewActions; }
+  get previewResolvedState(): ResolvedActionState { return this.preview.previewResolvedState; }
+  get previewVariables(): LcdVariableMap { return this.preview.previewVariables; }
 
   // --- Derived ---
 
@@ -189,36 +176,6 @@ export class EditorState {
 
   /** 編集対象方向の停留所範囲外データ件数サマリー */
   readonly outOfRangeStopData: OutOfRangeStopDataSummary;
-
-  /** 数値昇順にソートされた LCD グループ一覧 */
-  readonly sortedLcdGroups: [string, LcdGroup][];
-
-  /** 選択中の LCD グループ */
-  readonly currentLcdGroup: LcdGroup | undefined;
-
-  /** 選択中の LCD スライド */
-  readonly currentSlide: LcdSlide | undefined;
-
-  /** 選択中の LCD キャンバス要素 */
-  readonly selectedElement: LcdElement | null;
-
-  /** プレビュー検証バー：有効な運行パターン */
-  readonly previewPattern: ServicePattern | null;
-
-  /** プレビュー検証バー：該当方向・パターンの便一覧 */
-  readonly previewTrips: BusTrip[];
-
-  /** プレビュー検証バー：選択中の便 */
-  readonly previewTrip: BusTrip | null;
-
-  /** プレビュー検証バー：構築済みアクションステップ配列 */
-  readonly previewActions: ActionStep[];
-
-  /** プレビュー検証バー：現在ステップの解決済み状態 */
-  readonly previewResolvedState: ResolvedActionState;
-
-  /** プレビュー検証バー：解決済みの動的変数マップ */
-  readonly previewVariables: LcdVariableMap;
 
   /** 登録済み画像のドロップダウン選択肢 */
   readonly imageOptions: SelectOption[];
@@ -252,113 +209,32 @@ export class EditorState {
 
   constructor(deps: EditorDeps) {
     this.deps = deps;
+    this.preview = new EditorPreviewState(deps.getPreset);
 
     this.isConverting = $derived(this.convertingCount > 0);
-
     this.editingStops = $derived(
       this.deps.getPreset().directions[this.editingDirection]?.stops ?? [],
     );
-
     this.editingDirectionTripCount = $derived(
       this.deps
         .getPreset()
         .trips.filter((t) => t.direction === this.editingDirection).length,
     );
-
     this.outOfRangeStopData = $derived(
       PresetService.countOutOfRangeStopData(
         this.deps.getPreset(),
         this.editingDirection,
       ),
     );
-
-    this.sortedLcdGroups = $derived(
-      PresetService.getSortedGroupEntries(this.deps.getPreset().lcdGroups),
-    );
-
-    this.currentLcdGroup = $derived(
-      this.deps.getPreset().lcdGroups[this.selectedLcdGroupNo] ??
-        this.sortedLcdGroups[0]?.[1],
-    );
-
-    this.currentSlide = $derived(
-      this.currentLcdGroup?.slides[this.selectedSlideIndex] ??
-        this.currentLcdGroup?.slides[0],
-    );
-
-    this.selectedElement = $derived(
-      this.currentSlide?.elements.find(
-        (el) => el.id === this.selectedElementId,
-      ) ?? null,
-    );
-
-    this.previewPattern = $derived.by(() => {
-      const patterns = this.deps.getPreset().servicePatterns;
-      return (
-        patterns.find((p) => p.id === this.previewPatternId) ??
-        patterns[0] ??
-        null
-      );
-    });
-
-    this.previewTrips = $derived.by(() => {
-      const patId = this.previewPattern?.id;
-      return this.deps
-        .getPreset()
-        .trips.filter(
-          (t) =>
-            t.direction === this.previewDirection &&
-            (!patId || t.patternId === patId),
-        );
-    });
-
-    this.previewTrip = $derived(
-      this.previewTrips.find((t) => t.id === this.previewTripId) ??
-        this.previewTrips[0] ??
-        null,
-    );
-
-    this.previewActions = $derived(
-      PresetService.buildEffectiveActions(
-        this.deps.getPreset(),
-        this.previewDirection,
-        this.previewTrip?.stops,
-      ),
-    );
-
-    this.previewResolvedState = $derived(
-      PresetService.resolveStateUpTo(
-        this.deps.getPreset(),
-        this.previewActionIdx,
-        Infinity,
-        this.previewActions,
-      ),
-    );
-
-    this.previewVariables = $derived(
-      PresetService.resolveLcdVariables({
-        preset: this.deps.getPreset(),
-        direction: this.previewDirection,
-        pattern: this.previewPattern,
-        trip: this.previewTrip,
-        stopIndex: this.previewResolvedState.stopIndex,
-        masterStopIndex: this.previewResolvedState.masterStopIndex,
-        now: new Date(),
-      }),
-    );
-
     this.sortedImageAssets = $derived(
       PresetService.sortAssetEntries(this.deps.getPreset().images),
     );
-
     this.sortedAudioAssets = $derived(
       PresetService.sortAssetEntries(this.deps.getPreset().audios),
     );
-
     this.sortedAudioGroups = $derived(
       PresetService.getSortedGroupEntries(this.deps.getPreset().audioGroups),
     );
-
     this.imageOptions = $derived(buildImageOptions(this.sortedImageAssets));
     this.layerSlotOptions = $derived(
       buildLayerSlotOptions(this.deps.getPreset()),
@@ -369,57 +245,24 @@ export class EditorState {
     this.audioTargetOptions = $derived(
       buildAudioTargetOptions(this.sortedAudioGroups, this.sortedAudioAssets),
     );
-    this.lcdGroupOptions = $derived(buildLcdGroupOptions(this.sortedLcdGroups));
+    this.lcdGroupOptions = $derived(
+      buildLcdGroupOptions(this.preview.sortedLcdGroups),
+    );
   }
 
-  // --- Lifecycle ---
+  // --- Lifecycle & Audio Preview ---
 
   setMuted(muted: boolean): void {
     this.previewAudio.setMuted(muted);
   }
 
   clampIndices(): void {
-    const preset = this.deps.getPreset();
-    const groupKeys = this.sortedLcdGroups.map(([no]) => no);
-    if (
-      groupKeys.length > 0 &&
-      !(this.selectedLcdGroupNo in preset.lcdGroups)
-    ) {
-      this.selectedLcdGroupNo = groupKeys[0];
-      this.selectedSlideIndex = 0;
-    }
-
-    const slideCount = this.currentLcdGroup?.slides.length ?? 0;
-    if (slideCount === 0) {
-      this.selectedSlideIndex = 0;
-    } else if (this.selectedSlideIndex < 0) {
-      this.selectedSlideIndex = 0;
-    } else if (this.selectedSlideIndex >= slideCount) {
-      this.selectedSlideIndex = slideCount - 1;
-    }
-
-    if (
-      this.selectedElementId &&
-      !this.currentSlide?.elements.some((e) => e.id === this.selectedElementId)
-    ) {
-      this.selectedElementId = "";
-    }
-
-    const actionCount = this.previewActions.length;
-    if (actionCount === 0) {
-      this.previewActionIdx = 0;
-    } else if (this.previewActionIdx < 0) {
-      this.previewActionIdx = 0;
-    } else if (this.previewActionIdx >= actionCount) {
-      this.previewActionIdx = actionCount - 1;
-    }
+    this.preview.clampIndices();
   }
 
   destroy(): void {
     this.previewAudio.stop();
   }
-
-  // --- Audio Preview ---
 
   playTargetAudio(targetId?: string, direction?: DirectionId): void {
     if (!targetId || targetId === "__NONE__") {
@@ -437,15 +280,15 @@ export class EditorState {
   }
 
   playPreviewActionAudio(): void {
-    const step = this.previewActions[this.previewActionIdx];
+    const step = this.preview.previewActions[this.preview.previewActionIdx];
     if (!step) return;
     this.previewAudio.playStepAudios(
       this.deps.getPreset(),
       this.deps.getAudioUrls(),
-      this.previewResolvedState.masterStopIndex,
+      this.preview.previewResolvedState.masterStopIndex,
       step.playAudioSlots,
       step.playAudioId,
-      this.previewDirection,
+      this.preview.previewDirection,
       step.prependAudioId,
     );
   }
@@ -456,9 +299,6 @@ export class EditorState {
 
   // --- Workspace 1: Route, Timetable, Stops & Interrupts ---
 
-  /**
-   * ダイヤファイル（.optd / .oud / .oud2 / OptDia .csv）を自動判別して取り込む
-   */
   async importTimetableFiles(
     files: FileList | null,
     targetDirection: DirectionId = this.editingDirection,
@@ -480,14 +320,11 @@ export class EditorState {
       return;
     }
     if (outcome.kind === "applied") {
-      this.previewActionIdx = 0;
+      this.preview.previewActionIdx = 0;
     }
     this.deps.onNotice?.(outcome.notice);
   }
 
-  /**
-   * 複数路線を持つ OptDia プロジェクトから選択した 1 路線を取り込む
-   */
   confirmOptDiaRouteImport(routeId: string): void {
     const pending = this.pendingOptDiaImport;
     if (!pending) return;
@@ -500,16 +337,13 @@ export class EditorState {
       pending.fileName,
     );
     if (outcome.kind === "applied") {
-      this.previewActionIdx = 0;
+      this.preview.previewActionIdx = 0;
     }
     if (outcome.kind !== "pick-route") {
       this.deps.onNotice?.(outcome.notice);
     }
   }
 
-  /**
-   * OptDia 路線選択をキャンセルする
-   */
   cancelOptDiaRouteImport(): void {
     this.pendingOptDiaImport = null;
   }
@@ -560,11 +394,7 @@ export class EditorState {
   setStopPhaseOverride(
     stop: MasterStop,
     phaseId: StandardPhaseId,
-    patch: {
-      enabled?: boolean;
-      audioTargetId?: string;
-      lcdGroupNo?: number;
-    },
+    patch: { enabled?: boolean; audioTargetId?: string; lcdGroupNo?: number },
   ): void {
     applyStopPhaseOverride(stop, phaseId, patch);
   }
@@ -592,8 +422,10 @@ export class EditorState {
   }
 
   removePreStartStep(stepIdx: number): void {
-    const dir = this.deps.getPreset().directions[this.editingDirection];
-    dir.preStartSteps?.splice(stepIdx, 1);
+    this.deps.getPreset().directions[this.editingDirection].preStartSteps?.splice(
+      stepIdx,
+      1,
+    );
   }
 
   async assignAudioFileToStop(
@@ -619,8 +451,7 @@ export class EditorState {
     const file = files?.[0];
     if (!file) return;
     const hashId = await this.registerAudioFile(file);
-    if (!hashId) return;
-    step.playAudioId = hashId;
+    if (hashId) step.playAudioId = hashId;
   }
 
   addInterrupt(): void {
@@ -639,8 +470,7 @@ export class EditorState {
     const intr = this.deps.getPreset().interrupts[idx];
     if (!file || !intr) return;
     const hashId = await this.registerAudioFile(file);
-    if (!hashId) return;
-    intr.playAudioId = hashId;
+    if (hashId) intr.playAudioId = hashId;
   }
 
   cleanupOutOfRangeStopData(): void {
@@ -659,165 +489,80 @@ export class EditorState {
   // --- Workspace 2: LCD Studio ---
 
   addLcdGroup(): void {
-    this.selectedLcdGroupNo = addLcdGroupToPreset(this.deps.getPreset());
-    this.selectedSlideIndex = 0;
-    this.selectedElementId = "";
+    this.preview.selectedLcdGroupNo = addLcdGroupToPreset(this.deps.getPreset());
+    this.preview.selectedSlideIndex = 0;
+    this.preview.selectedElementId = "";
   }
-
   moveLcdGroup(groupNo: string, delta: -1 | 1): void {
-    const remap = PresetService.moveLcdGroup(
-      this.deps.getPreset(),
-      groupNo,
-      delta,
-    );
-    if (remap && remap[this.selectedLcdGroupNo]) {
-      this.selectedLcdGroupNo = remap[this.selectedLcdGroupNo];
-    }
+    const remap = PresetService.moveLcdGroup(this.deps.getPreset(), groupNo, delta);
+    if (remap && remap[this.preview.selectedLcdGroupNo]) this.preview.selectedLcdGroupNo = remap[this.preview.selectedLcdGroupNo];
   }
-
   removeLcdGroup(groupNo: string): void {
     const preset = this.deps.getPreset();
     if (Object.keys(preset.lcdGroups).length <= 1) return;
     PresetService.removeLcdGroup(preset, groupNo);
     this.pruneUnusedImages();
-    this.clampIndices();
+    this.preview.clampIndices();
   }
-
   addSlide(): void {
-    if (!this.currentLcdGroup) return;
-    this.currentLcdGroup.slides.push({
-      durationSec: 8,
-      backgroundColor: this.currentSlide?.backgroundColor ?? "#0b1220",
-      elements: [],
-    });
-    this.selectedSlideIndex = this.currentLcdGroup.slides.length - 1;
-    this.selectedElementId = "";
+    if (!this.preview.currentLcdGroup) return;
+    this.preview.currentLcdGroup.slides.push({ durationSec: 8, backgroundColor: this.preview.currentSlide?.backgroundColor ?? "#0b1220", elements: [] });
+    this.preview.selectedSlideIndex = this.preview.currentLcdGroup.slides.length - 1;
+    this.preview.selectedElementId = "";
   }
-
   duplicateCurrentSlide(): void {
-    if (!this.currentLcdGroup || !this.currentSlide) return;
-    this.selectedSlideIndex = duplicateSlideInGroup(
-      this.currentLcdGroup,
-      this.selectedSlideIndex,
-      $state.snapshot(this.currentSlide),
-    );
-    this.selectedElementId = "";
+    if (!this.preview.currentLcdGroup || !this.preview.currentSlide) return;
+    this.preview.selectedSlideIndex = duplicateSlideInGroup(this.preview.currentLcdGroup, this.preview.selectedSlideIndex, $state.snapshot(this.preview.currentSlide));
+    this.preview.selectedElementId = "";
   }
-
   removeCurrentSlide(): void {
-    if (!this.currentLcdGroup || this.currentLcdGroup.slides.length <= 1)
-      return;
-    this.currentLcdGroup.slides.splice(this.selectedSlideIndex, 1);
-    this.selectedSlideIndex = Math.max(0, this.selectedSlideIndex - 1);
-    this.selectedElementId = "";
+    if (!this.preview.currentLcdGroup || this.preview.currentLcdGroup.slides.length <= 1) return;
+    this.preview.currentLcdGroup.slides.splice(this.preview.selectedSlideIndex, 1);
+    this.preview.selectedSlideIndex = Math.max(0, this.preview.selectedSlideIndex - 1);
+    this.preview.selectedElementId = "";
     this.pruneUnusedImages();
   }
-
   updateCurrentSlideDuration(rawValue: string, commit: boolean = false): void {
-    if (!this.currentSlide) return;
-    updateSlideDurationValue(this.currentSlide, rawValue, commit);
+    if (this.preview.currentSlide) updateSlideDurationValue(this.preview.currentSlide, rawValue, commit);
   }
-
   addElement(kind: "shape" | "text" | "image"): void {
-    if (!this.currentSlide) return;
+    if (!this.preview.currentSlide) return;
     const el = createNewLcdElement(kind, this.sortedImageAssets[0]?.[0] ?? "");
-    this.currentSlide.elements.push(el);
-    this.selectedElementId = el.id;
+    this.preview.currentSlide.elements.push(el);
+    this.preview.selectedElementId = el.id;
   }
-
   duplicateSelectedElement(): void {
-    if (!this.currentSlide || !this.selectedElement) return;
-    this.selectedElementId = duplicateElementInSlide(
-      this.currentSlide,
-      $state.snapshot(this.selectedElement),
-    );
+    if (!this.preview.currentSlide || !this.preview.selectedElement) return;
+    this.preview.selectedElementId = duplicateElementInSlide(this.preview.currentSlide, $state.snapshot(this.preview.selectedElement));
   }
-
   moveElementOrder(elementId: string, delta: -1 | 1): void {
-    if (!this.currentSlide) return;
-    moveElementOrderInSlide(this.currentSlide, elementId, delta);
+    if (this.preview.currentSlide) moveElementOrderInSlide(this.preview.currentSlide, elementId, delta);
   }
-
   removeElement(elementId: string): void {
-    if (!this.currentSlide) return;
-    this.currentSlide.elements = this.currentSlide.elements.filter(
-      (e) => e.id !== elementId,
-    );
-    if (this.selectedElementId === elementId) {
-      this.selectedElementId = "";
-    }
+    if (!this.preview.currentSlide) return;
+    this.preview.currentSlide.elements = this.preview.currentSlide.elements.filter((e) => e.id !== elementId);
+    if (this.preview.selectedElementId === elementId) this.preview.selectedElementId = "";
     this.pruneUnusedImages();
   }
-
   insertVariableIntoSelectedText(token: string): void {
-    const el = this.selectedElement;
-    if (!el || el.type !== "text") return;
-    el.template = `${el.template}${token}`;
+    const el = this.preview.selectedElement;
+    if (el && el.type === "text") el.template = `${el.template}${token}`;
   }
-
-  updateElementBounds(
-    elementId: string,
-    rect: { x: number; y: number; width: number; height: number },
-  ): void {
-    const el = this.currentSlide?.elements.find((e) => e.id === elementId);
-    if (!el || el.locked) return;
-    el.x = Math.round(rect.x);
-    el.y = Math.round(rect.y);
-    el.width = Math.max(8, Math.round(rect.width));
-    el.height = Math.max(8, Math.round(rect.height));
+  updateElementBounds(elementId: string, rect: { x: number; y: number; width: number; height: number }): void {
+    updateElementBoundsInSlide(this.preview.currentSlide, elementId, rect);
   }
-
   async replaceSelectedImageElementFile(files: FileList | null): Promise<void> {
     const file = files?.[0];
-    const el = this.selectedElement;
+    const el = this.preview.selectedElement;
     if (!file || !el || el.type !== "image") return;
     const hashId = await this.registerImageFile(file);
     if (!hashId) return;
-    applyImageHashToElement(
-      this.deps.getPreset(),
-      el,
-      hashId,
-      this.previewDirection,
-      this.previewResolvedState.masterStopIndex,
-    );
+    applyImageHashToElement(this.deps.getPreset(), el, hashId, this.preview.previewDirection, this.preview.previewResolvedState.masterStopIndex);
     this.pruneUnusedImages();
   }
-
-  addLayerSlot(): void {
-    const preset = this.deps.getPreset();
-    const label =
-      this.newLayerSlotName.trim() ||
-      `画像枠 ${Object.keys(preset.layerSlots).length + 1}`;
-    const key = createShortId("layer");
-    preset.layerSlots[key] = {
-      name: label,
-      linkedToCsvStop: true,
-      defaultItemId: "",
-      items: {},
-    };
-    this.newLayerSlotName = "";
-  }
-
-  removeLayerSlot(slotKey: string): void {
-    PresetService.removeLayerSlot(this.deps.getPreset(), slotKey);
-    this.pruneUnusedImages();
-  }
-
-  stepPreviewAction(delta: -1 | 1): void {
-    const next = this.previewActionIdx + delta;
-    if (next < 0 || next >= this.previewActions.length) return;
-    this.previewActionIdx = next;
-    const resolved = PresetService.resolveStateUpTo(
-      this.deps.getPreset(),
-      next,
-      Infinity,
-      this.previewActions,
-    );
-    if (resolved.lcdGroupNo in this.deps.getPreset().lcdGroups) {
-      this.selectedLcdGroupNo = resolved.lcdGroupNo;
-      this.selectedSlideIndex = 0;
-    }
-  }
+  addLayerSlot(): void { addLayerSlotToPreset(this.deps.getPreset(), this.preview.newLayerSlotName); this.preview.newLayerSlotName = ""; }
+  removeLayerSlot(slotKey: string): void { PresetService.removeLayerSlot(this.deps.getPreset(), slotKey); this.pruneUnusedImages(); }
+  stepPreviewAction(delta: -1 | 1): void { this.preview.stepPreviewAction(delta); }
 
   // --- Workspace 3: Audio Library & Audio Groups ---
 
@@ -825,8 +570,7 @@ export class EditorState {
     if (!files || files.length === 0) return;
     let success = 0;
     for (const file of Array.from(files)) {
-      const id = await this.registerAudioFile(file);
-      if (id) success += 1;
+      if (await this.registerAudioFile(file)) success += 1;
     }
     if (success > 0) {
       this.deps.onNotice?.(
@@ -879,14 +623,13 @@ export class EditorState {
   }
 
   async assignCommonAudioFile(
-    slot: "arriveOpenAudioId" | "departCloseAudioId" | "chimeAudioId",
+    slot: CommonAudioSlotKey,
     files: FileList | null,
   ): Promise<void> {
     const file = files?.[0];
     if (!file) return;
     const id = await this.registerAudioFile(file);
-    if (!id) return;
-    this.setScopedCommonAudio(slot, id);
+    if (id) this.setScopedCommonAudio(slot, id);
   }
 
   removeAudioAsset(hashId: string): void {
@@ -896,9 +639,7 @@ export class EditorState {
       this.deps.getAudioBlobs(),
       this.deps.getAudioUrls(),
     );
-    if (res.notice) {
-      this.deps.onNotice?.(res.notice);
-    }
+    if (res.notice) this.deps.onNotice?.(res.notice);
     if (res.deleted && res.nextBlobs && res.nextUrls) {
       this.deps.setAudioBlobs(res.nextBlobs);
       this.deps.setAudioUrls(res.nextUrls);
@@ -915,11 +656,12 @@ export class EditorState {
       groupNo,
       delta,
     );
-    if (!remap) return;
-    this.pendingGroupAudioId = remapPendingGroupAudioMap(
-      this.pendingGroupAudioId,
-      remap,
-    );
+    if (remap) {
+      this.pendingGroupAudioId = remapPendingGroupAudioMap(
+        this.pendingGroupAudioId,
+        remap,
+      );
+    }
   }
 
   removeAudioGroup(groupNo: string): void {
@@ -1007,37 +749,7 @@ export class EditorState {
   ): Promise<string | null> {
     this.convertingCount++;
     try {
-      if (kind === "image") {
-        const res = await ArchiveService.convertImageToAvif(file);
-        this.deps.getPreset().images[res.hashId] = res.asset;
-        this.deps.setImageBlobs({
-          ...this.deps.getImageBlobs(),
-          [res.asset.fileName]: res.binary,
-        });
-        this.deps.setImageUrls({
-          ...this.deps.getImageUrls(),
-          [res.hashId]: res.objectUrl,
-        });
-        return res.hashId;
-      }
-      const res = await ArchiveService.convertAudioToOpus(file);
-      this.deps.getPreset().audios[res.hashId] = res.asset;
-      this.deps.setAudioBlobs({
-        ...this.deps.getAudioBlobs(),
-        [res.asset.fileName]: res.binary,
-      });
-      this.deps.setAudioUrls({
-        ...this.deps.getAudioUrls(),
-        [res.hashId]: res.objectUrl,
-      });
-      return res.hashId;
-    } catch (err) {
-      console.error(`${kind} conversion failed:`, err);
-      const label = kind === "image" ? "画像" : "音声";
-      this.deps.onNotice?.(
-        `${label}の変換に失敗しました (${file.name}): ${err instanceof Error ? err.message : String(err)}`,
-      );
-      return null;
+      return await convertAndRegisterMedia(this.deps, file, kind);
     } finally {
       this.convertingCount = Math.max(0, this.convertingCount - 1);
     }
