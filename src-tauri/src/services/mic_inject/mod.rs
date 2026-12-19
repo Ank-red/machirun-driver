@@ -1,3 +1,4 @@
+//! マイク割り込み放送（Windows / Linux）の共通エントリおよび状態型
 #[cfg(any(target_os = "linux", test))]
 mod pipewire_parse;
 

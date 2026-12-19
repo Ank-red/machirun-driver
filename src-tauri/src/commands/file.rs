@@ -1,3 +1,4 @@
+//! .mchrn ファイル入出力および未保存確認の Tauri コマンド窓口
 use crate::error::{AppError, AppResult};
 use crate::models::file::{RawFileResult, StartupLoadResult};
 use crate::services::mchrn_file;

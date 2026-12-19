@@ -1,3 +1,4 @@
+//! 直接 RTMP 配信の Tauri コマンド窓口
 use crate::error::AppResult;
 use crate::services::stream::{self, StreamStatus};
 

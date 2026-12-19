@@ -1,3 +1,4 @@
+//! 自動アップデート確認・適用の Tauri コマンド窓口
 use crate::error::AppResult;
 use crate::services::updater::{self, UpdateCheckInfo, UpdateInstallResult};
 use tauri::AppHandle;

@@ -1,3 +1,4 @@
+//! VR オーバーレイ制御・プレビュー描画の Tauri コマンド窓口
 use crate::error::AppResult;
 use crate::services::vr_overlay::{self, DriverVrPanelState, VrOverlayConfigPayload};
 use tauri::AppHandle;

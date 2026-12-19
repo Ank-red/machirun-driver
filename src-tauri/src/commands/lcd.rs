@@ -1,3 +1,4 @@
+//! LCD RGBA フレーム同期および放送音声供給の Tauri コマンド窓口
 use crate::error::{AppError, AppResult};
 use crate::models::lcd::AudioDispatchPayload;
 use crate::services::lcd_sync;

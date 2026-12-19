@@ -1,3 +1,4 @@
+//! PipeWire（pw-dump / pw-link）出力の純粋パーサー
 use serde_json::Value;
 use std::collections::HashMap;
 
