@@ -1,5 +1,9 @@
 /** 1280×720 仮想 LCD キャンバスの描画キー生成および OffscreenCanvas ラスタライザ */
-import { LCD_VIRTUAL_HEIGHT, LCD_VIRTUAL_WIDTH, PresetService } from "./preset.ts";
+import {
+  LCD_VIRTUAL_HEIGHT,
+  LCD_VIRTUAL_WIDTH,
+  PresetService,
+} from "./preset.ts";
 import type {
   DirectionId,
   LayerOperationValue,

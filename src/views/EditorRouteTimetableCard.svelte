@@ -52,8 +52,7 @@
 
   <p class="small-text muted-text">
     OptDia (<code>.optd</code>: スキーマ 2026.11.001 /
-    <code>.csv</code>：{currentDirectionLabel}へ取込) と OuDia (<code
-      >.oud</code
+    <code>.csv</code>：{currentDirectionLabel}へ取込) と OuDia (<code>.oud</code
     >
     /
     <code>.oud2</code>) に対応

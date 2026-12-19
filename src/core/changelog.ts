@@ -101,7 +101,9 @@ export function parseCommitSubject(subject: string): {
 /**
  * コミット配列をカテゴリルール順にグルーピングする
  */
-export function groupCommitsByCategory(commits: CommitEntry[]): CategoryGroup[] {
+export function groupCommitsByCategory(
+  commits: CommitEntry[],
+): CategoryGroup[] {
   const map = new Map<string, CommitItem[]>();
 
   for (const commit of commits) {
@@ -141,7 +143,15 @@ export function buildReleaseSections(
     commits: [] as CommitEntry[],
   };
 
+  const seenHashes = new Set<string>();
   for (const commit of rawCommits) {
+    const hash = commit.hash.trim();
+    if (hash && seenHashes.has(hash)) {
+      continue;
+    }
+    if (hash) {
+      seenHashes.add(hash);
+    }
     const trimmed = commit.subject.trim();
     const isVersionOnly =
       /^v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/i.test(trimmed);

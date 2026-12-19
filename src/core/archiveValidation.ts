@@ -63,7 +63,9 @@ function hasControlChar(value: string): boolean {
 /**
  * 値がプレーンオブジェクト（非 null・非配列の object）かどうかを判定する
  */
-export function isPlainObject(value: unknown): value is Record<string, unknown> {
+export function isPlainObject(
+  value: unknown,
+): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

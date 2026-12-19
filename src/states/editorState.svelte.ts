@@ -134,34 +134,90 @@ export class EditorState {
 
   // --- Forwarded LCD Studio State (API 互換) ---
 
-  get lcdMobilePane(): LcdMobilePane { return this.preview.lcdMobilePane; }
-  set lcdMobilePane(value: LcdMobilePane) { this.preview.lcdMobilePane = value; }
-  get selectedLcdGroupNo(): string { return this.preview.selectedLcdGroupNo; }
-  set selectedLcdGroupNo(value: string) { this.preview.selectedLcdGroupNo = value; }
-  get selectedSlideIndex(): number { return this.preview.selectedSlideIndex; }
-  set selectedSlideIndex(value: number) { this.preview.selectedSlideIndex = value; }
-  get selectedElementId(): string { return this.preview.selectedElementId; }
-  set selectedElementId(value: string) { this.preview.selectedElementId = value; }
-  get previewDirection(): DirectionId { return this.preview.previewDirection; }
-  set previewDirection(value: DirectionId) { this.preview.previewDirection = value; }
-  get previewPatternId(): string { return this.preview.previewPatternId; }
-  set previewPatternId(value: string) { this.preview.previewPatternId = value; }
-  get previewTripId(): string { return this.preview.previewTripId; }
-  set previewTripId(value: string) { this.preview.previewTripId = value; }
-  get previewActionIdx(): number { return this.preview.previewActionIdx; }
-  set previewActionIdx(value: number) { this.preview.previewActionIdx = value; }
-  get newLayerSlotName(): string { return this.preview.newLayerSlotName; }
-  set newLayerSlotName(value: string) { this.preview.newLayerSlotName = value; }
-  get sortedLcdGroups(): [string, LcdGroup][] { return this.preview.sortedLcdGroups; }
-  get currentLcdGroup(): LcdGroup | undefined { return this.preview.currentLcdGroup; }
-  get currentSlide(): LcdSlide | undefined { return this.preview.currentSlide; }
-  get selectedElement(): LcdElement | null { return this.preview.selectedElement; }
-  get previewPattern(): ServicePattern | null { return this.preview.previewPattern; }
-  get previewTrips(): BusTrip[] { return this.preview.previewTrips; }
-  get previewTrip(): BusTrip | null { return this.preview.previewTrip; }
-  get previewActions(): ActionStep[] { return this.preview.previewActions; }
-  get previewResolvedState(): ResolvedActionState { return this.preview.previewResolvedState; }
-  get previewVariables(): LcdVariableMap { return this.preview.previewVariables; }
+  get lcdMobilePane(): LcdMobilePane {
+    return this.preview.lcdMobilePane;
+  }
+  set lcdMobilePane(value: LcdMobilePane) {
+    this.preview.lcdMobilePane = value;
+  }
+  get selectedLcdGroupNo(): string {
+    return this.preview.selectedLcdGroupNo;
+  }
+  set selectedLcdGroupNo(value: string) {
+    this.preview.selectedLcdGroupNo = value;
+  }
+  get selectedSlideIndex(): number {
+    return this.preview.selectedSlideIndex;
+  }
+  set selectedSlideIndex(value: number) {
+    this.preview.selectedSlideIndex = value;
+  }
+  get selectedElementId(): string {
+    return this.preview.selectedElementId;
+  }
+  set selectedElementId(value: string) {
+    this.preview.selectedElementId = value;
+  }
+  get previewDirection(): DirectionId {
+    return this.preview.previewDirection;
+  }
+  set previewDirection(value: DirectionId) {
+    this.preview.previewDirection = value;
+  }
+  get previewPatternId(): string {
+    return this.preview.previewPatternId;
+  }
+  set previewPatternId(value: string) {
+    this.preview.previewPatternId = value;
+  }
+  get previewTripId(): string {
+    return this.preview.previewTripId;
+  }
+  set previewTripId(value: string) {
+    this.preview.previewTripId = value;
+  }
+  get previewActionIdx(): number {
+    return this.preview.previewActionIdx;
+  }
+  set previewActionIdx(value: number) {
+    this.preview.previewActionIdx = value;
+  }
+  get newLayerSlotName(): string {
+    return this.preview.newLayerSlotName;
+  }
+  set newLayerSlotName(value: string) {
+    this.preview.newLayerSlotName = value;
+  }
+  get sortedLcdGroups(): [string, LcdGroup][] {
+    return this.preview.sortedLcdGroups;
+  }
+  get currentLcdGroup(): LcdGroup | undefined {
+    return this.preview.currentLcdGroup;
+  }
+  get currentSlide(): LcdSlide | undefined {
+    return this.preview.currentSlide;
+  }
+  get selectedElement(): LcdElement | null {
+    return this.preview.selectedElement;
+  }
+  get previewPattern(): ServicePattern | null {
+    return this.preview.previewPattern;
+  }
+  get previewTrips(): BusTrip[] {
+    return this.preview.previewTrips;
+  }
+  get previewTrip(): BusTrip | null {
+    return this.preview.previewTrip;
+  }
+  get previewActions(): ActionStep[] {
+    return this.preview.previewActions;
+  }
+  get previewResolvedState(): ResolvedActionState {
+    return this.preview.previewResolvedState;
+  }
+  get previewVariables(): LcdVariableMap {
+    return this.preview.previewVariables;
+  }
 
   // --- Derived ---
 
@@ -422,10 +478,9 @@ export class EditorState {
   }
 
   removePreStartStep(stepIdx: number): void {
-    this.deps.getPreset().directions[this.editingDirection].preStartSteps?.splice(
-      stepIdx,
-      1,
-    );
+    this.deps
+      .getPreset()
+      .directions[this.editingDirection].preStartSteps?.splice(stepIdx, 1);
   }
 
   async assignAudioFileToStop(
@@ -489,13 +544,20 @@ export class EditorState {
   // --- Workspace 2: LCD Studio ---
 
   addLcdGroup(): void {
-    this.preview.selectedLcdGroupNo = addLcdGroupToPreset(this.deps.getPreset());
+    this.preview.selectedLcdGroupNo = addLcdGroupToPreset(
+      this.deps.getPreset(),
+    );
     this.preview.selectedSlideIndex = 0;
     this.preview.selectedElementId = "";
   }
   moveLcdGroup(groupNo: string, delta: -1 | 1): void {
-    const remap = PresetService.moveLcdGroup(this.deps.getPreset(), groupNo, delta);
-    if (remap && remap[this.preview.selectedLcdGroupNo]) this.preview.selectedLcdGroupNo = remap[this.preview.selectedLcdGroupNo];
+    const remap = PresetService.moveLcdGroup(
+      this.deps.getPreset(),
+      groupNo,
+      delta,
+    );
+    if (remap && remap[this.preview.selectedLcdGroupNo])
+      this.preview.selectedLcdGroupNo = remap[this.preview.selectedLcdGroupNo];
   }
   removeLcdGroup(groupNo: string): void {
     const preset = this.deps.getPreset();
@@ -506,24 +568,44 @@ export class EditorState {
   }
   addSlide(): void {
     if (!this.preview.currentLcdGroup) return;
-    this.preview.currentLcdGroup.slides.push({ durationSec: 8, backgroundColor: this.preview.currentSlide?.backgroundColor ?? "#0b1220", elements: [] });
-    this.preview.selectedSlideIndex = this.preview.currentLcdGroup.slides.length - 1;
+    this.preview.currentLcdGroup.slides.push({
+      durationSec: 8,
+      backgroundColor: this.preview.currentSlide?.backgroundColor ?? "#0b1220",
+      elements: [],
+    });
+    this.preview.selectedSlideIndex =
+      this.preview.currentLcdGroup.slides.length - 1;
     this.preview.selectedElementId = "";
   }
   duplicateCurrentSlide(): void {
     if (!this.preview.currentLcdGroup || !this.preview.currentSlide) return;
-    this.preview.selectedSlideIndex = duplicateSlideInGroup(this.preview.currentLcdGroup, this.preview.selectedSlideIndex, $state.snapshot(this.preview.currentSlide));
+    this.preview.selectedSlideIndex = duplicateSlideInGroup(
+      this.preview.currentLcdGroup,
+      this.preview.selectedSlideIndex,
+      $state.snapshot(this.preview.currentSlide),
+    );
     this.preview.selectedElementId = "";
   }
   removeCurrentSlide(): void {
-    if (!this.preview.currentLcdGroup || this.preview.currentLcdGroup.slides.length <= 1) return;
-    this.preview.currentLcdGroup.slides.splice(this.preview.selectedSlideIndex, 1);
-    this.preview.selectedSlideIndex = Math.max(0, this.preview.selectedSlideIndex - 1);
+    if (
+      !this.preview.currentLcdGroup ||
+      this.preview.currentLcdGroup.slides.length <= 1
+    )
+      return;
+    this.preview.currentLcdGroup.slides.splice(
+      this.preview.selectedSlideIndex,
+      1,
+    );
+    this.preview.selectedSlideIndex = Math.max(
+      0,
+      this.preview.selectedSlideIndex - 1,
+    );
     this.preview.selectedElementId = "";
     this.pruneUnusedImages();
   }
   updateCurrentSlideDuration(rawValue: string, commit: boolean = false): void {
-    if (this.preview.currentSlide) updateSlideDurationValue(this.preview.currentSlide, rawValue, commit);
+    if (this.preview.currentSlide)
+      updateSlideDurationValue(this.preview.currentSlide, rawValue, commit);
   }
   addElement(kind: "shape" | "text" | "image"): void {
     if (!this.preview.currentSlide) return;
@@ -533,22 +615,31 @@ export class EditorState {
   }
   duplicateSelectedElement(): void {
     if (!this.preview.currentSlide || !this.preview.selectedElement) return;
-    this.preview.selectedElementId = duplicateElementInSlide(this.preview.currentSlide, $state.snapshot(this.preview.selectedElement));
+    this.preview.selectedElementId = duplicateElementInSlide(
+      this.preview.currentSlide,
+      $state.snapshot(this.preview.selectedElement),
+    );
   }
   moveElementOrder(elementId: string, delta: -1 | 1): void {
-    if (this.preview.currentSlide) moveElementOrderInSlide(this.preview.currentSlide, elementId, delta);
+    if (this.preview.currentSlide)
+      moveElementOrderInSlide(this.preview.currentSlide, elementId, delta);
   }
   removeElement(elementId: string): void {
     if (!this.preview.currentSlide) return;
-    this.preview.currentSlide.elements = this.preview.currentSlide.elements.filter((e) => e.id !== elementId);
-    if (this.preview.selectedElementId === elementId) this.preview.selectedElementId = "";
+    this.preview.currentSlide.elements =
+      this.preview.currentSlide.elements.filter((e) => e.id !== elementId);
+    if (this.preview.selectedElementId === elementId)
+      this.preview.selectedElementId = "";
     this.pruneUnusedImages();
   }
   insertVariableIntoSelectedText(token: string): void {
     const el = this.preview.selectedElement;
     if (el && el.type === "text") el.template = `${el.template}${token}`;
   }
-  updateElementBounds(elementId: string, rect: { x: number; y: number; width: number; height: number }): void {
+  updateElementBounds(
+    elementId: string,
+    rect: { x: number; y: number; width: number; height: number },
+  ): void {
     updateElementBoundsInSlide(this.preview.currentSlide, elementId, rect);
   }
   async replaceSelectedImageElementFile(files: FileList | null): Promise<void> {
@@ -557,12 +648,26 @@ export class EditorState {
     if (!file || !el || el.type !== "image") return;
     const hashId = await this.registerImageFile(file);
     if (!hashId) return;
-    applyImageHashToElement(this.deps.getPreset(), el, hashId, this.preview.previewDirection, this.preview.previewResolvedState.masterStopIndex);
+    applyImageHashToElement(
+      this.deps.getPreset(),
+      el,
+      hashId,
+      this.preview.previewDirection,
+      this.preview.previewResolvedState.masterStopIndex,
+    );
     this.pruneUnusedImages();
   }
-  addLayerSlot(): void { addLayerSlotToPreset(this.deps.getPreset(), this.preview.newLayerSlotName); this.preview.newLayerSlotName = ""; }
-  removeLayerSlot(slotKey: string): void { PresetService.removeLayerSlot(this.deps.getPreset(), slotKey); this.pruneUnusedImages(); }
-  stepPreviewAction(delta: -1 | 1): void { this.preview.stepPreviewAction(delta); }
+  addLayerSlot(): void {
+    addLayerSlotToPreset(this.deps.getPreset(), this.preview.newLayerSlotName);
+    this.preview.newLayerSlotName = "";
+  }
+  removeLayerSlot(slotKey: string): void {
+    PresetService.removeLayerSlot(this.deps.getPreset(), slotKey);
+    this.pruneUnusedImages();
+  }
+  stepPreviewAction(delta: -1 | 1): void {
+    this.preview.stepPreviewAction(delta);
+  }
 
   // --- Workspace 3: Audio Library & Audio Groups ---
 

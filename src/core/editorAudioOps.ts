@@ -152,7 +152,9 @@ export function removeAudioGroupItemAt(
 ): void {
   const grp = preset.audioGroups[groupNo];
   if (!grp) return;
-  const items = PresetService.getAudioGroupItems(grp).filter((_, i) => i !== idx);
+  const items = PresetService.getAudioGroupItems(grp).filter(
+    (_, i) => i !== idx,
+  );
   PresetService.syncAudioGroupItems(grp, items);
 }
 

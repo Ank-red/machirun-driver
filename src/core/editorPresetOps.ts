@@ -1,5 +1,9 @@
 /** エディタのプリセット編集操作（要素生成・方向別共通設定・未使用アセット整理・停留所上書き） */
-import { createShortId, LCD_VIRTUAL_HEIGHT, LCD_VIRTUAL_WIDTH } from "./preset.ts";
+import {
+  createShortId,
+  LCD_VIRTUAL_HEIGHT,
+  LCD_VIRTUAL_WIDTH,
+} from "./preset.ts";
 import type {
   DirectionId,
   LcdElement,

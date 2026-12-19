@@ -115,8 +115,9 @@ export function resolveNextCyclePreset(
   if (loadedPresets.length <= 1) return null;
   const currentIdx = loadedPresets.findIndex((p) => p.id === activePresetId);
   return (
-    loadedPresets[currentIdx >= 0 ? (currentIdx + 1) % loadedPresets.length : 0] ??
-    null
+    loadedPresets[
+      currentIdx >= 0 ? (currentIdx + 1) % loadedPresets.length : 0
+    ] ?? null
   );
 }
 

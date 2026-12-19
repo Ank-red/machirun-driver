@@ -2,11 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
-import {
-  IS_TAURI,
-  readStorageString,
-  writeStorageString,
-} from "./platform.ts";
+import { IS_TAURI, readStorageString, writeStorageString } from "./platform.ts";
 import {
   compareReleaseSemver,
   parseSemverTag,

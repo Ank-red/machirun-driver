@@ -2,11 +2,7 @@
 import type { OptDiaRouteOption } from "./optdiaParser.ts";
 import { createShortId, PresetService } from "./preset.ts";
 import { TimetableService } from "./timetable.ts";
-import type {
-  DirectionId,
-  RoutePreset,
-  ServicePattern,
-} from "./types.ts";
+import type { DirectionId, RoutePreset, ServicePattern } from "./types.ts";
 
 /** ダイヤ取込の解析結果（単一路線即時適用／複数路線選択待ち／失敗） */
 export type TimetableImportOutcome =
@@ -148,7 +144,8 @@ export function addServicePatternToPreset(
   preset: RoutePreset,
   rawName: string,
 ): void {
-  const name = rawName.trim() || `パターン ${preset.servicePatterns.length + 1}`;
+  const name =
+    rawName.trim() || `パターン ${preset.servicePatterns.length + 1}`;
   preset.servicePatterns.push({
     id: createShortId("pat"),
     name,

@@ -362,8 +362,7 @@ export function resolveStateUpTo(
   maxStopIdx: number = Infinity,
   effectiveActions: ActionStep[] = [],
 ): ResolvedActionState {
-  const defaultGroupNo =
-    getSortedGroupEntries(preset.lcdGroups)[0]?.[0] ?? "1";
+  const defaultGroupNo = getSortedGroupEntries(preset.lcdGroups)[0]?.[0] ?? "1";
   const layerIndices = createInitialLayerIndices(preset);
   const initialMasterStopIndex =
     effectiveActions.find((step) => step.masterStopIndex !== undefined)

@@ -371,9 +371,7 @@
       >
         <i>restart_alt</i>
         <span>
-          {isHeadLocked
-            ? "位置・大きさを既定値に戻す"
-            : "位置微調整をリセット"}
+          {isHeadLocked ? "位置・大きさを既定値に戻す" : "位置微調整をリセット"}
         </span>
       </button>
     </div>

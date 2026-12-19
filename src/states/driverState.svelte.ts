@@ -127,27 +127,69 @@ export class DriverState {
 
   // --- Forwarded Slice State (API 互換) ---
 
-  get availableUpdate(): AvailableUpdateInfo | null { return this.update.availableUpdate; }
-  set availableUpdate(v: AvailableUpdateInfo | null) { this.update.availableUpdate = v; }
-  get availableMajorUpdate(): AvailableUpdateInfo | null { return this.update.availableMajorUpdate; }
-  set availableMajorUpdate(v: AvailableUpdateInfo | null) { this.update.availableMajorUpdate = v; }
-  get isUpdating(): boolean { return this.update.isUpdating; }
-  set isUpdating(v: boolean) { this.update.isUpdating = v; }
-  get updateProgress(): number { return this.update.updateProgress; }
-  set updateProgress(v: number) { this.update.updateProgress = v; }
-  get updateProgressEvent(): UpdateProgressEvent | null { return this.update.updateProgressEvent; }
-  set updateProgressEvent(v: UpdateProgressEvent | null) { this.update.updateProgressEvent = v; }
-  get streamSettings(): StreamSettings { return this.broadcast.streamSettings; }
-  set streamSettings(v: StreamSettings) { this.broadcast.streamSettings = v; }
-  get streamStatus(): StreamStatus { return this.broadcast.streamStatus; }
-  set streamStatus(v: StreamStatus) { this.broadcast.streamStatus = v; }
-  get isTogglingStream(): boolean { return this.broadcast.isTogglingStream; }
-  get micInjectSettings(): MicInjectSettings { return this.broadcast.micInjectSettings; }
-  set micInjectSettings(v: MicInjectSettings) { this.broadcast.micInjectSettings = v; }
-  get micInjectStatus(): MicInjectStatus { return this.broadcast.micInjectStatus; }
-  get micInjectTargets(): MicInjectDeviceOption[] { return this.broadcast.micInjectTargets; }
-  get isTogglingMicInject(): boolean { return this.broadcast.isTogglingMicInject; }
-  get isRefreshingMicInject(): boolean { return this.broadcast.isRefreshingMicInject; }
+  get availableUpdate(): AvailableUpdateInfo | null {
+    return this.update.availableUpdate;
+  }
+  set availableUpdate(v: AvailableUpdateInfo | null) {
+    this.update.availableUpdate = v;
+  }
+  get availableMajorUpdate(): AvailableUpdateInfo | null {
+    return this.update.availableMajorUpdate;
+  }
+  set availableMajorUpdate(v: AvailableUpdateInfo | null) {
+    this.update.availableMajorUpdate = v;
+  }
+  get isUpdating(): boolean {
+    return this.update.isUpdating;
+  }
+  set isUpdating(v: boolean) {
+    this.update.isUpdating = v;
+  }
+  get updateProgress(): number {
+    return this.update.updateProgress;
+  }
+  set updateProgress(v: number) {
+    this.update.updateProgress = v;
+  }
+  get updateProgressEvent(): UpdateProgressEvent | null {
+    return this.update.updateProgressEvent;
+  }
+  set updateProgressEvent(v: UpdateProgressEvent | null) {
+    this.update.updateProgressEvent = v;
+  }
+  get streamSettings(): StreamSettings {
+    return this.broadcast.streamSettings;
+  }
+  set streamSettings(v: StreamSettings) {
+    this.broadcast.streamSettings = v;
+  }
+  get streamStatus(): StreamStatus {
+    return this.broadcast.streamStatus;
+  }
+  set streamStatus(v: StreamStatus) {
+    this.broadcast.streamStatus = v;
+  }
+  get isTogglingStream(): boolean {
+    return this.broadcast.isTogglingStream;
+  }
+  get micInjectSettings(): MicInjectSettings {
+    return this.broadcast.micInjectSettings;
+  }
+  set micInjectSettings(v: MicInjectSettings) {
+    this.broadcast.micInjectSettings = v;
+  }
+  get micInjectStatus(): MicInjectStatus {
+    return this.broadcast.micInjectStatus;
+  }
+  get micInjectTargets(): MicInjectDeviceOption[] {
+    return this.broadcast.micInjectTargets;
+  }
+  get isTogglingMicInject(): boolean {
+    return this.broadcast.isTogglingMicInject;
+  }
+  get isRefreshingMicInject(): boolean {
+    return this.broadcast.isRefreshingMicInject;
+  }
 
   // --- Derived ---
 
@@ -161,7 +203,11 @@ export class DriverState {
   readonly activePattern: ServicePattern | null;
   readonly patternOptions: { value: string; label: string }[];
   readonly patternSelectValue: string;
-  readonly directionOptions: { id: DirectionId; label: string; tripCount: number }[];
+  readonly directionOptions: {
+    id: DirectionId;
+    label: string;
+    tripCount: number;
+  }[];
   readonly masterStops: MasterStop[];
   readonly activeTrips: BusTrip[];
   readonly currentTrip: BusTrip | null;
@@ -176,8 +222,16 @@ export class DriverState {
   readonly lcdVariables: LcdVariableMap;
   readonly isDirty: boolean;
   readonly hasAnyDirtyPreset: boolean;
-  readonly globalKeysHeaderBadge: { buttonClass: string; icon: string; tooltip: string };
-  readonly micInjectHeaderBadge: { buttonClass: string; icon: string; tooltip: string };
+  readonly globalKeysHeaderBadge: {
+    buttonClass: string;
+    icon: string;
+    tooltip: string;
+  };
+  readonly micInjectHeaderBadge: {
+    buttonClass: string;
+    icon: string;
+    tooltip: string;
+  };
   readonly tripOptions: { value: number; label: string }[];
   readonly presetOptions: { value: string; label: string }[];
   readonly nextSkipStopIdx: number | null;
@@ -202,9 +256,13 @@ export class DriverState {
     });
 
     this.activeItem = $derived(
-      this.loadedPresets.find((p) => p.id === this.activePresetId) ?? this.loadedPresets[0] ?? null,
+      this.loadedPresets.find((p) => p.id === this.activePresetId) ??
+        this.loadedPresets[0] ??
+        null,
     );
-    this.preset = $derived(this.activeItem?.preset ?? PresetService.createDefault());
+    this.preset = $derived(
+      this.activeItem?.preset ?? PresetService.createDefault(),
+    );
     this.imageUrls = $derived(this.activeItem?.imageUrls ?? {});
     this.audioBlobs = $derived(this.activeItem?.audioBlobs ?? {});
     this.audioUrls = $derived(this.activeItem?.audioUrls ?? {});
@@ -240,31 +298,48 @@ export class DriverState {
     this.directionOptions = $derived(
       buildDirectionOptions(this.preset, this.activePatternId),
     );
-    this.masterStops = $derived(this.preset.directions[this.selectedDirection]?.stops ?? []);
+    this.masterStops = $derived(
+      this.preset.directions[this.selectedDirection]?.stops ?? [],
+    );
     this.activeTrips = $derived(
       this.preset.trips.filter(
-        (t) => t.patternId === this.activePatternId && t.direction === this.selectedDirection,
+        (t) =>
+          t.patternId === this.activePatternId &&
+          t.direction === this.selectedDirection,
       ),
     );
     this.currentTrip = $derived(this.activeTrips[this.selectedTripIdx] ?? null);
-    this.currentStop = $derived(this.currentTrip?.stops[this.currentStopIdx] ?? null);
+    this.currentStop = $derived(
+      this.currentTrip?.stops[this.currentStopIdx] ?? null,
+    );
     this.effectiveActions = $derived(
-      PresetService.buildEffectiveActions(this.preset, this.selectedDirection, this.currentTrip?.stops),
+      PresetService.buildEffectiveActions(
+        this.preset,
+        this.selectedDirection,
+        this.currentTrip?.stops,
+      ),
     );
     this.hasPresetActions = $derived(this.effectiveActions.length > 0);
     this.isAtTerminalComplete = $derived(
-      this.currentTrip !== null && this.hasPresetActions && this.currentActionIdx >= this.effectiveActions.length - 1,
+      this.currentTrip !== null &&
+        this.hasPresetActions &&
+        this.currentActionIdx >= this.effectiveActions.length - 1,
     );
     this.nextContinuousTrip = $derived(
       this.isAtTerminalComplete && this.currentTrip
-        ? TimetableService.findNextContinuousTrip(this.preset.trips, this.currentTrip)
+        ? TimetableService.findNextContinuousTrip(
+            this.preset.trips,
+            this.currentTrip,
+          )
         : null,
     );
     this.nextContinuousTripLabel = $derived(
-      formatNextContinuousTripLabels(this.preset, this.nextContinuousTrip).fullLabel,
+      formatNextContinuousTripLabels(this.preset, this.nextContinuousTrip)
+        .fullLabel,
     );
     this.nextContinuousTripShortLabel = $derived(
-      formatNextContinuousTripLabels(this.preset, this.nextContinuousTrip).shortLabel,
+      formatNextContinuousTripLabels(this.preset, this.nextContinuousTrip)
+        .shortLabel,
     );
     this.controlState = $derived(
       PresetService.resolveDriverControlState({
@@ -288,14 +363,25 @@ export class DriverState {
         currentTime: this.currentClockLabel,
       }),
     );
-    this.isDirty = $derived(this.activeItem ? isPresetItemDirty(this.activeItem) : false);
-    this.hasAnyDirtyPreset = $derived(
-      this.isDirty || this.loadedPresets.some((item) => item.id !== this.activePresetId && isPresetItemDirty(item)),
+    this.isDirty = $derived(
+      this.activeItem ? isPresetItemDirty(this.activeItem) : false,
     );
-    this.globalKeysHeaderBadge = $derived(buildGlobalKeysHeaderBadge(this.globalKeysEnabled));
-    this.micInjectHeaderBadge = $derived(buildMicInjectHeaderBadge(this.broadcast.micInjectStatus));
+    this.hasAnyDirtyPreset = $derived(
+      this.isDirty ||
+        this.loadedPresets.some(
+          (item) => item.id !== this.activePresetId && isPresetItemDirty(item),
+        ),
+    );
+    this.globalKeysHeaderBadge = $derived(
+      buildGlobalKeysHeaderBadge(this.globalKeysEnabled),
+    );
+    this.micInjectHeaderBadge = $derived(
+      buildMicInjectHeaderBadge(this.broadcast.micInjectStatus),
+    );
     this.tripOptions = $derived(buildTripOptions(this.activeTrips));
-    this.presetOptions = $derived(buildPresetOptions(this.loadedPresets, isPresetItemDirty));
+    this.presetOptions = $derived(
+      buildPresetOptions(this.loadedPresets, isPresetItemDirty),
+    );
     this.nextSkipStopIdx = $derived(
       this.currentTrip && this.hasPresetActions
         ? PresetService.findNextStopIndex(
@@ -309,27 +395,42 @@ export class DriverState {
     );
     this.canSkipNextStop = $derived(this.nextSkipStopIdx !== null);
     this.nextSkipStopName = $derived(
-      this.nextSkipStopIdx !== null ? (this.currentTrip?.stops[this.nextSkipStopIdx]?.name ?? "") : "",
+      this.nextSkipStopIdx !== null
+        ? (this.currentTrip?.stops[this.nextSkipStopIdx]?.name ?? "")
+        : "",
     );
     this.canCyclePreset = $derived(
-      this.currentView === "driver" && !this.isDirty && this.loadedPresets.length > 1,
+      this.currentView === "driver" &&
+        !this.isDirty &&
+        this.loadedPresets.length > 1,
     );
     this.vrPanelState = $derived.by((): DriverVrPanelState => {
       const totalActions = this.effectiveActions.length;
-      const currentStep = this.currentActionIdx >= 0 ? (this.effectiveActions[this.currentActionIdx] ?? null) : null;
+      const currentStep =
+        this.currentActionIdx >= 0
+          ? (this.effectiveActions[this.currentActionIdx] ?? null)
+          : null;
       const nextStep = this.effectiveActions[this.currentActionIdx + 1] ?? null;
-      const canContinueNext = this.isAtTerminalComplete && this.nextContinuousTrip !== null;
+      const canContinueNext =
+        this.isAtTerminalComplete && this.nextContinuousTrip !== null;
       return buildDriverVrPanelState({
-        presetName: this.activeItem ? this.preset.meta.name || this.activeItem.fileName : "",
+        presetName: this.activeItem
+          ? this.preset.meta.name || this.activeItem.fileName
+          : "",
         stopName: this.currentStop?.name ?? "",
         stopIndex: this.currentStopIdx,
         totalStops: this.currentTrip?.stops.length ?? 0,
         actionIndex: this.currentActionIdx,
         totalActions,
         currentStepLabel: currentStep?.label ?? "",
-        nextStepLabel: canContinueNext ? `次便 ${this.nextContinuousTripShortLabel}` : (nextStep?.label ?? ""),
+        nextStepLabel: canContinueNext
+          ? `次便 ${this.nextContinuousTripShortLabel}`
+          : (nextStep?.label ?? ""),
         nextSkipStopName: this.nextSkipStopName,
-        canAdvance: this.currentTrip !== null && this.hasPresetActions && (this.currentActionIdx < totalActions - 1 || canContinueNext),
+        canAdvance:
+          this.currentTrip !== null &&
+          this.hasPresetActions &&
+          (this.currentActionIdx < totalActions - 1 || canContinueNext),
         canRetreat: this.hasPresetActions && this.currentActionIdx > -1,
         canSkipStop: this.canSkipNextStop,
         canCyclePreset: this.canCyclePreset,
@@ -358,7 +459,8 @@ export class DriverState {
         return;
       }
       if (e.code === "ArrowRight" || e.code === "ArrowLeft") e.preventDefault();
-      if ((!IS_TAURI || !this.globalKeysEnabled) && !e.repeat) this.dispatchDriverKey(e.code);
+      if ((!IS_TAURI || !this.globalKeysEnabled) && !e.repeat)
+        this.dispatchDriverKey(e.code);
     };
     const handleBeforeUnload = (e: BeforeUnloadEvent): void => {
       if (this.hasAnyDirtyPreset && !this.isReloading) {
@@ -373,7 +475,9 @@ export class DriverState {
 
     this.update.checkOnStartup();
     this.restoreRecentPresets();
-    const timer = setInterval(() => { this.now = new Date(); }, 1000);
+    const timer = setInterval(() => {
+      this.now = new Date();
+    }, 1000);
 
     let disposed = false;
     let unlistenKey: (() => void) | null = null;
@@ -381,7 +485,10 @@ export class DriverState {
       listen<string>("global-key", (ev) => {
         if (this.globalKeysEnabled) this.dispatchDriverKey(ev.payload);
       })
-        .then((fn) => { if (disposed) fn(); else unlistenKey = fn; })
+        .then((fn) => {
+          if (disposed) fn();
+          else unlistenKey = fn;
+        })
         .catch(() => {});
     }
 
@@ -389,7 +496,8 @@ export class DriverState {
     return () => {
       disposed = true;
       window.removeEventListener("keydown", handleKeyDown);
-      if (!IS_TAURI) window.removeEventListener("beforeunload", handleBeforeUnload);
+      if (!IS_TAURI)
+        window.removeEventListener("beforeunload", handleBeforeUnload);
       clearInterval(timer);
       stopBroadcastPolling();
       unlistenKey?.();
@@ -405,12 +513,20 @@ export class DriverState {
       .then(({ loaded, missing }) => {
         this.registerRawFiles(loaded, false);
         if (missing.length > 0) {
-          const names = missing.map((p) => p.split(/[/\\]/).pop() ?? p).join(", ");
-          this.showNotice(`移動または削除されたファイルをスキップしました: ${names}`);
-          ArchiveService.saveRecentPaths(this.loadedPresets.map((p) => p.filePath));
+          const names = missing
+            .map((p) => p.split(/[/\\]/).pop() ?? p)
+            .join(", ");
+          this.showNotice(
+            `移動または削除されたファイルをスキップしました: ${names}`,
+          );
+          ArchiveService.saveRecentPaths(
+            this.loadedPresets.map((p) => p.filePath),
+          );
         }
       })
-      .finally(() => { this.isLoadingPresets = false; });
+      .finally(() => {
+        this.isLoadingPresets = false;
+      });
   }
 
   syncImageCache(): void {
@@ -418,10 +534,14 @@ export class DriverState {
   }
 
   syncLcdFrame(force: boolean = false): Promise<void> {
-    if (!force && !this.broadcast.streamStatus.isStreaming) return Promise.resolve();
-    const isStandby = !this.activeItem || (this.hasPresetActions && this.currentActionIdx < 0);
+    if (!force && !this.broadcast.streamStatus.isStreaming)
+      return Promise.resolve();
+    const isStandby =
+      !this.activeItem || (this.hasPresetActions && this.currentActionIdx < 0);
     const group = this.preset.lcdGroups[this.activeLcdGroupNo];
-    const slide = isStandby ? undefined : (group?.slides[this.activeLcdSlideIdx] ?? group?.slides[0]);
+    const slide = isStandby
+      ? undefined
+      : (group?.slides[this.activeLcdSlideIdx] ?? group?.slides[0]);
     const layerSlots = $state.snapshot(this.preset.layerSlots);
     const activeLayerIndices = $state.snapshot(this.activeLayerIndices);
     const slideSnapshot = slide ? $state.snapshot(slide) : undefined;
@@ -483,7 +603,10 @@ export class DriverState {
     if (!next) return;
     const nextLabel = this.nextContinuousTripLabel;
     this.selectedDirection = next.direction;
-    const list = this.preset.trips.filter((t) => t.patternId === this.activePatternId && t.direction === next.direction);
+    const list = this.preset.trips.filter(
+      (t) =>
+        t.patternId === this.activePatternId && t.direction === next.direction,
+    );
     const idx = list.findIndex((t) => t.id === next.id);
     this.selectedTripIdx = idx >= 0 ? idx : 0;
     this.applyStepAt(-1, false);
@@ -494,15 +617,26 @@ export class DriverState {
 
   showNotice(message: string): void {
     this.missingFilesNotice = message;
-    setTimeout(() => { if (this.missingFilesNotice === message) this.missingFilesNotice = ""; }, 5000);
+    setTimeout(() => {
+      if (this.missingFilesNotice === message) this.missingFilesNotice = "";
+    }, 5000);
   }
 
-  handleApplyUpdate(): Promise<void> { return this.update.applySameMajorUpdate(); }
-  handleApplyMajorUpdate(): Promise<void> { return this.update.applyMajorUpdate(); }
+  handleApplyUpdate(): Promise<void> {
+    return this.update.applySameMajorUpdate();
+  }
+  handleApplyMajorUpdate(): Promise<void> {
+    return this.update.applyMajorUpdate();
+  }
 
   async handleReloadApp(): Promise<void> {
     if (this.hasAnyDirtyPreset) {
-      if (!(await ArchiveService.confirmDiscardChanges("保存されていない変更があります。破棄して画面を再読み込みしますか？"))) return;
+      if (
+        !(await ArchiveService.confirmDiscardChanges(
+          "保存されていない変更があります。破棄して画面を再読み込みしますか？",
+        ))
+      )
+        return;
     }
     this.isReloading = true;
     this.stopBroadcastAudio();
@@ -521,7 +655,9 @@ export class DriverState {
 
   toggleGlobalKeys(): void {
     if (!IS_TAURI) {
-      this.showNotice("ブラウザ版ではウィンドウにフォーカスがある間のみキーボード操作が有効です");
+      this.showNotice(
+        "ブラウザ版ではウィンドウにフォーカスがある間のみキーボード操作が有効です",
+      );
       return;
     }
     const next = !this.globalKeysEnabled;
@@ -535,14 +671,22 @@ export class DriverState {
 
   private async syncGlobalKeysToRust(): Promise<void> {
     if (!IS_TAURI) return;
-    try { await invoke("set_global_keys_enabled", { enabled: this.globalKeysEnabled }); }
-    catch (err) { console.error("Failed to sync global keys state:", err); }
+    try {
+      await invoke("set_global_keys_enabled", {
+        enabled: this.globalKeysEnabled,
+      });
+    } catch (err) {
+      console.error("Failed to sync global keys state:", err);
+    }
   }
 
   private dispatchDriverKey(code: string): void {
     if (this.currentView !== "driver" || isShortcutBlockedByUi()) return;
     if (code === "Shift+ArrowRight") this.triggerPrimaryNext();
-    else if (code === "ArrowRight") this.preset.doorOperationEnabled ? this.advanceStep() : this.triggerPrimaryNext();
+    else if (code === "ArrowRight")
+      this.preset.doorOperationEnabled
+        ? this.advanceStep()
+        : this.triggerPrimaryNext();
     else if (code === "ArrowLeft") this.retreatStep();
     else this.triggerInterruptByKey(code);
   }
@@ -550,7 +694,13 @@ export class DriverState {
   // --- Preset Lifecycle ---
 
   async handleCreateNewPreset(): Promise<void> {
-    if (this.isDirty && !(await ArchiveService.confirmDiscardChanges("現在のプリセットに未保存の変更があります。新規プリセットを作成しますか？"))) return;
+    if (
+      this.isDirty &&
+      !(await ArchiveService.confirmDiscardChanges(
+        "現在のプリセットに未保存の変更があります。新規プリセットを作成しますか？",
+      ))
+    )
+      return;
     const newItem = createEmptyLoadedPresetItem();
     this.loadedPresets = [...this.loadedPresets, newItem];
     this.activePresetId = newItem.id;
@@ -561,7 +711,10 @@ export class DriverState {
   private stopBroadcastAudio(): void {
     this.driverAudioPlayer.stop();
     this.currentPlayingAudioFiles = [];
-    if (this.broadcast.streamStatus.isStreaming || this.broadcast.micInjectStatus.isActive) {
+    if (
+      this.broadcast.streamStatus.isStreaming ||
+      this.broadcast.micInjectStatus.isActive
+    ) {
       void StreamService.clearAudio().catch(() => {});
     }
   }
@@ -581,34 +734,52 @@ export class DriverState {
   }
 
   clampLcdSlideIndex(): void {
-    const count = this.preset.lcdGroups[this.activeLcdGroupNo]?.slides.length ?? 0;
+    const count =
+      this.preset.lcdGroups[this.activeLcdGroupNo]?.slides.length ?? 0;
     if (count === 0) this.activeLcdSlideIdx = 0;
     else if (this.activeLcdSlideIdx < 0) this.activeLcdSlideIdx = 0;
-    else if (this.activeLcdSlideIdx >= count) this.activeLcdSlideIdx = count - 1;
+    else if (this.activeLcdSlideIdx >= count)
+      this.activeLcdSlideIdx = count - 1;
   }
 
   clampOperationState(): void {
     if (this.activeTrips.length === 0) this.selectedTripIdx = 0;
-    else if (this.selectedTripIdx >= this.activeTrips.length) this.selectedTripIdx = this.activeTrips.length - 1;
+    else if (this.selectedTripIdx >= this.activeTrips.length)
+      this.selectedTripIdx = this.activeTrips.length - 1;
     const totalStops = this.currentTrip?.stops.length ?? 0;
-    if (totalStops === 0) { this.currentStopIdx = 0; this.currentMasterStopIdx = 0; }
-    else if (this.currentStopIdx >= totalStops) {
+    if (totalStops === 0) {
+      this.currentStopIdx = 0;
+      this.currentMasterStopIdx = 0;
+    } else if (this.currentStopIdx >= totalStops) {
       this.currentStopIdx = totalStops - 1;
-      this.currentMasterStopIdx = this.currentTrip?.stops[this.currentStopIdx]?.masterIndex ?? 0;
+      this.currentMasterStopIdx =
+        this.currentTrip?.stops[this.currentStopIdx]?.masterIndex ?? 0;
     }
-    const keys = PresetService.getSortedGroupEntries(this.preset.lcdGroups).map(([no]) => no);
+    const keys = PresetService.getSortedGroupEntries(this.preset.lcdGroups).map(
+      ([no]) => no,
+    );
     if (keys.length > 0 && !(this.activeLcdGroupNo in this.preset.lcdGroups)) {
       this.activeLcdGroupNo = keys[0];
       this.activeLcdSlideIdx = 0;
     }
     this.clampLcdSlideIndex();
     if (this.effectiveActions.length === 0) this.currentActionIdx = -1;
-    else if (this.currentActionIdx >= this.effectiveActions.length) this.currentActionIdx = this.effectiveActions.length - 1;
+    else if (this.currentActionIdx >= this.effectiveActions.length)
+      this.currentActionIdx = this.effectiveActions.length - 1;
   }
 
-  registerRawFiles(rawFiles: { path: string; fileName: string; data: Uint8Array | number[] }[], replaceActive: boolean = false): void {
+  registerRawFiles(
+    rawFiles: { path: string; fileName: string; data: Uint8Array | number[] }[],
+    replaceActive: boolean = false,
+  ): void {
     if (rawFiles.length === 0) return;
-    const res = mergeRawFilesIntoPresets({ rawFiles, loadedPresets: this.loadedPresets, activePresetId: this.activePresetId, activeItem: this.activeItem, replaceActive });
+    const res = mergeRawFilesIntoPresets({
+      rawFiles,
+      loadedPresets: this.loadedPresets,
+      activePresetId: this.activePresetId,
+      activeItem: this.activeItem,
+      replaceActive,
+    });
     this.loadedPresets = res.nextPresets;
     this.activePresetId = res.nextActivePresetId;
     if (res.loadedCount > 0) {
@@ -616,47 +787,98 @@ export class DriverState {
       this.resetOperationState();
     }
     if (res.failedDetails.length > 0) {
-      this.showNotice(`プリセットの読み込みに失敗しました (${res.failedDetails.join(" / ")})`);
+      this.showNotice(
+        `プリセットの読み込みに失敗しました (${res.failedDetails.join(" / ")})`,
+      );
     }
   }
 
   async handleOpenNativeFiles(replaceActive: boolean = false): Promise<void> {
-    if (replaceActive && this.isDirty && !(await ArchiveService.confirmDiscardChanges())) return;
-    this.isLoadingPresets = true;
-    try { this.registerRawFiles(await ArchiveService.openFilesNative(), replaceActive); }
-    catch (err) { this.showNotice(`ファイルの読み込みに失敗しました: ${err instanceof Error ? err.message : String(err)}`); }
-    finally { this.isLoadingPresets = false; }
-  }
-
-  async handleOpenBrowserFiles(files: FileList, replaceActive: boolean = false): Promise<void> {
-    if (files.length === 0) return;
-    if (replaceActive && this.isDirty && !(await ArchiveService.confirmDiscardChanges())) return;
+    if (
+      replaceActive &&
+      this.isDirty &&
+      !(await ArchiveService.confirmDiscardChanges())
+    )
+      return;
     this.isLoadingPresets = true;
     try {
-      const rawFiles = await Promise.all(Array.from(files).map(async (f) => ({ path: "", fileName: f.name, data: new Uint8Array(await f.arrayBuffer()) })));
+      this.registerRawFiles(
+        await ArchiveService.openFilesNative(),
+        replaceActive,
+      );
+    } catch (err) {
+      this.showNotice(
+        `ファイルの読み込みに失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    } finally {
+      this.isLoadingPresets = false;
+    }
+  }
+
+  async handleOpenBrowserFiles(
+    files: FileList,
+    replaceActive: boolean = false,
+  ): Promise<void> {
+    if (files.length === 0) return;
+    if (
+      replaceActive &&
+      this.isDirty &&
+      !(await ArchiveService.confirmDiscardChanges())
+    )
+      return;
+    this.isLoadingPresets = true;
+    try {
+      const rawFiles = await Promise.all(
+        Array.from(files).map(async (f) => ({
+          path: "",
+          fileName: f.name,
+          data: new Uint8Array(await f.arrayBuffer()),
+        })),
+      );
       this.registerRawFiles(rawFiles, replaceActive);
     } catch (err) {
-      this.showNotice(`ファイルの読み込みに失敗しました: ${err instanceof Error ? err.message : String(err)}`);
-    } finally { this.isLoadingPresets = false; }
+      this.showNotice(
+        `ファイルの読み込みに失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    } finally {
+      this.isLoadingPresets = false;
+    }
   }
 
   async handleSaveActivePreset(forceSaveAs: boolean = false): Promise<void> {
     if (!this.activeItem) return;
     const savedPath = await ArchiveService.saveMchrn(
-      { preset: $state.snapshot(this.activeItem.preset), timetableCsv: "", imageBlobs: this.activeItem.imageBlobs, audioBlobs: this.activeItem.audioBlobs },
+      {
+        preset: $state.snapshot(this.activeItem.preset),
+        timetableCsv: "",
+        imageBlobs: this.activeItem.imageBlobs,
+        audioBlobs: this.activeItem.audioBlobs,
+      },
       forceSaveAs ? undefined : this.activeItem.filePath,
     );
     if (!savedPath) return;
     if (IS_TAURI) this.activeItem.filePath = savedPath;
     this.activeItem.timetableCsv = "";
-    this.activeItem.fileName = savedPath.split(/[/\\]/).pop() ?? this.activeItem.fileName;
-    this.activeItem.savedSnapshot = ArchiveService.createSnapshot(this.activeItem.preset, this.activeItem.timetableCsv);
+    this.activeItem.fileName =
+      savedPath.split(/[/\\]/).pop() ?? this.activeItem.fileName;
+    this.activeItem.savedSnapshot = ArchiveService.createSnapshot(
+      this.activeItem.preset,
+      this.activeItem.timetableCsv,
+    );
     ArchiveService.saveRecentPaths(this.loadedPresets.map((p) => p.filePath));
   }
 
   async handleViewChange(nextView: DriverViewMode): Promise<void> {
-    if (this.currentView === "editor" && nextView !== "editor" && this.isDirty) {
-      if (!(await ArchiveService.confirmDiscardChanges("編集中のプリセットに保存されていない変更があります。このまま別画面へ切り替えますか？"))) {
+    if (
+      this.currentView === "editor" &&
+      nextView !== "editor" &&
+      this.isDirty
+    ) {
+      if (
+        !(await ArchiveService.confirmDiscardChanges(
+          "編集中のプリセットに保存されていない変更があります。このまま別画面へ切り替えますか？",
+        ))
+      ) {
         this.currentView = "editor";
         return;
       }
@@ -666,7 +888,11 @@ export class DriverState {
 
   async handlePresetChange(nextId: string): Promise<void> {
     if (this.isDirty && this.activeItem && nextId !== this.activeItem.id) {
-      if (!(await ArchiveService.confirmDiscardChanges("現在のプリセットに保存されていない変更があります。別のプリセットへ切り替えますか？"))) {
+      if (
+        !(await ArchiveService.confirmDiscardChanges(
+          "現在のプリセットに保存されていない変更があります。別のプリセットへ切り替えますか？",
+        ))
+      ) {
         this.activePresetId = this.activeItem.id;
         return;
       }
@@ -682,13 +908,31 @@ export class DriverState {
     this.driverAudioPlayer.setMuted(this.isMuted);
   }
 
-  playStepAudio(playAudioSlots?: string[], directAudioId?: string, prependAudioId?: string): void {
-    const { urls, fileNames } = PresetService.resolveStepAudios(this.preset, this.audioUrls, this.currentMasterStopIdx, playAudioSlots, directAudioId, this.selectedDirection, prependAudioId);
+  playStepAudio(
+    playAudioSlots?: string[],
+    directAudioId?: string,
+    prependAudioId?: string,
+  ): void {
+    const { urls, fileNames } = PresetService.resolveStepAudios(
+      this.preset,
+      this.audioUrls,
+      this.currentMasterStopIdx,
+      playAudioSlots,
+      directAudioId,
+      this.selectedDirection,
+      prependAudioId,
+    );
     if (fileNames.length > 0 || urls.length > 0) {
       this.driverAudioPlayer.playUrls(urls);
       this.currentPlayingAudioFiles = fileNames;
-      if (fileNames.length > 0) { this.audioNonce++; this.dispatchAudioToRust(); }
-      else if (this.broadcast.streamStatus.isStreaming || this.broadcast.micInjectStatus.isActive) void StreamService.clearAudio().catch(() => {});
+      if (fileNames.length > 0) {
+        this.audioNonce++;
+        this.dispatchAudioToRust();
+      } else if (
+        this.broadcast.streamStatus.isStreaming ||
+        this.broadcast.micInjectStatus.isActive
+      )
+        void StreamService.clearAudio().catch(() => {});
     } else {
       this.stopBroadcastAudio();
     }
@@ -710,62 +954,133 @@ export class DriverState {
     if (next.resetSlide) this.activeLcdSlideIdx = 0;
     this.clampLcdSlideIndex();
     this.activeLayerIndices = next.layerIndices;
-    if (shouldPlayAudio && next.step) this.playStepAudio(next.step.playAudioSlots, next.step.playAudioId, next.step.prependAudioId);
+    if (shouldPlayAudio && next.step)
+      this.playStepAudio(
+        next.step.playAudioSlots,
+        next.step.playAudioId,
+        next.step.prependAudioId,
+      );
     else this.stopBroadcastAudio();
   }
 
-  triggerDoorOpen(): void { if (this.controlState.canDoorOpen && this.controlState.openActionIdx >= 0) this.applyStepAt(this.controlState.openActionIdx, true); }
-  triggerDoorClose(): void { if (this.controlState.canDoorClose && this.controlState.closeActionIdx >= 0) this.applyStepAt(this.controlState.closeActionIdx, true); }
+  triggerDoorOpen(): void {
+    if (this.controlState.canDoorOpen && this.controlState.openActionIdx >= 0)
+      this.applyStepAt(this.controlState.openActionIdx, true);
+  }
+  triggerDoorClose(): void {
+    if (this.controlState.canDoorClose && this.controlState.closeActionIdx >= 0)
+      this.applyStepAt(this.controlState.closeActionIdx, true);
+  }
   triggerPrimaryNext(): void {
     const ctrl = this.controlState;
-    if (ctrl.nextActionKind === "step" && ctrl.nextTargetIdx >= 0) this.applyStepAt(ctrl.nextTargetIdx, true);
+    if (ctrl.nextActionKind === "step" && ctrl.nextTargetIdx >= 0)
+      this.applyStepAt(ctrl.nextTargetIdx, true);
     else if (ctrl.nextActionKind === "next_trip") this.continueToNextTrip();
   }
   advanceStep(): void {
     if (!this.currentTrip || !this.hasPresetActions) return;
-    if (this.currentActionIdx < this.effectiveActions.length - 1) this.applyStepAt(this.currentActionIdx + 1, true);
+    if (this.currentActionIdx < this.effectiveActions.length - 1)
+      this.applyStepAt(this.currentActionIdx + 1, true);
     else if (this.nextContinuousTrip) this.continueToNextTrip();
   }
-  retreatStep(): void { if (this.hasPresetActions && this.currentActionIdx > -1) this.applyStepAt(this.currentActionIdx - 1, false); }
+  retreatStep(): void {
+    if (this.hasPresetActions && this.currentActionIdx > -1)
+      this.applyStepAt(this.currentActionIdx - 1, false);
+  }
   skipToNextStop(): void {
-    if (!this.currentTrip || !this.hasPresetActions || this.nextSkipStopIdx === null) return;
-    const targetIdx = PresetService.findFirstActionIndexForStop(this.preset, this.effectiveActions, this.nextSkipStopIdx, Math.max(0, this.currentTrip.stops.length - 1));
+    if (
+      !this.currentTrip ||
+      !this.hasPresetActions ||
+      this.nextSkipStopIdx === null
+    )
+      return;
+    const targetIdx = PresetService.findFirstActionIndexForStop(
+      this.preset,
+      this.effectiveActions,
+      this.nextSkipStopIdx,
+      Math.max(0, this.currentTrip.stops.length - 1),
+    );
     if (targetIdx >= 0) this.applyStepAt(targetIdx, true);
   }
   cyclePreset(): void {
-    if (this.currentView !== "driver") { this.showNotice("車載器画面以外ではプリセット切替を実行できません"); return; }
-    if (this.isDirty) { this.showNotice("未保存の変更があるためプリセットを切り替えられません"); return; }
-    const nextPreset = resolveNextCyclePreset(this.loadedPresets, this.activePresetId);
-    if (!nextPreset) { this.showNotice("切り替え可能な他のプリセットがありません"); return; }
+    if (this.currentView !== "driver") {
+      this.showNotice("車載器画面以外ではプリセット切替を実行できません");
+      return;
+    }
+    if (this.isDirty) {
+      this.showNotice("未保存の変更があるためプリセットを切り替えられません");
+      return;
+    }
+    const nextPreset = resolveNextCyclePreset(
+      this.loadedPresets,
+      this.activePresetId,
+    );
+    if (!nextPreset) {
+      this.showNotice("切り替え可能な他のプリセットがありません");
+      return;
+    }
     this.activePresetId = nextPreset.id;
     this.resetOperationState();
-    this.showNotice(`プリセットを「${nextPreset.preset.meta.name || nextPreset.fileName}」へ切り替えました`);
+    this.showNotice(
+      `プリセットを「${nextPreset.preset.meta.name || nextPreset.fileName}」へ切り替えました`,
+    );
   }
 
   triggerInterruptByKey(keyCode: string): void {
     if (!this.currentTrip || this.currentActionIdx < 0) return;
-    const res = resolveInterruptExecution({ preset: this.preset, audioUrls: this.audioUrls, currentMasterStopIdx: this.currentMasterStopIdx, selectedDirection: this.selectedDirection, keyCode });
+    const res = resolveInterruptExecution({
+      preset: this.preset,
+      audioUrls: this.audioUrls,
+      currentMasterStopIdx: this.currentMasterStopIdx,
+      selectedDirection: this.selectedDirection,
+      keyCode,
+    });
     if (!res) return;
     if (res.nextLcdGroupNo !== null) {
-      if (this.activeLcdGroupNo !== res.nextLcdGroupNo) { this.activeLcdGroupNo = res.nextLcdGroupNo; this.activeLcdSlideIdx = 0; }
+      if (this.activeLcdGroupNo !== res.nextLcdGroupNo) {
+        this.activeLcdGroupNo = res.nextLcdGroupNo;
+        this.activeLcdSlideIdx = 0;
+      }
       this.clampLcdSlideIndex();
     }
     if (res.urls.length > 0 || res.fileNames.length > 0) {
       this.driverAudioPlayer.playUrls(res.urls);
       this.currentPlayingAudioFiles = res.fileNames;
-      if (res.fileNames.length > 0) { this.audioNonce++; this.dispatchAudioToRust(); }
-      else if (this.broadcast.streamStatus.isStreaming || this.broadcast.micInjectStatus.isActive) void StreamService.clearAudio().catch(() => {});
+      if (res.fileNames.length > 0) {
+        this.audioNonce++;
+        this.dispatchAudioToRust();
+      } else if (
+        this.broadcast.streamStatus.isStreaming ||
+        this.broadcast.micInjectStatus.isActive
+      )
+        void StreamService.clearAudio().catch(() => {});
     } else if (res.anyExplicitMute) this.stopBroadcastAudio();
   }
 
   // --- Forwarded Broadcast Methods (API 互換) ---
 
-  handleSaveStreamSettings(): void { this.broadcast.saveStreamSettings(); }
-  handleToggleStream(): Promise<void> { return this.broadcast.toggleStream(); }
-  handleCopyWatchUrl(): Promise<void> { return this.broadcast.copyWatchUrl(); }
-  refreshMicInjectInfo(): Promise<void> { return this.broadcast.refreshMicInjectInfo(); }
-  handleSaveMicInjectSettings(reconnectIfActive = false): Promise<void> { return this.broadcast.saveMicInjectSettings(reconnectIfActive); }
-  handleUpdateMicInjectVolumes(): void { this.broadcast.updateMicInjectVolumes(); }
-  handleToggleMicInject(): Promise<void> { return this.broadcast.toggleMicInject(); }
-  handlePlayMicInjectTestTone(): Promise<void> { return this.broadcast.playMicInjectTestTone(); }
+  handleSaveStreamSettings(): void {
+    this.broadcast.saveStreamSettings();
+  }
+  handleToggleStream(): Promise<void> {
+    return this.broadcast.toggleStream();
+  }
+  handleCopyWatchUrl(): Promise<void> {
+    return this.broadcast.copyWatchUrl();
+  }
+  refreshMicInjectInfo(): Promise<void> {
+    return this.broadcast.refreshMicInjectInfo();
+  }
+  handleSaveMicInjectSettings(reconnectIfActive = false): Promise<void> {
+    return this.broadcast.saveMicInjectSettings(reconnectIfActive);
+  }
+  handleUpdateMicInjectVolumes(): void {
+    this.broadcast.updateMicInjectVolumes();
+  }
+  handleToggleMicInject(): Promise<void> {
+    return this.broadcast.toggleMicInject();
+  }
+  handlePlayMicInjectTestTone(): Promise<void> {
+    return this.broadcast.playMicInjectTestTone();
+  }
 }

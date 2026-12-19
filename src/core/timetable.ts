@@ -3,10 +3,7 @@ import {
   isOptDiaProjectBytes,
   parseOptDiaProjectBytes,
 } from "./optdiaParser.ts";
-import type {
-  OptDiaRouteOption,
-  ParsedOptDiaProject,
-} from "./optdiaParser.ts";
+import type { OptDiaRouteOption, ParsedOptDiaProject } from "./optdiaParser.ts";
 import {
   decodeTimetableBytes,
   inferAutoMatchDays,

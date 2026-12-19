@@ -55,7 +55,8 @@ export function buildDirectionOptions(
 ): { id: DirectionId; label: string; tripCount: number }[] {
   return (["outbound", "inbound"] as const).map((dir) => ({
     id: dir,
-    label: preset.directions[dir]?.label || (dir === "inbound" ? "上り" : "下り"),
+    label:
+      preset.directions[dir]?.label || (dir === "inbound" ? "上り" : "下り"),
     tripCount: preset.trips.filter(
       (t) => t.patternId === activePatternId && t.direction === dir,
     ).length,
