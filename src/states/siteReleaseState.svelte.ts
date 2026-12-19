@@ -1,61 +1,22 @@
+/** 独立公式ダウンロード＆使い方ガイドページの状態管理 */
 import type { ReadmeTocItem } from "@ankred/toolkit-dev/readme";
-import { DEFAULT_CUSTOM_COLOR } from "../core/preset";
+import { buildReleaseSections } from "../core/changelog.ts";
+import type { ReleaseSection } from "../core/changelog.ts";
+import { readStorageString, writeStorageString } from "../core/platform.ts";
+import { DEFAULT_CUSTOM_COLOR } from "../core/preset.ts";
 import {
   fetchGitHubReleases,
   GITHUB_RELEASES_PAGE_URL,
   MACHIRUN_PASSENGER_PORTAL_URL,
-  type SiteReleaseEntry,
-} from "../core/siteReleases";
-import type { CommitEntry } from "../core/types";
-import type { ReleaseSection } from "./infoState.svelte";
+} from "../core/siteReleases.ts";
+import type { SiteReleaseEntry } from "../core/siteReleases.ts";
+import type { UpdateChannel } from "../core/types.ts";
 
 /** サイトテーマモード保存用 localStorage キー */
 const SITE_COLOR_MODE_STORAGE_KEY = "machirun_driver_site_color_mode";
 
 /** 公式サイトのセクションタブ種別 */
 export type SiteSection = "download" | "guide" | "spec";
-
-/** ダウンロード表示チャンネル種別 */
-export type SiteReleaseChannel = "stable" | "pre-release";
-
-/** コミットプレフィックスと表示カテゴリの定義 */
-const CATEGORY_RULES: {
-  key: string;
-  label: string;
-  icon: string;
-  prefixes: string[];
-}[] = [
-  {
-    key: "add",
-    label: "追加",
-    icon: "add_circle",
-    prefixes: ["add", "feat", "feature", "new"],
-  },
-  {
-    key: "change",
-    label: "変更・改善",
-    icon: "build",
-    prefixes: ["change", "update", "improve", "refactor", "perf", "style"],
-  },
-  {
-    key: "fix",
-    label: "修正",
-    icon: "bug_report",
-    prefixes: ["fix", "bugfix", "hotfix"],
-  },
-  {
-    key: "remove",
-    label: "削除",
-    icon: "delete",
-    prefixes: ["remove", "del", "delete", "clean"],
-  },
-  {
-    key: "other",
-    label: "その他",
-    icon: "commit",
-    prefixes: [],
-  },
-];
 
 /**
  * 独立公式ダウンロード＆使い方ガイドページの状態管理クラス
@@ -84,7 +45,7 @@ export class SiteReleaseState {
   activeSection = $state<SiteSection>("download");
 
   /** 選択中のダウンロードチャンネル（安定版 / プレリリース） */
-  selectedChannel = $state<SiteReleaseChannel>("stable");
+  selectedChannel = $state<UpdateChannel>("stable");
 
   /** カラーモード（ダーク / ライト） */
   colorMode = $state<"dark" | "light">("dark");
@@ -179,7 +140,7 @@ export class SiteReleaseState {
   /**
    * ダウンロードチャンネルを切り替える
    */
-  selectChannel(channel: SiteReleaseChannel): void {
+  selectChannel(channel: UpdateChannel): void {
     this.selectedChannel = channel;
   }
 
@@ -189,21 +150,13 @@ export class SiteReleaseState {
   toggleColorMode(): void {
     this.colorMode = this.colorMode === "dark" ? "light" : "dark";
     this.applyColorMode();
-    try {
-      localStorage.setItem(SITE_COLOR_MODE_STORAGE_KEY, this.colorMode);
-    } catch {
-      // 保存不可環境では無視
-    }
+    writeStorageString(SITE_COLOR_MODE_STORAGE_KEY, this.colorMode);
   }
 
   private restoreColorMode(): void {
-    try {
-      const saved = localStorage.getItem(SITE_COLOR_MODE_STORAGE_KEY);
-      if (saved === "dark" || saved === "light") {
-        this.colorMode = saved;
-      }
-    } catch {
-      // 既定のダークモードを使用
+    const saved = readStorageString(SITE_COLOR_MODE_STORAGE_KEY);
+    if (saved === "dark" || saved === "light") {
+      this.colorMode = saved;
     }
     this.applyColorMode();
   }
@@ -214,84 +167,4 @@ export class SiteReleaseState {
       void ui("theme", DEFAULT_CUSTOM_COLOR);
     }
   }
-}
-
-/** ビルド時注入のフラット変更履歴をバージョン・カテゴリ単位へ整形する */
-function buildReleaseSections(rawCommits: CommitEntry[]): ReleaseSection[] {
-  const rawSections: {
-    version: string;
-    date: string;
-    commits: CommitEntry[];
-  }[] = [];
-
-  let current = {
-    version: "最新 / 未リリース",
-    date: rawCommits[0]?.date ?? "",
-    commits: [] as CommitEntry[],
-  };
-
-  for (const c of rawCommits) {
-    const trimmed = c.subject.trim();
-    const isVersionOnly =
-      /^v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/i.test(trimmed);
-    const isInternalCommit =
-      /^(?:dev|chore|ci|test|build)(?:\([^)]*\))?!?\s*[:：]/i.test(trimmed) ||
-      /^temp$/i.test(trimmed);
-
-    if (c.versionTag) {
-      if (current.commits.length > 0) {
-        rawSections.push(current);
-      }
-      current = {
-        version: `v${c.versionTag}`,
-        date: c.date,
-        commits: [],
-      };
-      if (!isVersionOnly && !isInternalCommit) {
-        current.commits.push(c);
-      }
-    } else if (!isVersionOnly && !isInternalCommit) {
-      current.commits.push(c);
-    }
-  }
-
-  if (current.commits.length > 0) {
-    rawSections.push(current);
-  }
-
-  return rawSections.map((sec) => {
-    const map = new Map<
-      string,
-      { hash: string; date: string; message: string }[]
-    >();
-    for (const c of sec.commits) {
-      const match = c.subject.match(
-        /^([a-zA-Z]+)(?:\([^)]+\))?\s*[:：]\s*(.+)$/,
-      );
-      let categoryKey = "other";
-      let cleanMessage = c.subject.trim();
-      if (match) {
-        const prefix = match[1].toLowerCase();
-        const found = CATEGORY_RULES.find((r) => r.prefixes.includes(prefix));
-        if (found) {
-          categoryKey = found.key;
-          cleanMessage = match[2].trim();
-        }
-      }
-      const list = map.get(categoryKey) ?? [];
-      list.push({ hash: c.hash, date: c.date, message: cleanMessage });
-      map.set(categoryKey, list);
-    }
-
-    return {
-      version: sec.version,
-      date: sec.date,
-      categories: CATEGORY_RULES.filter((r) => map.has(r.key)).map((r) => ({
-        key: r.key,
-        label: r.label,
-        icon: r.icon,
-        commits: map.get(r.key)!,
-      })),
-    };
-  });
 }

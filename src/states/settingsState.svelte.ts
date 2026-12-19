@@ -1,6 +1,13 @@
-import { DEFAULT_CUSTOM_COLOR, PresetService } from "../core/preset";
-import { StreamService } from "../core/stream";
-import type { StreamSettings } from "../core/types";
+/** 設定画面（外観・配信・オーディオ・VRオーバーレイ連携）の状態管理 */
+import {
+  readStorageBoolean,
+  readStorageString,
+  writeStorageBoolean,
+  writeStorageString,
+} from "../core/platform.ts";
+import { DEFAULT_CUSTOM_COLOR, PresetService } from "../core/preset.ts";
+import { StreamService } from "../core/stream.ts";
+import type { StreamSettings } from "../core/types.ts";
 
 /** アプリ既定テーマカラーを永続化する localStorage キー */
 const DEFAULT_THEME_COLOR_STORAGE_KEY = "machirun_driver_default_theme_color";
@@ -27,24 +34,15 @@ export class SettingsState {
    * 保存済みのアプリ既定テーマカラーを読み込む
    */
   private static loadDefaultThemeColor(): string {
-    try {
-      const saved = localStorage.getItem(DEFAULT_THEME_COLOR_STORAGE_KEY);
-      return PresetService.normalizeHexColor(saved, DEFAULT_CUSTOM_COLOR);
-    } catch {
-      return DEFAULT_CUSTOM_COLOR;
-    }
+    const saved = readStorageString(DEFAULT_THEME_COLOR_STORAGE_KEY);
+    return PresetService.normalizeHexColor(saved, DEFAULT_CUSTOM_COLOR);
   }
 
   /**
    * 保存済みのプリセットカスタムカラー適用フラグを読み込む
    */
   private static loadUsePresetCustomColor(): boolean {
-    try {
-      const saved = localStorage.getItem(USE_PRESET_COLOR_STORAGE_KEY);
-      return saved === null ? true : saved === "true";
-    } catch {
-      return true;
-    }
+    return readStorageBoolean(USE_PRESET_COLOR_STORAGE_KEY, true);
   }
 
   /**
@@ -55,14 +53,7 @@ export class SettingsState {
       color,
       DEFAULT_CUSTOM_COLOR,
     );
-    try {
-      localStorage.setItem(
-        DEFAULT_THEME_COLOR_STORAGE_KEY,
-        this.defaultThemeColor,
-      );
-    } catch {
-      // 無視
-    }
+    writeStorageString(DEFAULT_THEME_COLOR_STORAGE_KEY, this.defaultThemeColor);
   }
 
   /**
@@ -77,11 +68,7 @@ export class SettingsState {
    */
   setUsePresetCustomColor(enabled: boolean): void {
     this.usePresetCustomColor = enabled;
-    try {
-      localStorage.setItem(USE_PRESET_COLOR_STORAGE_KEY, String(enabled));
-    } catch {
-      // 無視
-    }
+    writeStorageBoolean(USE_PRESET_COLOR_STORAGE_KEY, enabled);
   }
 
   /**

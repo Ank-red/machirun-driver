@@ -1,6 +1,7 @@
+/** FFmpeg による直接 RTMP 配信の設定管理および Rust 連携サービス */
 import { invoke } from "@tauri-apps/api/core";
-import { IS_TAURI } from "./lcdSync";
-import type { StreamSettings, StreamStatus } from "./types";
+import { IS_TAURI, readStorageJson, writeStorageJson } from "./platform.ts";
+import type { StreamSettings, StreamStatus } from "./types.ts";
 
 /** 配信設定を永続化する localStorage キー */
 const STREAM_SETTINGS_STORAGE_KEY = "machirun_stream_settings";
@@ -28,19 +29,15 @@ export class StreamService {
    * @returns 配信設定オブジェクト
    */
   static loadSettings(): StreamSettings {
-    try {
-      const raw = localStorage.getItem(STREAM_SETTINGS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<StreamSettings>;
-        const settings: StreamSettings = {
-          rtmpBaseUrl: parsed.rtmpBaseUrl || DEFAULT_RTMP_BASE_URL,
-          watchBaseUrl: parsed.watchBaseUrl || DEFAULT_WATCH_BASE_URL,
-          streamKey: parsed.streamKey || StreamService.generateStreamKey(),
-        };
-        return settings;
-      }
-    } catch {
-      // パース失敗時は初期値を再生成
+    const parsed = readStorageJson(
+      STREAM_SETTINGS_STORAGE_KEY,
+    ) as Partial<StreamSettings> | null;
+    if (parsed && typeof parsed === "object") {
+      return {
+        rtmpBaseUrl: parsed.rtmpBaseUrl || DEFAULT_RTMP_BASE_URL,
+        watchBaseUrl: parsed.watchBaseUrl || DEFAULT_WATCH_BASE_URL,
+        streamKey: parsed.streamKey || StreamService.generateStreamKey(),
+      };
     }
 
     const initial: StreamSettings = {
@@ -57,7 +54,7 @@ export class StreamService {
    * @param settings 保存する配信設定
    */
   static saveSettings(settings: StreamSettings): void {
-    localStorage.setItem(STREAM_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    writeStorageJson(STREAM_SETTINGS_STORAGE_KEY, settings);
   }
 
   /**

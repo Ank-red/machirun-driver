@@ -2,9 +2,9 @@
   // --- Imports ---
 
   import FieldDropdown from "../components/FieldDropdown.svelte";
-  import { IS_TAURI } from "../core/lcdSync";
-  import { MIC_INJECT_NO_MIC_ID, MicInjectService } from "../core/micInject";
-  import { MicInjectCardPresenter } from "../core/micInjectPresenter";
+  import { MIC_INJECT_NO_MIC_ID, MicInjectService } from "../core/micInject.ts";
+  import { MicInjectCardPresenter } from "../core/micInjectPresenter.ts";
+  import { IS_TAURI } from "../core/platform.ts";
   import type {
     MicInjectDeviceOption,
     MicInjectSettings,

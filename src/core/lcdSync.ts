@@ -1,10 +1,8 @@
+/** Rust 側への LCD RGBA フレーム送出および放送音声差分同期サービス */
 import { invoke } from "@tauri-apps/api/core";
-import { LCD_FRAME_BYTE_LEN } from "./lcdRenderer";
-import type { AudioDispatchPayload } from "./types";
-
-/** Tauriデスクトップ環境で動作しているかどうかの判定フラグ（BarHeader.svelte共用） */
-export const IS_TAURI =
-  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+import { LCD_FRAME_BYTE_LEN } from "./lcdRenderer.ts";
+import { IS_TAURI } from "./platform.ts";
+import type { AudioDispatchPayload } from "./types.ts";
 
 /** ブラウザ間・PassengerApp連携用のBroadcastChannel名（将来拡張用） */
 export const LCD_BROADCAST_CHANNEL_NAME = "machirun_lcd_sync";
