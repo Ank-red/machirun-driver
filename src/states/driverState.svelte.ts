@@ -1,17 +1,35 @@
+/** 車載器・配信・更新・プリセット一覧の状態管理 */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ArchiveService } from "../core/archive";
-import { AudioPlayerService } from "../core/audioPlayer";
+import { ArchiveService } from "../core/archive.ts";
+import { AudioPlayerService } from "../core/audioPlayer.ts";
+import {
+  buildDirectionOptions,
+  buildDriverVrPanelState,
+  buildGlobalKeysHeaderBadge,
+  buildMicInjectHeaderBadge,
+  buildPatternOptions,
+  buildPresetOptions,
+  buildTripOptions,
+  computeBusinessDateKey,
+  formatClockHHMM,
+  formatNextContinuousTripLabels,
+} from "../core/driverViewModels.ts";
 import {
   computeLcdRenderStateKey,
   LcdImageCache,
   OffscreenLcdRasterizer,
-} from "../core/lcdRenderer";
-import { IS_TAURI, LcdSyncService } from "../core/lcdSync";
-import { MIC_INJECT_NO_MIC_ID, MicInjectService } from "../core/micInject";
-import { PresetService } from "../core/preset";
-import { StreamService } from "../core/stream";
-import { TimetableService } from "../core/timetable";
+} from "../core/lcdRenderer.ts";
+import { LcdSyncService } from "../core/lcdSync.ts";
+import { MIC_INJECT_NO_MIC_ID, MicInjectService } from "../core/micInject.ts";
+import {
+  IS_TAURI,
+  readStorageBoolean,
+  writeStorageBoolean,
+} from "../core/platform.ts";
+import { PresetService } from "../core/preset.ts";
+import { StreamService } from "../core/stream.ts";
+import { TimetableService } from "../core/timetable.ts";
 import type {
   ActionStep,
   AvailableUpdateInfo,
@@ -32,8 +50,8 @@ import type {
   StreamSettings,
   StreamStatus,
   UpdateProgressEvent,
-} from "../core/types";
-import { UpdaterService } from "../core/updater";
+} from "../core/types.ts";
+import { UpdaterService } from "../core/updater.ts";
 
 /** 車載器アプリの表示ビュー種別 */
 export type DriverViewMode = "driver" | "editor" | "settings" | "info";
@@ -43,11 +61,7 @@ const GLOBAL_KEYS_STORAGE_KEY = "machirun_driver_global_keys_enabled";
 
 /** localStorage からグローバルキー監視の初期設定を読み込む（未設定時は ON） */
 function loadGlobalKeysEnabled(): boolean {
-  try {
-    return localStorage.getItem(GLOBAL_KEYS_STORAGE_KEY) !== "false";
-  } catch {
-    return true;
-  }
+  return readStorageBoolean(GLOBAL_KEYS_STORAGE_KEY, true);
 }
 
 /** 指定プリセットに未保存の変更があるか判定する */
@@ -330,14 +344,7 @@ export class DriverState {
     this.audioBlobs = $derived(this.activeItem?.audioBlobs ?? {});
     this.audioUrls = $derived(this.activeItem?.audioUrls ?? {});
 
-    // 午前4時未満を前日扱いする営業日キー（1日1回のみ変化し、毎秒のパターン再計算を回避）
-    const businessDateKey = $derived.by(() => {
-      const d = new Date(this.now.getTime());
-      if (d.getHours() < 4) {
-        d.setDate(d.getDate() - 1);
-      }
-      return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-    });
+    const businessDateKey = $derived(computeBusinessDateKey(this.now));
 
     this.autoPatternId = $derived.by(() => {
       const [year, month, day] = businessDateKey.split("-").map(Number);
@@ -368,30 +375,12 @@ export class DriverState {
       this.patternSelectionMode === "auto" ? "__AUTO__" : this.activePatternId,
     );
 
-    this.patternOptions = $derived.by(() => {
-      const autoPat = this.preset.servicePatterns.find(
-        (p) => p.id === this.autoPatternId,
-      );
-      const autoLabel = autoPat ? `自動 (${autoPat.name})` : "自動";
-      return [
-        { value: "__AUTO__", label: autoLabel },
-        ...this.preset.servicePatterns.map((p) => ({
-          value: p.id,
-          label: p.name,
-        })),
-      ];
-    });
+    this.patternOptions = $derived(
+      buildPatternOptions(this.preset.servicePatterns, this.autoPatternId),
+    );
 
     this.directionOptions = $derived(
-      (["outbound", "inbound"] as const).map((dir) => ({
-        id: dir,
-        label:
-          this.preset.directions[dir]?.label ||
-          (dir === "inbound" ? "上り" : "下り"),
-        tripCount: this.preset.trips.filter(
-          (t) => t.patternId === this.activePatternId && t.direction === dir,
-        ).length,
-      })),
+      buildDirectionOptions(this.preset, this.activePatternId),
     );
 
     this.masterStops = $derived(
@@ -437,24 +426,15 @@ export class DriverState {
         : null,
     );
 
-    this.nextContinuousTripLabel = $derived.by(() => {
-      const next = this.nextContinuousTrip;
-      if (!next) return "";
-      const dirLabel =
-        this.preset.directions[next.direction]?.label ||
-        (next.direction === "inbound" ? "上り" : "下り");
-      const firstDep = next.stops[0]?.departure ?? next.stops[0]?.arrival ?? "";
-      const timeSuffix = firstDep ? ` ${firstDep}` : "";
-      const destLabel = next.destination ? ` ${next.destination}` : "";
-      return `[${dirLabel}] ${next.tripNumber}便${destLabel}${timeSuffix}`;
-    });
+    this.nextContinuousTripLabel = $derived(
+      formatNextContinuousTripLabels(this.preset, this.nextContinuousTrip)
+        .fullLabel,
+    );
 
-    this.nextContinuousTripShortLabel = $derived.by(() => {
-      const next = this.nextContinuousTrip;
-      if (!next) return "";
-      const destLabel = next.destination ? ` ${next.destination}` : "";
-      return `${next.tripNumber}便${destLabel}`.trim();
-    });
+    this.nextContinuousTripShortLabel = $derived(
+      formatNextContinuousTripLabels(this.preset, this.nextContinuousTrip)
+        .shortLabel,
+    );
 
     this.controlState = $derived(
       PresetService.resolveDriverControlState({
@@ -467,9 +447,7 @@ export class DriverState {
       }),
     );
 
-    this.currentClockLabel = $derived(
-      `${String(this.now.getHours()).padStart(2, "0")}:${String(this.now.getMinutes()).padStart(2, "0")}`,
-    );
+    this.currentClockLabel = $derived(formatClockHHMM(this.now));
 
     this.lcdVariables = $derived(
       PresetService.resolveLcdVariables({
@@ -496,72 +474,18 @@ export class DriverState {
       );
     });
 
-    this.globalKeysHeaderBadge = $derived.by(() => {
-      if (!IS_TAURI) {
-        return {
-          buttonClass: "border small",
-          icon: "keyboard",
-          tooltip: "画面フォーカス中のみキーボード操作が有効",
-        };
-      }
-      if (this.globalKeysEnabled) {
-        return {
-          buttonClass: "primary small",
-          icon: "keyboard",
-          tooltip: "グローバルキー監視: ON",
-        };
-      }
-      return {
-        buttonClass: "border small",
-        icon: "keyboard_off",
-        tooltip: "グローバルキー監視: OFF",
-      };
-    });
-
-    this.micInjectHeaderBadge = $derived.by(() => {
-      const s = this.micInjectStatus;
-      if (s.isActive && s.isConnected) {
-        const detail = s.connectedTargetName
-          ? ` / ${s.connectedTargetName}`
-          : "";
-        return {
-          buttonClass: "primary small",
-          icon: "mic",
-          tooltip: `マイク割り込み放送: 稼働中${detail}`,
-        };
-      }
-      if (s.isActive) {
-        return {
-          buttonClass: "secondary small",
-          icon: "mic",
-          tooltip: "マイク割り込み放送: VRChat 起動待ち",
-        };
-      }
-      return {
-        buttonClass: "border small",
-        icon: "mic_off",
-        tooltip: "マイク割り込み放送: OFF",
-      };
-    });
-
-    this.tripOptions = $derived(
-      this.activeTrips.map((trip, idx) => {
-        const dep = trip.stops[0]?.departure ?? trip.stops[0]?.arrival ?? "";
-        const opStr = trip.operationNumber ? ` (${trip.operationNumber})` : "";
-        const depStr = dep ? ` ${dep}` : "";
-        const destStr = trip.destination ? ` ${trip.destination}` : "";
-        return {
-          value: idx,
-          label: `${trip.tripNumber}便${destStr}${depStr}${opStr}`,
-        };
-      }),
+    this.globalKeysHeaderBadge = $derived(
+      buildGlobalKeysHeaderBadge(this.globalKeysEnabled),
     );
 
+    this.micInjectHeaderBadge = $derived(
+      buildMicInjectHeaderBadge(this.micInjectStatus),
+    );
+
+    this.tripOptions = $derived(buildTripOptions(this.activeTrips));
+
     this.presetOptions = $derived(
-      this.loadedPresets.map((p) => ({
-        value: p.id,
-        label: `${isPresetItemDirty(p) ? "● " : ""}${p.fileName}`,
-      })),
+      buildPresetOptions(this.loadedPresets, isPresetItemDirty),
     );
 
     this.nextSkipStopIdx = $derived(
@@ -592,7 +516,6 @@ export class DriverState {
 
     this.vrPanelState = $derived.by((): DriverVrPanelState => {
       const totalActions = this.effectiveActions.length;
-      const totalStops = this.currentTrip?.stops.length ?? 0;
       const currentStep =
         this.currentActionIdx >= 0
           ? (this.effectiveActions[this.currentActionIdx] ?? null)
@@ -601,18 +524,13 @@ export class DriverState {
       const canContinueNext =
         this.isAtTerminalComplete && this.nextContinuousTrip !== null;
 
-      const ctrl = this.controlState;
-      const primaryNextLabel = ctrl.canPrimaryNext
-        ? `${ctrl.nextButtonLabel} ▶`
-        : ctrl.nextButtonLabel;
-
-      return {
+      return buildDriverVrPanelState({
         presetName: this.activeItem
           ? this.preset.meta.name || this.activeItem.fileName
           : "",
         stopName: this.currentStop?.name ?? "",
         stopIndex: this.currentStopIdx,
-        totalStops,
+        totalStops: this.currentTrip?.stops.length ?? 0,
         actionIndex: this.currentActionIdx,
         totalActions,
         currentStepLabel: currentStep?.label ?? "",
@@ -627,12 +545,7 @@ export class DriverState {
         canRetreat: this.hasPresetActions && this.currentActionIdx > -1,
         canSkipStop: this.canSkipNextStop,
         canCyclePreset: this.canCyclePreset,
-        doorOperationEnabled: ctrl.doorOperationEnabled,
-        canDoorOpen: ctrl.canDoorOpen,
-        canDoorClose: ctrl.canDoorClose,
-        isDoorOpen: ctrl.isDoorOpen,
-        primaryNextLabel,
-        canPrimaryNext: ctrl.canPrimaryNext,
+        ctrl: this.controlState,
         isDirty: this.isDirty,
         isStreaming: this.streamStatus.isStreaming,
         isMicActive: this.micInjectStatus.isActive,
@@ -642,7 +555,7 @@ export class DriverState {
         scheduledArrival: this.currentStop?.arrival ?? "",
         scheduledDeparture: this.currentStop?.departure ?? "",
         currentTime: this.currentClockLabel,
-      };
+      });
     });
   }
 
@@ -1047,11 +960,7 @@ export class DriverState {
    */
   setGlobalKeysEnabled(enabled: boolean): void {
     this.globalKeysEnabled = enabled;
-    try {
-      localStorage.setItem(GLOBAL_KEYS_STORAGE_KEY, String(enabled));
-    } catch {
-      // 無視
-    }
+    writeStorageBoolean(GLOBAL_KEYS_STORAGE_KEY, enabled);
     void this.syncGlobalKeysToRust();
   }
 
