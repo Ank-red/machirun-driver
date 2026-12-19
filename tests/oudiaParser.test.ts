@@ -1,11 +1,12 @@
+/** OuDia パーサーの単体テスト */
 import { describe, expect, test } from "bun:test";
 import {
   decodeTimetableBytes,
   normalizeOuDiaClock,
   parseOuDiaBytes,
   parseOuDiaText,
-} from "../src/core/oudiaParser";
-import { TimetableService } from "../src/core/timetable";
+} from "../src/core/oudiaParser.ts";
+import { TimetableService } from "../src/core/timetable.ts";
 
 const SAMPLE_OUD2 = [
   "\uFEFFFileType=OuDiaSecond.1.16",

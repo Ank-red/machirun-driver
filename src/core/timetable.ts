@@ -1,23 +1,26 @@
+/** ダイヤファイル自動判別取込・営業日パターン選択・次便継続検索サービス */
 import {
   isOptDiaProjectBytes,
-  type OptDiaRouteOption,
-  type ParsedOptDiaProject,
   parseOptDiaProjectBytes,
-} from "./optdiaParser";
+} from "./optdiaParser.ts";
+import type {
+  OptDiaRouteOption,
+  ParsedOptDiaProject,
+} from "./optdiaParser.ts";
 import {
   decodeTimetableBytes,
   inferAutoMatchDays,
   isOuDiaFormat,
   normalizeOuDiaClock,
-  type ParsedOuDiaResult,
   parseOuDiaText,
-} from "./oudiaParser";
+} from "./oudiaParser.ts";
+import type { ParsedOuDiaResult } from "./oudiaParser.ts";
 import type {
   BusTrip,
   DirectionId,
   ServicePattern,
   StopSchedule,
-} from "./types";
+} from "./types.ts";
 
 /** 予定時刻との差（遅延・早着）の色調種別 */
 export type ScheduleDiffTone =

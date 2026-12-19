@@ -1,5 +1,6 @@
+/** 配布サイト URL 検証・SemVer 比較・更新エンドポイント選択の単体テスト */
 import { describe, expect, test } from "bun:test";
-import { rewriteReadmeHtmlLinks } from "../scripts/viteReadmeAssets";
+import { rewriteReadmeHtmlLinks } from "../scripts/viteReadmeAssets.ts";
 import {
   classifyInstallerAsset,
   compareReleaseSemver,
@@ -9,12 +10,12 @@ import {
   GITHUB_RELEASES_PAGE_URL,
   parseGitHubReleases,
   validateReleaseDownloadUrl,
-} from "../src/core/siteReleases";
+} from "../src/core/siteReleases.ts";
 import {
   classifyVersionUpgrade,
   selectUpdateEndpointFromReleases,
   selectUpdateEndpointsFromReleases,
-} from "../src/core/updater";
+} from "../src/core/updater.ts";
 
 describe("siteReleases URL 厳格検証・インストーラ分類・API 取得", () => {
   test("validateReleaseDownloadUrl が許可ホストの HTTPS のみ許可し危険 URL を拒否する", () => {

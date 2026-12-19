@@ -1,3 +1,4 @@
+/** Vite ビルド時に README 内ローカル画像パスおよび相対リンクを解決する補助 */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 import type { Plugin } from "vite";

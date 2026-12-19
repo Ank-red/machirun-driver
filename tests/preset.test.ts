@@ -1,11 +1,12 @@
+/** PresetService の正規化・ソート・並び替え・範囲外整理単体テスト */
 import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_CUSTOM_COLOR,
   DEFAULT_ROUTE_COLOR,
   PresetService,
-} from "../src/core/preset";
-import { TimetableService } from "../src/core/timetable";
-import type { ActionStep, MasterStop } from "../src/core/types";
+} from "../src/core/preset.ts";
+import { TimetableService } from "../src/core/timetable.ts";
+import type { ActionStep, MasterStop } from "../src/core/types.ts";
 
 function makeStops(names: string[]): MasterStop[] {
   return names.map((name, idx) => ({ id: `stop_${idx}`, name }));

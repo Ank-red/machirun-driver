@@ -1,3 +1,4 @@
+/** 固定タグ・SHA-256 検証付きで OS 別 FFmpeg サイドカーを取得するスクリプト */
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { $ } from "bun";

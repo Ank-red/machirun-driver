@@ -1,10 +1,11 @@
-import { MIC_INJECT_NO_MIC_ID, VB_CABLE_DOWNLOAD_URL } from "./micInject";
+/** マイク割り込み放送カードの UI 表示文言・状態判定プレゼンター */
+import { MIC_INJECT_NO_MIC_ID, VB_CABLE_DOWNLOAD_URL } from "./micInject.ts";
 import type {
   MicDuckingMode,
   MicInjectDeviceOption,
   MicInjectSettings,
   MicInjectStatus,
-} from "./types";
+} from "./types.ts";
 
 /** ドロップダウン表示用の選択肢型 */
 export interface MicInjectSelectOption {

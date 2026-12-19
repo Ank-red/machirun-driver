@@ -1,8 +1,9 @@
+/** AudioPlayerService の順次再生・キャンセル・フォールバック単体テスト */
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   AudioPlayerService,
   DEFAULT_INTER_AUDIO_GAP_MS,
-} from "../src/core/audioPlayer";
+} from "../src/core/audioPlayer.ts";
 
 /** モック AudioBufferSourceNode */
 class MockBufferSourceNode {

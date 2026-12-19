@@ -1,12 +1,13 @@
+/** LCD 動的変数解決・非表示条件・フレーム差分キーの単体テスト */
 import { describe, expect, test } from "bun:test";
 import {
   computeLcdRenderStateKey,
   createBlackLcdFrameBytes,
   isLcdElementRenderable,
   LCD_FRAME_BYTE_LEN,
-} from "../src/core/lcdRenderer";
-import { PresetService } from "../src/core/preset";
-import type { BusTrip, LcdSlide, LcdTextElement } from "../src/core/types";
+} from "../src/core/lcdRenderer.ts";
+import { PresetService } from "../src/core/preset.ts";
+import type { BusTrip, LcdSlide, LcdTextElement } from "../src/core/types.ts";
 
 describe("LCD 動的変数解決・hideWhenEmptyVar・イベント駆動フレーム差分キー", () => {
   const preset = PresetService.createDefault();

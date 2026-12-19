@@ -1,5 +1,6 @@
-import { PresetService } from "./preset";
-import type { DirectionId, RoutePreset } from "./types";
+/** Web Audio API / HTMLAudioElement による順次音声再生プレイヤー */
+import { PresetService } from "./preset.ts";
+import type { DirectionId, RoutePreset } from "./types.ts";
 
 /** デコード済み AudioBuffer キャッシュの上限件数 */
 const MAX_DECODED_BUFFER_CACHE = 64;

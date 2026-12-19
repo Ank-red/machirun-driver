@@ -1,9 +1,10 @@
+/** v1→v2 マイグレーションおよび次便継続検索の単体テスト */
 import { describe, expect, test } from "bun:test";
 import { strToU8, zipSync } from "fflate";
-import { ArchiveService } from "../src/core/archive";
-import { PresetService } from "../src/core/preset";
-import { TimetableService } from "../src/core/timetable";
-import type { BusTrip, ServicePattern } from "../src/core/types";
+import { ArchiveService } from "../src/core/archive.ts";
+import { PresetService } from "../src/core/preset.ts";
+import { TimetableService } from "../src/core/timetable.ts";
+import type { BusTrip, ServicePattern } from "../src/core/types.ts";
 
 describe("v1 -> v2 非破壊マイグレーションと開閉サイクル・子階層オーバーライド", () => {
   test("旧 v1 .mchrn アーカイブを非破壊で v2 スキーマ（全画面 image 要素・outbound ダイヤ・子階層上書き）へ自動変換する", () => {

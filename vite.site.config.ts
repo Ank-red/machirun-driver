@@ -1,3 +1,4 @@
+/** 公式ダウンロード＆使い方ページ向け Vite ビルド設定 */
 import { resolve } from "node:path";
 import { createAppDefines, extractAppMeta } from "@ankred/toolkit-dev/vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
