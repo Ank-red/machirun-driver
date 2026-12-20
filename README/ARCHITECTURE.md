@@ -5,13 +5,13 @@
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
 - 解析対象モジュール数: **89**
-- 総行数: **24,235** 行
+- 総行数: **24,293** 行
 - 800 行超ファイル数: **2**
 - doc 未記載の公開要素数: **3**
 
 | レイヤー        | ファイル                                              | 行数 | 要約                                                                                       |
 | :-------------- | :---------------------------------------------------- | ---: | :----------------------------------------------------------------------------------------- |
-| `scripts`       | `scripts/buildMigrationManifest.ts`                   |  301 | 旧リポジトリ (Ank-red/machirun) 向け 橋渡し latest.json 生成スクリプト                     |
+| `scripts`       | `scripts/buildMigrationManifest.ts`                   |  359 | 旧リポジトリ (Ank-red/machirun) 向け 橋渡し latest.json 生成スクリプト                     |
 | `scripts`       | `scripts/fetchFfmpeg.ts`                              |  146 | 固定タグ・SHA-256 検証付きで OS 別 FFmpeg サイドカーを取得するスクリプト                   |
 | `scripts`       | `scripts/viteReadmeAssets.ts`                         |  180 | Vite ビルド時に README 内ローカル画像パスおよび相対リンクを解決する補助                    |
 | `site`          | `site/site.ts`                                        |   15 | 公式ダウンロード＆使い方ガイドページのマウントエントリ                                     |
@@ -124,6 +124,7 @@ flowchart LR
 
 | 種別                  | 型名                             | ファイル                                              | 説明                                                                                                         |
 | :-------------------- | :------------------------------- | :---------------------------------------------------- | :----------------------------------------------------------------------------------------------------------- |
+| `interface`           | `MigrationCliOptions`            | `scripts/buildMigrationManifest.ts`                   | 橋渡し・鍵更新用 latest.json 生成スクリプトの CLI 解析済みオプション                                         |
 | `interface`           | `FfmpegTargetInfo`               | `scripts/fetchFfmpeg.ts`                              | ピン留めされた FFmpeg リリース情報                                                                           |
 | `interface`           | `ZipImportLimits`                | `src/core/archiveValidation.ts`                       | ZIP展開時のセキュリティ上限制約オプション                                                                    |
 | `interface`           | `CommitItem`                     | `src/core/changelog.ts`                               | 整形後のコミット表示アイテム                                                                                 |
@@ -261,6 +262,8 @@ flowchart LR
 
 | 種別       | シグネチャ                                                                                                                                                                                   | ファイル                                              | 説明                                                                                                           |
 | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------- | :------------------------------------------------------------------------------------------------------------- |
+| `function` | `export function parseCliOptions( argv: readonly string[] = Bun.argv.slice(2), ): MigrationCliOptions`                                                                                       | `scripts/buildMigrationManifest.ts`                   | CLI 引数配列から橋渡し・鍵更新用 latest.json 生成オプションを解析する                                          |
+| `function` | `export function composeMigrationNotes( originalNotes: string \| undefined, keyRotation: boolean, ): string`                                                                                 | `scripts/buildMigrationManifest.ts`                   | 移行モードに応じた latest.json のリリースノート文面を組み立てる                                                |
 | `function` | `export function getTargetInfo( platform: NodeJS.Platform = process.platform, ): FfmpegTargetInfo`                                                                                           | `scripts/fetchFfmpeg.ts`                              | 指定プラットフォームに対応する固定タグ・SHA-256 付き FFmpeg ターゲット情報を返す                               |
 | `function` | `export function verifySha256Hex( bytes: Uint8Array \| ArrayBuffer, expected: string, ): string`                                                                                             | `scripts/fetchFfmpeg.ts`                              | バイト列の SHA-256 ハッシュを算出し、期待値と一致することを検証する                                            |
 | `function` | `export async function main(): Promise<void>`                                                                                                                                                | `scripts/fetchFfmpeg.ts`                              | FFmpeg の GPL 静的ビルドを固定タグから取得し、SHA-256 検証後に src-tauri/binaries/ へ配置する                  |

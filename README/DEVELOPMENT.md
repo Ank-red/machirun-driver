@@ -101,7 +101,7 @@ bun run changelog   # README/CHANGELOG.md 再生成
 - **ビルド設定**: `vite.site.config.ts`
 - **ビルドコマンド**: `bun run build:site`（出力先: `dist-site/`、`.gitignore` 対象）
 - **ローカル確認**: `bun run preview:site`
-- **自動デプロイ**: `.github/workflows/deploy-site.yml` により、安定版の GitHub Release 公開（`release: published`、プレリリースは対象外）と手動実行（`workflow_dispatch`）をトリガーとして `https://machirun-driver.ank.red/`（GitHub Pages・カスタムドメイン）へ公開されます。`prime` への push では公開しません。
+- **自動デプロイ**: `.github/workflows/ci.yml` の `deploy-site` ジョブにより、安定版の GitHub Release 公開後（プレリリースは対象外）または手動実行（`workflow_dispatch` の `deploy_site` 指定時）に `https://machirun-driver.ank.red/`（GitHub Pages・カスタムドメイン）へ公開されます。`prime` への push のみでは公開しません。
 
 ---
 
@@ -135,13 +135,39 @@ bun run changelog   # README/CHANGELOG.md 再生成
 - `develop` / `prime` への push および PR 作成時は `.github/workflows/ci.yml` が自動実行され、フロント・配布サイト・Rust 全ゲートを検証します。
 - コミットメッセージ先頭は `Add: ` / `Change: ` / `Fix: ` / `Remove: ` / `Dev: ` の 5 プレフィックスで統一します。
 
-### プレリリース・安定版リリース（`.github/workflows/release.yml`）
+### プレリリース・安定版リリース（`.github/workflows/ci.yml`）
 
 - **リリース操作は人間主導で実施**: プレリリース（`*-pre.*`）および安定版（`vX.Y.Z`）のバージョン更新・タグ作成・公開は開発者が手動で判断・実行します（エージェントによる自動バージョンバンプは行いません）。
 - **プレリリース（`prime` 反映後）**:
-  1. 開発者が `bun run release:pre` 等を用いて `package.json`・`src-tauri/Cargo.toml`・`src-tauri/tauri.conf.json` を `X.Y.Z-pre.N` へ更新し、`README/CHANGELOG.md` を生成して `prime` へ反映します。
-  2. `release.yml` が未タグの `*-pre.*` バージョンまたはタグ push を検知し、`verify` 通過後に単一 Draft Release 作成 → Windows（x64 NSIS）＆ Linux（x64 `.deb`/`.rpm`/AppImage）署名付き並列ビルド（`includeUpdaterJson: true`）→ アトミック公開まで完走します。
+  1. 開発者が `bun run release` 等を用いて `package.json`・`src-tauri/Cargo.toml`・`src-tauri/tauri.conf.json` を `X.Y.Z-pre.N` へ更新し、`README/CHANGELOG.md` を生成して `prime` へ反映します。
+  2. `.github/workflows/ci.yml` が `verify` 通過後に `prepare-release` で単一 Draft Release 作成 → `build-tauri` で Windows（x64 NSIS）＆ Linux（x64 `.deb`/`.rpm`/AppImage）署名付き並列ビルド（`includeUpdaterJson: true`）→ `finalize-release`（`--fix-updater-json`）でアトミック公開まで完走します。
 - **安定版リリース**:
-  - 開発者が安定版（`vX.Y.Z`）の注釈付きタグを作成・push して公開します。
+  - 開発者が安定版（`vX.Y.Z`）の注釈付きタグを作成・push して公開します。安定版の公開成功後に `deploy-site` ジョブが GitHub Pages を自動更新します。
 - **手動再実行（`workflow_dispatch`）**:
   - `prerelease` 入力は `auto`（既定・タグ名から自動判定）/ `true` / `false` の選択式で、既存プレリリースが誤って安定版へ昇格することを防止しています。
+  - `deploy_site` 入力を `true` にすると、公式ダウンロードページ（GitHub Pages）を手動で再配備できます。
+
+### 自動アップデート署名鍵（共通鍵運用・鍵ローテーション）
+
+ANKRED の公開 Tauri アプリでは共通の minisign 署名鍵を使用します。
+
+- **秘密鍵パス**: `~/.tauri/ankred-tauri.key`（ローカル保管・Git 管理外）
+- **公開鍵パス**: `~/.tauri/ankred-tauri.key.pub`（内容を `src-tauri/tauri.conf.json` の `plugins.updater.pubkey` に設定）
+- **GitHub Actions Secrets**: `TAURI_SIGNING_PRIVATE_KEY`（秘密鍵本文） / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（パスワード）
+- 秘密鍵およびパスワードは絶対にリポジトリへコミット・公開しないでください。
+
+旧署名鍵（`machirun-driver.key`）で導入済みの既存ユーザーを新共通署名鍵へ移行させる場合は、新鍵でビルド・公開されたリリース（`<TAG>`）に対して同一リポジトリ内の鍵ローテーション用 `latest.json` を生成して差し替えます。
+
+```bash
+# 対象 URL の事前確認（ダウンロード・署名なし）
+bun run build:migration -- --key-rotation --tag <TAG> --key "$HOME\.tauri\machirun-driver.key" --dry-run
+
+# 旧秘密鍵で再署名した latest.json を生成（Linux / macOS / Git Bash は "$HOME/.tauri/machirun-driver.key"）
+bun run build:migration -- --key-rotation --tag <TAG> --key "$HOME\.tauri\machirun-driver.key"
+```
+
+生成後は出力案内に従い、対象リリースの `latest.json` を上書きアップロードします（`Ank-red/machirun` からの旧リポジトリ移行では `--key-rotation` を外した従来モードを使用します）。
+
+```bash
+gh release upload <TAG> dist-migration/latest.json --clobber --repo Ank-red/machirun-driver
+```
