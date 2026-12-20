@@ -12,6 +12,7 @@
  *
  * 使い方:
  *   bun run build:migration -- --tag v1.3.1 [--key ~/.tauri/machirun.key] [--out dist-migration/latest.json]
+ *   bun run build:migration -- --key-rotation --tag <TAG> --key "$HOME\.tauri\machirun-driver.key"
  *
  * 環境変数（任意）:
  *   LEGACY_TAURI_SIGNING_PRIVATE_KEY_PATH     旧秘密鍵ファイルパス（既定: ~/.tauri/machirun.key）
@@ -21,18 +22,6 @@
 import { copyFile, mkdir, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-
-interface UpdaterPlatformEntry {
-  signature: string;
-  url: string;
-}
-
-interface UpdaterManifest {
-  version: string;
-  notes?: string;
-  pub_date?: string;
-  platforms: Record<string, UpdaterPlatformEntry>;
-}
 
 const DEFAULT_DRIVER_REPO = "Ank-red/machirun-driver";
 const DEFAULT_KEY_PATH = path.join(homedir(), ".tauri", "machirun.key");
@@ -48,23 +37,49 @@ const MIGRATION_NOTICE = [
   "このアップデート（v1.3.1）を適用すると、旧版の自動アンインストールと設定引き継ぎが行われ、以後は新しいリポジトリから自動で更新されます。",
 ].join("\n");
 
-function getArgValue(args: string[], flag: string): string | undefined {
-  const idx = args.indexOf(flag);
-  if (idx < 0) return undefined;
-  return args[idx + 1];
+const KEY_ROTATION_FALLBACK_NOTICE = "署名鍵の更新を含む移行リリースです。";
+
+interface UpdaterPlatformEntry {
+  signature: string;
+  url: string;
 }
 
-function parseCliOptions(): {
+interface UpdaterManifest {
+  version: string;
+  notes?: string;
+  pub_date?: string;
+  platforms: Record<string, UpdaterPlatformEntry>;
+}
+
+/** 橋渡し・鍵更新用 latest.json 生成スクリプトの CLI 解析済みオプション */
+export interface MigrationCliOptions {
+  /** 対象リリースタグ（例: `"v1.3.1"`） */
   tag: string;
+  /** 取得元 GitHub リポジトリ（`"OWNER/REPO"` 形式、既定: `"Ank-red/machirun-driver"`） */
   repo: string;
+  /** バイナリ実体を別リポジトリへ自己ホストする場合のリポジトリ名（未指定時は `undefined`） */
   assetRepo: string | undefined;
+  /** 再署名に使用する旧秘密鍵ファイルの絶対パス（既定: `~/.tauri/machirun.key`） */
   keyPath: string;
+  /** 旧秘密鍵のパスワード（未設定時は `undefined`、署名時に空文字扱い） */
   password: string | undefined;
+  /** 生成する `latest.json` の出力先絶対パス（既定: `dist-migration/latest.json`） */
   outPath: string;
+  /** ダウンロード・署名・ファイル書き出しを行わず確認のみ行うか（既定: `false`） */
   dryRun: boolean;
-} {
-  const args = Bun.argv.slice(2);
-  if (args.includes("--help") || args.includes("-h")) {
+  /** 同一リポジトリ内の署名鍵更新モードか（既定: `false`） */
+  keyRotation: boolean;
+}
+
+/**
+ * CLI 引数配列から橋渡し・鍵更新用 `latest.json` 生成オプションを解析する
+ * @param argv 解析対象の引数配列（既定: `Bun.argv.slice(2)`）
+ * @returns 正規化済みの CLI オプション
+ */
+export function parseCliOptions(
+  argv: readonly string[] = Bun.argv.slice(2),
+): MigrationCliOptions {
+  if (argv.includes("--help") || argv.includes("-h")) {
     console.log(
       [
         "使い方: bun run build:migration -- --tag <v1.3.1> [オプション]",
@@ -76,33 +91,72 @@ function parseCliOptions(): {
         `  --key <PATH>                旧秘密鍵ファイルパス（既定: ${DEFAULT_KEY_PATH}）`,
         "  --password <PASS>           旧秘密鍵パスワード（環境変数 LEGACY_TAURI_SIGNING_PRIVATE_KEY_PASSWORD 推奨）",
         `  --out <PATH>                出力先 latest.json パス（既定: ${DEFAULT_OUT_PATH}）`,
+        "  --key-rotation              同一リポジトリ内の署名鍵更新モード（旧 v1.3.1 独立案内を付けず、gh release upload --clobber 手順を表示）",
         "  --dry-run                   ダウンロード・署名を行わず対象 URL のみ確認",
       ].join("\n"),
     );
     process.exit(0);
   }
 
-  const tag = getArgValue(args, "--tag")?.trim();
+  const tag = getArgValue(argv, "--tag")?.trim();
   if (!tag) {
     throw new Error("--tag を指定してください（例: --tag v1.3.1）");
   }
 
-  const repo = getArgValue(args, "--repo")?.trim() || DEFAULT_DRIVER_REPO;
-  const assetRepo = getArgValue(args, "--asset-repo")?.trim() || undefined;
+  const repo = getArgValue(argv, "--repo")?.trim() || DEFAULT_DRIVER_REPO;
+  const assetRepo = getArgValue(argv, "--asset-repo")?.trim() || undefined;
   const keyPath = path.resolve(
-    getArgValue(args, "--key")?.trim() ||
+    getArgValue(argv, "--key")?.trim() ||
       process.env.LEGACY_TAURI_SIGNING_PRIVATE_KEY_PATH?.trim() ||
       DEFAULT_KEY_PATH,
   );
   const password =
-    getArgValue(args, "--password") ??
+    getArgValue(argv, "--password") ??
     process.env.LEGACY_TAURI_SIGNING_PRIVATE_KEY_PASSWORD;
   const outPath = path.resolve(
-    getArgValue(args, "--out")?.trim() || DEFAULT_OUT_PATH,
+    getArgValue(argv, "--out")?.trim() || DEFAULT_OUT_PATH,
   );
-  const dryRun = args.includes("--dry-run");
+  const dryRun = argv.includes("--dry-run");
+  const keyRotation = argv.includes("--key-rotation");
 
-  return { tag, repo, assetRepo, keyPath, password, outPath, dryRun };
+  return {
+    tag,
+    repo,
+    assetRepo,
+    keyPath,
+    password,
+    outPath,
+    dryRun,
+    keyRotation,
+  };
+}
+
+/**
+ * 移行モードに応じた `latest.json` のリリースノート文面を組み立てる
+ * @param originalNotes 取得元 `latest.json` の `notes` 本文（未指定可）
+ * @param keyRotation 同一リポジトリ内の署名鍵更新モードか（`true` 時は旧独立案内を付けない）
+ * @returns 出力用 `latest.json` に設定する `notes` 文字列
+ */
+export function composeMigrationNotes(
+  originalNotes: string | undefined,
+  keyRotation: boolean,
+): string {
+  const trimmed = originalNotes?.trim() ?? "";
+  if (keyRotation) {
+    return trimmed || KEY_ROTATION_FALLBACK_NOTICE;
+  }
+  return trimmed
+    ? `${MIGRATION_NOTICE}\n\n---\n\n${trimmed}`
+    : MIGRATION_NOTICE;
+}
+
+function getArgValue(
+  args: readonly string[],
+  flag: string,
+): string | undefined {
+  const idx = args.indexOf(flag);
+  if (idx < 0) return undefined;
+  return args[idx + 1];
 }
 
 /**
@@ -250,10 +304,10 @@ async function main(): Promise<void> {
       };
     }
 
-    const originalNotes = sourceManifest.notes?.trim() ?? "";
-    const combinedNotes = originalNotes
-      ? `${MIGRATION_NOTICE}\n\n---\n\n${originalNotes}`
-      : MIGRATION_NOTICE;
+    const combinedNotes = composeMigrationNotes(
+      sourceManifest.notes,
+      opts.keyRotation,
+    );
 
     const migrationManifest: UpdaterManifest = {
       version: sourceManifest.version,
@@ -277,6 +331,13 @@ async function main(): Promise<void> {
       console.log(
         `  2. ${outDir} 内の全ファイル（インストーラ一式＋${path.basename(opts.outPath)}）をアップロードして公開`,
       );
+    } else if (opts.keyRotation) {
+      console.log(
+        `  1. 以下のコマンドで ${opts.repo} の既存 Release (${opts.tag}) の latest.json を上書きアップロード:`,
+      );
+      console.log(
+        `     gh release upload ${opts.tag} ${opts.outPath} --clobber --repo ${opts.repo}`,
+      );
     } else {
       console.log(
         `  1. GitHub の Ank-red/machirun にて安定版 Release (${opts.tag} / prerelease=false) を作成`,
@@ -290,11 +351,13 @@ async function main(): Promise<void> {
   }
 }
 
-try {
-  await main();
-} catch (err) {
-  console.error(
-    `[migration][エラー] ${err instanceof Error ? err.message : String(err)}`,
-  );
-  process.exit(1);
+if (import.meta.main) {
+  try {
+    await main();
+  } catch (err) {
+    console.error(
+      `[migration][エラー] ${err instanceof Error ? err.message : String(err)}`,
+    );
+    process.exit(1);
+  }
 }
