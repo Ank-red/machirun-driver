@@ -5,101 +5,101 @@
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
 - 解析対象モジュール数: **89**
-- 総行数: **24,293** 行
+- 総行数: **24,818** 行
 - 800 行超ファイル数: **2**
 - doc 未記載の公開要素数: **3**
 
-| レイヤー        | ファイル                                              | 行数 | 要約                                                                                       |
-| :-------------- | :---------------------------------------------------- | ---: | :----------------------------------------------------------------------------------------- |
-| `scripts`       | `scripts/buildMigrationManifest.ts`                   |  359 | 旧リポジトリ (Ank-red/machirun) 向け 橋渡し latest.json 生成スクリプト                     |
-| `scripts`       | `scripts/fetchFfmpeg.ts`                              |  146 | 固定タグ・SHA-256 検証付きで OS 別 FFmpeg サイドカーを取得するスクリプト                   |
-| `scripts`       | `scripts/viteReadmeAssets.ts`                         |  180 | Vite ビルド時に README 内ローカル画像パスおよび相対リンクを解決する補助                    |
-| `site`          | `site/site.ts`                                        |   15 | 公式ダウンロード＆使い方ガイドページのマウントエントリ                                     |
-| `src`           | `src/app.d.ts`                                        |   13 | アプリ全体のグローバル型宣言（@ankred/toolkit-dev/env および BeerCSS）                     |
-| `src/core`      | `src/core/archive.ts`                                 |  544 | .mchrn アーカイブの読み書き・検証・画像/音声アセット変換サービス                           |
-| `src/core`      | `src/core/archiveValidation.ts`                       |  432 | .mchrn アーカイブの安全性検証・ストリーミング展開・バイナリパッキング補助                  |
-| `src/core`      | `src/core/audioPlayer.ts`                             |  370 | Web Audio API / HTMLAudioElement による順次音声再生プレイヤー                              |
-| `src/core`      | `src/core/changelog.ts`                               |  189 | コミット履歴のバージョン・カテゴリ別整形ヘルパー                                           |
-| `src/core`      | `src/core/driverFileOps.ts`                           |  140 | 車載器のファイル読込・URL 解放・新規プリセット生成・UI ショートカット判定ヘルパー          |
-| `src/core`      | `src/core/driverStepOps.ts`                           |  207 | 車載器のステップ適用・割り込み解決・プリセット循環・クランプ計算ヘルパー                   |
-| `src/core`      | `src/core/driverViewModels.ts`                        |  228 | 車載器ヘッダーバッジ・選択肢・次便ラベル・VR オーバーレイ表示モデルの純粋ビルダー          |
-| `src/core`      | `src/core/editorAudioOps.ts`                          |  241 | エディタのドロップダウン選択肢ビルダーおよびアセット・音声グループ操作                     |
-| `src/core`      | `src/core/editorControllerOps.ts`                     |  113 | エディタのメディア変換登録およびスライド要素境界・レイヤースロット操作                     |
-| `src/core`      | `src/core/editorLcdOps.ts`                            |  125 | エディタ Workspace 2（LCD Studio）の純粋データ操作関数                                     |
-| `src/core`      | `src/core/editorPresetOps.ts`                         |  202 | エディタのプリセット編集操作（要素生成・方向別共通設定・未使用アセット整理・停留所上書き） |
-| `src/core`      | `src/core/editorRouteOps.ts`                          |  187 | エディタ Workspace 1（運行・ダイヤ・停留所・割り込み）の純粋データ操作関数                 |
-| `src/core`      | `src/core/lcdRenderer.ts`                             |  684 | 1280×720 仮想 LCD キャンバスの描画キー生成および OffscreenCanvas ラスタライザ              |
-| `src/core`      | `src/core/lcdSync.ts`                                 |  211 | Rust 側への LCD RGBA フレーム送出および放送音声差分同期サービス                            |
-| `src/core`      | `src/core/micInject.ts`                               |  184 | VRChat 向けマイク割り込み放送（補助モード）の設定管理と Rust 連携サービス                  |
-| `src/core`      | `src/core/micInjectPresenter.ts`                      |  128 | マイク割り込み放送カードの UI 表示文言・状態判定プレゼンター                               |
-| `src/core`      | `src/core/optdiaParser.ts`                            |  699 | OptDia (.optd) プロジェクト形式のダイヤデータ解析パーサー（バージョン分岐アダプタ構造）    |
-| `src/core`      | `src/core/oudiaParser.ts`                             |  666 | OuDiaSecond (.oud2 / 1.18) 形式のダイヤデータ解析パーサー                                  |
-| `src/core`      | `src/core/platform.ts`                                |  114 | 実行環境判定および安全な localStorage 永続化ヘルパー                                       |
-| `src/core`      | `src/core/preset.ts`                                  |  128 | 路線プリセット操作ファサード（PresetService および共通定数・型の公開入口）                 |
-| `src/core`      | `src/core/presetActions.ts`                           |  694 | プリセットからのアクションステップ合成・状態畳み込み・車載器操作状態解決                   |
-| `src/core`      | `src/core/presetAudioAndVars.ts`                      |  327 | プリセットの音声解決および LCD 動的変数展開ヘルパー                                        |
-| `src/core`      | `src/core/presetCleanup.ts`                           |  325 | プリセット内のアセット参照集計・範囲外データ整理・停留所並び替え追従ヘルパー               |
-| `src/core`      | `src/core/presetDefaults.ts`                          |  551 | 路線プリセット（v2）の既定定数・ID 生成・クローン・初期 LCD 要素ファクトリ                 |
-| `src/core`      | `src/core/presetGroups.ts`                            |  404 | プリセットの連番グループ・アセット並び替え・参照リマップ・削除ヘルパー                     |
-| `src/core`      | `src/core/presetMigration.ts`                         |  678 | v1→v2 プリセット自動マイグレーションおよびダイヤ取込反映処理                               |
-| `src/core`      | `src/core/presetMigrationLegacyCsv.ts`                |  200 | 旧 v1 .mchrn アーカイブ移行専用の内部 CSV 変換ヘルパー（新規取込 UI では使用しない）       |
-| `src/core`      | `src/core/presetMigrationV2Fields.ts`                 |  161 | .mchrn v2.0 拡張オプショナルフィールドの正規化ヘルパー                                     |
-| `src/core`      | `src/core/routeMapPreview.ts`                         |  263 | —                                                                                          |
-| `src/core`      | `src/core/siteReleases.ts`                            |  444 | GitHub Releases 一覧 API エンドポイント                                                    |
-| `src/core`      | `src/core/stream.ts`                                  |  130 | FFmpeg による直接 RTMP 配信の設定管理および Rust 連携サービス                              |
-| `src/core`      | `src/core/telemetry.ts`                               |  180 | オプトイン式・E2EE 匿名移動ログ収集サービス（Navigator と完全同一形式）                    |
-| `src/core`      | `src/core/timetable.ts`                               |  388 | ダイヤファイル自動判別取込（.optd / .oud2）・営業日パターン選択・次便継続検索サービス      |
-| `src/core`      | `src/core/types.ts`                                   |  650 | 路線プリセット（.mchrn v2）・アーカイブ・更新情報のドメイン型定義                          |
-| `src/core`      | `src/core/typesRuntime.ts`                            |  278 | 配信・マイク割り込み・VR オーバーレイ・車載器操作状態の型定義                              |
-| `src/core`      | `src/core/updater.ts`                                 |  532 | アプリケーション自動アップデートの確認・ダウンロード・適用サービス                         |
-| `src/core`      | `src/core/vrOverlay.ts`                               |  521 | OpenVR 手首・視界固定オーバーレイの設定管理および Tauri IPC 連携サービス                   |
-| `src`           | `src/main.ts`                                         |   44 | デスクトップアプリの起動エントリポイント（テーマ・マウント・旧 Service Worker 掃除）       |
-| `src/states`    | `src/states/driverBroadcastState.svelte.ts`           |  283 | 車載器の直接 RTMP 配信およびマイク割り込み放送の状態管理スライス                           |
-| `src/states`    | `src/states/driverState.svelte.ts`                    | 1091 | 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri 連携    |
-| `src/states`    | `src/states/driverUpdateState.svelte.ts`              |  111 | 車載器の自動アップデート確認・ダウンロード進捗・適用状態スライス                           |
-| `src/states`    | `src/states/editorPreviewState.svelte.ts`             |  218 | エディタ Workspace 2（LCD Studio）の選択・プレビュー検証バー状態スライス                   |
-| `src/states`    | `src/states/editorState.svelte.ts`                    |  874 | 3 ワークスペース構成エディタの状態管理・アセット変換・Canvas 編集・プレビュー検証          |
-| `src/states`    | `src/states/infoState.svelte.ts`                      |  191 | ソフトウェア情報画面の状態管理・アップデート確認・変更履歴整形                             |
-| `src/states`    | `src/states/settingsState.svelte.ts`                  |  143 | 設定画面（外観・配信・オーディオ・VRオーバーレイ連携）の状態管理                           |
-| `src/states`    | `src/states/siteReleaseState.svelte.ts`               |  171 | 独立公式ダウンロード＆使い方ガイドページの状態管理                                         |
-| `src/states`    | `src/states/vrOverlayState.svelte.ts`                 |  571 | VR オーバーレイ（手首・視界固定パネル）の状態管理                                          |
-| `src/states`    | `src/states/windowState.svelte.ts`                    |  126 | ボーダーレスウィンドウ操作・カラーモード・テーマアクセントカラーの状態管理                 |
-| `src-tauri`     | `src-tauri/build.rs`                                  |    5 | Tauri v2 ビルドスクリプト                                                                  |
-| `src-tauri/src` | `src-tauri/src/commands/app.rs`                       |   29 | アプリ共通・グローバルキー監視の Tauri コマンド窓口                                        |
-| `src-tauri/src` | `src-tauri/src/commands/file.rs`                      |  124 | .mchrn ファイル入出力および未保存確認の Tauri コマンド窓口                                 |
-| `src-tauri/src` | `src-tauri/src/commands/lcd.rs`                       |   42 | LCD RGBA フレーム同期および放送音声供給の Tauri コマンド窓口                               |
-| `src-tauri/src` | `src-tauri/src/commands/mic_inject.rs`                |   52 | マイク割り込み放送の Tauri コマンド窓口                                                    |
-| `src-tauri/src` | `src-tauri/src/commands/mod.rs`                       |   13 | フロントエンドから呼び出す Tauri コマンド（薄い窓口）。                                    |
-| `src-tauri/src` | `src-tauri/src/commands/stream.rs`                    |   22 | 直接 RTMP 配信の Tauri コマンド窓口                                                        |
-| `src-tauri/src` | `src-tauri/src/commands/telemetry.rs`                 |   18 | オプトイン移動ログ収集向けループバック OSC 受信の Tauri コマンド窓口。                     |
-| `src-tauri/src` | `src-tauri/src/commands/updater.rs`                   |   23 | 自動アップデート確認・適用の Tauri コマンド窓口                                            |
-| `src-tauri/src` | `src-tauri/src/commands/vr_overlay.rs`                |   55 | VR オーバーレイ制御・プレビュー描画の Tauri コマンド窓口                                   |
-| `src-tauri/src` | `src-tauri/src/error.rs`                              |   64 | アプリ共通のエラー型。                                                                     |
-| `src-tauri/src` | `src-tauri/src/lib.rs`                                |  100 | Machirun Driver のネイティブ処理。                                                         |
-| `src-tauri/src` | `src-tauri/src/main.rs`                               |    8 | デスクトップアプリ実行バイナリのエントリポイント                                           |
-| `src-tauri/src` | `src-tauri/src/models/file.rs`                        |   20 | .mchrn ファイル入出力用 DTO モデル                                                         |
-| `src-tauri/src` | `src-tauri/src/models/lcd.rs`                         |   15 | LCD 同期・放送音声トリガー用 DTO モデル                                                    |
-| `src-tauri/src` | `src-tauri/src/models/mod.rs`                         |    5 | フロントエンドとやり取りするデータ構造。                                                   |
-| `src-tauri/src` | `src-tauri/src/services/global_keys.rs`               |  171 | 矢印キーおよび割り込みショートカットキーのグローバル入力監視。                             |
-| `src-tauri/src` | `src-tauri/src/services/lcd_sync.rs`                  |  257 | フロントエンドから届く 1280×720 RGBA フレームおよび放送音声の保持・供給。                  |
-| `src-tauri/src` | `src-tauri/src/services/mchrn_file.rs`                |  232 | .mchrn 路線プリセットファイルの保存・読み込み。                                            |
-| `src-tauri/src` | `src-tauri/src/services/mic_inject/linux.rs`          |  551 | Linux（PipeWire）向けマイク割り込み放送サービス                                            |
-| `src-tauri/src` | `src-tauri/src/services/mic_inject/mod.rs`            |  360 | マイク割り込み放送（Windows / Linux）の共通エントリおよび状態型                            |
-| `src-tauri/src` | `src-tauri/src/services/mic_inject/pipewire_parse.rs` |  566 | PipeWire（pw-dump / pw-link）出力の純粋パーサー                                            |
-| `src-tauri/src` | `src-tauri/src/services/mic_inject/windows_audio.rs`  |  528 | Windows 向け CPAL 入出力ストリーム構築・フォーマット候補収集・ミキシング補助               |
-| `src-tauri/src` | `src-tauri/src/services/mic_inject/windows_tests.rs`  |  182 | Windows マイク割り込み放送のユニットテスト                                                 |
-| `src-tauri/src` | `src-tauri/src/services/mic_inject/windows.rs`        |  774 | Windows（VB-Cable / CPAL）向けマイク割り込み放送サービス                                   |
-| `src-tauri/src` | `src-tauri/src/services/mod.rs`                       |   21 | 機能ごとの実処理。Tauri コマンド（commands/）からはここを呼び出す。                        |
-| `src-tauri/src` | `src-tauri/src/services/osc_pose.rs`                  |  263 | ループバック限定 OSC /usercamera/Pose 受信サービス（オプトイン時のみ起動）。               |
-| `src-tauri/src` | `src-tauri/src/services/stream_tests.rs`              |   65 | stream モジュールのユニットテスト                                                          |
-| `src-tauri/src` | `src-tauri/src/services/stream.rs`                    |  749 | FFmpeg による直接 RTMP 配信および音声デコードキャッシュサービス                            |
-| `src-tauri/src` | `src-tauri/src/services/unsaved.rs`                   |   55 | 未保存の変更の管理と、確認ダイアログの表示。                                               |
-| `src-tauri/src` | `src-tauri/src/services/updater.rs`                   |  282 | ソフトウェア自動更新（tauri-plugin-updater）モジュール。                                   |
-| `src-tauri/src` | `src-tauri/src/services/vr_overlay_panel.rs`          |  311 | VR オーバーレイのパネルレイアウト・時刻差分バッジ・ボタン定義                              |
-| `src-tauri/src` | `src-tauri/src/services/vr_overlay_tests.rs`          |  374 | vr_overlay モジュールのユニットテスト                                                      |
-| `src-tauri/src` | `src-tauri/src/services/vr_overlay.rs`                |  736 | Machirun Driver 向け SteamVR / OpenVR 腕時計型オーバーレイ統合モジュール。                 |
-| `root`          | `vite.config.ts`                                      |   86 | デスクトップアプリ本体向け Vite ビルド設定                                                 |
-| `root`          | `vite.site.config.ts`                                 |   81 | 公式ダウンロード＆使い方ページ向け Vite ビルド設定                                         |
+| レイヤー        | ファイル                                              | 行数 | 要約                                                                                                       |
+| :-------------- | :---------------------------------------------------- | ---: | :--------------------------------------------------------------------------------------------------------- |
+| `scripts`       | `scripts/buildMigrationManifest.ts`                   |  364 | 旧リポジトリ (Ank-red/machirun) 向け 橋渡し latest.json 生成スクリプト                                     |
+| `scripts`       | `scripts/fetchFfmpeg.ts`                              |  522 | 定期安定版（n<major>.<minor>）自動解決・SHA-256 厳格検証付きで OS 別 FFmpeg サイドカーを取得するスクリプト |
+| `scripts`       | `scripts/viteReadmeAssets.ts`                         |  180 | Vite ビルド時に README 内ローカル画像パスおよび相対リンクを解決する補助                                    |
+| `site`          | `site/site.ts`                                        |   15 | 公式ダウンロード＆使い方ガイドページのマウントエントリ                                                     |
+| `src`           | `src/app.d.ts`                                        |   13 | アプリ全体のグローバル型宣言（@ankred/toolkit-dev/env および BeerCSS）                                     |
+| `src/core`      | `src/core/archive.ts`                                 |  544 | .mchrn アーカイブの読み書き・検証・画像/音声アセット変換サービス                                           |
+| `src/core`      | `src/core/archiveValidation.ts`                       |  432 | .mchrn アーカイブの安全性検証・ストリーミング展開・バイナリパッキング補助                                  |
+| `src/core`      | `src/core/audioPlayer.ts`                             |  370 | Web Audio API / HTMLAudioElement による順次音声再生プレイヤー                                              |
+| `src/core`      | `src/core/changelog.ts`                               |  189 | コミット履歴のバージョン・カテゴリ別整形ヘルパー                                                           |
+| `src/core`      | `src/core/driverFileOps.ts`                           |  140 | 車載器のファイル読込・URL 解放・新規プリセット生成・UI ショートカット判定ヘルパー                          |
+| `src/core`      | `src/core/driverStepOps.ts`                           |  207 | 車載器のステップ適用・割り込み解決・プリセット循環・クランプ計算ヘルパー                                   |
+| `src/core`      | `src/core/driverViewModels.ts`                        |  228 | 車載器ヘッダーバッジ・選択肢・次便ラベル・VR オーバーレイ表示モデルの純粋ビルダー                          |
+| `src/core`      | `src/core/editorAudioOps.ts`                          |  241 | エディタのドロップダウン選択肢ビルダーおよびアセット・音声グループ操作                                     |
+| `src/core`      | `src/core/editorControllerOps.ts`                     |  113 | エディタのメディア変換登録およびスライド要素境界・レイヤースロット操作                                     |
+| `src/core`      | `src/core/editorLcdOps.ts`                            |  125 | エディタ Workspace 2（LCD Studio）の純粋データ操作関数                                                     |
+| `src/core`      | `src/core/editorPresetOps.ts`                         |  202 | エディタのプリセット編集操作（要素生成・方向別共通設定・未使用アセット整理・停留所上書き）                 |
+| `src/core`      | `src/core/editorRouteOps.ts`                          |  187 | エディタ Workspace 1（運行・ダイヤ・停留所・割り込み）の純粋データ操作関数                                 |
+| `src/core`      | `src/core/lcdRenderer.ts`                             |  684 | 1280×720 仮想 LCD キャンバスの描画キー生成および OffscreenCanvas ラスタライザ                              |
+| `src/core`      | `src/core/lcdSync.ts`                                 |  211 | Rust 側への LCD RGBA フレーム送出および放送音声差分同期サービス                                            |
+| `src/core`      | `src/core/micInject.ts`                               |  184 | VRChat 向けマイク割り込み放送（補助モード）の設定管理と Rust 連携サービス                                  |
+| `src/core`      | `src/core/micInjectPresenter.ts`                      |  128 | マイク割り込み放送カードの UI 表示文言・状態判定プレゼンター                                               |
+| `src/core`      | `src/core/optdiaParser.ts`                            |  699 | OptDia (.optd) プロジェクト形式のダイヤデータ解析パーサー（バージョン分岐アダプタ構造）                    |
+| `src/core`      | `src/core/oudiaParser.ts`                             |  666 | OuDiaSecond (.oud2 / 1.18) 形式のダイヤデータ解析パーサー                                                  |
+| `src/core`      | `src/core/platform.ts`                                |  114 | 実行環境判定および安全な localStorage 永続化ヘルパー                                                       |
+| `src/core`      | `src/core/preset.ts`                                  |  128 | 路線プリセット操作ファサード（PresetService および共通定数・型の公開入口）                                 |
+| `src/core`      | `src/core/presetActions.ts`                           |  694 | プリセットからのアクションステップ合成・状態畳み込み・車載器操作状態解決                                   |
+| `src/core`      | `src/core/presetAudioAndVars.ts`                      |  327 | プリセットの音声解決および LCD 動的変数展開ヘルパー                                                        |
+| `src/core`      | `src/core/presetCleanup.ts`                           |  325 | プリセット内のアセット参照集計・範囲外データ整理・停留所並び替え追従ヘルパー                               |
+| `src/core`      | `src/core/presetDefaults.ts`                          |  551 | 路線プリセット（v2）の既定定数・ID 生成・クローン・初期 LCD 要素ファクトリ                                 |
+| `src/core`      | `src/core/presetGroups.ts`                            |  404 | プリセットの連番グループ・アセット並び替え・参照リマップ・削除ヘルパー                                     |
+| `src/core`      | `src/core/presetMigration.ts`                         |  678 | v1→v2 プリセット自動マイグレーションおよびダイヤ取込反映処理                                               |
+| `src/core`      | `src/core/presetMigrationLegacyCsv.ts`                |  200 | 旧 v1 .mchrn アーカイブ移行専用の内部 CSV 変換ヘルパー（新規取込 UI では使用しない）                       |
+| `src/core`      | `src/core/presetMigrationV2Fields.ts`                 |  161 | .mchrn v2.0 拡張オプショナルフィールドの正規化ヘルパー                                                     |
+| `src/core`      | `src/core/routeMapPreview.ts`                         |  263 | —                                                                                                          |
+| `src/core`      | `src/core/siteReleases.ts`                            |  444 | GitHub Releases 一覧 API エンドポイント                                                                    |
+| `src/core`      | `src/core/stream.ts`                                  |  130 | FFmpeg による直接 RTMP 配信の設定管理および Rust 連携サービス                                              |
+| `src/core`      | `src/core/telemetry.ts`                               |  180 | オプトイン式・E2EE 匿名移動ログ収集サービス（Navigator と完全同一形式）                                    |
+| `src/core`      | `src/core/timetable.ts`                               |  388 | ダイヤファイル自動判別取込（.optd / .oud2）・営業日パターン選択・次便継続検索サービス                      |
+| `src/core`      | `src/core/types.ts`                                   |  650 | 路線プリセット（.mchrn v2）・アーカイブ・更新情報のドメイン型定義                                          |
+| `src/core`      | `src/core/typesRuntime.ts`                            |  278 | 配信・マイク割り込み・VR オーバーレイ・車載器操作状態の型定義                                              |
+| `src/core`      | `src/core/updater.ts`                                 |  532 | アプリケーション自動アップデートの確認・ダウンロード・適用サービス                                         |
+| `src/core`      | `src/core/vrOverlay.ts`                               |  521 | OpenVR 手首・視界固定オーバーレイの設定管理および Tauri IPC 連携サービス                                   |
+| `src`           | `src/main.ts`                                         |   44 | デスクトップアプリの起動エントリポイント（テーマ・マウント・旧 Service Worker 掃除）                       |
+| `src/states`    | `src/states/driverBroadcastState.svelte.ts`           |  283 | 車載器の直接 RTMP 配信およびマイク割り込み放送の状態管理スライス                                           |
+| `src/states`    | `src/states/driverState.svelte.ts`                    | 1091 | 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri 連携                    |
+| `src/states`    | `src/states/driverUpdateState.svelte.ts`              |  111 | 車載器の自動アップデート確認・ダウンロード進捗・適用状態スライス                                           |
+| `src/states`    | `src/states/editorPreviewState.svelte.ts`             |  218 | エディタ Workspace 2（LCD Studio）の選択・プレビュー検証バー状態スライス                                   |
+| `src/states`    | `src/states/editorState.svelte.ts`                    |  874 | 3 ワークスペース構成エディタの状態管理・アセット変換・Canvas 編集・プレビュー検証                          |
+| `src/states`    | `src/states/infoState.svelte.ts`                      |  191 | ソフトウェア情報画面の状態管理・アップデート確認・変更履歴整形                                             |
+| `src/states`    | `src/states/settingsState.svelte.ts`                  |  143 | 設定画面（外観・配信・オーディオ・VRオーバーレイ連携）の状態管理                                           |
+| `src/states`    | `src/states/siteReleaseState.svelte.ts`               |  171 | 独立公式ダウンロード＆使い方ガイドページの状態管理                                                         |
+| `src/states`    | `src/states/vrOverlayState.svelte.ts`                 |  571 | VR オーバーレイ（手首・視界固定パネル）の状態管理                                                          |
+| `src/states`    | `src/states/windowState.svelte.ts`                    |  126 | ボーダーレスウィンドウ操作・カラーモード・テーマアクセントカラーの状態管理                                 |
+| `src-tauri`     | `src-tauri/build.rs`                                  |    5 | Tauri v2 ビルドスクリプト                                                                                  |
+| `src-tauri/src` | `src-tauri/src/commands/app.rs`                       |   29 | アプリ共通・グローバルキー監視の Tauri コマンド窓口                                                        |
+| `src-tauri/src` | `src-tauri/src/commands/file.rs`                      |  124 | .mchrn ファイル入出力および未保存確認の Tauri コマンド窓口                                                 |
+| `src-tauri/src` | `src-tauri/src/commands/lcd.rs`                       |   42 | LCD RGBA フレーム同期および放送音声供給の Tauri コマンド窓口                                               |
+| `src-tauri/src` | `src-tauri/src/commands/mic_inject.rs`                |   52 | マイク割り込み放送の Tauri コマンド窓口                                                                    |
+| `src-tauri/src` | `src-tauri/src/commands/mod.rs`                       |   13 | フロントエンドから呼び出す Tauri コマンド（薄い窓口）。                                                    |
+| `src-tauri/src` | `src-tauri/src/commands/stream.rs`                    |   22 | 直接 RTMP 配信の Tauri コマンド窓口                                                                        |
+| `src-tauri/src` | `src-tauri/src/commands/telemetry.rs`                 |   18 | オプトイン移動ログ収集向けループバック OSC 受信の Tauri コマンド窓口。                                     |
+| `src-tauri/src` | `src-tauri/src/commands/updater.rs`                   |   23 | 自動アップデート確認・適用の Tauri コマンド窓口                                                            |
+| `src-tauri/src` | `src-tauri/src/commands/vr_overlay.rs`                |   55 | VR オーバーレイ制御・プレビュー描画の Tauri コマンド窓口                                                   |
+| `src-tauri/src` | `src-tauri/src/error.rs`                              |   64 | アプリ共通のエラー型。                                                                                     |
+| `src-tauri/src` | `src-tauri/src/lib.rs`                                |  100 | Machirun Driver のネイティブ処理。                                                                         |
+| `src-tauri/src` | `src-tauri/src/main.rs`                               |    8 | デスクトップアプリ実行バイナリのエントリポイント                                                           |
+| `src-tauri/src` | `src-tauri/src/models/file.rs`                        |   20 | .mchrn ファイル入出力用 DTO モデル                                                                         |
+| `src-tauri/src` | `src-tauri/src/models/lcd.rs`                         |   15 | LCD 同期・放送音声トリガー用 DTO モデル                                                                    |
+| `src-tauri/src` | `src-tauri/src/models/mod.rs`                         |    5 | フロントエンドとやり取りするデータ構造。                                                                   |
+| `src-tauri/src` | `src-tauri/src/services/global_keys.rs`               |  171 | 矢印キーおよび割り込みショートカットキーのグローバル入力監視。                                             |
+| `src-tauri/src` | `src-tauri/src/services/lcd_sync.rs`                  |  257 | フロントエンドから届く 1280×720 RGBA フレームおよび放送音声の保持・供給。                                  |
+| `src-tauri/src` | `src-tauri/src/services/mchrn_file.rs`                |  232 | .mchrn 路線プリセットファイルの保存・読み込み。                                                            |
+| `src-tauri/src` | `src-tauri/src/services/mic_inject/linux.rs`          |  551 | Linux（PipeWire）向けマイク割り込み放送サービス                                                            |
+| `src-tauri/src` | `src-tauri/src/services/mic_inject/mod.rs`            |  360 | マイク割り込み放送（Windows / Linux）の共通エントリおよび状態型                                            |
+| `src-tauri/src` | `src-tauri/src/services/mic_inject/pipewire_parse.rs` |  566 | PipeWire（pw-dump / pw-link）出力の純粋パーサー                                                            |
+| `src-tauri/src` | `src-tauri/src/services/mic_inject/windows_audio.rs`  |  528 | Windows 向け CPAL 入出力ストリーム構築・フォーマット候補収集・ミキシング補助                               |
+| `src-tauri/src` | `src-tauri/src/services/mic_inject/windows_tests.rs`  |  182 | Windows マイク割り込み放送のユニットテスト                                                                 |
+| `src-tauri/src` | `src-tauri/src/services/mic_inject/windows.rs`        |  774 | Windows（VB-Cable / CPAL）向けマイク割り込み放送サービス                                                   |
+| `src-tauri/src` | `src-tauri/src/services/mod.rs`                       |   21 | 機能ごとの実処理。Tauri コマンド（commands/）からはここを呼び出す。                                        |
+| `src-tauri/src` | `src-tauri/src/services/osc_pose.rs`                  |  263 | ループバック限定 OSC /usercamera/Pose 受信サービス（オプトイン時のみ起動）。                               |
+| `src-tauri/src` | `src-tauri/src/services/stream_tests.rs`              |   65 | stream モジュールのユニットテスト                                                                          |
+| `src-tauri/src` | `src-tauri/src/services/stream.rs`                    |  749 | FFmpeg による直接 RTMP 配信および音声デコードキャッシュサービス                                            |
+| `src-tauri/src` | `src-tauri/src/services/unsaved.rs`                   |   55 | 未保存の変更の管理と、確認ダイアログの表示。                                                               |
+| `src-tauri/src` | `src-tauri/src/services/updater.rs`                   |  426 | ソフトウェア自動更新（tauri-plugin-updater）モジュール。                                                   |
+| `src-tauri/src` | `src-tauri/src/services/vr_overlay_panel.rs`          |  311 | VR オーバーレイのパネルレイアウト・時刻差分バッジ・ボタン定義                                              |
+| `src-tauri/src` | `src-tauri/src/services/vr_overlay_tests.rs`          |  374 | vr_overlay モジュールのユニットテスト                                                                      |
+| `src-tauri/src` | `src-tauri/src/services/vr_overlay.rs`                |  736 | Machirun Driver 向け SteamVR / OpenVR 腕時計型オーバーレイ統合モジュール。                                 |
+| `root`          | `vite.config.ts`                                      |   86 | デスクトップアプリ本体向け Vite ビルド設定                                                                 |
+| `root`          | `vite.site.config.ts`                                 |   81 | 公式ダウンロード＆使い方ページ向け Vite ビルド設定                                                         |
 
 ## 2. モジュール依存関係図
 
@@ -125,7 +125,10 @@ flowchart LR
 | 種別                  | 型名                             | ファイル                                              | 説明                                                                                                         |
 | :-------------------- | :------------------------------- | :---------------------------------------------------- | :----------------------------------------------------------------------------------------------------------- |
 | `interface`           | `MigrationCliOptions`            | `scripts/buildMigrationManifest.ts`                   | 橋渡し・鍵更新用 latest.json 生成スクリプトの CLI 解析済みオプション                                         |
-| `interface`           | `FfmpegTargetInfo`               | `scripts/fetchFfmpeg.ts`                              | ピン留めされた FFmpeg リリース情報                                                                           |
+| `interface`           | `PlatformFfmpegSpec`             | `scripts/fetchFfmpeg.ts`                              | プラットフォーム別の FFmpeg 取得仕様                                                                         |
+| `interface`           | `StableGplAssetVersion`          | `scripts/fetchFfmpeg.ts`                              | 定期安定版 GPL アセット名から抽出したバージョン情報                                                          |
+| `interface`           | `SelectedStableFfmpegAsset`      | `scripts/fetchFfmpeg.ts`                              | リリース JSON から選定された定期安定版 FFmpeg アセット情報                                                   |
+| `interface`           | `FfmpegTargetInfo`               | `scripts/fetchFfmpeg.ts`                              | 検証済みで確定した FFmpeg ダウンロード対象情報                                                               |
 | `interface`           | `ZipImportLimits`                | `src/core/archiveValidation.ts`                       | ZIP展開時のセキュリティ上限制約オプション                                                                    |
 | `interface`           | `CommitItem`                     | `src/core/changelog.ts`                               | 整形後のコミット表示アイテム                                                                                 |
 | `interface`           | `CategoryGroup`                  | `src/core/changelog.ts`                               | カテゴリごとに分類されたコミットグループ                                                                     |
@@ -264,9 +267,13 @@ flowchart LR
 | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------- | :------------------------------------------------------------------------------------------------------------- |
 | `function` | `export function parseCliOptions( argv: readonly string[] = Bun.argv.slice(2), ): MigrationCliOptions`                                                                                       | `scripts/buildMigrationManifest.ts`                   | CLI 引数配列から橋渡し・鍵更新用 latest.json 生成オプションを解析する                                          |
 | `function` | `export function composeMigrationNotes( originalNotes: string \| undefined, keyRotation: boolean, ): string`                                                                                 | `scripts/buildMigrationManifest.ts`                   | 移行モードに応じた latest.json のリリースノート文面を組み立てる                                                |
-| `function` | `export function getTargetInfo( platform: NodeJS.Platform = process.platform, ): FfmpegTargetInfo`                                                                                           | `scripts/fetchFfmpeg.ts`                              | 指定プラットフォームに対応する固定タグ・SHA-256 付き FFmpeg ターゲット情報を返す                               |
+| `function` | `export function getPlatformSpec( platform: NodeJS.Platform = process.platform, ): PlatformFfmpegSpec`                                                                                       | `scripts/fetchFfmpeg.ts`                              | 指定プラットフォームに対応する FFmpeg 取得仕様を返す                                                           |
+| `function` | `export function parseStableGplAssetName( name: string, platform: NodeJS.Platform = process.platform, ): StableGplAssetVersion \| null`                                                      | `scripts/fetchFfmpeg.ts`                              | アセット名が対象プラットフォームの定期安定版 GPL 静的ビルド形式に一致するか検証し、バージョン情報を抽出する    |
+| `function` | `export function parseSha256FromDigestOrChecksums( digest: unknown, assetName: string, checksumsText?: string, ): string \| null`                                                            | `scripts/fetchFfmpeg.ts`                              | GitHub API の digest 値、または checksums.sha256 本文から対象アセットの SHA-256 ハッシュを抽出する             |
+| `function` | `export function selectBestStableFfmpegAsset( releaseJson: unknown, platform: NodeJS.Platform = process.platform, checksumsText?: string, ): SelectedStableFfmpegAsset \| null`              | `scripts/fetchFfmpeg.ts`                              | GitHub Release JSON から対象プラットフォーム向けの最高バージョン定期安定版 GPL アセットを選定する              |
 | `function` | `export function verifySha256Hex( bytes: Uint8Array \| ArrayBuffer, expected: string, ): string`                                                                                             | `scripts/fetchFfmpeg.ts`                              | バイト列の SHA-256 ハッシュを算出し、期待値と一致することを検証する                                            |
-| `function` | `export async function main(): Promise<void>`                                                                                                                                                | `scripts/fetchFfmpeg.ts`                              | FFmpeg の GPL 静的ビルドを固定タグから取得し、SHA-256 検証後に src-tauri/binaries/ へ配置する                  |
+| `function` | `export async function resolveStableFfmpegTarget( platform: NodeJS.Platform = process.platform, fetchFn: typeof fetch = globalThis.fetch, ): Promise<FfmpegTargetInfo>`                      | `scripts/fetchFfmpeg.ts`                              | GitHub Releases API から最新の定期安定版 GPL FFmpeg アセットと SHA-256 を解決する                              |
+| `function` | `export async function main(): Promise<void>`                                                                                                                                                | `scripts/fetchFfmpeg.ts`                              | FFmpeg の GPL 静的ビルドを定期安定版から自動解決し、SHA-256 検証後に src-tauri/binaries/ へ配置する            |
 | `function` | `export function rewriteReadmeHtmlLinks( html: string, repositoryUrl: string, branch: string = "prime", ): string`                                                                           | `scripts/viteReadmeAssets.ts`                         | README 変換済み HTML 内の相対ドキュメントリンク (./README/*.md, ./LICENSE 等) を                               |
 | `function` | `export function readmeAssetsPlugin(projectRoot: string): Plugin`                                                                                                                            | `scripts/viteReadmeAssets.ts`                         | README/img/ 配下の画像ファイルを開発サーバー・プレビューサーバーで配信し、                                     |
 | `function` | `export function isPlainObject( value: unknown, ): value is Record<string, unknown>`                                                                                                         | `src/core/archiveValidation.ts`                       | 値がプレーンオブジェクト（非 null・非配列の object）かどうかを判定する                                         |
@@ -466,6 +473,8 @@ flowchart LR
 | `pub fn`   | `pub fn stop_stream_internal() -> StreamStatus`                                                                                                                                              | `src-tauri/src/services/stream.rs`                    | 実行中のRTMP配信を停止する                                                                                     |
 | `pub fn`   | `pub fn get_stream_status_internal() -> StreamStatus`                                                                                                                                        | `src-tauri/src/services/stream.rs`                    | 現在のRTMP配信ステータスを取得する                                                                             |
 | `pub fn`   | `pub fn parse_allowed_update_url(endpoint: &str) -> Result<Url, String>`                                                                                                                     | `src-tauri/src/services/updater.rs`                   | 指定エンドポイント URL をパースし、公式リポジトリの latest.json であることを厳格検証する                       |
+| `pub fn`   | `pub fn extract_minisign_key_id(encoded_box: &str) -> Result<[u8; 8], String>`                                                                                                               | `src-tauri/src/services/updater.rs`                   | Base64 エンコードされた minisign 公開鍵または署名ボックスから 8 バイトの Key ID を抽出する                     |
+| `pub fn`   | `pub fn select_trusted_pubkey_for_signature( release_signature: &str, ) -> Result<&'static str, String>`                                                                                     | `src-tauri/src/services/updater.rs`                   | 更新署名の Key ID に対応する信頼済み公開鍵を返す（未知の鍵は Fail-Closed で遮断）                              |
 | `pub fn`   | `pub async fn check_update_with_endpoint( app: AppHandle, endpoint: String, ) -> Result<UpdateCheckInfo, String>`                                                                            | `src-tauri/src/services/updater.rs`                   | 指定したエンドポイントで最新アップデートの有無を確認する                                                       |
 | `pub fn`   | `pub async fn install_update_with_endpoint( app: AppHandle, endpoint: String, ) -> Result<UpdateInstallResult, String>`                                                                      | `src-tauri/src/services/updater.rs`                   | 指定したエンドポイントのアップデートをダウンロード・インストールし進捗イベントを送出する                       |
 | `pub fn`   | `pub fn driver_identity() -> AppIdentity`                                                                                                                                                    | `src-tauri/src/services/vr_overlay_panel.rs`          | Machirun Driver 固有のアプリ識別情報（同一手の他アプリとの競合タブ表示にも使用）                               |

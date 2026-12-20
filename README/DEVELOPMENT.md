@@ -42,7 +42,7 @@ Node.js が共存する CI / 開発環境で `vite` や `svelte-check` が意図
 # 依存パッケージのインストール（CI では --frozen-lockfile を使用）
 bun install
 
-# FFmpeg サイドカーの取得（固定タグ・SHA-256 検証付き）
+# FFmpeg サイドカーの取得（定期安定版自動解決・SHA-256 検証付き）
 bun run fetch:ffmpeg
 
 # フロントエンド開発サーバー起動（非 Tauri ブラウザ UI 検証用）
@@ -89,7 +89,7 @@ bun run changelog   # README/CHANGELOG.md 再生成
 - 配置ファイル名:
   - Windows (x64): `src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe`
   - Linux (x64): `src-tauri/binaries/ffmpeg-x86_64-unknown-linux-gnu`
-- サプライチェーン保護のため、スクリプト（`scripts/fetchFfmpeg.ts`）は固定リリースタグのアーカイブを取得し、ダウンロード後に期待する **SHA-256 ハッシュ値を照合** してから展開・配置します。
+- サプライチェーン保護のため、スクリプト（`scripts/fetchFfmpeg.ts`）は GitHub Releases API（`FFmpeg-Builds` `tags/latest`、必要時は直近リリース一覧走査）から最新の定期安定版（`n<major>.<minor>`）GPL 静的ビルドを自動解決し、API の SHA-256 `digest`（未提供時は同リリースの `checksums.sha256`）とダウンロード後の実測 **SHA-256 ハッシュ値** を厳格照合してから展開・配置します（ハッシュ未確定時は失敗として中断します）。
 - `tauri::generate_context!()` はコンパイル時に `src-tauri/binaries/ffmpeg*` の存在を検査するため、`cargo clippy` / `cargo test` や `bun tauri build` の前に必ず `bun run fetch:ffmpeg` を実行してください。
 
 ---
@@ -151,10 +151,11 @@ bun run changelog   # README/CHANGELOG.md 再生成
 
 ANKRED の公開 Tauri アプリでは共通の minisign 署名鍵を使用します。
 
-- **秘密鍵パス**: `~/.tauri/ankred-tauri.key`（ローカル保管・Git 管理外）
-- **公開鍵パス**: `~/.tauri/ankred-tauri.key.pub`（内容を `src-tauri/tauri.conf.json` の `plugins.updater.pubkey` に設定）
+- **秘密鍵パス**: `~/.tauri/ankred-tauri-updater.key`（ローカル保管・Git 管理外）
+- **公開鍵パス**: `~/.tauri/ankred-tauri-updater.key.pub`（内容を `src-tauri/tauri.conf.json` の `plugins.updater.pubkey` に設定）
 - **GitHub Actions Secrets**: `TAURI_SIGNING_PRIVATE_KEY`（秘密鍵本文） / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（パスワード）
 - 秘密鍵およびパスワードは絶対にリポジトリへコミット・公開しないでください。
+- **新旧デュアル公開鍵検証**: `src-tauri/src/services/updater.rs` は更新署名の minisign Key ID を解析し、新共通鍵（`FA5C594C87CC6045`）と旧専用鍵（`5A5B97A3BFD0324C`）の双方を検証対象として受け付けます（一致しない未知の鍵による署名は遮断します）。
 
 旧署名鍵（`machirun-driver.key`）で導入済みの既存ユーザーを新共通署名鍵へ移行させる場合は、新鍵でビルド・公開されたリリース（`<TAG>`）に対して同一リポジトリ内の鍵ローテーション用 `latest.json` を生成して差し替えます。
 
