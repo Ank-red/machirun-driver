@@ -29,7 +29,7 @@ const LICENSE_ATTRIBUTIONS: LicenseAttribution[] = [
     name: "FFmpeg (GPL Static Build)",
     license: "GPL-3.0",
     description:
-      "VRChat 動画プレイヤー向け RTMP 直接配信エンコーダ（BtbN/FFmpeg-Builds 静的ビルドを同梱）。",
+      "VRChat 動画プレイヤー向け RTMP 直接配信エンコーダ（FFmpeg-Builds 定期安定版静的ビルドを同梱）。",
     url: "https://ffmpeg.org/",
   },
   {

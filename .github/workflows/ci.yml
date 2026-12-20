@@ -91,6 +91,8 @@ jobs:
         run: bun run build:site
 
       - name: Fetch FFmpeg sidecar (SHA-256 verified)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: bun run fetch:ffmpeg
 
       - name: Rust format check
