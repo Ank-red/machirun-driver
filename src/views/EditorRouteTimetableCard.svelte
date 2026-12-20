@@ -11,11 +11,9 @@
   let {
     preset = $bindable(),
     editor,
-    currentDirectionLabel,
   }: {
     preset: RoutePreset;
     editor: EditorState;
-    currentDirectionLabel: string;
   } = $props();
 
   const weekDayLabels = ["日", "月", "火", "水", "木", "金", "土"];
@@ -28,8 +26,7 @@
   ondrop={(e) =>
     editor.handleFileDrop(
       e,
-      (files) =>
-        void editor.importTimetableFiles(files, editor.editingDirection),
+      (files) => void editor.importTimetableFiles(files),
     )}
 >
   <div class="row wrap">
@@ -43,19 +40,16 @@
     <FieldFileButton
       label="ダイヤ読込"
       icon="upload_file"
-      accept=".optd,.oud,.oud2,.csv,application/gzip,application/json,text/csv,text/plain"
+      accept=".optd,.oud2,application/gzip,application/json,text/plain"
       variant="primary small"
-      onselect={(files) =>
-        void editor.importTimetableFiles(files, editor.editingDirection)}
+      onselect={(files) => void editor.importTimetableFiles(files)}
     />
   </div>
 
   <p class="small-text muted-text">
-    OptDia (<code>.optd</code>: スキーマ 2026.11.001 /
-    <code>.csv</code>：{currentDirectionLabel}へ取込) と OuDia (<code>.oud</code
-    >
-    /
-    <code>.oud2</code>) に対応
+    OptDia (<code>.optd</code>: スキーマ 2026.11.001) と OuDiaSecond (<code
+      >.oud2</code
+    >) に対応
   </p>
 
   {#if editor.pendingOptDiaImport}
@@ -103,6 +97,8 @@
         <div class="row wrap">
           <div class="field border small max no-margin">
             <input
+              id={`pattern-name-${pattern.id}`}
+              name={`patternName_${pattern.id}`}
               type="text"
               bind:value={pattern.name}
               aria-label="運行パターン名"
@@ -147,8 +143,11 @@
   <div class="row wrap">
     <div class="field border small max no-margin">
       <input
+        id="new-pattern-name-input"
+        name="newPatternName"
         type="text"
         bind:value={editor.newPatternName}
+        aria-label="追加する運行パターン名"
         placeholder="パターン名（例: 臨時）"
       />
     </div>
