@@ -290,6 +290,9 @@ pub struct DriverVrPanelState {
     /// 現在時刻（`HH:MM`、無い場合は空文字）
     #[serde(default)]
     pub current_time: String,
+    /// 次案内・経路進捗の 1 行テキスト（未設定時は空文字）
+    #[serde(default)]
+    pub next_guidance_text: String,
 }
 
 impl Default for DriverVrPanelState {
@@ -323,6 +326,7 @@ impl Default for DriverVrPanelState {
             scheduled_arrival: String::new(),
             scheduled_departure: String::new(),
             current_time: String::new(),
+            next_guidance_text: String::new(),
         }
     }
 }

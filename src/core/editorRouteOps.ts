@@ -1,8 +1,16 @@
 /** エディタ Workspace 1（運行・ダイヤ・停留所・割り込み）の純粋データ操作関数 */
-import type { OptDiaRouteOption } from "./optdiaParser.ts";
+
+// --- 外部・標準モジュール import ---
+
 import { createShortId, PresetService } from "./preset.ts";
 import { TimetableService } from "./timetable.ts";
-import type { DirectionId, RoutePreset, ServicePattern } from "./types.ts";
+
+// --- 型インポート ---
+
+import type { OptDiaRouteOption } from "./optdiaParser.ts";
+import type { DirectionId, RoutePreset } from "./types.ts";
+
+// --- 型・インターフェース定義 ---
 
 /** ダイヤ取込の解析結果（単一路線即時適用／複数路線選択待ち／失敗） */
 export type TimetableImportOutcome =
@@ -10,14 +18,14 @@ export type TimetableImportOutcome =
   | { kind: "pick-route"; fileName: string; routes: OptDiaRouteOption[] }
   | { kind: "error"; notice: string };
 
+// --- 公開関数 ---
+
 /**
- * ダイヤファイル（.optd / .oud / .oud2 / OptDia .csv）を解析し、単一路線ならプリセットへ即時適用する
+ * ダイヤファイル（.optd / .oud2）を解析し、単一路線ならプリセットへ即時適用する
  */
 export async function importTimetableFileIntoPreset(
   preset: RoutePreset,
   file: File,
-  targetDirection: DirectionId,
-  existingPatternsSnapshot: ServicePattern[],
 ): Promise<TimetableImportOutcome> {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -46,11 +54,7 @@ export async function importTimetableFileIntoPreset(
       );
     }
 
-    const imported = TimetableService.importTimetableBytes(bytes, file.name, {
-      targetDirection,
-      existingPatterns: existingPatternsSnapshot,
-    });
-
+    const imported = TimetableService.importTimetableBytes(bytes, file.name);
     const stopTotal =
       (imported.stopNamesByDirection.outbound?.length ?? 0) +
       (imported.stopNamesByDirection.inbound?.length ?? 0);
@@ -62,11 +66,9 @@ export async function importTimetableFileIntoPreset(
     }
 
     PresetService.applyImportedTimetable(preset, imported);
-    const formatLabel =
-      imported.format === "oudia" ? "OuDia / OuDiaSecond" : "OptDia CSV";
     return {
       kind: "applied",
-      notice: `${formatLabel} を読み込みました（パターン ${preset.servicePatterns.length} 件 / 便 ${imported.trips.length} 本）`,
+      notice: `OuDiaSecond を読み込みました（パターン ${preset.servicePatterns.length} 件 / 便 ${imported.trips.length} 本）`,
     };
   } catch (err) {
     console.error("Timetable import failed:", err);

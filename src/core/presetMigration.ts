@@ -13,7 +13,14 @@ import {
   normalizeSlideDurationSec,
 } from "./presetDefaults.ts";
 import { getAudioGroupItems, syncAudioGroupItems } from "./presetGroups.ts";
-import { TimetableService } from "./timetable.ts";
+import { normalizeOuDiaClock } from "./oudiaParser.ts";
+import { convertLegacyV1TimetableCsv } from "./presetMigrationLegacyCsv.ts";
+import {
+  normalizeAssetMap,
+  normalizePresetCredits,
+  normalizeRouteMap,
+  normalizeStopLocation,
+} from "./presetMigrationV2Fields.ts";
 import type { ImportedTimetableData } from "./timetable.ts";
 import type {
   ActionStep,
@@ -106,15 +113,26 @@ export function ensureMigratedPreset(
     routeName: typeof rawMeta?.routeName === "string" ? rawMeta.routeName : "",
     routeColor: normalizeHexColor(rawMeta?.routeColor, DEFAULT_ROUTE_COLOR),
     customColor: normalizeHexColor(rawMeta?.customColor, DEFAULT_CUSTOM_COLOR),
+    ...(Array.isArray(rawMeta?.credits)
+      ? { credits: normalizePresetCredits(rawMeta.credits) }
+      : {}),
+    ...(typeof rawMeta?.agencyName === "string" &&
+    rawMeta.agencyName.trim().length > 0
+      ? { agencyName: rawMeta.agencyName.trim() }
+      : {}),
+    ...(typeof rawMeta?.agencyUrl === "string" &&
+    rawMeta.agencyUrl.trim().length > 0
+      ? { agencyUrl: rawMeta.agencyUrl.trim() }
+      : {}),
   };
 
-  const images = src.images ? clonePlainObject(src.images) : {};
+  const images = normalizeAssetMap(src.images);
   const layerSlots: Record<string, LayerSlot> = src.layerSlots
     ? clonePlainObject(src.layerSlots)
     : isV2
       ? {}
       : clonePlainObject(defaults.layerSlots);
-  const audios = src.audios ? clonePlainObject(src.audios) : {};
+  const audios = normalizeAssetMap(src.audios);
   const audioGroups: Record<string, AudioGroup> = {};
   for (const [groupNo, rawGrp] of Object.entries(src.audioGroups ?? {})) {
     if (!rawGrp) continue;
@@ -309,34 +327,49 @@ export function ensureMigratedPreset(
     }
   }
 
-  const normalizeStop = (s: Partial<MasterStop>, idx: number): MasterStop => ({
-    id:
-      typeof s.id === "string" && s.id.trim().length > 0
-        ? s.id
-        : createShortId(`stop_${idx}`),
-    name: typeof s.name === "string" ? s.name : `停留所 ${idx + 1}`,
-    announceAudioId:
-      typeof s.announceAudioId === "string" ? s.announceAudioId : undefined,
-    override: s.override ? clonePlainObject(s.override) : undefined,
-  });
+  const normalizeStop = (s: Partial<MasterStop>, idx: number): MasterStop => {
+    const location = normalizeStopLocation(s.location);
+    return {
+      id:
+        typeof s.id === "string" && s.id.trim().length > 0
+          ? s.id
+          : createShortId(`stop_${idx}`),
+      name: typeof s.name === "string" ? s.name : `停留所 ${idx + 1}`,
+      ...(typeof s.reading === "string" && s.reading.trim().length > 0
+        ? { reading: s.reading.trim() }
+        : {}),
+      ...(location ? { location } : {}),
+      ...(typeof s.stationNumber === "string" &&
+      s.stationNumber.trim().length > 0
+        ? { stationNumber: s.stationNumber.trim() }
+        : {}),
+      announceAudioId:
+        typeof s.announceAudioId === "string" ? s.announceAudioId : undefined,
+      override: s.override ? clonePlainObject(s.override) : undefined,
+    };
+  };
 
   const normalizeDir = (
     id: DirectionId,
     fallbackLabel: string,
     rawDir?: Partial<DirectionConfig>,
-  ): DirectionConfig => ({
-    id,
-    label:
-      typeof rawDir?.label === "string" && rawDir.label.trim().length > 0
-        ? rawDir.label.trim()
-        : fallbackLabel,
-    stops: Array.isArray(rawDir?.stops)
-      ? rawDir.stops.map((s, idx) => normalizeStop(s, idx))
-      : [],
-    preStartSteps: Array.isArray(rawDir?.preStartSteps)
-      ? clonePlainObject(rawDir.preStartSteps)
-      : [],
-  });
+  ): DirectionConfig => {
+    const routeMap = normalizeRouteMap(rawDir?.routeMap);
+    return {
+      id,
+      label:
+        typeof rawDir?.label === "string" && rawDir.label.trim().length > 0
+          ? rawDir.label.trim()
+          : fallbackLabel,
+      stops: Array.isArray(rawDir?.stops)
+        ? rawDir.stops.map((s, idx) => normalizeStop(s, idx))
+        : [],
+      preStartSteps: Array.isArray(rawDir?.preStartSteps)
+        ? clonePlainObject(rawDir.preStartSteps)
+        : [],
+      ...(routeMap ? { routeMap } : {}),
+    };
+  };
 
   const directions: Record<DirectionId, DirectionConfig> = {
     outbound: normalizeDir("outbound", "下り", src.directions?.outbound),
@@ -392,11 +425,7 @@ export function ensureMigratedPreset(
     : [];
 
   if (!isV2 && legacyTimetableCsv.trim().length > 0) {
-    const importedCsv = TimetableService.importOptDiaCsv(
-      legacyTimetableCsv,
-      "outbound",
-      [],
-    );
+    const importedCsv = convertLegacyV1TimetableCsv(legacyTimetableCsv);
     if (
       importedCsv.stopNames.length > 0 &&
       directions.outbound.stops.length === 0
@@ -518,8 +547,8 @@ export function ensureMigratedPreset(
 }
 
 /**
- * ダイヤファイル取込結果（OuDia / OuDiaSecond / OptDia CSV）をプリセットへ反映する
- * 同名の既存停留所がある場合は案内音声・子階層オーバーライド設定を極力引き継ぐ
+ * ダイヤファイル取込結果（OptDia `.optd` / OuDiaSecond `.oud2`）をプリセットへ反映する
+ * 同名の既存停留所はキュー先頭から 1 回ずつ消費して設定を引き継ぎ、2 件目以降は新規 ID を採番する
  */
 export function applyImportedTimetableToPreset(
   preset: RoutePreset,
@@ -528,80 +557,121 @@ export function applyImportedTimetableToPreset(
   if (!preset.meta.routeName.trim() && imported.routeName.trim()) {
     preset.meta.routeName = imported.routeName.trim();
   }
+  if (
+    imported.routeColor &&
+    (!preset.meta.routeColor.trim() ||
+      preset.meta.routeColor.toLowerCase() === DEFAULT_ROUTE_COLOR)
+  ) {
+    preset.meta.routeColor = imported.routeColor;
+  }
+  if (imported.agencyName && !preset.meta.agencyName?.trim()) {
+    preset.meta.agencyName = imported.agencyName;
+  }
+  if (imported.agencyUrl && !preset.meta.agencyUrl?.trim()) {
+    preset.meta.agencyUrl = imported.agencyUrl;
+  }
 
   const rebuildStops = (
     dir: DirectionId,
     nextNames: string[],
   ): MasterStop[] => {
-    const existingByName = new Map<string, MasterStop>();
+    const existingQueueByName = new Map<string, MasterStop[]>();
     for (const st of preset.directions[dir]?.stops ?? []) {
-      if (!existingByName.has(st.name)) {
-        existingByName.set(st.name, st);
+      const queue = existingQueueByName.get(st.name);
+      if (queue) {
+        queue.push(st);
+      } else {
+        existingQueueByName.set(st.name, [st]);
       }
     }
+
+    const nextMeta = imported.stopMetaByDirection?.[dir] ?? [];
+    const usedIds = new Set<string>();
+
     return nextNames.map((name, idx) => {
-      const prev = existingByName.get(name);
+      const queue = existingQueueByName.get(name);
+      const prev = queue?.shift();
+      const meta = nextMeta[idx];
+
+      let stop: MasterStop;
       if (prev) {
-        return clonePlainObject(prev);
+        stop = clonePlainObject(prev);
+        if (!stop.id || usedIds.has(stop.id)) {
+          stop.id = createShortId(`${dir}_stop_${idx}`);
+        }
+      } else {
+        stop = {
+          id: createShortId(`${dir}_stop_${idx}`),
+          name,
+        };
       }
-      return {
-        id: createShortId(`${dir}_stop_${idx}`),
-        name,
-      };
+      usedIds.add(stop.id);
+
+      if (meta?.reading) {
+        stop.reading = meta.reading;
+      }
+      if (meta?.stationNumber) {
+        stop.stationNumber = meta.stationNumber;
+      }
+      if (meta?.location) {
+        stop.location = stop.location
+          ? { ...stop.location, ...meta.location }
+          : { ...meta.location };
+      }
+
+      return stop;
     });
   };
 
-  if (imported.format === "oudia" || imported.format === "optdia_project") {
-    if (
-      imported.routeColor &&
-      (!preset.meta.routeColor.trim() ||
-        preset.meta.routeColor.toLowerCase() === DEFAULT_ROUTE_COLOR)
-    ) {
-      preset.meta.routeColor = imported.routeColor;
-    }
-    const outNames = imported.stopNamesByDirection.outbound ?? [];
-    const inNames = imported.stopNamesByDirection.inbound ?? [];
-    preset.directions.outbound.stops = rebuildStops("outbound", outNames);
-    preset.directions.inbound.stops = rebuildStops("inbound", inNames);
-    if (imported.servicePatterns.length > 0) {
-      preset.servicePatterns = clonePlainObject(imported.servicePatterns);
-    }
-    preset.trips = clonePlainObject(imported.trips);
-    return;
+  const outNames = imported.stopNamesByDirection.outbound ?? [];
+  const inNames = imported.stopNamesByDirection.inbound ?? [];
+  preset.directions.outbound.stops = rebuildStops("outbound", outNames);
+  preset.directions.inbound.stops = rebuildStops("inbound", inNames);
+
+  if (imported.clockwise !== undefined) {
+    preset.directions.outbound.routeMap = {
+      ...(preset.directions.outbound.routeMap ?? {}),
+      clockwise: !imported.clockwise,
+    };
+    preset.directions.inbound.routeMap = {
+      ...(preset.directions.inbound.routeMap ?? {}),
+      clockwise: imported.clockwise,
+    };
   }
 
-  const targetDir = imported.directions[0] ?? "outbound";
-  const nextNames = imported.stopNamesByDirection[targetDir] ?? [];
-  preset.directions[targetDir].stops = rebuildStops(targetDir, nextNames);
-
-  const mergedPatterns = clonePlainObject(preset.servicePatterns);
-  const idByName = new Map(mergedPatterns.map((p) => [p.name, p.id]));
-  const patternRemap = new Map<string, string>();
-  for (const impPat of imported.servicePatterns) {
-    const existingId = idByName.get(impPat.name);
-    if (existingId) {
-      patternRemap.set(impPat.id, existingId);
-    } else {
-      const freshId = mergedPatterns.some((p) => p.id === impPat.id)
-        ? createShortId("pat")
-        : impPat.id;
-      mergedPatterns.push({
-        id: freshId,
-        name: impPat.name,
-        autoMatchDays: [...impPat.autoMatchDays],
-      });
-      idByName.set(impPat.name, freshId);
-      patternRemap.set(impPat.id, freshId);
-    }
+  if (imported.servicePatterns.length > 0) {
+    preset.servicePatterns = clonePlainObject(imported.servicePatterns);
   }
-  preset.servicePatterns = mergedPatterns;
 
-  const preservedOtherDirTrips = preset.trips.filter(
-    (t) => t.direction !== targetDir,
-  );
-  const remappedTrips = imported.trips.map((t) => ({
-    ...clonePlainObject(t),
-    patternId: patternRemap.get(t.patternId) ?? t.patternId,
-  }));
-  preset.trips = [...preservedOtherDirTrips, ...remappedTrips];
+  // 全パターン・全方向での便 ID 一意性と、時刻文字列の HH:MM | null 不変条件を保証する
+  const usedTripIds = new Set<string>();
+  preset.trips = imported.trips.map((trip, idx) => {
+    const cloned = clonePlainObject(trip);
+    if (!cloned.id || usedTripIds.has(cloned.id)) {
+      cloned.id = createShortId(
+        `${cloned.patternId}_${cloned.direction}_${idx}`,
+      );
+    }
+    usedTripIds.add(cloned.id);
+
+    const maxMasterIdx = Math.max(
+      0,
+      preset.directions[cloned.direction].stops.length - 1,
+    );
+    cloned.stops = cloned.stops.map((st) => {
+      const arrival = st.arrival ? normalizeOuDiaClock(st.arrival) : null;
+      const departure = st.departure ? normalizeOuDiaClock(st.departure) : null;
+      const masterIndex = Math.max(
+        0,
+        Math.min(Math.trunc(st.masterIndex), maxMasterIdx),
+      );
+      return {
+        name: st.name,
+        arrival,
+        departure,
+        masterIndex,
+      };
+    });
+    return cloned;
+  });
 }

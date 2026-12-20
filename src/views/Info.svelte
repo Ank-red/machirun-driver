@@ -1,8 +1,12 @@
 <script lang="ts">
   // --- Imports ---
 
-  import type { AvailableUpdateInfo, UpdateProgressEvent } from "../core/types";
-  import { InfoState } from "../states/infoState.svelte";
+  import { IS_TAURI } from "../core/platform.ts";
+  import type {
+    AvailableUpdateInfo,
+    UpdateProgressEvent,
+  } from "../core/types.ts";
+  import { InfoState } from "../states/infoState.svelte.ts";
 
   // --- Props ---
 
@@ -127,186 +131,188 @@
     {/if}
   </article>
 
-  <!-- 2. ソフトウェア自動更新カード -->
-  <article class="border round info-card">
-    <div class="row wrap card-header">
-      <h6 class="max no-margin section-heading">
-        <i>system_update</i>
-        <span>ソフトウェア更新</span>
-      </h6>
+  <!-- 2. ソフトウェア自動更新カード（デスクトップ版専用） -->
+  {#if IS_TAURI}
+    <article class="border round info-card">
+      <div class="row wrap card-header">
+        <h6 class="max no-margin section-heading">
+          <i>system_update</i>
+          <span>ソフトウェア更新</span>
+        </h6>
 
-      <div class="row wrap channel-controls">
-        <div
-          class="channel-toggle-group"
-          role="group"
-          aria-label="更新チャンネル"
-        >
-          {#each state.channelOptions as opt (opt.value)}
-            <button
-              type="button"
-              class={state.updateChannel === opt.value
-                ? "primary small action-btn"
-                : "border small action-btn"}
-              aria-pressed={state.updateChannel === opt.value}
-              disabled={state.isCheckingUpdate || isUpdating}
-              onclick={() => {
-                if (state.updateChannel !== opt.value) {
-                  void state.changeChannel(
-                    opt.value,
-                    (summary) => {
-                      availableUpdate = summary.sameMajor;
-                      availableMajorUpdate = summary.majorUpgrade;
-                    },
-                    isUpdating,
-                  );
-                }
-              }}
-            >
-              <span>{opt.label}</span>
-            </button>
-          {/each}
+        <div class="row wrap channel-controls">
+          <div
+            class="channel-toggle-group"
+            role="group"
+            aria-label="更新チャンネル"
+          >
+            {#each state.channelOptions as opt (opt.value)}
+              <button
+                type="button"
+                class={state.updateChannel === opt.value
+                  ? "primary small action-btn"
+                  : "border small action-btn"}
+                aria-pressed={state.updateChannel === opt.value}
+                disabled={state.isCheckingUpdate || isUpdating}
+                onclick={() => {
+                  if (state.updateChannel !== opt.value) {
+                    void state.changeChannel(
+                      opt.value,
+                      (summary) => {
+                        availableUpdate = summary.sameMajor;
+                        availableMajorUpdate = summary.majorUpgrade;
+                      },
+                      isUpdating,
+                    );
+                  }
+                }}
+              >
+                <span>{opt.label}</span>
+              </button>
+            {/each}
+          </div>
+
+          <button
+            type="button"
+            class="border small action-btn"
+            disabled={state.isCheckingUpdate || isUpdating}
+            onclick={() =>
+              state.checkUpdate((summary) => {
+                availableUpdate = summary.sameMajor;
+                availableMajorUpdate = summary.majorUpgrade;
+              }, isUpdating)}
+          >
+            <i>refresh</i>
+            <span>{state.isCheckingUpdate ? "確認中..." : "更新を確認"}</span>
+          </button>
         </div>
-
-        <button
-          type="button"
-          class="border small action-btn"
-          disabled={state.isCheckingUpdate || isUpdating}
-          onclick={() =>
-            state.checkUpdate((summary) => {
-              availableUpdate = summary.sameMajor;
-              availableMajorUpdate = summary.majorUpgrade;
-            }, isUpdating)}
-        >
-          <i>refresh</i>
-          <span>{state.isCheckingUpdate ? "確認中..." : "更新を確認"}</span>
-        </button>
       </div>
-    </div>
 
-    <div class="section-body">
-      {#if state.isCheckingUpdate}
-        <div class="status-panel fill round row compact-row small-text muted">
-          <progress class="circle small"></progress>
-          <span>最新リリースを確認しています...</span>
-        </div>
-      {:else if isUpdating}
-        <div class="status-panel fill round download-box">
-          <div class="row compact-row">
-            <span class="small-text bold max">
-              アップデートをダウンロード・適用しています...
-            </span>
-            <span class="small-text bold tabular">{updateProgress}%</span>
+      <div class="section-body">
+        {#if state.isCheckingUpdate}
+          <div class="status-panel fill round row compact-row small-text muted">
+            <progress class="circle small"></progress>
+            <span>最新リリースを確認しています...</span>
           </div>
-          <progress value={updateProgress} max="100"></progress>
-          {#if downloadBytesLabel}
-            <div class="small-text muted tabular">{downloadBytesLabel}</div>
-          {/if}
-        </div>
-      {:else if availableUpdate}
-        <div class="status-panel fill round update-ready">
-          <div class="row wrap card-header">
-            <div class="max min-zero">
-              <div class="bold">
-                新しいバージョン v{availableUpdate.version} が利用可能です
-              </div>
-              <div class="small-text muted top-margin">
-                現在: v{state.version}
-                {#if availableUpdate.date}
-                  / 公開日: {availableUpdate.date}
-                {/if}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              class="primary small action-btn"
-              disabled={isUpdating}
-              onclick={() => onupdate?.()}
-            >
-              <i>download</i>
-              <span>ダウンロードして更新・再起動</span>
-            </button>
-          </div>
-
-          {#if availableUpdate.body}
-            <pre class="release-notes small-text">{availableUpdate.body}</pre>
-          {/if}
-        </div>
-      {:else if state.updateErrorMessage}
-        <div class="status-panel error-container round small-text">
-          <div class="row compact-row">
-            <i>error</i>
-            <span class="max">{state.updateErrorMessage}</span>
-          </div>
-        </div>
-      {:else if state.updateStatusMessage}
-        <div class="status-panel fill round row compact-row small-text">
-          <i class="primary-text">check_circle</i>
-          <span>{state.updateStatusMessage}</span>
-        </div>
-      {:else}
-        <div class="status-panel fill round small-text muted">
-          「更新を確認」で最新リリースを確認できます。
-        </div>
-      {/if}
-
-      {#if !state.isCheckingUpdate && !isUpdating && availableMajorUpdate}
-        <div class="status-panel round major-update-panel">
-          <div class="row wrap card-header">
-            <div class="max min-zero">
-              <div class="row wrap compact-row">
-                <i class="major-warning-icon">warning</i>
-                <span class="chip tiny bold major-badge no-margin">
-                  大型のアップデート
-                </span>
-                <span class="bold">
-                  メジャーアップデート v{availableMajorUpdate.version} が利用可能です
-                </span>
-              </div>
-              <div class="small-text muted top-margin">
-                現在: v{state.version}
-                {#if availableMajorUpdate.date}
-                  / 公開日: {availableMajorUpdate.date}
-                {/if}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              class={availableUpdate
-                ? "border small action-btn"
-                : "small action-btn major-apply-btn"}
-              disabled={isUpdating || availableUpdate !== null}
-              onclick={() => onmajorupdate?.()}
-            >
-              <i>{availableUpdate ? "lock" : "upgrade"}</i>
-              <span>
-                {availableUpdate
-                  ? `先に v${availableUpdate.version} を適用してください`
-                  : `大型アップデート (v${availableMajorUpdate.version}) を適用・再起動`}
+        {:else if isUpdating}
+          <div class="status-panel fill round download-box">
+            <div class="row compact-row">
+              <span class="small-text bold max">
+                アップデートをダウンロード・適用しています...
               </span>
-            </button>
+              <span class="small-text bold tabular">{updateProgress}%</span>
+            </div>
+            <progress value={updateProgress} max="100"></progress>
+            {#if downloadBytesLabel}
+              <div class="small-text muted tabular">{downloadBytesLabel}</div>
+            {/if}
           </div>
+        {:else if availableUpdate}
+          <div class="status-panel fill round update-ready">
+            <div class="row wrap card-header">
+              <div class="max min-zero">
+                <div class="bold">
+                  新しいバージョン v{availableUpdate.version} が利用可能です
+                </div>
+                <div class="small-text muted top-margin">
+                  現在: v{state.version}
+                  {#if availableUpdate.date}
+                    / 公開日: {availableUpdate.date}
+                  {/if}
+                </div>
+              </div>
 
-          <p class="small-text no-margin major-notice-text">
-            メジャーバージョンの引き上げには、データ形式や操作方法などの大きな変更が含まれます。必ず変更内容をご確認のうえ適用してください。
-          </p>
+              <button
+                type="button"
+                class="primary small action-btn"
+                disabled={isUpdating}
+                onclick={() => onupdate?.()}
+              >
+                <i>download</i>
+                <span>ダウンロードして更新・再起動</span>
+              </button>
+            </div>
 
-          {#if availableUpdate}
-            <p class="small-text bold no-margin major-priority-note">
-              同じメジャーバージョンの更新 (v{availableUpdate.version})
-              が公開されています。事故防止のため、先に上の通常アップデートを優先適用してください。
+            {#if availableUpdate.body}
+              <pre class="release-notes small-text">{availableUpdate.body}</pre>
+            {/if}
+          </div>
+        {:else if state.updateErrorMessage}
+          <div class="status-panel error-container round small-text">
+            <div class="row compact-row">
+              <i>error</i>
+              <span class="max">{state.updateErrorMessage}</span>
+            </div>
+          </div>
+        {:else if state.updateStatusMessage}
+          <div class="status-panel fill round row compact-row small-text">
+            <i class="primary-text">check_circle</i>
+            <span>{state.updateStatusMessage}</span>
+          </div>
+        {:else}
+          <div class="status-panel fill round small-text muted">
+            「更新を確認」で最新リリースを確認できます。
+          </div>
+        {/if}
+
+        {#if !state.isCheckingUpdate && !isUpdating && availableMajorUpdate}
+          <div class="status-panel round major-update-panel">
+            <div class="row wrap card-header">
+              <div class="max min-zero">
+                <div class="row wrap compact-row">
+                  <i class="major-warning-icon">warning</i>
+                  <span class="chip tiny bold major-badge no-margin">
+                    大型のアップデート
+                  </span>
+                  <span class="bold">
+                    メジャーアップデート v{availableMajorUpdate.version} が利用可能です
+                  </span>
+                </div>
+                <div class="small-text muted top-margin">
+                  現在: v{state.version}
+                  {#if availableMajorUpdate.date}
+                    / 公開日: {availableMajorUpdate.date}
+                  {/if}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                class={availableUpdate
+                  ? "border small action-btn"
+                  : "small action-btn major-apply-btn"}
+                disabled={isUpdating || availableUpdate !== null}
+                onclick={() => onmajorupdate?.()}
+              >
+                <i>{availableUpdate ? "lock" : "upgrade"}</i>
+                <span>
+                  {availableUpdate
+                    ? `先に v${availableUpdate.version} を適用してください`
+                    : `大型アップデート (v${availableMajorUpdate.version}) を適用・再起動`}
+                </span>
+              </button>
+            </div>
+
+            <p class="small-text no-margin major-notice-text">
+              メジャーバージョンの引き上げには、データ形式や操作方法などの大きな変更が含まれます。必ず変更内容をご確認のうえ適用してください。
             </p>
-          {/if}
 
-          {#if availableMajorUpdate.body}
-            <pre
-              class="release-notes small-text">{availableMajorUpdate.body}</pre>
-          {/if}
-        </div>
-      {/if}
-    </div>
-  </article>
+            {#if availableUpdate}
+              <p class="small-text bold no-margin major-priority-note">
+                同じメジャーバージョンの更新 (v{availableUpdate.version})
+                が公開されています。事故防止のため、先に上の通常アップデートを優先適用してください。
+              </p>
+            {/if}
+
+            {#if availableMajorUpdate.body}
+              <pre
+                class="release-notes small-text">{availableMajorUpdate.body}</pre>
+            {/if}
+          </div>
+        {/if}
+      </div>
+    </article>
+  {/if}
 
   <!-- 3. 使い方・概要ガイドカード（ビルド時に README.md から無害化生成） -->
   {#if state.readmeHtml}

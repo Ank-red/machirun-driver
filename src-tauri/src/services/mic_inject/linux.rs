@@ -5,12 +5,11 @@ use super::pipewire_parse::{
 };
 use super::{MicInjectDeviceOption, MicInjectStartConfig, MicInjectStatus, broadcast_volume};
 use crate::services::stream::{AUDIO_CHUNK_MS, AUDIO_CHUNK_SAMPLES, resolve_ffmpeg_path};
-use lazy_static::lazy_static;
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -30,13 +29,11 @@ struct LinuxMicSession {
     child: Arc<Mutex<Option<Child>>>,
 }
 
-lazy_static! {
-    /// 現在の Linux PipeWire セッション
-    static ref SESSION: Mutex<Option<LinuxMicSession>> = Mutex::new(None);
-    /// 再生待ち PCM サンプルキュー (48kHz / ステレオ / i16)
-    static ref BROADCAST_PCM_QUEUE: Arc<Mutex<VecDeque<i16>>> =
-        Arc::new(Mutex::new(VecDeque::new()));
-}
+/// 現在の Linux PipeWire セッション
+static SESSION: Mutex<Option<LinuxMicSession>> = Mutex::new(None);
+/// 再生待ち PCM サンプルキュー (48kHz / ステレオ / i16)
+static BROADCAST_PCM_QUEUE: LazyLock<Arc<Mutex<VecDeque<i16>>>> =
+    LazyLock::new(|| Arc::new(Mutex::new(VecDeque::new())));
 
 /// 指定した PipeWire CLI コマンドが PATH 上で利用可能か確認する
 fn command_exists(bin: &str) -> bool {

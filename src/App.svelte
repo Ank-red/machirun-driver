@@ -10,6 +10,7 @@
   import { ArchiveService } from "./core/archive.ts";
   import { LcdSyncService } from "./core/lcdSync.ts";
   import { IS_TAURI } from "./core/platform.ts";
+  import { buildRouteMapPreview } from "./core/routeMapPreview.ts";
   import { UpdaterService } from "./core/updater.ts";
   import {
     DriverState,
@@ -135,10 +136,12 @@
     const cleanupWin = win.mount();
     const cleanupDriver = driver.mount();
     const cleanupVrOverlay = vrOverlay.mount();
+    const cleanupTelemetry = settings.mountTelemetry();
     return () => {
       cleanupWin();
       cleanupDriver();
       cleanupVrOverlay();
+      cleanupTelemetry();
     };
   });
 
@@ -399,6 +402,9 @@
           currentStopIdx={driver.currentStopIdx}
           controlState={driver.controlState}
           now={driver.now}
+          routeMapPreview={driver.activeItem
+            ? buildRouteMapPreview(driver.preset, driver.selectedDirection)
+            : null}
           onselectpattern={(val) => driver.selectServicePattern(val)}
           onselectdirection={(dir) => driver.selectDirection(dir)}
           onselecttrip={(idx) => {

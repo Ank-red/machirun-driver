@@ -445,13 +445,14 @@
           </h2>
 
           <p class="small-text muted section-body no-margin">
-            <code>.mchrn</code>（v2 スキーマ）は Machirun Driver の 3
+            <code>.mchrn</code>（v2.0 スキーマ）は Machirun Driver の 3
             ワークスペースエディタ（運行・ダイヤ / LCD /
-            音声）で作成・共有できる ZIP 形式の単一パッケージです。OuDia（<code
-              >.oud</code
-            >）・OuDiaSecond（<code>.oud2</code>）・OptDia
-            <code>.csv</code> から取り込んだ上下路線ダイヤ・Canvas LCD デザイン・車内放送音声を
-            1 ファイルにまとめて配布・読み込みできます（旧 v1 アーカイブも自動マイグレーション対応）。
+            音声）で作成・共有できる ZIP 形式の単一パッケージです。OptDia（<code
+              >.optd</code
+            >）・OuDiaSecond（<code>.oud2</code
+            >）から取り込んだ上下路線ダイヤ・Canvas LCD デザイン・車内放送音声を
+            1 ファイルにまとめて配布・読み込みできます（旧 v1
+            アーカイブも自動マイグレーション対応）。
           </p>
 
           <div class="section-body spec-table-wrap">

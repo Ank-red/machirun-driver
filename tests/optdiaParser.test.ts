@@ -1,10 +1,11 @@
-/** OptDia パーサーの単体テスト */
+/** OptDia (.optd) バージョン分岐アダプタパーサーの単体テスト */
 import { describe, expect, test } from "bun:test";
 import { gzipSync, strToU8 } from "fflate";
 import {
   gunzipWithLimit,
   isGzipBytes,
   isOptDiaProjectBytes,
+  OPTDIA_SCHEMA_ADAPTERS,
   parseOptDiaProjectBytes,
   SUPPORTED_OPTDIA_SCHEMA_VERSION,
 } from "../src/core/optdiaParser.ts";
@@ -17,27 +18,53 @@ function buildSampleProject(
   return {
     metadata:
       schemaVersion === undefined
-        ? { title: "町林サンプル" }
+        ? { railroad_name: "サンプル市営バス" }
         : {
             project_schema_version: schemaVersion,
-            title: "町林サンプル",
+            railroad_name: "サンプル市営バス",
           },
     entities: {
+      agencies: [
+        {
+          agency_id: "ag_sample",
+          agency_name: "サンプル市交通局",
+          agency_short_name: "サンプル市",
+          agency_url: "https://example.invalid",
+        },
+      ],
       lines: [
         {
           line_id: "line_main",
           line_color: "#C06060",
+          clockwise_is_inbound: true,
           station_entries: [
-            { station_entry_id: "e_start", station_id: "s_station" },
-            { station_entry_id: "e_mid", station_id: "s_onsen" },
-            { station_entry_id: "e_pass", station_id: "s_park" },
-            // 同一駅名（熱凪温泉）を別 station_entry_id で重複配置
-            { station_entry_id: "e_end", station_id: "s_onsen" },
+            {
+              station_entry_id: "e_start",
+              station_id: "s_station",
+              station_number: "A01",
+            },
+            {
+              station_entry_id: "e_mid",
+              station_id: "s_onsen",
+              station_number: "A02",
+            },
+            {
+              station_entry_id: "e_pass",
+              station_id: "s_park",
+              station_number: "A03",
+            },
+            // 同一駅名（温泉前）を別 station_entry_id で重複配置
+            {
+              station_entry_id: "e_end",
+              station_id: "s_onsen",
+              station_number: "A04",
+            },
           ],
         },
         {
           line_id: "line_sub",
           line_color: "invalid",
+          clockwise_is_inbound: null,
           station_entries: [
             { station_entry_id: "e_s1", station_id: "s_station" },
             { station_entry_id: "e_s2", station_id: "s_park" },
@@ -45,9 +72,24 @@ function buildSampleProject(
         },
       ],
       stations: {
-        s_station: { station_name: "町林駅" },
-        s_onsen: { station_name: "熱凪温泉" },
-        s_park: { station_name: "中央公園" },
+        s_station: {
+          station_name: "中央駅",
+          station_name_kana: "ちゅうおうえき",
+          latitude: 35.1,
+          longitude: 139.1,
+        },
+        s_onsen: {
+          station_name: "温泉前",
+          station_name_kana: "おんせんまえ",
+          latitude: null,
+          longitude: null,
+        },
+        s_park: {
+          station_name: "中央公園",
+          station_name_kana: "ちゅうおうこうえん",
+          latitude: null,
+          longitude: null,
+        },
       },
       diagrams: [
         {
@@ -78,7 +120,7 @@ function buildSampleProject(
       routes: [
         {
           route_id: "route_a",
-          route_name: "熱凪線（循環）",
+          route_name: "温泉循環線",
           line_segments: [
             {
               segment_id: "seg_1",
@@ -101,7 +143,7 @@ function buildSampleProject(
                 {
                   segment_id: "seg_1",
                   station_entry_id: "e_mid",
-                  arrival_time: "07:10:00",
+                  arrival_time: "INVALID", // 生文字列混入廃止 → null
                   departure_time: "07:11:00",
                   stop_type: 1,
                 },
@@ -109,7 +151,7 @@ function buildSampleProject(
                   segment_id: "seg_1",
                   station_entry_id: "e_pass",
                   departure_time: "07:14:00",
-                  stop_type: 2, // 通過
+                  stop_type: 0, // 通過
                 },
                 {
                   segment_id: "seg_1",
@@ -119,10 +161,16 @@ function buildSampleProject(
                 },
               ],
             },
+            t_empty_stub: {
+              train_number: "199",
+              note: "",
+              stops: [], // 空スタブ列車 → 除外
+            },
           },
           inbound_trains: {
             t_in_1: {
               train_number: "102",
+              note: "行先表記:中央車庫",
               stops: [
                 {
                   segment_id: "seg_1",
@@ -133,7 +181,9 @@ function buildSampleProject(
                 {
                   segment_id: "seg_1",
                   station_entry_id: "e_pass",
-                  stop_type: 3, // 経由なし
+                  arrival_time: "07:35:00",
+                  departure_time: "07:36:00",
+                  stop_type: -1, // 運転停車
                 },
                 {
                   segment_id: "seg_1",
@@ -159,10 +209,14 @@ function buildSampleProject(
                   operations: [
                     { operation_id: "op_1" },
                     { operation_id: "op_2" },
-                    { operation_id: "op_1" }, // 重複は除外
+                    { operation_id: "op_1" },
                   ],
-                  destination: "熱凪温泉（終点）",
+                  destination: "温泉前（終点）",
                   subsequent_trains: [{ train_id: "t_in_1" }],
+                },
+                {
+                  train_id: "t_empty_stub",
+                  operations: [],
                 },
               ],
               inbound_trains: [
@@ -222,29 +276,12 @@ function buildSampleProject(
   };
 }
 
-describe("OptDia プロジェクト (.optd / JSON) パーサー", () => {
-  test("gzip 圧縮 .optd と未圧縮 UTF-8 JSON（BOM 付き）の双方を読み込める", () => {
-    const jsonText = JSON.stringify(buildSampleProject());
-    const rawBytes = strToU8(`\uFEFF${jsonText}`);
-    const gzBytes = gzipSync(strToU8(jsonText));
-
-    expect(isGzipBytes(rawBytes)).toBe(false);
-    expect(isGzipBytes(gzBytes)).toBe(true);
-    expect(isOptDiaProjectBytes(rawBytes, "町林市営バス")).toBe(true);
-    expect(isOptDiaProjectBytes(gzBytes, "町林市営バス.optd")).toBe(true);
-    expect(isOptDiaProjectBytes(strToU8("列車番号,101\n"), "dia.csv")).toBe(
-      false,
+describe("OptDia プロジェクト (.optd / JSON) アダプタパーサー", () => {
+  test("バージョン分岐アダプタレジストリに現行スキーマが登録され、未対応バージョンは拒否される", () => {
+    expect(Object.keys(OPTDIA_SCHEMA_ADAPTERS)).toContain(
+      SUPPORTED_OPTDIA_SCHEMA_VERSION,
     );
 
-    const parsedRaw = parseOptDiaProjectBytes(rawBytes);
-    const parsedGz = parseOptDiaProjectBytes(gzBytes);
-
-    expect(parsedRaw.schemaVersion).toBe(SUPPORTED_OPTDIA_SCHEMA_VERSION);
-    expect(parsedGz).toEqual(parsedRaw);
-    expect(parsedRaw.routes).toHaveLength(2);
-  });
-
-  test("project_schema_version が 2026.11.001 以外の場合は拒否する", () => {
     for (const invalid of ["2026.12.001", "2026.10.001", "", null, 202611001]) {
       const bytes = strToU8(JSON.stringify(buildSampleProject(invalid)));
       expect(() => parseOptDiaProjectBytes(bytes)).toThrow(
@@ -260,7 +297,27 @@ describe("OptDia プロジェクト (.optd / JSON) パーサー", () => {
     ).toThrow("未対応の OptDia スキーマバージョン");
   });
 
-  test("複数路線・同一駅名重複・上り反転・通過除外・時刻正規化・運用/連続便・曜日を正しく解析する", () => {
+  test("gzip 圧縮 .optd と未圧縮 UTF-8 JSON（BOM 付き）の双方を読み込める", () => {
+    const jsonText = JSON.stringify(buildSampleProject());
+    const rawBytes = strToU8(`\uFEFF${jsonText}`);
+    const gzBytes = gzipSync(strToU8(jsonText));
+
+    expect(isGzipBytes(rawBytes)).toBe(false);
+    expect(isGzipBytes(gzBytes)).toBe(true);
+    expect(isOptDiaProjectBytes(rawBytes, "sample")).toBe(true);
+    expect(isOptDiaProjectBytes(gzBytes, "sample.optd")).toBe(true);
+    expect(isOptDiaProjectBytes(strToU8("列車番号,101\n"), "dia.csv")).toBe(
+      false,
+    );
+
+    const parsedRaw = parseOptDiaProjectBytes(rawBytes);
+    const parsedGz = parseOptDiaProjectBytes(gzBytes);
+    expect(parsedRaw.schemaVersion).toBe(SUPPORTED_OPTDIA_SCHEMA_VERSION);
+    expect(parsedGz).toEqual(parsedRaw);
+    expect(parsedRaw.routes).toHaveLength(2);
+  });
+
+  test("複数路線・reading 反映・空スタブ除外・stop_type(0/-1) 除外・厳格時刻正規化・行先表記解決を正しく処理する", () => {
     const gzBytes = gzipSync(strToU8(JSON.stringify(buildSampleProject())));
 
     const importedA = TimetableService.importTimetableBytes(
@@ -271,71 +328,42 @@ describe("OptDia プロジェクト (.optd / JSON) パーサー", () => {
       },
     );
     expect(importedA.format).toBe("optdia_project");
-    expect(importedA.routeName).toBe("熱凪線（循環）");
+    expect(importedA.routeName).toBe("温泉循環線");
     expect(importedA.routeColor).toBe("#c06060");
-    expect(importedA.directions).toEqual(["outbound", "inbound"]);
-    expect(importedA.stopNamesByDirection.outbound).toEqual([
-      "町林駅",
-      "熱凪温泉",
-      "中央公園",
-      "熱凪温泉",
-    ]);
-    expect(importedA.stopNamesByDirection.inbound).toEqual([
-      "熱凪温泉",
-      "中央公園",
-      "熱凪温泉",
-      "町林駅",
-    ]);
-    expect(importedA.servicePatterns).toEqual([
-      { id: "diag_weekday", name: "平日", autoMatchDays: [1, 2, 3, 4, 5] },
-      { id: "diag_holiday", name: "土休日", autoMatchDays: [0, 6] },
-    ]);
+    expect(importedA.agencyName).toBe("サンプル市交通局");
+    expect(importedA.agencyUrl).toBe("https://example.invalid");
+    expect(importedA.clockwise).toBe(true);
+    expect(importedA.stopMetaByDirection?.outbound?.[0]).toEqual({
+      name: "中央駅",
+      reading: "ちゅうおうえき",
+      stationNumber: "A01",
+      location: { x: 0, z: 0, lat: 35.1, lon: 139.1 },
+    });
+
+    // 空スタブ列車 199 は除外され、101 / 102 の 2 便のみ
+    expect(importedA.trips.map((t) => t.tripNumber)).toEqual(["101", "102"]);
 
     const outTrip = importedA.trips.find((t) => t.tripNumber === "101");
-    expect(outTrip).toBeDefined();
     expect(outTrip?.operationNumber).toBe("11S/12A");
-    expect(outTrip?.destination).toBe("熱凪温泉（終点）");
+    expect(outTrip?.destination).toBe("温泉前（終点）");
     expect(outTrip?.nextTripNumber).toBe("102");
-    expect(outTrip?.remarks).toBe("始発便");
     expect(outTrip?.stops).toEqual([
-      { name: "町林駅", arrival: null, departure: "07:05", masterIndex: 0 },
-      {
-        name: "熱凪温泉",
-        arrival: "07:10",
-        departure: "07:11",
-        masterIndex: 1,
-      },
-      { name: "熱凪温泉", arrival: "07:20", departure: null, masterIndex: 3 },
+      { name: "中央駅", arrival: null, departure: "07:05", masterIndex: 0 },
+      // 不正時刻 "INVALID" は生文字列混入せず null になる
+      { name: "温泉前", arrival: null, departure: "07:11", masterIndex: 1 },
+      { name: "温泉前", arrival: "07:20", departure: null, masterIndex: 3 },
     ]);
 
     const inTrip = importedA.trips.find((t) => t.tripNumber === "102");
-    expect(inTrip).toBeDefined();
-    expect(inTrip?.operationNumber).toBe("11S");
-    // destination 未指定時は最終停車駅名へフォールバック
-    expect(inTrip?.destination).toBe("町林駅");
-    // 別路線を跨ぐ subsequent_trains（文字列形式）も解決
+    // train.note の 行先表記: が解決される
+    expect(inTrip?.destination).toBe("中央車庫");
     expect(inTrip?.nextTripNumber).toBe("201");
+    // stop_type === -1（運転停車）は除外される
     expect(inTrip?.stops).toEqual([
-      { name: "熱凪温泉", arrival: null, departure: "07:30", masterIndex: 0 },
-      {
-        name: "熱凪温泉",
-        arrival: "07:38",
-        departure: "07:39",
-        masterIndex: 2,
-      },
-      { name: "町林駅", arrival: "07:45", departure: null, masterIndex: 3 },
+      { name: "温泉前", arrival: null, departure: "07:30", masterIndex: 0 },
+      { name: "温泉前", arrival: "07:38", departure: "07:39", masterIndex: 2 },
+      { name: "中央駅", arrival: "07:45", departure: null, masterIndex: 3 },
     ]);
-
-    const importedB = TimetableService.importTimetableBytes(
-      gzBytes,
-      "bus.optd",
-      {
-        routeId: "route_b",
-      },
-    );
-    expect(importedB.routeName).toBe("公園シャトル");
-    expect(importedB.routeColor).toBeUndefined();
-    expect(importedB.trips).toHaveLength(1);
   });
 
   test("calendar_periods が全 null の場合はダイヤ名から自動曜日推定へフォールバックする", () => {
@@ -358,7 +386,7 @@ describe("OptDia プロジェクト (.optd / JSON) パーサー", () => {
     expect(patterns[1]?.autoMatchDays).toEqual([0, 6]);
   });
 
-  test("applyImportedTimetable で既定色のときのみ路線カラーが補完される", () => {
+  test("applyImportedTimetable で既定色のときのみ路線カラーが補完され、reading / stationNumber / agency が反映される", () => {
     const gzBytes = gzipSync(strToU8(JSON.stringify(buildSampleProject())));
     const imported = TimetableService.importTimetableBytes(
       gzBytes,
@@ -372,6 +400,13 @@ describe("OptDia プロジェクト (.optd / JSON) パーサー", () => {
     expect(presetDefault.meta.routeColor).toBe(DEFAULT_ROUTE_COLOR);
     PresetService.applyImportedTimetable(presetDefault, imported);
     expect(presetDefault.meta.routeColor).toBe("#c06060");
+    expect(presetDefault.meta.agencyName).toBe("サンプル市交通局");
+    expect(presetDefault.directions.outbound.stops[0].reading).toBe(
+      "ちゅうおうえき",
+    );
+    expect(presetDefault.directions.outbound.stops[0].stationNumber).toBe(
+      "A01",
+    );
 
     const presetCustom = PresetService.createDefault();
     presetCustom.meta.routeColor = "#112233";

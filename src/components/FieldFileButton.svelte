@@ -21,6 +21,9 @@
 
   // --- State ---
 
+  /** 自動採番の入力 ID */
+  const inputId = $props.id();
+
   /** 非表示のファイル入力要素参照 */
   let fileInput: HTMLInputElement;
 
@@ -52,6 +55,8 @@
   <span>{label}</span>
 </button>
 <input
+  id={inputId}
+  name={inputId}
   bind:this={fileInput}
   type="file"
   {accept}

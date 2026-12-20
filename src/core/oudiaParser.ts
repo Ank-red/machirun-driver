@@ -1,4 +1,7 @@
-/** OuDia / OuDiaSecond (.oud / .oud2) 形式のダイヤデータ解析パーサー */
+/** OuDiaSecond (.oud2 / 1.18) 形式のダイヤデータ解析パーサー */
+
+// --- 型インポート ---
+
 import type {
   BusTrip,
   DirectionId,
@@ -6,10 +9,54 @@ import type {
   StopSchedule,
 } from "./types.ts";
 
-/** OuDia / OuDiaSecond パース結果 */
+// --- 定数 ---
+
+/** 受理する FileType 接頭辞（OuDiaSecond 系のみ） */
+export const SUPPORTED_OUDIA_SECOND_PREFIX = "OuDiaSecond.";
+
+/** KitenJikoku 未指定時の既定起点時刻（HH:MM 形式） */
+export const DEFAULT_KITEN_JIKOKU = "04:00";
+
+/** 旧 OuDia（.oud）形式が指定された際の非対応エラーメッセージ */
+export const LEGACY_OUDIA_UNSUPPORTED_MESSAGE =
+  "旧 OuDia（.oud）形式は新規読み込みに対応していません。OuDiaSecond（.oud2 / UTF-8）形式で保存し直してから読み込んでください。";
+
+/** 1 日の分数 */
+const MINUTES_PER_DAY = 24 * 60;
+
+/** 備考（Bikou / note）内の明示行き先表記パターン */
+const DESTINATION_REMARK_PATTERN = /行先表記[:：]([^\r\n\\;,/]+)/;
+
+/** 明示運用番号キーの厳密パターン（Operation0B / Operation19A 等の前後作業キーを除外） */
+const EXPLICIT_OPERATION_NUMBER_KEY_PATTERN = /^OperationNumber\d*$/;
+
+// --- 型・インターフェース定義 ---
+
+/** 駅ごとの路線外発着ターミナル情報 */
+interface ParsedEkiInfo {
+  /** 駅名（Ekimei） */
+  name: string;
+  /** 配下 OuterTerminal. ブロックの駅名配列（出現順インデックス） */
+  outerTerminals: string[];
+}
+
+/** 階層ブロックの内部表現 */
+interface OuDiaBlock {
+  name: string;
+  props: Map<string, string[]>;
+  children: OuDiaBlock[];
+}
+
+/** OuDiaSecond パース結果 */
 export interface ParsedOuDiaResult {
+  /** FileType から抽出したバージョン文字列（例: "1.18"） */
+  fileTypeVersion?: string;
+  /** KitenJikoku を HH:MM へ正規化した営業日起点時刻（例: "04:00"） */
+  kitenJikoku?: string;
   /** 路線名（Rosenmei、未設定時は空文字） */
   routeName: string;
+  /** 列車種別ごとの表示色マップ（種別インデックス文字列 -> #rrggbb） */
+  trainTypeColors?: Record<string, string>;
   /** 下り方向（outbound）のマスター停留所名配列（進行順） */
   outboundStopNames: string[];
   /** 上り方向（inbound）のマスター停留所名配列（上り進行順＝Eki. の逆順） */
@@ -20,54 +67,106 @@ export interface ParsedOuDiaResult {
   trips: BusTrip[];
 }
 
-/** 階層ブロックの内部表現 */
-interface OuDiaBlock {
-  name: string;
-  props: Map<string, string[]>;
-  children: OuDiaBlock[];
-}
+// --- 公開関数 ---
 
 /**
- * バイト列の文字コードを自動判別してテキストへデコードする
- * UTF-8（BOM あり／なし）を厳密モードで試行し、失敗時は Shift_JIS (CP932) へ自動フォールバックする
+ * OuDiaSecond (.oud2) バイト列を UTF-8（BOM あり／なし）で厳密デコードする
+ * UTF-8 として不正な場合に限り旧 Shift_JIS `.oud` ヘッダを確認し、明快な非対応メッセージで拒否する
  * @param bytes 入力ファイルの生バイト列
- * @returns デコード済みテキスト文字列（先頭 BOM 除去済み）
+ * @returns BOM を除去した UTF-8 テキスト
+ * @throws 旧 OuDia 形式または UTF-8 以外のバイト列である場合
  */
 export function decodeTimetableBytes(bytes: Uint8Array): string {
   try {
-    const utf8 = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return utf8.replace(/^\uFEFF/, "");
+    return new TextDecoder("utf-8", { fatal: true })
+      .decode(bytes)
+      .replace(/^\uFEFF/, "");
   } catch {
-    return new TextDecoder("shift_jis").decode(bytes).replace(/^\uFEFF/, "");
+    try {
+      const sjisHead = new TextDecoder("shift_jis")
+        .decode(bytes.subarray(0, Math.min(bytes.length, 1024)))
+        .replace(/^\uFEFF/, "");
+      if (isLegacyOuDiaHeader(sjisHead)) {
+        throw new Error(LEGACY_OUDIA_UNSUPPORTED_MESSAGE);
+      }
+    } catch (innerErr) {
+      if (
+        innerErr instanceof Error &&
+        innerErr.message === LEGACY_OUDIA_UNSUPPORTED_MESSAGE
+      ) {
+        throw innerErr;
+      }
+    }
+    throw new Error(
+      "ダイヤファイルは UTF-8（BOM あり／なし）の OuDiaSecond（.oud2）または OptDia（.optd）形式のみ読み込めます。",
+    );
   }
 }
 
 /**
- * テキストが OuDia (.oud) または OuDiaSecond (.oud2) 形式かどうかを判定する
+ * テキストまたはファイル名が旧 OuDia（.oud）形式かどうかを判定する
  * @param text デコード済みテキスト
  * @param fileName ファイル名（任意）
- * @returns OuDia / OuDiaSecond 形式とみなす場合は true
+ */
+export function isLegacyOuDiaFormat(
+  text: string,
+  fileName: string = "",
+): boolean {
+  const lowerName = fileName.toLowerCase();
+  if (lowerName.endsWith(".oud") && !lowerName.endsWith(".oud2")) {
+    return true;
+  }
+  return isLegacyOuDiaHeader(text.slice(0, 1024));
+}
+
+/**
+ * テキストまたはファイル名が OuDiaSecond（.oud2）形式かどうかを判定する
+ * @param text デコード済みテキスト
+ * @param fileName ファイル名（任意）
  */
 export function isOuDiaFormat(text: string, fileName: string = ""): boolean {
   const lowerName = fileName.toLowerCase();
-  if (lowerName.endsWith(".oud") || lowerName.endsWith(".oud2")) {
+  if (lowerName.endsWith(".oud2")) {
     return true;
   }
-  const head = text.slice(0, 1024);
-  return (
-    /(?:^|\r?\n)FileType=OuDia/i.test(head) || /(?:^|\r?\n)Rosen\./.test(head)
-  );
+  const head = text.replace(/^\uFEFF/, "").slice(0, 1024);
+  return /(?:^|\r?\n)FileType=OuDiaSecond\./i.test(head);
 }
 
 /**
- * OuDia の値文字列のエスケープ（`\n`, `\\`）を復元する
+ * Win32 COLORREF 文字列（`00BBGGRR` または `BBGGRR`）を `#rrggbb` 形式へ変換する
+ * @param raw Win32 色文字列
+ * @returns 小文字 6 桁 HEX 色文字列（不正値は undefined）
  */
-function unescapeOuDiaValue(raw: string): string {
-  return raw.replace(/\\n/g, " ").replace(/\\\\/g, "\\").trim();
+export function convertWin32ColorToHex(raw: string): string | undefined {
+  const cleaned = raw.trim().replace(/^0x/i, "");
+  let bbggrr: string;
+  if (/^[0-9a-fA-F]{8}$/.test(cleaned)) {
+    bbggrr = cleaned.slice(2);
+  } else if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    bbggrr = cleaned;
+  } else {
+    return undefined;
+  }
+  const b = bbggrr.slice(0, 2);
+  const g = bbggrr.slice(2, 4);
+  const r = bbggrr.slice(4, 6);
+  return `#${r}${g}${b}`.toLowerCase();
 }
 
 /**
- * OuDia / OuDiaSecond の時刻表記（`HMM` / `HHMM` / `HMMSS` / `HHMMSS` / `H:MM` / `HH:MM`）を
+ * 備考（Bikou / note）文字列から `行先表記:<名称>` の明示行き先を抽出する
+ * @param remarks 備考文字列
+ * @returns 抽出した行き先表示名（該当なしは空文字）
+ */
+export function extractDestinationFromRemarks(remarks: string): string {
+  if (!remarks) return "";
+  const match = DESTINATION_REMARK_PATTERN.exec(remarks);
+  return match?.[1]?.trim() ?? "";
+}
+
+/**
+ * OuDiaSecond の時刻表記（`HMM` / `HHMM` / `HMMSS` / `HHMMSS` / `H:MM` / `HH:MM`）を
  * `HH:MM` 形式へ正規化する
  * @param raw 元の時刻文字列
  * @returns `HH:MM` 形式（空欄または不正時は null）
@@ -93,7 +192,6 @@ export function normalizeOuDiaClock(raw: string): string | null {
     if (trimmed.length === 3 || trimmed.length === 4) {
       hmDigits = trimmed;
     } else if (trimmed.length === 5 || trimmed.length === 6) {
-      // 秒付き（HMMSS / HHMMSS）は末尾2桁の秒を省いて HH:MM へ正規化
       hmDigits = trimmed.slice(0, trimmed.length - 2);
     } else {
       return null;
@@ -153,8 +251,167 @@ export function inferAutoMatchDays(
 }
 
 /**
- * OuDia テキストを `ブロック名.` 〜 `.` の階層ツリーへ解析する
+ * OuDiaSecond（`.oud2`）テキストを検証・解析し、v2 ダイヤ構造へ変換する
+ * @param text デコード済み OuDiaSecond テキスト（BOM あり／なし）
+ * @returns 路線名・上下マスター停留所・運行パターン・全運行便
+ * @throws 旧 OuDia 形式・非対応 FileType・EkiJikoku 駅数不一致の場合
  */
+export function parseOuDiaText(text: string): ParsedOuDiaResult {
+  const cleanText = text.replace(/^\uFEFF/, "");
+  const fileTypeVersion = validateOuDiaSecondHeader(cleanText);
+
+  const tree = parseOuDiaTree(cleanText);
+  const rosen = tree.children.find((c) => c.name === "Rosen");
+  if (!rosen) {
+    return {
+      fileTypeVersion,
+      kitenJikoku: DEFAULT_KITEN_JIKOKU,
+      routeName: "",
+      outboundStopNames: [],
+      inboundStopNames: [],
+      servicePatterns: [],
+      trips: [],
+    };
+  }
+
+  const routeName = unescapeOuDiaValue(getFirstProp(rosen, "Rosenmei"));
+  const rawKiten = getFirstProp(rosen, "KitenJikoku");
+  const kitenJikoku = normalizeOuDiaClock(rawKiten) ?? DEFAULT_KITEN_JIKOKU;
+  const kitenMinutes = parseClockToMinutes(kitenJikoku) ?? 240;
+
+  // Ressyasyubetsu. のみから種別表示色を抽出（DispProp. 等と混同しない）
+  const trainTypeColors = extractTrainTypeColors(rosen);
+
+  // Eki. ブロック群（下り進行順）を抽出し、各駅の OuterTerminal. を階層分離して収集
+  const outboundEkis: ParsedEkiInfo[] = rosen.children
+    .filter((c) => c.name === "Eki")
+    .map((ekiBlock) => ({
+      name: unescapeOuDiaValue(getFirstProp(ekiBlock, "Ekimei")),
+      outerTerminals: ekiBlock.children
+        .filter((child) => child.name === "OuterTerminal")
+        .map((outer) =>
+          unescapeOuDiaValue(getFirstProp(outer, "OuterTerminalEkimei")),
+        ),
+    }));
+
+  const inboundEkis = [...outboundEkis].reverse();
+  const outboundStopNames = outboundEkis.map((e) => e.name);
+  const inboundStopNames = inboundEkis.map((e) => e.name);
+
+  const diaBlocks = rosen.children.filter((c) => c.name === "Dia");
+  const servicePatterns: ServicePattern[] = [];
+  const trips: BusTrip[] = [];
+
+  diaBlocks.forEach((dia, idx) => {
+    const rawName = unescapeOuDiaValue(getFirstProp(dia, "DiaName"));
+    const name = rawName || `ダイヤ ${idx + 1}`;
+    const patternId = `dia_${idx + 1}`;
+
+    servicePatterns.push({
+      id: patternId,
+      name,
+      autoMatchDays: inferAutoMatchDays(name, diaBlocks.length),
+    });
+
+    const kudari = dia.children.find((c) => c.name === "Kudari");
+    if (kudari) {
+      trips.push(
+        ...parseDirectionRessyas(
+          kudari,
+          "outbound",
+          patternId,
+          outboundEkis,
+          kitenMinutes,
+        ),
+      );
+    }
+
+    const nobori = dia.children.find((c) => c.name === "Nobori");
+    if (nobori) {
+      trips.push(
+        ...parseDirectionRessyas(
+          nobori,
+          "inbound",
+          patternId,
+          inboundEkis,
+          kitenMinutes,
+        ),
+      );
+    }
+  });
+
+  return {
+    fileTypeVersion,
+    kitenJikoku,
+    routeName,
+    ...(Object.keys(trainTypeColors).length > 0 ? { trainTypeColors } : {}),
+    outboundStopNames,
+    inboundStopNames,
+    servicePatterns,
+    trips,
+  };
+}
+
+/**
+ * OuDiaSecond（`.oud2`）バイト列を UTF-8 検証付きで解析する
+ * @param bytes ファイル生バイト列（UTF-8 BOM あり／なし）
+ * @returns 解析結果
+ */
+export function parseOuDiaBytes(bytes: Uint8Array): ParsedOuDiaResult {
+  const text = decodeTimetableBytes(bytes);
+  return parseOuDiaText(text);
+}
+
+// --- 内部補助関数 ---
+
+function isLegacyOuDiaHeader(head: string): boolean {
+  return /(?:^|\r?\n)FileType=OuDia\./i.test(head);
+}
+
+function validateOuDiaSecondHeader(text: string): string {
+  const match = /(?:^|\r?\n)FileType=([^\r\n]+)/i.exec(text.slice(0, 1024));
+  if (!match) {
+    throw new Error("OuDiaSecond（.oud2）の FileType ヘッダが見つかりません。");
+  }
+  const fileType = match[1].trim();
+  if (/^OuDia\./i.test(fileType)) {
+    throw new Error(LEGACY_OUDIA_UNSUPPORTED_MESSAGE);
+  }
+  if (!fileType.startsWith(SUPPORTED_OUDIA_SECOND_PREFIX)) {
+    throw new Error(
+      `未対応の OuDia FileType です（検出: ${fileType} / 対応: OuDiaSecond.*）。`,
+    );
+  }
+  return fileType.slice(SUPPORTED_OUDIA_SECOND_PREFIX.length).trim();
+}
+
+function unescapeOuDiaValue(raw: string): string {
+  return raw.replace(/\\n/g, " ").replace(/\\\\/g, "\\").trim();
+}
+
+function parseClockToMinutes(clock: string | null): number | null {
+  if (!clock) return null;
+  const parts = clock.split(":");
+  if (parts.length !== 2) return null;
+  const h = Number.parseInt(parts[0], 10);
+  const m = Number.parseInt(parts[1], 10);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
+  return h * 60 + m;
+}
+
+function toServiceDayMinutes(
+  clock: string | null,
+  kitenMinutes: number,
+): number | null {
+  const rawMin = parseClockToMinutes(clock);
+  if (rawMin === null) return null;
+  const normalized =
+    ((rawMin % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  return normalized < kitenMinutes
+    ? normalized + MINUTES_PER_DAY - kitenMinutes
+    : normalized - kitenMinutes;
+}
+
 function parseOuDiaTree(text: string): OuDiaBlock {
   const root: OuDiaBlock = {
     name: "ROOT",
@@ -205,59 +462,84 @@ function parseOuDiaTree(text: string): OuDiaBlock {
   return root;
 }
 
-/**
- * ブロックから指定キーの最初の値を取得する
- */
 function getFirstProp(block: OuDiaBlock, key: string): string {
   return block.props.get(key)?.[0] ?? "";
 }
 
-/**
- * Ressya ブロックから運用番号を抽出する（OuDiaSecond の OperationNumber0 等に対応）
- */
+function extractTrainTypeColors(rosen: OuDiaBlock): Record<string, string> {
+  const colors: Record<string, string> = {};
+  const types = rosen.children.filter((c) => c.name === "Ressyasyubetsu");
+  types.forEach((typeBlock, idx) => {
+    const rawColor =
+      getFirstProp(typeBlock, "DiagramSenColor") ||
+      getFirstProp(typeBlock, "JikokuhyouMojiColor");
+    const hex = convertWin32ColorToHex(rawColor);
+    if (hex) {
+      colors[String(idx)] = hex;
+    }
+  });
+  return colors;
+}
+
 function extractOperationNumber(ressya: OuDiaBlock): string {
-  const candidates = [
+  const preferredKeys = [
     "OperationNumber0",
     "OperationNumber",
     "OperationNumber1",
     "Unyoubangou",
   ];
-  for (const key of candidates) {
-    const val = getFirstProp(ressya, key).trim();
-    if (val) {
-      return val.replace(/^"+|"+$/g, "").trim();
-    }
+  for (const key of preferredKeys) {
+    const val = getFirstProp(ressya, key)
+      .trim()
+      .replace(/^"+|"+$/g, "")
+      .trim();
+    if (val) return val;
   }
   for (const [key, values] of ressya.props.entries()) {
-    if (key.startsWith("OperationNumber")) {
-      const val = (values[0] ?? "")
-        .trim()
-        .replace(/^"+|"+$/g, "")
-        .trim();
-      if (val) return val;
-    }
+    if (!EXPLICIT_OPERATION_NUMBER_KEY_PATTERN.test(key)) continue;
+    const val = (values[0] ?? "")
+      .trim()
+      .replace(/^"+|"+$/g, "")
+      .trim();
+    if (val) return val;
   }
   return "";
 }
 
-/**
- * `EkiJikoku` のカンマ区切り文字列から停車リストを抽出する
- * - 駅扱い `"1"`（停車）のみを採用し、空欄・`"2"`（通過）・`"3"`（経由なし）等を除外
- * - `stopNames` は既に進行順（下りは Eki. 順、上りは Eki. の逆順）で渡されるため、
- *   配列インデックス `i` がそのまま当該方向の `masterIndex` となる
- */
+function resolveOuterTerminalName(
+  ressya: OuDiaBlock,
+  propKey: "OuterSihatsu" | "OuterShuchaku",
+  terminalStopIndex: number | undefined,
+  ekis: ParsedEkiInfo[],
+): string {
+  const raw = getFirstProp(ressya, propKey).trim();
+  if (!raw || terminalStopIndex === undefined) return "";
+  const indexStr = raw.split("$")[0]?.trim() ?? "";
+  if (!/^\d+$/.test(indexStr)) return "";
+  const terminalIdx = Number.parseInt(indexStr, 10);
+  const eki = ekis[terminalStopIndex];
+  return eki?.outerTerminals[terminalIdx]?.trim() ?? "";
+}
+
 function parseEkiJikoku(
   ekiJikokuRaw: string,
-  stopNames: string[],
+  ekis: ParsedEkiInfo[],
+  tripLabel: string,
 ): StopSchedule[] {
-  if (!ekiJikokuRaw.trim() || stopNames.length === 0) {
+  if (!ekiJikokuRaw.trim() || ekis.length === 0) {
     return [];
   }
 
   const tokens = ekiJikokuRaw.split(",");
+  if (tokens.length !== ekis.length) {
+    throw new Error(
+      `EkiJikoku の駅数（${tokens.length}）が Eki. 定義数（${ekis.length}）と一致しません（便: ${tripLabel}）。`,
+    );
+  }
+
   const stops: StopSchedule[] = [];
 
-  for (let i = 0; i < tokens.length && i < stopNames.length; i++) {
+  for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i].trim();
     if (!token) continue;
 
@@ -266,7 +548,10 @@ function parseEkiJikoku(
     // 駅扱い "1"（停車）のみを採用（"" / "2"=通過 / "3"=経由なし 等は非停車）
     if (handling !== "1") continue;
 
-    const timePart = semiIdx >= 0 ? token.slice(semiIdx + 1).trim() : "";
+    const rawTimePart = semiIdx >= 0 ? token.slice(semiIdx + 1).trim() : "";
+    // 着発 "/" 分割および時刻正規化の前に "$0" 等の番線指定を必ず除去する
+    const timePart = rawTimePart.replace(/\$[^/]*/g, "").trim();
+
     let arrival: string | null = null;
     let departure: string | null = null;
 
@@ -276,13 +561,12 @@ function parseEkiJikoku(
         arrival = normalizeOuDiaClock(timePart.slice(0, slashIdx));
         departure = normalizeOuDiaClock(timePart.slice(slashIdx + 1));
       } else {
-        // '/' が無い単一時刻（OuDia 標準は発時刻、終着駅のみ着時刻として補完可能）
         departure = normalizeOuDiaClock(timePart);
       }
     }
 
     stops.push({
-      name: stopNames[i],
+      name: ekis[i].name,
       arrival,
       departure,
       masterIndex: i,
@@ -292,14 +576,36 @@ function parseEkiJikoku(
   return stops;
 }
 
-/**
- * `Kudari.` または `Nobori.` ブロック配下の `Ressya.` 群を BusTrip 配列へ変換する
- */
+function validateServiceDayOrder(
+  stops: StopSchedule[],
+  kitenMinutes: number,
+  tripLabel: string,
+): void {
+  let prevMin: number | null = null;
+  for (const st of stops) {
+    for (const rawClock of [st.arrival, st.departure]) {
+      if (!rawClock) continue;
+      const curMin = toServiceDayMinutes(rawClock, kitenMinutes);
+      if (curMin === null) continue;
+      if (prevMin !== null && curMin < prevMin) {
+        // 深夜折り返し等で極端に逆転した場合のみ異常と判定する（20時間超の戻りは許容外）
+        if (prevMin - curMin > 120) {
+          throw new Error(
+            `便 ${tripLabel} の停車時刻順序が起点時刻基準で不整合です（${rawClock}）。`,
+          );
+        }
+      }
+      prevMin = curMin;
+    }
+  }
+}
+
 function parseDirectionRessyas(
   dirBlock: OuDiaBlock,
   direction: DirectionId,
   patternId: string,
-  stopNames: string[],
+  ekis: ParsedEkiInfo[],
+  kitenMinutes: number,
 ): BusTrip[] {
   const trips: BusTrip[] = [];
   let seq = 0;
@@ -307,21 +613,35 @@ function parseDirectionRessyas(
   for (const child of dirBlock.children) {
     if (child.name !== "Ressya") continue;
 
+    const rawTripNo = unescapeOuDiaValue(getFirstProp(child, "Ressyabangou"));
+    const tripLabel = rawTripNo || `${direction}_${seq + 1}`;
     const ekiJikoku = getFirstProp(child, "EkiJikoku");
-    const stops = parseEkiJikoku(ekiJikoku, stopNames);
+    const stops = parseEkiJikoku(ekiJikoku, ekis, tripLabel);
     if (stops.length === 0) continue;
 
+    validateServiceDayOrder(stops, kitenMinutes, tripLabel);
+
     seq += 1;
-    const rawTripNo = unescapeOuDiaValue(getFirstProp(child, "Ressyabangou"));
     const tripNumber =
       rawTripNo || `${direction === "outbound" ? "D" : "U"}${seq}`;
     const operationNumber = extractOperationNumber(child);
+    const remarks = unescapeOuDiaValue(getFirstProp(child, "Bikou"));
+    const remarkDestination = extractDestinationFromRemarks(remarks);
     const explicitDestination = unescapeOuDiaValue(
       getFirstProp(child, "Ikisaki") || getFirstProp(child, "Destination"),
     );
+    const outerDestination = resolveOuterTerminalName(
+      child,
+      "OuterShuchaku",
+      stops[stops.length - 1]?.masterIndex,
+      ekis,
+    );
     const destination =
-      explicitDestination || stops[stops.length - 1]?.name || "";
-    const remarks = unescapeOuDiaValue(getFirstProp(child, "Bikou"));
+      remarkDestination ||
+      explicitDestination ||
+      outerDestination ||
+      stops[stops.length - 1]?.name ||
+      "";
     const nextTripNumber =
       unescapeOuDiaValue(
         getFirstProp(child, "NextRessyabangou") ||
@@ -342,92 +662,4 @@ function parseDirectionRessyas(
   }
 
   return trips;
-}
-
-/**
- * OuDia (`.oud`) / OuDiaSecond (`.oud2`) テキストを解析し、v2 ダイヤ構造へ変換する
- * @param text デコード済み OuDia / OuDiaSecond テキスト
- * @returns 路線名・上下マスター停留所・運行パターン・全運行便
- */
-export function parseOuDiaText(text: string): ParsedOuDiaResult {
-  const tree = parseOuDiaTree(text.replace(/^\uFEFF/, ""));
-  const rosen = tree.children.find((c) => c.name === "Rosen");
-  if (!rosen) {
-    return {
-      routeName: "",
-      outboundStopNames: [],
-      inboundStopNames: [],
-      servicePatterns: [],
-      trips: [],
-    };
-  }
-
-  const routeName = unescapeOuDiaValue(getFirstProp(rosen, "Rosenmei"));
-
-  // Eki. ブロック群が下り（outbound）の進行順マスター停留所配列
-  const outboundStopNames = rosen.children
-    .filter((c) => c.name === "Eki")
-    .map((eki) => unescapeOuDiaValue(getFirstProp(eki, "Ekimei")))
-    .filter((name) => name.length > 0);
-
-  // 上り（inbound）の EkiJikoku は上り進行順（＝ Eki. 配列の逆順）で並ぶため反転して対応付ける
-  const inboundStopNames = [...outboundStopNames].reverse();
-
-  const diaBlocks = rosen.children.filter((c) => c.name === "Dia");
-  const servicePatterns: ServicePattern[] = [];
-  const trips: BusTrip[] = [];
-
-  diaBlocks.forEach((dia, idx) => {
-    const rawName = unescapeOuDiaValue(getFirstProp(dia, "DiaName"));
-    const name = rawName || `ダイヤ ${idx + 1}`;
-    const patternId = `dia_${idx + 1}`;
-
-    servicePatterns.push({
-      id: patternId,
-      name,
-      autoMatchDays: inferAutoMatchDays(name, diaBlocks.length),
-    });
-
-    const kudari = dia.children.find((c) => c.name === "Kudari");
-    if (kudari) {
-      trips.push(
-        ...parseDirectionRessyas(
-          kudari,
-          "outbound",
-          patternId,
-          outboundStopNames,
-        ),
-      );
-    }
-
-    const nobori = dia.children.find((c) => c.name === "Nobori");
-    if (nobori) {
-      trips.push(
-        ...parseDirectionRessyas(
-          nobori,
-          "inbound",
-          patternId,
-          inboundStopNames,
-        ),
-      );
-    }
-  });
-
-  return {
-    routeName,
-    outboundStopNames,
-    inboundStopNames,
-    servicePatterns,
-    trips,
-  };
-}
-
-/**
- * OuDia (`.oud`) / OuDiaSecond (`.oud2`) バイト列を文字コード自動判別して解析する
- * @param bytes ファイル生バイト列（UTF-8 / Shift_JIS 両対応）
- * @returns 解析結果
- */
-export function parseOuDiaBytes(bytes: Uint8Array): ParsedOuDiaResult {
-  const text = decodeTimetableBytes(bytes);
-  return parseOuDiaText(text);
 }

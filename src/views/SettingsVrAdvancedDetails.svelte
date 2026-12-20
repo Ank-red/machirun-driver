@@ -46,6 +46,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-hud-horizontal-input"
+            name="vrHudHorizontalAngleDeg"
             type="number"
             min="0"
             max="60"
@@ -62,6 +63,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-hud-vertical-input"
+            name="vrHudVerticalAngleDeg"
             type="number"
             min="-45"
             max="45"
@@ -76,6 +78,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-hud-distance-input"
+            name="vrHudDistanceM"
             type="number"
             min="0.3"
             max="3"
@@ -90,6 +93,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-hud-ray-input"
+            name="vrHudRayMaxDistanceM"
             type="number"
             min="0.3"
             max="3"
@@ -106,6 +110,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-hud-buttons-width-input"
+            name="vrHudButtonsWidthM"
             type="number"
             min="0.05"
             max="1"
@@ -122,6 +127,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-hud-info-width-input"
+            name="vrHudInfoWidthM"
             type="number"
             min="0.05"
             max="1"
@@ -138,6 +144,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-hud-idle-alpha-input"
+            name="vrHudIdleAlpha"
             type="number"
             min="0.1"
             max="1"
@@ -152,6 +159,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-hud-info-alpha-input"
+            name="vrHudInfoAlpha"
             type="number"
             min="0.1"
             max="1"
@@ -170,6 +178,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-width-input"
+            name="vrWidthM"
             type="number"
             min="0.08"
             max="0.35"
@@ -184,6 +193,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-alpha-input"
+            name="vrAlpha"
             type="number"
             min="0.2"
             max="1.0"
@@ -198,6 +208,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-offset-x-input"
+            name="vrOffsetXM"
             type="number"
             min="-0.3"
             max="0.3"
@@ -212,6 +223,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-offset-y-input"
+            name="vrOffsetYM"
             type="number"
             min="-0.3"
             max="0.3"
@@ -226,6 +238,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-offset-z-input"
+            name="vrOffsetZM"
             type="number"
             min="-0.3"
             max="0.3"
@@ -240,6 +253,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-pitch-input"
+            name="vrOffsetPitchDeg"
             type="number"
             min="-180"
             max="180"
@@ -254,6 +268,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-yaw-input"
+            name="vrOffsetYawDeg"
             type="number"
             min="-180"
             max="180"
@@ -268,6 +283,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-roll-input"
+            name="vrOffsetRollDeg"
             type="number"
             min="-180"
             max="180"
@@ -282,6 +298,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-ray-max-distance-input"
+            name="vrRayMaxDistanceM"
             type="number"
             min="0.05"
             max="3"
@@ -298,6 +315,7 @@
         <div class="field label border small no-margin">
           <input
             id="driver-vr-evade-boost-input"
+            name="vrEvadeSortOrderBoost"
             type="number"
             min="0"
             max="10000"
@@ -320,6 +338,7 @@
       <label class="switch">
         <input
           id="driver-vr-diagnostics-toggle"
+          name="vrDiagnosticsEnabled"
           type="checkbox"
           aria-label="実機デバッグ診断モードのON/OFF"
           checked={config.diagnosticsEnabled}
@@ -333,6 +352,7 @@
     <div class="field label border small no-margin">
       <input
         id="driver-vr-diagnostics-log-path-input"
+        name="vrDiagnosticsLogPath"
         type="text"
         bind:value={diagnosticsLogPathInput}
         disabled={isBusy}
@@ -346,6 +366,7 @@
     <div class="field label border small no-margin">
       <input
         id="driver-vr-dll-path-input"
+        name="vrOpenvrDllPath"
         type="text"
         bind:value={openvrDllPathInput}
         disabled={isBusy}

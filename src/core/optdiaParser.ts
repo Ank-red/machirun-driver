@@ -1,18 +1,55 @@
-/** OptDia (.optd) プロジェクト形式のダイヤデータ解析パーサー */
+/** OptDia (.optd) プロジェクト形式のダイヤデータ解析パーサー（バージョン分岐アダプタ構造） */
+
+// --- 外部・標準モジュール import ---
+
 import { Gunzip } from "fflate";
-import { inferAutoMatchDays, normalizeOuDiaClock } from "./oudiaParser.ts";
+import {
+  extractDestinationFromRemarks,
+  inferAutoMatchDays,
+  normalizeOuDiaClock,
+} from "./oudiaParser.ts";
+
+// --- 型インポート ---
+
 import type {
   BusTrip,
   DirectionId,
   ServicePattern,
+  StopLocation,
   StopSchedule,
 } from "./types.ts";
 
-/** 本パーサーが受理する OptDia プロジェクトスキーマバージョン（破壊的変更防止のため厳密一致） */
+// --- 定数 ---
+
+/** 現行サポート対象の OptDia プロジェクトスキーマバージョン */
 export const SUPPORTED_OPTDIA_SCHEMA_VERSION = "2026.11.001";
 
 /** gzip 展開時の既定上限バイト数（64 MiB、gzip bomb 対策） */
 export const MAX_OPTDIA_DECOMPRESSED_BYTES = 64 * 1024 * 1024;
+
+const WEEKDAY_KEYS = [
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+] as const;
+
+// --- 型・インターフェース定義 ---
+
+/** 停留所 1 件分の付随メタ情報（読み仮名・駅番号・座標） */
+export interface OptDiaStopMeta {
+  /** 停留所名（`station_name`） */
+  name: string;
+  /** ひらがな読み仮名（`station_name_kana`、未設定時は undefined） */
+  reading?: string;
+  /** 駅番号（`station_number`、未設定時は undefined） */
+  stationNumber?: string;
+  /** 地理座標を含む停留所位置（未設定時は undefined） */
+  location?: StopLocation;
+}
 
 /** 1 路線分の OptDia パース済みデータ */
 export interface OptDiaRouteOption {
@@ -22,10 +59,20 @@ export interface OptDiaRouteOption {
   routeName: string;
   /** 路線カラー（`lines[].line_color`、未設定時は undefined） */
   routeColor?: string;
+  /** 環状路線フラグ（`clockwise_is_inbound`、非環状時は undefined） */
+  clockwise?: boolean;
+  /** 事業者名（`agencies[0].agency_name`、未設定時は undefined） */
+  agencyName?: string;
+  /** 事業者 URL（`agencies[0].agency_url`、未設定時は undefined） */
+  agencyUrl?: string;
   /** 下り方向（outbound）のマスター停留所名配列（進行順） */
   outboundStopNames: string[];
   /** 上り方向（inbound）のマスター停留所名配列（上り進行順） */
   inboundStopNames: string[];
+  /** 下り方向（outbound）のマスター停留所メタ配列 */
+  outboundStopsMeta?: OptDiaStopMeta[];
+  /** 上り方向（inbound）のマスター停留所メタ配列 */
+  inboundStopsMeta?: OptDiaStopMeta[];
   /** ダイヤ定義から抽出した運行パターン一覧 */
   servicePatterns: ServicePattern[];
   /** 当該路線の全ダイヤ・全方向の運行便配列 */
@@ -44,19 +91,37 @@ export interface ParsedOptDiaProject {
   routes: OptDiaRouteOption[];
 }
 
+/** スキーマバージョン別パーサーアダプタの共通契約 */
+export interface OptDiaSchemaAdapter {
+  /** 対象とする `metadata.project_schema_version` 文字列 */
+  readonly schemaVersion: string;
+  /** 検証済み JSON ルートオブジェクトを統一構造へ変換する */
+  parse(root: Record<string, unknown>): ParsedOptDiaProject;
+}
+
+interface RawOptDiaAgency {
+  agency_name?: unknown;
+  agency_url?: unknown;
+}
+
 interface RawOptDiaStationEntry {
   station_entry_id?: unknown;
   station_id?: unknown;
+  station_number?: unknown;
 }
 
 interface RawOptDiaLine {
   line_id?: unknown;
   line_color?: unknown;
+  clockwise_is_inbound?: unknown;
   station_entries?: unknown;
 }
 
 interface RawOptDiaStation {
   station_name?: unknown;
+  station_name_kana?: unknown;
+  latitude?: unknown;
+  longitude?: unknown;
 }
 
 interface RawOptDiaLineSegment {
@@ -106,23 +171,31 @@ interface RawOptDiaDiagram {
   operations?: unknown;
 }
 
-const WEEKDAY_KEYS = [
-  "sunday",
-  "monday",
-  "tuesday",
-  "wednesday",
-  "thursday",
-  "friday",
-  "saturday",
-] as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+interface ForwardSegmentEntry {
+  key: string;
+  stationId: string;
+  stationNumber?: string;
 }
 
-function asTrimmedString(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
-}
+// --- バージョン分岐アダプタレジストリ ---
+
+/**
+ * スキーマバージョン `2026.11.001` 向けアダプタ
+ * 将来のスキーマ改訂時は本レジストリへ 1 エントリ追加するだけで吸収する
+ */
+const adapter202611001: OptDiaSchemaAdapter = {
+  schemaVersion: SUPPORTED_OPTDIA_SCHEMA_VERSION,
+  parse: parseOptDiaV202611001,
+};
+
+/** 登録済み OptDia スキーマアダプタ一覧 */
+export const OPTDIA_SCHEMA_ADAPTERS: Readonly<
+  Record<string, OptDiaSchemaAdapter>
+> = {
+  [SUPPORTED_OPTDIA_SCHEMA_VERSION]: adapter202611001,
+};
+
+// --- 公開関数 ---
 
 /**
  * バイト列先頭が gzip マジックバイト（`0x1f 0x8b`）かどうかを判定する
@@ -146,7 +219,6 @@ export function isOptDiaProjectBytes(
     return true;
   }
 
-  // 先頭 4 KiB のみデコードして OptDia JSON らしさを軽量判定する
   const head = new TextDecoder("utf-8")
     .decode(bytes.subarray(0, Math.min(bytes.length, 4096)))
     .replace(/^\uFEFF/, "")
@@ -192,13 +264,69 @@ export function gunzipWithLimit(
 }
 
 /**
- * `line_segments` から下り基準の `(segment_id, station_entry_id, station_id)` 順方向配列を構築する
+ * OptDia プロジェクトのバイト列（`.optd` gzip または未圧縮 UTF-8 JSON）を検証・パースする
+ * `metadata.project_schema_version` に対応するアダプタが存在しない場合は例外を送出する
  */
+export function parseOptDiaProjectBytes(
+  bytes: Uint8Array,
+  maxDecompressedBytes: number = MAX_OPTDIA_DECOMPRESSED_BYTES,
+): ParsedOptDiaProject {
+  const jsonBytes = isGzipBytes(bytes)
+    ? gunzipWithLimit(bytes, maxDecompressedBytes)
+    : bytes;
+
+  let root: unknown;
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true })
+      .decode(jsonBytes)
+      .replace(/^\uFEFF/, "");
+    root = JSON.parse(text);
+  } catch (err) {
+    throw new Error(
+      `OptDia ファイルの解析に失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+
+  if (!isRecord(root) || !isRecord(root.metadata) || !isRecord(root.entities)) {
+    throw new Error("OptDia プロジェクトの必須構造が見つかりません");
+  }
+
+  const rawSchemaVersion = root.metadata.project_schema_version;
+  const schemaVersion =
+    typeof rawSchemaVersion === "string" ? rawSchemaVersion.trim() : "";
+  const adapter = OPTDIA_SCHEMA_ADAPTERS[schemaVersion];
+  if (!adapter) {
+    const detected = schemaVersion || "未設定";
+    const supportedList = Object.keys(OPTDIA_SCHEMA_ADAPTERS).join(", ");
+    throw new Error(
+      `未対応の OptDia スキーマバージョンです（検出: ${detected} / 対応: ${supportedList}）。破壊的変更による誤読込を防ぐため、対応バージョンのファイルを使用してください。`,
+    );
+  }
+
+  return adapter.parse(root);
+}
+
+// --- 内部補助関数 ---
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function asTrimmedString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function asFiniteNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : undefined;
+}
+
 function buildForwardSegmentEntries(
   segments: RawOptDiaLineSegment[],
   lineById: Map<string, RawOptDiaLine>,
-): { key: string; stationId: string }[] {
-  const result: { key: string; stationId: string }[] = [];
+): ForwardSegmentEntry[] {
+  const result: ForwardSegmentEntry[] = [];
 
   for (const seg of segments) {
     const segmentId = asTrimmedString(seg.segment_id);
@@ -234,9 +362,11 @@ function buildForwardSegmentEntries(
       const entryId = asTrimmedString(entry.station_entry_id);
       const stationId = asTrimmedString(entry.station_id);
       if (!entryId || !stationId) continue;
+      const stationNumber = asTrimmedString(entry.station_number) || undefined;
       result.push({
         key: `${segmentId}::${entryId}`,
         stationId,
+        stationNumber,
       });
     }
   }
@@ -244,9 +374,6 @@ function buildForwardSegmentEntries(
   return result;
 }
 
-/**
- * `calendar_periods` からダイヤ ID ごとの曜日集合（0=日..6=土）を収集する
- */
 function collectCalendarDaysByDiagram(
   rawCalendarPeriods: unknown,
 ): Map<string, Set<number>> {
@@ -269,9 +396,6 @@ function collectCalendarDaysByDiagram(
   return map;
 }
 
-/**
- * `subsequent_trains` の先頭要素から次便の `train_id` を取り出す
- */
 function extractFirstSubsequentTrainId(raw: unknown): string {
   if (!Array.isArray(raw) || raw.length === 0) return "";
   const first = raw[0];
@@ -282,45 +406,40 @@ function extractFirstSubsequentTrainId(raw: unknown): string {
   return "";
 }
 
-/**
- * OptDia プロジェクトのバイト列（`.optd` gzip または未圧縮 UTF-8 JSON）を検証・パースする
- * `metadata.project_schema_version` が `2026.11.001` と完全一致しない場合は例外を送出する
- */
-export function parseOptDiaProjectBytes(
-  bytes: Uint8Array,
-  maxDecompressedBytes: number = MAX_OPTDIA_DECOMPRESSED_BYTES,
+function buildStopMeta(
+  entry: ForwardSegmentEntry,
+  stationById: Map<string, RawOptDiaStation>,
+): OptDiaStopMeta {
+  const st = stationById.get(entry.stationId);
+  const name = asTrimmedString(st?.station_name) || entry.stationId;
+  const reading = asTrimmedString(st?.station_name_kana) || undefined;
+  const lat = asFiniteNumber(st?.latitude);
+  const lon = asFiniteNumber(st?.longitude);
+  const location: StopLocation | undefined =
+    lat !== undefined && lon !== undefined
+      ? { x: 0, z: 0, lat, lon }
+      : undefined;
+  return {
+    name,
+    ...(reading ? { reading } : {}),
+    ...(entry.stationNumber ? { stationNumber: entry.stationNumber } : {}),
+    ...(location ? { location } : {}),
+  };
+}
+
+function parseOptDiaV202611001(
+  root: Record<string, unknown>,
 ): ParsedOptDiaProject {
-  const jsonBytes = isGzipBytes(bytes)
-    ? gunzipWithLimit(bytes, maxDecompressedBytes)
-    : bytes;
+  const entities = root.entities as Record<string, unknown>;
 
-  let root: unknown;
-  try {
-    const text = new TextDecoder("utf-8", { fatal: true })
-      .decode(jsonBytes)
-      .replace(/^\uFEFF/, "");
-    root = JSON.parse(text);
-  } catch (err) {
-    throw new Error(
-      `OptDia ファイルの解析に失敗しました: ${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
+  const rawAgencies: RawOptDiaAgency[] = Array.isArray(entities.agencies)
+    ? (entities.agencies.filter(isRecord) as RawOptDiaAgency[])
+    : [];
+  const defaultAgencyName =
+    asTrimmedString(rawAgencies[0]?.agency_name) || undefined;
+  const defaultAgencyUrl =
+    asTrimmedString(rawAgencies[0]?.agency_url) || undefined;
 
-  if (!isRecord(root) || !isRecord(root.metadata) || !isRecord(root.entities)) {
-    throw new Error("OptDia プロジェクトの必須構造が見つかりません");
-  }
-
-  const rawSchemaVersion = root.metadata.project_schema_version;
-  const schemaVersion =
-    typeof rawSchemaVersion === "string" ? rawSchemaVersion.trim() : "";
-  if (schemaVersion !== SUPPORTED_OPTDIA_SCHEMA_VERSION) {
-    const detected = schemaVersion || "未設定";
-    throw new Error(
-      `未対応の OptDia スキーマバージョンです（検出: ${detected} / 対応: ${SUPPORTED_OPTDIA_SCHEMA_VERSION}）。破壊的変更による誤読込を防ぐため、対応バージョンのファイルを使用してください。`,
-    );
-  }
-
-  const entities = root.entities;
   const lineById = new Map<string, RawOptDiaLine>();
   if (Array.isArray(entities.lines)) {
     for (const rawLine of entities.lines) {
@@ -330,13 +449,11 @@ export function parseOptDiaProjectBytes(
     }
   }
 
-  const stationNameById = new Map<string, string>();
+  const stationById = new Map<string, RawOptDiaStation>();
   if (isRecord(entities.stations)) {
     for (const [stationId, rawStation] of Object.entries(entities.stations)) {
       if (!isRecord(rawStation)) continue;
-      const station = rawStation as RawOptDiaStation;
-      const name = asTrimmedString(station.station_name);
-      if (name) stationNameById.set(stationId, name);
+      stationById.set(stationId, rawStation as RawOptDiaStation);
     }
   }
 
@@ -347,7 +464,6 @@ export function parseOptDiaProjectBytes(
     entities.calendar_periods,
   );
 
-  // 全路線横断で train_id -> train_number マップを構築（連続する列車の解決用）
   const rawRoutes: RawOptDiaRoute[] = Array.isArray(entities.routes)
     ? (entities.routes.filter(isRecord) as RawOptDiaRoute[])
     : [];
@@ -380,16 +496,22 @@ export function parseOptDiaProjectBytes(
     const routeColor = /^#[0-9a-fA-F]{6}$/.test(rawColor)
       ? rawColor.toLowerCase()
       : undefined;
+    const clockwise =
+      typeof firstLine?.clockwise_is_inbound === "boolean"
+        ? firstLine.clockwise_is_inbound
+        : undefined;
 
     const forwardEntries = buildForwardSegmentEntries(segments, lineById);
     const reverseEntries = [...forwardEntries].reverse();
 
-    const outboundStopNames = forwardEntries.map(
-      (entry) => stationNameById.get(entry.stationId) ?? entry.stationId,
+    const outboundStopsMeta = forwardEntries.map((entry) =>
+      buildStopMeta(entry, stationById),
     );
-    const inboundStopNames = reverseEntries.map(
-      (entry) => stationNameById.get(entry.stationId) ?? entry.stationId,
+    const inboundStopsMeta = reverseEntries.map((entry) =>
+      buildStopMeta(entry, stationById),
     );
+    const outboundStopNames = outboundStopsMeta.map((m) => m.name);
+    const inboundStopNames = inboundStopsMeta.map((m) => m.name);
 
     const outboundIndexByKey = new Map<string, number>();
     forwardEntries.forEach((entry, idx) => {
@@ -468,12 +590,15 @@ export function parseOptDiaProjectBytes(
 
           const train = trainDict[trainId] as RawOptDiaTrain;
           const rawStops = Array.isArray(train.stops) ? train.stops : [];
+          // 空スタブ列車は除外する
+          if (rawStops.length === 0) return;
+
           const stops: StopSchedule[] = [];
 
           for (const rawStop of rawStops) {
             if (!isRecord(rawStop)) continue;
             const st = rawStop as RawOptDiaStop;
-            // stop_type === 1（停車）のみ採用し、通過・経由なし等を除外する
+            // stop_type: 1=停車, 0=通過, -1=運転停車（旅客停車 1 のみ採用）
             if (st.stop_type !== 1) continue;
 
             const segId = asTrimmedString(st.segment_id);
@@ -483,12 +608,9 @@ export function parseOptDiaProjectBytes(
 
             const rawArr = asTrimmedString(st.arrival_time);
             const rawDep = asTrimmedString(st.departure_time);
-            const arrival = rawArr
-              ? (normalizeOuDiaClock(rawArr) ?? rawArr)
-              : null;
-            const departure = rawDep
-              ? (normalizeOuDiaClock(rawDep) ?? rawDep)
-              : null;
+            // 生文字列混入を廃止し、厳格に "HH:MM" | null へ正規化する
+            const arrival = rawArr ? normalizeOuDiaClock(rawArr) : null;
+            const departure = rawDep ? normalizeOuDiaClock(rawDep) : null;
             if (!arrival && !departure) continue;
 
             stops.push({
@@ -513,9 +635,11 @@ export function parseOptDiaProjectBytes(
             }
           }
 
+          const remarks = asTrimmedString(train.note);
           const explicitDest = asTrimmedString(item.destination);
+          const remarkDest = extractDestinationFromRemarks(remarks);
           const destination =
-            explicitDest || stops[stops.length - 1]?.name || "";
+            explicitDest || remarkDest || stops[stops.length - 1]?.name || "";
           const tripNumber =
             asTrimmedString(train.train_number) || String(itemIdx + 1);
           const subTrainId = extractFirstSubsequentTrainId(
@@ -524,7 +648,6 @@ export function parseOptDiaProjectBytes(
           const nextTripNumber = subTrainId
             ? globalTrainNumberById.get(subTrainId)
             : undefined;
-          const remarks = asTrimmedString(train.note) || undefined;
 
           trips.push({
             id: `${diagId}_${direction}_${trainId}`,
@@ -534,7 +657,7 @@ export function parseOptDiaProjectBytes(
             operationNumber: opNumbers.join("/"),
             destination,
             nextTripNumber,
-            remarks,
+            remarks: remarks || undefined,
             stops,
           });
 
@@ -554,8 +677,13 @@ export function parseOptDiaProjectBytes(
       routeId: routeId || routeName,
       routeName,
       routeColor,
+      ...(clockwise !== undefined ? { clockwise } : {}),
+      ...(defaultAgencyName ? { agencyName: defaultAgencyName } : {}),
+      ...(defaultAgencyUrl ? { agencyUrl: defaultAgencyUrl } : {}),
       outboundStopNames,
       inboundStopNames,
+      outboundStopsMeta,
+      inboundStopsMeta,
       servicePatterns,
       trips,
       outboundTripCount,
@@ -564,7 +692,7 @@ export function parseOptDiaProjectBytes(
   }
 
   return {
-    schemaVersion,
+    schemaVersion: SUPPORTED_OPTDIA_SCHEMA_VERSION,
     routes,
   };
 }

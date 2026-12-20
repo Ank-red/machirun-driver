@@ -433,6 +433,7 @@
             <label class="switch">
               <input
                 id="driver-vr-watch-gesture-toggle"
+                name="watchGestureEnabled"
                 type="checkbox"
                 aria-label="腕時計チラ見ジェスチャー連動のON/OFF"
                 checked={config.watchGesture.enabled}
@@ -454,6 +455,7 @@
             <label class="switch">
               <input
                 id="driver-vr-auto-evade-toggle"
+                name="autoEvadeExternal"
                 type="checkbox"
                 aria-label="外部オーバーレイ競合時の自動退避のON/OFF"
                 checked={config.autoEvadeExternal}

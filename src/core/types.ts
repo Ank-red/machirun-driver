@@ -2,12 +2,60 @@
 
 // --- Asset & Preset Types (v2 Schema) ---
 
+/** アーカイブ内アセットの生成元・著作権クレジット情報 */
+export interface AssetCredit {
+  /** 生成エンジン種別（"voicevox" | "custom"） */
+  engine: "voicevox" | "custom";
+  /** 音声合成キャラクター・話者名（VOICEVOX 利用時等、省略可） */
+  speakerName?: string;
+  /** クレジット表記本文（例: "VOICEVOX:ずんだもん"） */
+  label: string;
+}
+
+/** プリセット全体のクレジット表記エントリ */
+export interface PresetCredit {
+  /** 表記ラベル（例: "路線データ: 町林市交通局"） */
+  label: string;
+  /** 役割・種別（省略可） */
+  role?: string;
+  /** 参照先 URL（https: / http: のみ推奨、省略可） */
+  url?: string;
+}
+
+/** 停留所の 3D ワールド座標および地理座標 */
+export interface StopLocation {
+  /** ワールド水平 X 座標（メートル） */
+  x: number;
+  /** ワールド鉛直 Y 座標（メートル、省略可） */
+  y?: number;
+  /** ワールド水平 Z 座標（メートル） */
+  z: number;
+  /** 地理経度（度、-180 〜 180、省略可） */
+  lon?: number;
+  /** 地理緯度（度、-90 〜 90、省略可） */
+  lat?: number;
+}
+
+/** 方向別のルートマップ・経路座標定義 */
+export interface DirectionRouteMap {
+  /** ルート中心線ポリライン（[x, z] または [x, y, z] の座標列） */
+  polyline?: readonly (
+    readonly [number, number] | readonly [number, number, number]
+  )[];
+  /** 道路ネットワーク上の参照ノード ID 列 */
+  roadNodeRefs?: readonly string[];
+  /** 環状路線における時計回りフラグ（非環状路線は省略） */
+  clockwise?: boolean;
+}
+
 /** アーカイブ内アセット（画像・音声）の共通基底情報 */
 export interface StoredAsset {
   /** アーカイブ内の実ファイル名 (例: "a1b2c3d4e5f6.avif" / "a1b2c3d4e5f6.opus") */
   fileName: string;
   /** エディタ表示用の元ファイル名 (例: "運賃_240円.png" / "到着案内.wav") */
   originalName: string;
+  /** 音声合成等の帰属クレジット情報（v2.0 オプショナル） */
+  credit?: AssetCredit;
 }
 
 /** 変換後のAVIF画像ファイルと元の表示名の紐づけ情報 */
@@ -214,6 +262,12 @@ export interface MasterStop {
   id: string;
   /** 停留所名 */
   name: string;
+  /** 停留所名のひらがな読み仮名（OptDia の station_name_kana 等、v2.0 オプショナル） */
+  reading?: string;
+  /** 停留所座標（ワールド座標・任意で地理座標、v2.0 オプショナル） */
+  location?: StopLocation;
+  /** 停留所ナンバリング・駅番号（OptDia の station_number 等、v2.0 オプショナル） */
+  stationNumber?: string;
   /** 停留所行から直接割り当てる基本の「次停留所案内音声」（"" / "__NONE__" / audioId / "group:<番号>"） */
   announceAudioId?: string;
   /** 必要時のみ設定するフェーズ別上書き・例外差し込みステップ */
@@ -230,6 +284,8 @@ export interface DirectionConfig {
   stops: MasterStop[];
   /** 始発停留所の前に差し込む例外ステップ配列 */
   preStartSteps?: StopExceptionStep[];
+  /** ルートマップ描画・ナビ連携用の経路座標定義（v2.0 オプショナル） */
+  routeMap?: DirectionRouteMap;
 }
 
 /** 運行パターン（平日・土休日・臨時等）の定義 */
@@ -357,6 +413,12 @@ export interface RoutePreset {
     routeColor: string;
     /** カスタムテーマ／アクセントカラー（#RRGGBB形式、未設定時は既定グリーン） */
     customColor: string;
+    /** プリセット全体のクレジット表記一覧（v2.0 オプショナル） */
+    credits?: PresetCredit[];
+    /** 運行事業者名（OptDia の agency_name 等、v2.0 オプショナル） */
+    agencyName?: string;
+    /** 運行事業者公式サイト URL（OptDia の agency_url 等、v2.0 オプショナル） */
+    agencyUrl?: string;
   };
   /** 開閉サイクル（案内→到着・開扉→発車・閉扉）を有効にするか（false は案内のみ） */
   doorOperationEnabled: boolean;
@@ -582,4 +644,6 @@ export interface DriverVrPanelState {
   scheduledDeparture: string;
   /** 現在時刻（HH:MM） */
   currentTime: string;
+  /** 次案内・経路進捗の 1 行テキスト（未設定時は省略または空文字） */
+  nextGuidanceText?: string;
 }

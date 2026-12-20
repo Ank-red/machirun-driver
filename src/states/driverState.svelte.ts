@@ -38,6 +38,7 @@ import {
   writeStorageBoolean,
 } from "../core/platform.ts";
 import { PresetService } from "../core/preset.ts";
+import { buildNextGuidanceText } from "../core/routeMapPreview.ts";
 import { StreamService } from "../core/stream.ts";
 import { TimetableService } from "../core/timetable.ts";
 import type {
@@ -444,6 +445,9 @@ export class DriverState {
         scheduledArrival: this.currentStop?.arrival ?? "",
         scheduledDeparture: this.currentStop?.departure ?? "",
         currentTime: this.currentClockLabel,
+        nextGuidanceText: buildNextGuidanceText({
+          nextStopName: this.nextSkipStopName,
+        }),
       });
     });
   }

@@ -53,6 +53,7 @@
     }
   },
   "dependencies": {
+    "@ankred/toolkit-machirun": "github:Ank-red/toolkit-machirun#prime",
     "@ankred/toolkit-ui": "^1.1.0",
     "@jsquash/avif": "^2.1.1",
     "@tauri-apps/plugin-opener": "^2.7.3",

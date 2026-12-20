@@ -1,15 +1,17 @@
 <script lang="ts">
   // --- Imports ---
 
+  import { MapCanvas } from "@ankred/toolkit-machirun/svelte";
   import FieldDropdown from "../components/FieldDropdown.svelte";
   import FieldFileButton from "../components/FieldFileButton.svelte";
-  import { TimetableService } from "../core/timetable";
+  import type { RouteMapPreviewData } from "../core/routeMapPreview.ts";
+  import { TimetableService } from "../core/timetable.ts";
   import type {
     BusTrip,
     DirectionId,
     DriverControlState,
     StopSchedule,
-  } from "../core/types";
+  } from "../core/types.ts";
 
   // --- Props ---
 
@@ -32,6 +34,7 @@
     currentStopIdx,
     controlState,
     now,
+    routeMapPreview = null,
     onselectpattern,
     onselectdirection,
     onselecttrip,
@@ -59,6 +62,7 @@
     currentStopIdx: number;
     controlState: DriverControlState;
     now: Date;
+    routeMapPreview?: RouteMapPreviewData | null;
     onselectpattern?: (patternVal: string) => void;
     onselectdirection?: (direction: DirectionId) => void;
     onselecttrip?: (tripIdx: number) => void;
@@ -82,6 +86,16 @@
       currentStop?.departure,
     ),
   );
+
+  let mapCenter = $state({ lon: 139.0, lat: 35.0 });
+  let mapZoom = $state(15);
+
+  $effect(() => {
+    if (routeMapPreview?.hasGeometry) {
+      mapCenter = routeMapPreview.center;
+      mapZoom = routeMapPreview.zoom;
+    }
+  });
 </script>
 
 <!-- 車載器メイン運行画面 -->
@@ -284,6 +298,25 @@
           </button>
         {/if}
       </nav>
+
+      {#if routeMapPreview?.hasGeometry}
+        <details
+          class="driver-route-map-details border round surface-container-low"
+        >
+          <summary class="small-text bold driver-route-map-summary">
+            ルートマッププレビュー
+          </summary>
+          <div class="driver-route-map-frame">
+            <MapCanvas
+              layers={routeMapPreview.layers}
+              coordinateTransform={routeMapPreview.coordinateTransform}
+              bind:center={mapCenter}
+              bind:zoom={mapZoom}
+              ariaLabel="運行ルートマッププレビュー"
+            />
+          </div>
+        </details>
+      {/if}
     {:else}
       <div class="empty-state-panel">
         <p class="empty">便がありません</p>
@@ -389,6 +422,22 @@
   .dir-count {
     font-size: 0.85em;
     opacity: 0.8;
+  }
+
+  .driver-route-map-details {
+    inline-size: 100%;
+    overflow: hidden;
+    text-align: left;
+  }
+
+  .driver-route-map-frame {
+    block-size: 14rem;
+    position: relative;
+  }
+
+  .driver-route-map-summary {
+    cursor: pointer;
+    padding: 0.5rem 0.85rem;
   }
 
   .direction-switch {

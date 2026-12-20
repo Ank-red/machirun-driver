@@ -355,18 +355,13 @@ export class EditorState {
 
   // --- Workspace 1: Route, Timetable, Stops & Interrupts ---
 
-  async importTimetableFiles(
-    files: FileList | null,
-    targetDirection: DirectionId = this.editingDirection,
-  ): Promise<void> {
+  async importTimetableFiles(files: FileList | null): Promise<void> {
     const file = files?.[0];
     if (!file) return;
     this.pendingOptDiaImport = null;
     const outcome = await importTimetableFileIntoPreset(
       this.deps.getPreset(),
       file,
-      targetDirection,
-      $state.snapshot(this.deps.getPreset().servicePatterns),
     );
     if (outcome.kind === "pick-route") {
       this.pendingOptDiaImport = {
