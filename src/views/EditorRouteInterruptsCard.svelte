@@ -52,6 +52,8 @@
         <div class="row wrap surface-container round small-padding">
           <div class="field border small max no-margin">
             <input
+              id={`interrupt-label-${intr.id}`}
+              name={`interruptLabel_${intr.id}`}
               type="text"
               bind:value={intr.label}
               aria-label="割り込みラベル"

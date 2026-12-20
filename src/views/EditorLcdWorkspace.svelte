@@ -158,6 +158,8 @@
           <div class="row compact-row">
             <div class="field border small max no-margin">
               <input
+                id={`lcd-group-name-${editor.selectedLcdGroupNo}`}
+                name={`lcdGroupName_${editor.selectedLcdGroupNo}`}
                 type="text"
                 bind:value={editor.currentLcdGroup.name}
                 aria-label="選択中グループ名"
@@ -165,6 +167,8 @@
             </div>
             <label class="checkbox">
               <input
+                id={`lcd-group-loop-${editor.selectedLcdGroupNo}`}
+                name={`lcdGroupLoop_${editor.selectedLcdGroupNo}`}
                 type="checkbox"
                 bind:checked={editor.currentLcdGroup.loop}
               />
@@ -374,8 +378,11 @@
           <div class="row compact-row">
             <div class="field border small max no-margin">
               <input
+                id="new-layer-slot-name-input"
+                name="newLayerSlotName"
                 type="text"
                 bind:value={editor.newLayerSlotName}
+                aria-label="新規スロット名"
                 placeholder="新規スロット名"
               />
             </div>

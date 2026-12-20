@@ -2188,7 +2188,6 @@ dependencies = [
  "base64 0.22.1",
  "cpal",
  "device_query",
- "lazy_static",
  "log",
  "rfd",
  "ringbuf",

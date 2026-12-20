@@ -31,6 +31,7 @@
         <div class="field label border small no-margin">
           <input
             id="lcd-slide-bg"
+            name="slideBackgroundColor"
             type="text"
             bind:value={editor.currentSlide.backgroundColor}
           />
@@ -39,6 +40,7 @@
         <div class="field label border small no-margin">
           <input
             id="lcd-slide-sec"
+            name="slideDurationSec"
             type="number"
             min="1"
             max="300"
@@ -85,25 +87,42 @@
       </div>
 
       <div class="field label border small no-margin">
-        <input id="el-name" type="text" bind:value={el.name} />
+        <input
+          id="el-name"
+          name="elementName"
+          type="text"
+          bind:value={el.name}
+        />
         <label for="el-name">名前</label>
       </div>
 
       <div class="prop-grid-2">
         <div class="field label border small no-margin">
-          <input id="el-x" type="number" bind:value={el.x} />
+          <input id="el-x" name="elementX" type="number" bind:value={el.x} />
           <label for="el-x">X</label>
         </div>
         <div class="field label border small no-margin">
-          <input id="el-y" type="number" bind:value={el.y} />
+          <input id="el-y" name="elementY" type="number" bind:value={el.y} />
           <label for="el-y">Y</label>
         </div>
         <div class="field label border small no-margin">
-          <input id="el-w" type="number" min="1" bind:value={el.width} />
+          <input
+            id="el-w"
+            name="elementWidth"
+            type="number"
+            min="1"
+            bind:value={el.width}
+          />
           <label for="el-w">幅</label>
         </div>
         <div class="field label border small no-margin">
-          <input id="el-h" type="number" min="1" bind:value={el.height} />
+          <input
+            id="el-h"
+            name="elementHeight"
+            type="number"
+            min="1"
+            bind:value={el.height}
+          />
           <label for="el-h">高さ</label>
         </div>
       </div>
@@ -111,6 +130,7 @@
       <div class="field label border small no-margin">
         <input
           id="el-opacity"
+          name="elementOpacity"
           type="number"
           min="0"
           max="1"
@@ -148,6 +168,7 @@
           <div class="field label border small no-margin">
             <input
               id="shape-radius"
+              name="shapeBorderRadius"
               type="number"
               min="0"
               bind:value={el.borderRadius}
@@ -157,7 +178,12 @@
         {/if}
 
         <div class="field label border small no-margin">
-          <input id="shape-fill" type="text" bind:value={el.fillColor} />
+          <input
+            id="shape-fill"
+            name="shapeFillColor"
+            type="text"
+            bind:value={el.fillColor}
+          />
           <label for="shape-fill">塗りつぶし色</label>
         </div>
         <div class="chip-wrap">
@@ -186,12 +212,18 @@
 
         <div class="prop-grid-2">
           <div class="field label border small no-margin">
-            <input id="shape-stroke" type="text" bind:value={el.strokeColor} />
+            <input
+              id="shape-stroke"
+              name="shapeStrokeColor"
+              type="text"
+              bind:value={el.strokeColor}
+            />
             <label for="shape-stroke">枠線色</label>
           </div>
           <div class="field label border small no-margin">
             <input
               id="shape-sw"
+              name="shapeStrokeWidth"
               type="number"
               min="0"
               bind:value={el.strokeWidth}
@@ -201,8 +233,11 @@
         </div>
       {:else if el.type === "text"}
         <div class="field textarea label border small no-margin">
-          <textarea id="text-template" rows="2" bind:value={el.template}
-          ></textarea>
+          <textarea
+            id="text-template"
+            name="textTemplate"
+            rows="2"
+            bind:value={el.template}></textarea>
           <label for="text-template">テキスト</label>
         </div>
 
@@ -224,6 +259,7 @@
           <div class="field label border small no-margin">
             <input
               id="text-size"
+              name="textFontSize"
               type="number"
               min="8"
               max="300"
@@ -245,12 +281,18 @@
 
         <div class="prop-grid-2">
           <div class="field label border small no-margin">
-            <input id="text-color" type="text" bind:value={el.color} />
+            <input
+              id="text-color"
+              name="textColor"
+              type="text"
+              bind:value={el.color}
+            />
             <label for="text-color">文字色</label>
           </div>
           <div class="field label border small no-margin">
             <input
               id="text-stroke-w"
+              name="textStrokeWidth"
               type="number"
               min="0"
               bind:value={el.strokeWidth}
@@ -260,7 +302,12 @@
         </div>
 
         <div class="field label border small no-margin">
-          <input id="text-stroke-c" type="text" bind:value={el.strokeColor} />
+          <input
+            id="text-stroke-c"
+            name="textStrokeColor"
+            type="text"
+            bind:value={el.strokeColor}
+          />
           <label for="text-stroke-c">縁取り色</label>
         </div>
 

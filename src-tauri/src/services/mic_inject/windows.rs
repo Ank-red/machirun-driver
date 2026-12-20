@@ -3,12 +3,11 @@ use super::{MicInjectDeviceOption, MicInjectStartConfig, MicInjectStatus};
 use crate::services::stream::{AUDIO_CHANNELS, AUDIO_SAMPLE_RATE, resolve_ffmpeg_path};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, FromSample, Sample, SizedSample, StreamConfig};
-use lazy_static::lazy_static;
 use ringbuf::HeapRb;
 use ringbuf::traits::{Observer, Producer, Split};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, LazyLock, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -27,13 +26,11 @@ struct WindowsMicSession {
     worker_handle: Option<thread::JoinHandle<()>>,
 }
 
-lazy_static! {
-    /// 現在の Windows ミキサーセッション
-    static ref SESSION: Mutex<Option<WindowsMicSession>> = Mutex::new(None);
-    /// 出力デバイス形式へ変換済みの放送音声 PCM キュー (f32 / インターリーブ)
-    static ref BROADCAST_F32_QUEUE: Arc<Mutex<VecDeque<f32>>> =
-        Arc::new(Mutex::new(VecDeque::new()));
-}
+/// 現在の Windows ミキサーセッション
+static SESSION: Mutex<Option<WindowsMicSession>> = Mutex::new(None);
+/// 出力デバイス形式へ変換済みの放送音声 PCM キュー (f32 / インターリーブ)
+static BROADCAST_F32_QUEUE: LazyLock<Arc<Mutex<VecDeque<f32>>>> =
+    LazyLock::new(|| Arc::new(Mutex::new(VecDeque::new())));
 
 /// デバイス名が VB-Cable の出力側 (`CABLE Input`) かどうか判定する
 pub(crate) fn is_vb_cable_output_sink(name: &str) -> bool {

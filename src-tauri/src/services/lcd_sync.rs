@@ -2,10 +2,9 @@
 
 use super::{mic_inject, stream};
 use crate::models::lcd::AudioDispatchPayload;
-use lazy_static::lazy_static;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 
 /// Blob 差分同期ペイロードのパース結果（残すキー集合と追加・更新エントリ一覧）
@@ -79,10 +78,11 @@ pub(crate) static ASSET_REVISION: AtomicU64 = AtomicU64::new(1);
 static LAST_DISPATCHED_AUDIO_NONCE: AtomicU64 = AtomicU64::new(0);
 static AUDIO_DISPATCH_GEN: AtomicU64 = AtomicU64::new(0);
 
-lazy_static! {
-    pub(crate) static ref AUDIO_BLOBS_CACHE: Arc<Mutex<HashMap<String, Vec<u8>>>> =
-        Arc::new(Mutex::new(HashMap::new()));
-}
+/// 音声バイナリキャッシュ型
+pub(crate) type AudioBlobsCache = Arc<Mutex<HashMap<String, Vec<u8>>>>;
+
+pub(crate) static AUDIO_BLOBS_CACHE: LazyLock<AudioBlobsCache> =
+    LazyLock::new(|| Arc::new(Mutex::new(HashMap::new())));
 
 /// 進行中のバックグラウンド音声デコードを無効化（キャンセル）する
 pub(crate) fn invalidate_audio_dispatch() {

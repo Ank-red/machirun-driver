@@ -1,6 +1,5 @@
 //! FFmpeg による直接 RTMP 配信および音声デコードキャッシュサービス
 use super::lcd_sync::{ASSET_REVISION, AUDIO_BLOBS_CACHE};
-use lazy_static::lazy_static;
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
 use std::fs;
@@ -9,7 +8,7 @@ use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -136,21 +135,19 @@ struct StreamSession {
     audio_handle: Option<thread::JoinHandle<()>>,
 }
 
-lazy_static! {
-    /// 現在の配信セッション
-    static ref SESSION: Mutex<Option<StreamSession>> = Mutex::new(None);
-    /// フロントエンド Canvas から受信した最新の RGBA フレーム (1280x720・共有参照で毎フレームコピーを回避)
-    static ref CURRENT_FRAME: Arc<Mutex<Arc<[u8]>>> =
-        Arc::new(Mutex::new(create_black_frame()));
-    /// 再生待ちPCMサンプルキュー (48kHz / ステレオ / i16)
-    static ref AUDIO_PCM_QUEUE: Arc<Mutex<VecDeque<i16>>> =
-        Arc::new(Mutex::new(VecDeque::new()));
-    /// Opusデコード済みPCMキャッシュ (`ASSET_REVISION` 連動・最大 32MB LRU)
-    static ref DECODED_AUDIO_CACHE: Mutex<DecodedAudioCache> =
-        Mutex::new(DecodedAudioCache::new(MAX_DECODED_AUDIO_CACHE_BYTES));
-    /// 検出済み FFmpeg 実行パスのキャッシュ（頻繁なステータス確認での子プロセス生成を回避）
-    static ref CACHED_FFMPEG_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
-}
+/// 現在の配信セッション
+static SESSION: Mutex<Option<StreamSession>> = Mutex::new(None);
+/// フロントエンド Canvas から受信した最新の RGBA フレーム (1280x720・共有参照で毎フレームコピーを回避)
+static CURRENT_FRAME: LazyLock<Arc<Mutex<Arc<[u8]>>>> =
+    LazyLock::new(|| Arc::new(Mutex::new(create_black_frame())));
+/// 再生待ちPCMサンプルキュー (48kHz / ステレオ / i16)
+static AUDIO_PCM_QUEUE: LazyLock<Arc<Mutex<VecDeque<i16>>>> =
+    LazyLock::new(|| Arc::new(Mutex::new(VecDeque::new())));
+/// Opusデコード済みPCMキャッシュ (`ASSET_REVISION` 連動・最大 32MB LRU)
+static DECODED_AUDIO_CACHE: LazyLock<Mutex<DecodedAudioCache>> =
+    LazyLock::new(|| Mutex::new(DecodedAudioCache::new(MAX_DECODED_AUDIO_CACHE_BYTES)));
+/// 検出済み FFmpeg 実行パスのキャッシュ（頻繁なステータス確認での子プロセス生成を回避）
+static CACHED_FFMPEG_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// 不透明な黒画面フレーム (RGBA) を生成する
 fn create_black_frame() -> Arc<[u8]> {

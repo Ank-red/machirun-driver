@@ -236,6 +236,8 @@
           </span>
         </div>
         <input
+          id="mic-inject-broadcast-volume"
+          name="broadcastVolume"
           type="range"
           min="0"
           max="1.5"
@@ -256,6 +258,8 @@
             </span>
           </div>
           <input
+            id="mic-inject-mic-volume"
+            name="micVolume"
             type="range"
             min="0"
             max="2"

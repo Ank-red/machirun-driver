@@ -294,6 +294,8 @@
               <span class="chip tiny fill bold no-margin">#{groupNo}</span>
               <div class="field border small max no-margin">
                 <input
+                  id={`audio-group-name-${groupNo}`}
+                  name={`audioGroupName_${groupNo}`}
                   type="text"
                   bind:value={grp.name}
                   aria-label="音声グループ名"
