@@ -7,6 +7,7 @@ import {
 } from "../core/platform.ts";
 import { DEFAULT_CUSTOM_COLOR, PresetService } from "../core/preset.ts";
 import { StreamService } from "../core/stream.ts";
+import { DriverTelemetryService } from "../core/telemetry.ts";
 import type { StreamSettings } from "../core/types.ts";
 
 /** アプリ既定テーマカラーを永続化する localStorage キー */
@@ -29,6 +30,43 @@ export class SettingsState {
 
   /** VRChat視聴用URLコピー完了フラグ */
   watchUrlCopied = $state(false);
+
+  /** 匿名走行データ収集オプトイン状態（既定 false、Fail-Closed） */
+  telemetryOptIn = $state<boolean>(DriverTelemetryService.loadOptIn());
+
+  /** 匿名走行データ収集エラー文言 */
+  telemetryError = $state<string>("");
+
+  /** テレメトリ収集サービス（@ankred/toolkit-machirun/telemetry ラッパー） */
+  private readonly telemetry = new DriverTelemetryService();
+
+  /**
+   * 起動時に保存済みオプトイン状態が true の場合のみループバック OSC 受信を開始する
+   */
+  mountTelemetry(): () => void {
+    if (this.telemetryOptIn) {
+      void this.telemetry.startOscPoseListener().catch((err) => {
+        this.telemetryError = err instanceof Error ? err.message : String(err);
+      });
+    }
+    return () => {
+      void this.telemetry.stopOscPoseListener();
+    };
+  }
+
+  /**
+   * 匿名走行データ収集（ループバック限定 OSC 受信）のオプトインを切り替える
+   */
+  async setTelemetryOptIn(enabled: boolean): Promise<void> {
+    this.telemetryError = "";
+    try {
+      await this.telemetry.setOptedIn(enabled);
+      this.telemetryOptIn = this.telemetry.optedIn;
+    } catch (err) {
+      this.telemetryOptIn = false;
+      this.telemetryError = err instanceof Error ? err.message : String(err);
+    }
+  }
 
   /**
    * 保存済みのアプリ既定テーマカラーを読み込む

@@ -15,6 +15,7 @@
   } from "../core/types.ts";
   import type { EditorState } from "../states/editorState.svelte.ts";
   import EditorRouteInterruptsCard from "./EditorRouteInterruptsCard.svelte";
+  import EditorRouteMapCard from "./EditorRouteMapCard.svelte";
   import EditorRouteTimetableCard from "./EditorRouteTimetableCard.svelte";
 
   // --- Props ---
@@ -56,7 +57,12 @@
         <span>基本設定</span>
       </h6>
       <label class="switch">
-        <input type="checkbox" bind:checked={preset.doorOperationEnabled} />
+        <input
+          id="ws-door-operation-toggle"
+          name="doorOperationEnabled"
+          type="checkbox"
+          bind:checked={preset.doorOperationEnabled}
+        />
         <span>ドア開閉あり</span>
       </label>
     </div>
@@ -65,13 +71,19 @@
 
     <div class="meta-grid">
       <div class="field label border small no-margin">
-        <input id="ws-preset-name" type="text" bind:value={preset.meta.name} />
+        <input
+          id="ws-preset-name"
+          name="presetName"
+          type="text"
+          bind:value={preset.meta.name}
+        />
         <label for="ws-preset-name">プリセット名</label>
       </div>
 
       <div class="field label border small no-margin">
         <input
           id="ws-route-name"
+          name="routeName"
           type="text"
           bind:value={preset.meta.routeName}
           placeholder=" "
@@ -92,6 +104,8 @@
             aria-label="路線カラーを選択"
           >
             <input
+              id="ws-route-color-picker"
+              name="routeColorPicker"
               type="color"
               aria-label="路線カラーピッカー"
               value={PresetService.normalizeHexColor(
@@ -105,6 +119,8 @@
           </button>
           <div class="field border small max no-margin">
             <input
+              id="ws-route-color-hex"
+              name="routeColor"
               type="text"
               aria-label="路線カラー HEX"
               bind:value={preset.meta.routeColor}
@@ -132,6 +148,8 @@
             aria-label="カスタムカラーを選択"
           >
             <input
+              id="ws-custom-color-picker"
+              name="customColorPicker"
               type="color"
               aria-label="カスタムカラーピッカー"
               value={PresetService.normalizeHexColor(
@@ -145,6 +163,8 @@
           </button>
           <div class="field border small max no-margin">
             <input
+              id="ws-custom-color-hex"
+              name="customColor"
               type="text"
               aria-label="カスタムカラー HEX"
               bind:value={preset.meta.customColor}
@@ -162,10 +182,13 @@
   </article>
 
   <!-- ダイヤ取込 & 運行パターン管理 -->
-  <EditorRouteTimetableCard
-    bind:preset
-    {editor}
-    currentDirectionLabel={currentDirConfig.label}
+  <EditorRouteTimetableCard bind:preset {editor} />
+
+  <!-- ルートマッププレビュー（@ankred/toolkit-machirun 統合） -->
+  <EditorRouteMapCard
+    {preset}
+    direction={editor.editingDirection}
+    directionLabel={currentDirConfig.label}
   />
 
   <!-- 編集方向切替 & 階層型停留所リスト -->
@@ -196,6 +219,8 @@
 
       <div class="field border small dir-label-input no-margin">
         <input
+          id={`dir-label-${editor.editingDirection}`}
+          name={`directionLabel_${editor.editingDirection}`}
           type="text"
           bind:value={currentDirConfig.label}
           aria-label="方向の表示名"
@@ -236,8 +261,11 @@
             <div class="row wrap sub-step-row">
               <div class="field border small max no-margin">
                 <input
+                  id={`pre-start-label-${step.id}`}
+                  name={`preStartLabel_${step.id}`}
                   type="text"
                   bind:value={step.label}
+                  aria-label="始発前ステップ名"
                   placeholder="ステップ名"
                 />
               </div>
@@ -332,9 +360,26 @@
 
               <div class="field border small stop-name-field no-margin">
                 <input
+                  id={`stop-name-${stop.id}`}
+                  name={`stopName_${stop.id}`}
                   type="text"
                   bind:value={stop.name}
                   aria-label="停留所名"
+                />
+              </div>
+
+              <div class="field border small stop-reading-field no-margin">
+                <input
+                  id={`stop-reading-${stop.id}`}
+                  name={`stopReading_${stop.id}`}
+                  type="text"
+                  value={stop.reading ?? ""}
+                  aria-label={`${stop.name} の読み仮名`}
+                  placeholder="よみがな"
+                  oninput={(e) => {
+                    const val = e.currentTarget.value.trim();
+                    stop.reading = val.length > 0 ? val : undefined;
+                  }}
                 />
               </div>
 
@@ -503,8 +548,11 @@
                       <div class="row wrap sub-step-row">
                         <div class="field border small max no-margin">
                           <input
+                            id={`after-step-label-${ex.id}`}
+                            name={`afterStepLabel_${ex.id}`}
                             type="text"
                             bind:value={ex.label}
+                            aria-label="例外ステップ名"
                             placeholder="例外ステップ名"
                           />
                         </div>
@@ -562,8 +610,11 @@
     <div class="row wrap">
       <div class="field border small max no-margin">
         <input
+          id="new-stop-name-input"
+          name="newStopName"
           type="text"
           bind:value={editor.newStopName}
+          aria-label="追加する停留所名"
           placeholder="停留所名"
         />
       </div>
@@ -682,7 +733,12 @@
   }
 
   .stop-name-field {
-    flex: 1 1 10rem;
+    flex: 1 1 9.5rem;
+    min-width: 0;
+  }
+
+  .stop-reading-field {
+    flex: 0.85 1 8rem;
     min-width: 0;
   }
 

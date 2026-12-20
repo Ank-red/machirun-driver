@@ -7,5 +7,6 @@ pub(crate) mod file;
 pub(crate) mod lcd;
 pub(crate) mod mic_inject;
 pub(crate) mod stream;
+pub(crate) mod telemetry;
 pub(crate) mod updater;
 pub(crate) mod vr_overlay;

@@ -184,6 +184,8 @@
             aria-label="既定テーマカラーを選択"
           >
             <input
+              id="settings-default-theme-color-picker"
+              name="defaultThemeColorPicker"
               type="color"
               aria-label="既定テーマカラーピッカー"
               value={settingsState.defaultThemeColor}
@@ -193,6 +195,8 @@
           </button>
           <div class="field border small max no-margin">
             <input
+              id="settings-default-theme-color-hex"
+              name="defaultThemeColor"
               type="text"
               aria-label="既定テーマカラーHEX"
               value={themeHexInput}
@@ -222,6 +226,8 @@
         </div>
         <label class="switch">
           <input
+            id="settings-use-preset-custom-color"
+            name="usePresetCustomColor"
             type="checkbox"
             aria-label="プリセットのカスタムカラーを適用"
             checked={settingsState.usePresetCustomColor}
@@ -245,6 +251,7 @@
           <label class="switch">
             <input
               id="driver-global-keys-toggle"
+              name="globalKeysEnabled"
               type="checkbox"
               aria-label="グローバルキー監視のON/OFF"
               checked={globalKeysEnabled}
@@ -322,6 +329,7 @@
           <div class="field label border small max no-margin">
             <input
               id="rtmp-base-url"
+              name="rtmpBaseUrl"
               type={showRtmpBaseUrl ? "text" : "password"}
               autocomplete="off"
               disabled={streamStatus.isStreaming}
@@ -346,6 +354,7 @@
         <div class="field label border small no-margin">
           <input
             id="watch-base-url"
+            name="watchBaseUrl"
             type="text"
             disabled={streamStatus.isStreaming}
             bind:value={streamSettings.watchBaseUrl}
@@ -358,6 +367,7 @@
           <div class="field label border small max no-margin">
             <input
               id="stream-key-input"
+              name="streamKey"
               type={showStreamKey ? "text" : "password"}
               autocomplete="off"
               disabled={streamStatus.isStreaming}
@@ -437,6 +447,42 @@
     onswitchpeer={onswitchvrpeer}
     onrefreshpreview={onrefreshvrpreview}
   />
+
+  <!-- 5. 匿名走行データ収集（オプトイン・既定 OFF） -->
+  {#if IS_TAURI}
+    <article class="border round info-card">
+      <div class="row preset-color-row">
+        <div class="max min-zero">
+          <div class="row compact-row">
+            <i>privacy_tip</i>
+            <span class="small-text bold">匿名走行データ収集（開発協力）</span>
+          </div>
+          <div class="small-text muted top-margin">
+            既定オフです。有効にするとローカルループバック（127.0.0.1:9001）の
+            <code>/usercamera/Pose</code> 座標のみを、プレイヤー名やワールド識別子を含めずに
+            匿名化・暗号化形式で収集準備します。
+          </div>
+        </div>
+        <label class="switch">
+          <input
+            id="settings-telemetry-opt-in"
+            name="telemetryOptIn"
+            type="checkbox"
+            aria-label="匿名走行データ収集のON/OFF"
+            checked={settingsState.telemetryOptIn}
+            onchange={(e) =>
+              void settingsState.setTelemetryOptIn(e.currentTarget.checked)}
+          />
+          <span></span>
+        </label>
+      </div>
+      {#if settingsState.telemetryError}
+        <p class="small-text error-text top-margin no-margin">
+          エラー: {settingsState.telemetryError}
+        </p>
+      {/if}
+    </article>
+  {/if}
 </section>
 
 <style>

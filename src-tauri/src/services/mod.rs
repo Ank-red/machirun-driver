@@ -4,6 +4,7 @@ pub(crate) mod global_keys;
 pub(crate) mod lcd_sync;
 pub(crate) mod mchrn_file;
 pub(crate) mod mic_inject;
+pub(crate) mod osc_pose;
 pub(crate) mod stream;
 pub(crate) mod unsaved;
 pub(crate) mod updater;
@@ -15,4 +16,5 @@ pub(crate) fn stop_background_outputs() {
     stream::stop_stream_internal();
     mic_inject::stop_internal();
     vr_overlay::stop_internal();
+    osc_pose::stop_internal();
 }

@@ -175,7 +175,8 @@ pub fn build_head_locked_panel(panel: &DriverVrPanelState) -> PanelSpec {
             },
         ],
         buttons: driver_buttons(panel),
-        footer_note: None,
+        footer_note: (!panel.next_guidance_text.trim().is_empty())
+            .then(|| panel.next_guidance_text.trim().to_string()),
     }
 }
 
