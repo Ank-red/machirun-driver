@@ -1,6 +1,6 @@
 # 更新履歴
 
-## [2.0.0-pre.5] - 2026-12-21
+## [2.0.0-pre.6] - 2026-12-21
 
 ### ✨ 追加
 
@@ -9,11 +9,13 @@
 
 ### 🛠️ 変更・改善
 
+- 自動更新で新共通署名鍵と旧署名鍵の双方を検証できるよう対応 ([`0c19ee2`](https://github.com/Ank-red/machirun-driver/commit/0c19ee2))
 - ブラウザ版ではソフトウェア更新の案内欄を表示しないよう整理 ([`a7c8c85`](https://github.com/Ank-red/machirun-driver/commit/a7c8c85))
 - ダイヤ読み込みを2形式へ整理し、停留所の時刻・行き先・読み仮名の取り込みを改善 ([`41899bf`](https://github.com/Ank-red/machirun-driver/commit/41899bf))
 
 ### 🐛 修正
 
+- 配信用エンコーダを定期安定版から自動取得するよう修正 ([`95df9f0`](https://github.com/Ank-red/machirun-driver/commit/95df9f0))
 - 情報画面の変更履歴表示で重複コミットにより描画エラーが起きる不具合を修正 ([`d8fbac7`](https://github.com/Ank-red/machirun-driver/commit/d8fbac7))
 
 ## [2.0.0-pre.4] - 2026-12-17
@@ -416,11 +418,3 @@
 - エディタで時刻表を読み込んだときに、2回停車する停留所の2回目が読み込まれない不具合の修正 ([`3751d1c`](https://github.com/Ank-red/machirun-driver/commit/3751d1c))
 - gitignore更新 ([`24f2536`](https://github.com/Ank-red/machirun-driver/commit/24f2536))
 - コードの整理 ([`f0cb561`](https://github.com/Ank-red/machirun-driver/commit/f0cb561))
-
-## [0.1.3] - 2026-11-06
-
-### 📝 その他
-
-- コード整理 ([`12cdc7e`](https://github.com/Ank-red/machirun-driver/commit/12cdc7e))
-- ViteのTypeエラーを修正 ([`6253f9f`](https://github.com/Ank-red/machirun-driver/commit/6253f9f))
-- HTML重複タグの削除 ([`91d72b6`](https://github.com/Ank-red/machirun-driver/commit/91d72b6))
