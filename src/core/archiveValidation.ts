@@ -182,6 +182,26 @@ export function validateParsedPresetRoot(raw: unknown): Partial<RoutePreset> {
     }
   }
 
+  // v2.0 メタ情報のオプショナル枠を基本検証（旧データとの後方互換を維持）
+  if (isPlainObject(raw.meta)) {
+    const { credits, agencyName, agencyUrl } = raw.meta;
+    if (credits !== undefined && !Array.isArray(credits)) {
+      throw new Error(
+        'preset.json の "meta.credits" フィールドは配列形式である必要があります',
+      );
+    }
+    if (agencyName !== undefined && typeof agencyName !== "string") {
+      throw new Error(
+        'preset.json の "meta.agencyName" フィールドは文字列である必要があります',
+      );
+    }
+    if (agencyUrl !== undefined && typeof agencyUrl !== "string") {
+      throw new Error(
+        'preset.json の "meta.agencyUrl" フィールドは文字列である必要があります',
+      );
+    }
+  }
+
   return raw as Partial<RoutePreset>;
 }
 
