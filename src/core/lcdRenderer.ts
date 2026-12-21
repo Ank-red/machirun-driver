@@ -411,7 +411,7 @@ function drawTextElement(
   const strokeColor = PresetService.resolveColorVariable(el.strokeColor, vars);
   const strokeWidth = Math.max(0, el.strokeWidth);
 
-  ctx.font = `${el.fontWeight} ${el.fontSize}px "Noto Sans JP", "Yu Gothic UI", sans-serif`;
+  ctx.font = `${el.fontWeight} ${el.fontSize}px "Noto Sans JP Variable", "Noto Sans JP", "Yu Gothic UI", sans-serif`;
   ctx.textAlign = el.align;
   ctx.textBaseline = "middle";
 
