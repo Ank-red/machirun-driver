@@ -4373,9 +4373,9 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "toolkit-vr"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11e62d12d9fe46ceff99abe536574a238222f3ba197e6f0921df50dbeef66aa8"
+checksum = "c5fd5505e4538290e6df56420fc2af7c7dbde86539f422a2fe4caab03616df0d"
 dependencies = [
  "fontdue",
  "libloading 0.8.9",
