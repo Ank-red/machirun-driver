@@ -1,5 +1,16 @@
 # 更新履歴
 
+## [2.0.0-pre.8] - 2026-12-22
+
+### ✨ 追加
+
+- 手首および視界固定パネルへ自動ズーム地図と表示切替を追加 ([`5b9ff21`](https://github.com/Ank-red/machirun-driver/commit/5b9ff21))
+- 停留所を順に巡回して次の右左折と残距離を案内する機能を追加 ([`5635193`](https://github.com/Ank-red/machirun-driver/commit/5635193))
+
+### 🛠️ 変更・改善
+
+- 走行ログの外部送信を止めても現在地追跡を続けられるように分離 ([`f45e59b`](https://github.com/Ank-red/machirun-driver/commit/f45e59b))
+
 ## [2.0.0-pre.7] - 2026-12-21
 
 ### ✨ 追加
@@ -403,22 +414,3 @@
 ### 📝 その他
 
 - 一部の表記、アクションステップ自動生成内容の変更 ([`166e58c`](https://github.com/Ank-red/machirun-driver/commit/166e58c))
-
-## [0.1.7] - 2026-11-09
-
-### 📝 その他
-
-- OBSへの出力機能の追加など ([`a6e637a`](https://github.com/Ank-red/machirun-driver/commit/a6e637a))
-
-## [0.1.6] - 2026-11-09
-
-### 📝 その他
-
-- デスクトップ版のUIのキャッシュ強制削除 ([`c0eb0d3`](https://github.com/Ank-red/machirun-driver/commit/c0eb0d3))
-- プリセットエディタ更新、アクションステップの登録を停留所一覧に沿って自動化 ([`78d255d`](https://github.com/Ank-red/machirun-driver/commit/78d255d))
-
-## [0.1.5] - 2026-11-08
-
-### 📝 その他
-
-- アクションステップタブの実装、その他UIの調整 ([`408caff`](https://github.com/Ank-red/machirun-driver/commit/408caff))
