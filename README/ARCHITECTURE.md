@@ -5,7 +5,7 @@
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
 - 解析対象モジュール数: **90**
-- 総行数: **25,123** 行
+- 総行数: **25,249** 行
 - 800 行超ファイル数: **2**
 - doc 未記載の公開要素数: **3**
 
@@ -48,7 +48,7 @@
 | `src/core`      | `src/core/routeMapPreview.ts`                         |  263 | —                                                                                                          |
 | `src/core`      | `src/core/siteReleases.ts`                            |  444 | GitHub Releases 一覧 API エンドポイント                                                                    |
 | `src/core`      | `src/core/stream.ts`                                  |  130 | FFmpeg による直接 RTMP 配信の設定管理および Rust 連携サービス                                              |
-| `src/core`      | `src/core/telemetry.ts`                               |  180 | オプトイン式・E2EE 匿名移動ログ収集サービス（Navigator と完全同一形式）                                    |
+| `src/core`      | `src/core/telemetry.ts`                               |  262 | オプトイン式・E2EE クラウド匿名移動ログ収集サービス（Navigator と完全同一形式）                            |
 | `src/core`      | `src/core/timetable.ts`                               |  388 | ダイヤファイル自動判別取込（.optd / .oud2）・営業日パターン選択・次便継続検索サービス                      |
 | `src/core`      | `src/core/types.ts`                                   |  650 | 路線プリセット（.mchrn v2）・アーカイブ・更新情報のドメイン型定義                                          |
 | `src/core`      | `src/core/typesRuntime.ts`                            |  278 | 配信・マイク割り込み・VR オーバーレイ・車載器操作状態の型定義                                              |
@@ -61,7 +61,7 @@
 | `src/states`    | `src/states/editorPreviewState.svelte.ts`             |  218 | エディタ Workspace 2（LCD Studio）の選択・プレビュー検証バー状態スライス                                   |
 | `src/states`    | `src/states/editorState.svelte.ts`                    |  893 | 3 ワークスペース構成エディタの状態管理・アセット変換・Canvas 編集・プレビュー検証                          |
 | `src/states`    | `src/states/infoState.svelte.ts`                      |  191 | ソフトウェア情報画面の状態管理・アップデート確認・変更履歴整形                                             |
-| `src/states`    | `src/states/settingsState.svelte.ts`                  |  143 | 設定画面（外観・配信・オーディオ・VRオーバーレイ連携）の状態管理                                           |
+| `src/states`    | `src/states/settingsState.svelte.ts`                  |  187 | 設定画面（外観・配信・オーディオ・VRオーバーレイ連携）の状態管理                                           |
 | `src/states`    | `src/states/siteReleaseState.svelte.ts`               |  171 | 独立公式ダウンロード＆使い方ガイドページの状態管理                                                         |
 | `src/states`    | `src/states/vrOverlayState.svelte.ts`                 |  571 | VR オーバーレイ（手首・視界固定パネル）の状態管理                                                          |
 | `src/states`    | `src/states/windowState.svelte.ts`                    |  126 | ボーダーレスウィンドウ操作・カラーモード・テーマアクセントカラーの状態管理                                 |
@@ -167,6 +167,7 @@ flowchart LR
 | `interface`           | `SiteReleaseFetchResult`         | `src/core/siteReleases.ts`                            | リリース取得結果（例外を投げず UI で安全に扱える判別共用体）                                                 |
 | `interface`           | `ParsedSemver`                   | `src/core/siteReleases.ts`                            | SemVer 2.0 形式のタグ文字列（v1.4.0-pre.10 等）を構造化パースする                                            |
 | `interface`           | `OscPosePayload`                 | `src/core/telemetry.ts`                               | Rust 側 osc_pose サービスから通知される座標ペイロード                                                        |
+| `interface`           | `DriverTelemetryServiceOptions`  | `src/core/telemetry.ts`                               | DriverTelemetryService の初期化オプション                                                                    |
 | `type`                | `ScheduleDiffTone`               | `src/core/timetable.ts`                               | 予定時刻との差（遅延・早着）の色調種別                                                                       |
 | `interface`           | `ScheduleDiffInfo`               | `src/core/timetable.ts`                               | 予定時刻との差（遅延・早着）の表示情報                                                                       |
 | `interface`           | `ImportedTimetableData`          | `src/core/timetable.ts`                               | ダイヤファイル取り込み結果（OuDiaSecond / OptDia プロジェクト共通）                                          |
