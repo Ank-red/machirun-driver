@@ -8,6 +8,7 @@ import {
 import { DEFAULT_CUSTOM_COLOR, PresetService } from "../core/preset.ts";
 import { StreamService } from "../core/stream.ts";
 import { DriverTelemetryService } from "../core/telemetry.ts";
+import type { PositionSample } from "@ankred/toolkit-machirun";
 import type { StreamSettings } from "../core/types.ts";
 
 /** アプリ既定テーマカラーを永続化する localStorage キー */
@@ -43,8 +44,9 @@ export class SettingsState {
   /** 自動フラッシュ後の件数減少を画面へ反映するための低頻度同期タイマー */
   private telemetryPollTimer: ReturnType<typeof setInterval> | null = null;
 
-  /** テレメトリ収集・送信サービス（@ankred/toolkit-machirun/cloud ラッパー） */
+  /** テレメトリ収集・送信サービス（@ankred/toolkit-machirun/cloud ラッパー、OSC 受信はローカル追跡側が管理） */
   private readonly telemetry = new DriverTelemetryService({
+    manageOscListener: false,
     onBufferChange: (count) => {
       this.telemetryBufferedCount = count;
     },
@@ -54,20 +56,26 @@ export class SettingsState {
   });
 
   /**
-   * 起動時に保存済みオプトイン状態が true の場合のみループバック OSC 受信と定期送信同期を開始する
+   * 起動時に保存済みオプトイン状態が true の場合のみ未送信件数の定期 UI 同期を開始する
+   * （ローカルループバック OSC 受信の開始／停止は DriverState 側が一元管理する）
    */
   mountTelemetry(): () => void {
     this.telemetryBufferedCount = this.telemetry.bufferedCount;
     if (this.telemetryOptIn) {
       this.startTelemetryPoll();
-      void this.telemetry.startOscPoseListener().catch((err) => {
-        this.telemetryError = err instanceof Error ? err.message : String(err);
-      });
     }
     return () => {
       this.stopTelemetryPoll();
       this.telemetry.dispose();
     };
+  }
+
+  /**
+   * ローカル OSC 追跡から転送された生位置サンプルをテレメトリ送信器へ渡す
+   * （未同意時は Fail-Closed で完全 No-Op）
+   */
+  recordTelemetrySample(sample: PositionSample): boolean {
+    return this.telemetry.recordSample(sample);
   }
 
   /**

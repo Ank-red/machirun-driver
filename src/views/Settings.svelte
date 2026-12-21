@@ -73,6 +73,7 @@
     ontogglevrwatchgesture,
     ontogglevrautoevade,
     ontogglevrdiagnostics,
+    ontogglevrshowmap,
     onapplyvroverlayconfig,
     onresetvroffset,
     onselectvrplacement,
@@ -119,6 +120,7 @@
     ontogglevrwatchgesture?: (enabled: boolean) => void;
     ontogglevrautoevade?: (enabled: boolean) => void;
     ontogglevrdiagnostics?: (enabled: boolean) => void;
+    ontogglevrshowmap?: (enabled: boolean) => void;
     onapplyvroverlayconfig?: () => void;
     onresetvroffset?: () => void;
     onselectvrplacement?: (placement: PanelPlacement) => void;
@@ -440,6 +442,7 @@
     ontogglewatchgesture={ontogglevrwatchgesture}
     ontoggleautoevade={ontogglevrautoevade}
     ontogglediagnostics={ontogglevrdiagnostics}
+    ontoggleshowmap={ontogglevrshowmap}
     onapplyconfig={onapplyvroverlayconfig}
     onresetoffset={onresetvroffset}
     onselectplacement={onselectvrplacement}
@@ -459,8 +462,7 @@
           </div>
           <div class="small-text muted top-margin">
             VRChat
-            の移動座標を匿名化・暗号化して町林市の道路網マップ構築へ自動送信します（既定オフ・個人情報は送信されません）。有効時はローカルループバック（127.0.0.1:9001）の
-            <code>/usercamera/Pose</code> 座標のみを受信します。
+            の移動座標を匿名化・暗号化して町林市の道路網マップ構築へ自動送信します（既定オフ・個人情報は送信されません）。地図案内用のローカル座標受信（127.0.0.1:9001）とは独立しており、オフ時も案内用の現在地追跡は継続します。
           </div>
           {#if settingsState.telemetryOptIn || settingsState.telemetryBufferedCount > 0}
             <div class="small-text muted top-margin">
