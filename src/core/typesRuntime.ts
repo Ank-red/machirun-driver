@@ -196,6 +196,8 @@ export interface VrOverlayConfig {
   placement: PanelPlacement;
   /** 視界固定時の置き方と見た目の設定 */
   headLocked: VrHeadLockedConfig;
+  /** パネル内に自動ズームミニマップを表示するか（既定 `true`、既存保存データ互換） */
+  showMap?: boolean;
 }
 
 /** 共有レジストリ上で検出された同一手の対応ピア情報 */

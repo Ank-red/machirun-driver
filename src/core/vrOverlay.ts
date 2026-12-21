@@ -120,6 +120,7 @@ export class VrOverlayService {
       diagnosticsLogPath: null,
       placement: "wrist",
       headLocked: VrOverlayService.defaultHeadLocked(),
+      showMap: true,
     };
   }
 
@@ -266,6 +267,7 @@ export class VrOverlayService {
           : null,
       placement: parsed.placement === "headLocked" ? "headLocked" : "wrist",
       headLocked: VrOverlayService.normalizeHeadLocked(parsed.headLocked),
+      showMap: typeof parsed.showMap === "boolean" ? parsed.showMap : true,
     };
   }
 

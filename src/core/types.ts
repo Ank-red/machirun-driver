@@ -646,4 +646,8 @@ export interface DriverVrPanelState {
   currentTime: string;
   /** 次案内・経路進捗の 1 行テキスト（未設定時は省略または空文字） */
   nextGuidanceText?: string;
+  /** パネル内に埋め込むミニマップ PNG（DataURL 接頭辞なしの純粋 Base64、未設定時は null） */
+  mapPngBase64?: string | null;
+  /** ミニマップ上部に重ねる案内キャプション（未設定時は null） */
+  mapCaption?: string | null;
 }

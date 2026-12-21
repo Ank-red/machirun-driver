@@ -1,5 +1,7 @@
 /** VR オーバーレイ（手首・視界固定パネル）の状態管理 */
+import type { PositionSnapshot } from "@ankred/toolkit-machirun";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+import type { DriverRouteGuideSnapshot } from "../core/driverRouteGuide.ts";
 import { IS_TAURI } from "../core/platform.ts";
 import type {
   CoexistenceMode,
@@ -10,7 +12,18 @@ import type {
   VrOverlayConfig,
   VrOverlayStatus,
 } from "../core/types.ts";
+import { VrMiniMapRendererCache } from "../core/vrMiniMapSync.ts";
 import { clampVrOverlayNumber, VrOverlayService } from "../core/vrOverlay.ts";
+
+/** `VrOverlayState.syncPanel` へ渡すミニマップ描画コンテキスト */
+export interface VrPanelSyncOptions {
+  /** ルート案内・クラウド地図スナップショット（省略時は地図なし） */
+  readonly routeGuide?: DriverRouteGuideSnapshot | null;
+  /** ローカル OSC 追跡の最新位置スナップショット（省略時は null） */
+  readonly position?: PositionSnapshot | null;
+  /** 設定画面のプレビューを表示中かどうか */
+  readonly previewVisible?: boolean;
+}
 
 /** VrOverlayState が外部状態（DriverState 等）と連携するためのコールバック群 */
 export interface VrOverlayStateDeps {
@@ -63,6 +76,18 @@ export class VrOverlayState {
 
   /** 直近同期済みのパネル状態 JSON（重複送信抑止用） */
   private lastSyncedPanelJson = "";
+
+  /** 直近同期時のベースパネル状態（設定切替時の即時再同期用） */
+  private lastBasePanel: DriverVrPanelState | null = null;
+
+  /** 直近同期時のミニマップ入力オプション */
+  private lastSyncOptions: VrPanelSyncOptions | null = null;
+
+  /** 自動ズームミニマップの描画・スロットルキャッシュ */
+  private readonly miniMapCache = new VrMiniMapRendererCache();
+
+  /** ミニマップ描画スロットルタイマー */
+  private miniMapThrottleTimer: ReturnType<typeof setTimeout> | null = null;
 
   // --- Derived ---
 
@@ -211,6 +236,10 @@ export class VrOverlayState {
         clearTimeout(this.previewTimer);
         this.previewTimer = null;
       }
+      if (this.miniMapThrottleTimer) {
+        clearTimeout(this.miniMapThrottleTimer);
+        this.miniMapThrottleTimer = null;
+      }
     };
   }
 
@@ -258,11 +287,73 @@ export class VrOverlayState {
   // --- Panel Sync ---
 
   /**
-   * 車載器の最新状態を Rust 側の VR パネル描画へ同期する（変化がある場合のみ送信）
+   * 車載器の最新状態と自動ズームミニマップを Rust 側の VR パネル描画へ同期する
    * @param panel 最新の車載器パネル状態
+   * @param options ミニマップ描画用の経路案内・位置・プレビュー表示フラグ
    */
-  syncPanel(panel: DriverVrPanelState): void {
+  syncPanel(panel: DriverVrPanelState, options?: VrPanelSyncOptions): void {
+    this.lastBasePanel = panel;
+    this.lastSyncOptions = options ?? null;
     if (!IS_TAURI) return;
+
+    const showMap = this.config.showMap !== false;
+    const routeGuide = options?.routeGuide ?? null;
+    const shouldRenderMap =
+      showMap &&
+      (this.status.running || options?.previewVisible === true) &&
+      Boolean(routeGuide?.cloudMapBundle);
+
+    if (!shouldRenderMap || !routeGuide) {
+      this.clearMiniMapCache();
+      this.sendPanelSnapshot({
+        ...panel,
+        mapPngBase64: null,
+        mapCaption: null,
+      });
+      return;
+    }
+
+    const result = this.miniMapCache.resolve({
+      routeGuide,
+      position: options?.position ?? null,
+      placement: this.config.placement,
+      showMap,
+    });
+    const caption = result.pngBase64
+      ? result.caption || panel.mapCaption || null
+      : null;
+
+    this.sendPanelSnapshot({
+      ...panel,
+      mapPngBase64: result.pngBase64,
+      mapCaption: caption,
+    });
+
+    if (result.kind === "throttled" && !this.miniMapThrottleTimer) {
+      this.miniMapThrottleTimer = setTimeout(() => {
+        this.miniMapThrottleTimer = null;
+        if (!this.lastBasePanel || !this.lastSyncOptions?.routeGuide) return;
+        const latest = this.miniMapCache.renderNow({
+          routeGuide: this.lastSyncOptions.routeGuide,
+          position: this.lastSyncOptions.position ?? null,
+          placement: this.config.placement,
+          showMap: this.config.showMap !== false,
+        });
+        this.sendPanelSnapshot({
+          ...this.lastBasePanel,
+          mapPngBase64: latest.pngBase64,
+          mapCaption: latest.pngBase64
+            ? latest.caption || this.lastBasePanel.mapCaption || null
+            : null,
+        });
+      }, result.waitMs);
+    }
+  }
+
+  /**
+   * 変化がない限り重複送信せず Rust 側へパネルスナップショットを送る
+   */
+  private sendPanelSnapshot(panel: DriverVrPanelState): void {
     const serialized = JSON.stringify(panel);
     if (serialized === this.lastSyncedPanelJson) return;
     this.lastSyncedPanelJson = serialized;
@@ -272,6 +363,17 @@ export class VrOverlayState {
         this.schedulePreviewRefresh();
       })
       .catch(() => {});
+  }
+
+  /**
+   * ミニマップの描画キャッシュ・予約タイマーをクリアする
+   */
+  private clearMiniMapCache(): void {
+    if (this.miniMapThrottleTimer) {
+      clearTimeout(this.miniMapThrottleTimer);
+      this.miniMapThrottleTimer = null;
+    }
+    this.miniMapCache.clear();
   }
 
   // --- Handlers & Methods ---
@@ -401,6 +503,20 @@ export class VrOverlayState {
   }
 
   /**
+   * VR パネル内ミニマップ表示の ON/OFF を切り替えて反映する
+   * @param enabled 地図を表示する場合は true
+   */
+  async handleToggleShowMap(enabled: boolean): Promise<void> {
+    this.config.showMap = enabled;
+    this.clearMiniMapCache();
+    await this.handleApplyConfig(
+      enabled
+        ? "VR ミニマップ表示を ON にしました"
+        : "VR ミニマップ表示を OFF にしました",
+    );
+  }
+
+  /**
    * フォーム上の微調整設定を含めて保存・バックエンドへ反映する
    * @param noticeText 完了時に表示する通知文言（省略時は既定文言）
    */
@@ -414,6 +530,9 @@ export class VrOverlayState {
       VrOverlayService.saveConfig(snapshot);
       if (IS_TAURI) {
         this.status = await VrOverlayService.updateConfig(snapshot);
+        if (this.lastBasePanel) {
+          this.syncPanel(this.lastBasePanel, this.lastSyncOptions ?? undefined);
+        }
         await this.handleRefreshPreview();
       }
       this.deps.onNotice(noticeText ?? "VR オーバーレイ設定を反映しました");
@@ -559,6 +678,7 @@ export class VrOverlayState {
         raw.headLocked,
         prev.headLocked,
       ),
+      showMap: typeof raw.showMap === "boolean" ? raw.showMap : true,
     };
   }
 }

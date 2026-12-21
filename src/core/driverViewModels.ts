@@ -187,6 +187,8 @@ export function buildDriverVrPanelState(params: {
   scheduledDeparture: string;
   currentTime: string;
   nextGuidanceText?: string;
+  mapPngBase64?: string | null;
+  mapCaption?: string | null;
 }): DriverVrPanelState {
   const { ctrl } = params;
   return {
@@ -222,6 +224,12 @@ export function buildDriverVrPanelState(params: {
     currentTime: params.currentTime,
     ...(params.nextGuidanceText
       ? { nextGuidanceText: params.nextGuidanceText }
+      : {}),
+    ...(params.mapPngBase64 !== undefined
+      ? { mapPngBase64: params.mapPngBase64 }
+      : {}),
+    ...(params.mapCaption !== undefined
+      ? { mapCaption: params.mapCaption }
       : {}),
   };
 }

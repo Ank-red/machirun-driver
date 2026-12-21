@@ -293,6 +293,12 @@ pub struct DriverVrPanelState {
     /// 次案内・経路進捗の 1 行テキスト（未設定時は空文字）
     #[serde(default)]
     pub next_guidance_text: String,
+    /// パネル内に埋め込むミニマップ PNG（DataURL 接頭辞なしの純粋 Base64、未設定時は None）
+    #[serde(default)]
+    pub map_png_base64: Option<String>,
+    /// ミニマップ上部に重ねる案内キャプション（未設定時は None）
+    #[serde(default)]
+    pub map_caption: Option<String>,
 }
 
 impl Default for DriverVrPanelState {
@@ -327,6 +333,8 @@ impl Default for DriverVrPanelState {
             scheduled_departure: String::new(),
             current_time: String::new(),
             next_guidance_text: String::new(),
+            map_png_base64: None,
+            map_caption: None,
         }
     }
 }
