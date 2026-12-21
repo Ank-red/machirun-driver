@@ -141,8 +141,8 @@
   });
 
   onMount(() => {
-    driver.setTelemetrySampleSink((sample) => {
-      settings.recordTelemetrySample(sample);
+    driver.setTelemetrySampleSink((snapshot) => {
+      settings.recordTelemetrySample(snapshot);
     });
     const cleanupWin = win.mount();
     const cleanupDriver = driver.mount();
@@ -509,6 +509,7 @@
       isSteamVrConnected={vrOverlay.isSteamVrConnected}
       vrStatusBadgeLabel={vrOverlay.statusBadgeLabel}
       hasVrExternalConflicts={vrOverlay.hasExternalConflicts}
+      localPoseError={driver.localPoseError}
       onsetcolormode={(mode) => win.setColorMode(mode)}
       onsetglobalkeysenabled={(enabled) => driver.setGlobalKeysEnabled(enabled)}
       ontogglestream={() => driver.handleToggleStream()}

@@ -143,16 +143,20 @@ let inFlightCloudBundlePromise: Promise<CloudMapBundle | null> | null = null;
  * クラウドベクター地図バンドルを非同期読込・メモリキャッシュする
  *
  * オフライン・通信エラー・検証失敗時は例外を投げず `null` を返し、運行操作を一切ブロックしない。
- * @param options 取得先カタログ URL・`fetch` 差し替え・強制再取得フラグ
+ * 通常読込では `toolkit-machirun` による自動 `?v=<dataVersion>` キャッシュ制御を利用し、
+ * 手動リフレッシュ（`bustCache: true` または `forceRefresh: true`）時のみキャッシュを無視する。
+ * @param options 取得先カタログ URL・`fetch` 差し替え・強制再取得／キャッシュ無効化フラグ
  * @returns 取得済みバンドル（失敗時は null）
  */
 export async function loadDriverCloudMapBundle(options?: {
   readonly catalogUrl?: string;
   readonly fetchFn?: typeof fetch;
   readonly forceRefresh?: boolean;
+  readonly bustCache?: boolean;
 }): Promise<CloudMapBundle | null> {
   const catalogUrl = options?.catalogUrl ?? DEFAULT_CLOUD_MAP_CATALOG_URL;
   const forceRefresh = options?.forceRefresh === true;
+  const bustCache = options?.bustCache ?? forceRefresh;
   if (!forceRefresh && cachedCloudBundle && !options?.fetchFn) {
     return cachedCloudBundle;
   }
@@ -163,6 +167,7 @@ export async function loadDriverCloudMapBundle(options?: {
     try {
       const bundle = await fetchCloudMapBundle({
         catalogUrl,
+        ...(bustCache ? { bustCache: true } : {}),
         ...(options?.fetchFn ? { fetchFn: options.fetchFn } : {}),
       });
       if (!options?.fetchFn) {

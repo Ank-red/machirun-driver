@@ -38,40 +38,64 @@ export class SettingsState {
   /** 匿名走行データ収集エラー文言 */
   telemetryError = $state<string>("");
 
+  /** 匿名走行データ送信完了・保留通知文言 */
+  telemetryNotice = $state<string>("");
+
+  /** 匿名走行データ手動／定期送信の実行中フラグ */
+  telemetryIsFlushing = $state<boolean>(false);
+
   /** 未送信の匿名走行データバッファ件数 */
   telemetryBufferedCount = $state<number>(0);
 
   /** 自動フラッシュ後の件数減少を画面へ反映するための低頻度同期タイマー */
   private telemetryPollTimer: ReturnType<typeof setInterval> | null = null;
 
+  /** 直近に同期した未送信バッファ件数（定期自動送信成功時のエラークリア判定用） */
+  private lastTelemetryBufferedCount = 0;
+
   /** テレメトリ収集・送信サービス（@ankred/toolkit-machirun/cloud ラッパー、OSC 受信はローカル追跡側が管理） */
   private readonly telemetry = new DriverTelemetryService({
     manageOscListener: false,
     onBufferChange: (count) => {
+      this.lastTelemetryBufferedCount = count;
       this.telemetryBufferedCount = count;
     },
     onError: (err) => {
+      this.telemetryNotice = "";
       this.telemetryError = err instanceof Error ? err.message : String(err);
     },
   });
 
   /**
-   * 起動時に保存済みオプトイン状態が true の場合のみ未送信件数の定期 UI 同期を開始する
+   * 起動時に保存済みオプトイン状態が true の場合のみ未送信件数の定期 UI 同期を開始し、
+   * 終了／`beforeunload` 時はオプトイン中かつ未送信があればベストエフォート送信してから破棄する
    * （ローカルループバック OSC 受信の開始／停止は DriverState 側が一元管理する）
    */
   mountTelemetry(): () => void {
     this.telemetryBufferedCount = this.telemetry.bufferedCount;
+    this.lastTelemetryBufferedCount = this.telemetryBufferedCount;
+    const handleBeforeUnload = (): void => {
+      if (this.telemetry.optedIn && this.telemetry.bufferedCount > 0) {
+        void this.telemetry.flush();
+      }
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("beforeunload", handleBeforeUnload);
+    }
     if (this.telemetryOptIn) {
       this.startTelemetryPoll();
     }
     return () => {
+      if (typeof window !== "undefined") {
+        window.removeEventListener("beforeunload", handleBeforeUnload);
+      }
       this.stopTelemetryPoll();
-      this.telemetry.dispose();
+      this.telemetry.dispose({ flushPending: true });
     };
   }
 
   /**
-   * ローカル OSC 追跡から転送された生位置サンプルをテレメトリ送信器へ渡す
+   * ローカル OSC 追跡から転送された位置スナップショット／サンプルをテレメトリ送信器へ渡す
    * （未同意時は Fail-Closed で完全 No-Op）
    */
   recordTelemetrySample(sample: PositionSample): boolean {
@@ -79,13 +103,52 @@ export class SettingsState {
   }
 
   /**
+   * 未送信の匿名走行データを手動で即時送信する（成功時はエラー表示を自動クリア）
+   */
+  async flushTelemetryNow(): Promise<boolean> {
+    if (
+      !this.telemetryOptIn ||
+      this.telemetryIsFlushing ||
+      this.telemetry.bufferedCount <= 0
+    ) {
+      return false;
+    }
+    const beforeCount = this.telemetry.bufferedCount;
+    this.telemetryIsFlushing = true;
+    this.telemetryError = "";
+    this.telemetryNotice = "";
+    try {
+      const sent = await this.telemetry.flush();
+      const afterCount = this.telemetry.bufferedCount;
+      this.lastTelemetryBufferedCount = afterCount;
+      this.telemetryBufferedCount = afterCount;
+      if (sent) {
+        const sentCount = Math.max(0, beforeCount - afterCount);
+        this.telemetryError = "";
+        this.telemetryNotice =
+          sentCount > 0 ? `${sentCount} 件を送信しました` : "送信しました";
+      } else if (!this.telemetryError) {
+        this.telemetryNotice =
+          afterCount > 0
+            ? "送信は保留されました"
+            : "送信するデータはありません";
+      }
+      return sent;
+    } finally {
+      this.telemetryIsFlushing = false;
+    }
+  }
+
+  /**
    * 匿名走行データ収集・クラウド自動送信（ループバック限定 OSC 受信）のオプトインを切り替える
    */
   async setTelemetryOptIn(enabled: boolean): Promise<void> {
     this.telemetryError = "";
+    this.telemetryNotice = "";
     try {
       await this.telemetry.setOptedIn(enabled);
       this.telemetryOptIn = this.telemetry.optedIn;
+      this.lastTelemetryBufferedCount = this.telemetry.bufferedCount;
       this.telemetryBufferedCount = this.telemetry.bufferedCount;
       if (this.telemetryOptIn) {
         this.startTelemetryPoll();
@@ -94,6 +157,7 @@ export class SettingsState {
       }
     } catch (err) {
       this.telemetryOptIn = false;
+      this.lastTelemetryBufferedCount = 0;
       this.telemetryBufferedCount = 0;
       this.stopTelemetryPoll();
       this.telemetryError = err instanceof Error ? err.message : String(err);
@@ -106,7 +170,12 @@ export class SettingsState {
   private startTelemetryPoll(): void {
     this.stopTelemetryPoll();
     this.telemetryPollTimer = setInterval(() => {
-      this.telemetryBufferedCount = this.telemetry.bufferedCount;
+      const nextCount = this.telemetry.bufferedCount;
+      if (nextCount < this.lastTelemetryBufferedCount && this.telemetryOptIn) {
+        this.telemetryError = "";
+      }
+      this.lastTelemetryBufferedCount = nextCount;
+      this.telemetryBufferedCount = nextCount;
     }, 5_000);
   }
 

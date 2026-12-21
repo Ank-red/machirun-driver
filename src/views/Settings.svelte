@@ -58,6 +58,7 @@
     isSteamVrConnected = false,
     vrStatusBadgeLabel = "停止中",
     hasVrExternalConflicts = false,
+    localPoseError = "",
     onsetcolormode,
     onsetglobalkeysenabled,
     ontogglestream,
@@ -105,6 +106,7 @@
     isSteamVrConnected?: boolean;
     vrStatusBadgeLabel?: string;
     hasVrExternalConflicts?: boolean;
+    localPoseError?: string;
     onsetcolormode?: (mode: "dark" | "light") => void;
     onsetglobalkeysenabled?: (enabled: boolean) => void;
     ontogglestream?: () => void;
@@ -465,8 +467,25 @@
             の移動座標を匿名化・暗号化して町林市の道路網マップ構築へ自動送信します（既定オフ・個人情報は送信されません）。地図案内用のローカル座標受信（127.0.0.1:9001）とは独立しており、オフ時も案内用の現在地追跡は継続します。
           </div>
           {#if settingsState.telemetryOptIn || settingsState.telemetryBufferedCount > 0}
-            <div class="small-text muted top-margin">
-              未送信バッファ: {settingsState.telemetryBufferedCount} 件（60 秒ごとに自動送信）
+            <div class="row wrap compact-row top-margin-sm">
+              <div class="small-text muted max min-zero">
+                未送信バッファ: {settingsState.telemetryBufferedCount} 件（60 秒ごとに自動送信）
+              </div>
+              <button
+                type="button"
+                class="border small action-btn"
+                disabled={!settingsState.telemetryOptIn ||
+                  settingsState.telemetryBufferedCount === 0 ||
+                  settingsState.telemetryIsFlushing}
+                onclick={() => void settingsState.flushTelemetryNow()}
+              >
+                <i>{settingsState.telemetryIsFlushing ? "sync" : "upload"}</i>
+                <span>
+                  {settingsState.telemetryIsFlushing
+                    ? "送信中..."
+                    : "今すぐ送信"}
+                </span>
+              </button>
             </div>
           {/if}
         </div>
@@ -483,9 +502,23 @@
           <span></span>
         </label>
       </div>
+      {#if settingsState.telemetryNotice}
+        <p class="small-text muted top-margin no-margin">
+          {settingsState.telemetryNotice}
+        </p>
+      {/if}
       {#if settingsState.telemetryError}
         <p class="small-text error-text top-margin no-margin">
           エラー: {settingsState.telemetryError}
+        </p>
+      {/if}
+      {#if localPoseError}
+        <p class="small-text muted top-margin no-margin telemetry-warning">
+          <i>warning</i>
+          <span>
+            ローカル座標受信（127.0.0.1:9001）を開始できませんでした（他アプリがポートを使用中の可能性があります。運行操作はそのまま利用できます）:
+            {localPoseError}
+          </span>
         </p>
       {/if}
     </article>
@@ -581,6 +614,18 @@
 
   .stream-details {
     overflow: hidden;
+  }
+
+  .telemetry-warning {
+    align-items: flex-start;
+    display: flex;
+    gap: 0.35rem;
+  }
+
+  .telemetry-warning i {
+    flex-shrink: 0;
+    font-size: 1rem;
+    margin-top: 0.1rem;
   }
 
   .theme-block {
