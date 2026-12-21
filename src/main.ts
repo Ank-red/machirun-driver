@@ -1,4 +1,5 @@
 /** デスクトップアプリの起動エントリポイント（テーマ・マウント・旧 Service Worker 掃除） */
+import "@fontsource-variable/noto-sans-jp";
 import "beercss";
 import "material-dynamic-colors";
 import "./app.css";

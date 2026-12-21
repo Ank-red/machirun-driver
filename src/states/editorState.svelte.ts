@@ -48,6 +48,7 @@ import {
   applyOptDiaRouteIntoPreset,
   importTimetableFileIntoPreset,
   removeServicePatternFromPreset,
+  resolvePreferredDirectionForTrips,
   togglePatternDayInPreset,
 } from "../core/editorRouteOps.ts";
 import type { OptDiaRouteOption } from "../core/optdiaParser.ts";
@@ -371,6 +372,15 @@ export class EditorState {
       return;
     }
     if (outcome.kind === "applied") {
+      const presetTrips = this.deps.getPreset().trips;
+      this.editingDirection = resolvePreferredDirectionForTrips(
+        presetTrips,
+        this.editingDirection,
+      );
+      this.preview.previewDirection = resolvePreferredDirectionForTrips(
+        presetTrips,
+        this.preview.previewDirection,
+      );
       this.preview.previewActionIdx = 0;
     }
     this.deps.onNotice?.(outcome.notice);
@@ -388,6 +398,15 @@ export class EditorState {
       pending.fileName,
     );
     if (outcome.kind === "applied") {
+      const presetTrips = this.deps.getPreset().trips;
+      this.editingDirection = resolvePreferredDirectionForTrips(
+        presetTrips,
+        this.editingDirection,
+      );
+      this.preview.previewDirection = resolvePreferredDirectionForTrips(
+        presetTrips,
+        this.preview.previewDirection,
+      );
       this.preview.previewActionIdx = 0;
     }
     if (outcome.kind !== "pick-route") {

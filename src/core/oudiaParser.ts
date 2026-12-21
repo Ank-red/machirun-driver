@@ -205,7 +205,7 @@ export function normalizeOuDiaClock(raw: string): string | null {
     !Number.isFinite(hours) ||
     !Number.isFinite(minutes) ||
     hours < 0 ||
-    hours >= 48 ||
+    hours > 99 ||
     minutes < 0 ||
     minutes >= 60
   ) {

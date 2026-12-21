@@ -1,4 +1,5 @@
 /** 公式ダウンロード＆使い方ガイドページのマウントエントリ */
+import "@fontsource-variable/noto-sans-jp";
 import "beercss";
 import "material-dynamic-colors";
 import "../src/app.css";

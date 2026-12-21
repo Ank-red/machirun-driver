@@ -1,5 +1,7 @@
 :root {
-  --font: "Noto Sans JP", sans-serif;
+  --font:
+    "Noto Sans JP Variable", "Noto Sans JP", "Apple Color Emoji",
+    "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   --machirun-titlebar-height: 2.25rem;
   color-scheme: light dark;
 }

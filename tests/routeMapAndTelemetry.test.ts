@@ -1,12 +1,33 @@
-/** ルートマッププレビュー・次案内テキスト・Fail-Closed テレメトリの単体テスト */
-import { describe, expect, test } from "bun:test";
-import { generateTelemetryKeyPair } from "@ankred/toolkit-machirun/telemetry";
+/** ルートマッププレビュー・次案内テキスト・Fail-Closed クラウドテレメトリの単体テスト */
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  decryptTelemetryBatch,
+  generateTelemetryKeyPair,
+} from "@ankred/toolkit-machirun/telemetry";
 import { PresetService } from "../src/core/preset.ts";
 import {
   buildNextGuidanceText,
   buildRouteMapPreview,
 } from "../src/core/routeMapPreview.ts";
-import { DriverTelemetryService } from "../src/core/telemetry.ts";
+import {
+  CLOUD_TELEMETRY_ENDPOINT_URL,
+  CLOUD_TELEMETRY_PUBKEY_URL,
+  DriverTelemetryService,
+  TELEMETRY_OPT_IN_STORAGE_KEY,
+} from "../src/core/telemetry.ts";
+
+import type {
+  EncryptedTelemetryEnvelope,
+  PlainTelemetryBatchV1,
+} from "@ankred/toolkit-machirun";
+
+function clearTelemetryStorage(): void {
+  try {
+    localStorage.removeItem(TELEMETRY_OPT_IN_STORAGE_KEY);
+  } catch {
+    // 非ブラウザ環境で localStorage が利用不可の場合は無視
+  }
+}
 
 describe("@ankred/toolkit-machirun ルートマッププレビュー & 次案内基盤", () => {
   test("座標未設定時は hasGeometry=false を返し、停留所座標や polyline からレイヤーを構築する", () => {
@@ -53,45 +74,172 @@ describe("@ankred/toolkit-machirun ルートマッププレビュー & 次案内
   });
 });
 
-describe("DriverTelemetryService (Fail-Closed オプトイン収集)", () => {
-  test("既定 OFF 時は recordSample / flush が完全 No-Op となり、明示 ON 時のみ収集・暗号化できる", async () => {
-    const { publicKeyConfig } = await generateTelemetryKeyPair("test-key-1");
+describe("DriverTelemetryService (CloudTelemetrySender 統合・Fail-Closed)", () => {
+  beforeEach(() => {
+    clearTelemetryStorage();
+  });
+
+  afterEach(() => {
+    clearTelemetryStorage();
+  });
+
+  test("既定 OFF 時は記録・通信を行わず、明示 ON 時のみ E2EE 封筒でクラウド送信する", async () => {
+    const { publicKeyConfig, privateKey } =
+      await generateTelemetryKeyPair("test-key-1");
+    const pubKeyCalls: string[] = [];
+    const posted: { url: string; bodyJson: string }[] = [];
+    const bufferEvents: number[] = [];
+
     const service = new DriverTelemetryService({
-      recipientKey: publicKeyConfig,
+      fetchPubKeyFn: async (url) => {
+        pubKeyCalls.push(url);
+        return { enabled: true, recipientKey: publicKeyConfig };
+      },
+      postBatchFn: async (url, bodyJson) => {
+        posted.push({ url, bodyJson });
+      },
+      onBufferChange: (count) => {
+        bufferEvents.push(count);
+      },
     });
 
-    expect(service.optedIn).toBe(false);
-    expect(
+    try {
+      expect(service.optedIn).toBe(false);
+      expect(
+        service.recordSample({
+          timestampMs: 1_700_000_000_000,
+          x: 0,
+          y: 0,
+          z: 0,
+          source: "osc",
+        }),
+      ).toBe(false);
+      expect(service.bufferedCount).toBe(0);
+      expect(await service.flush()).toBe(false);
+      expect(pubKeyCalls).toHaveLength(0);
+      expect(posted).toHaveLength(0);
+
+      await service.setOptedIn(true);
+      expect(service.optedIn).toBe(true);
+      expect(
+        service.recordSample({
+          timestampMs: 1_700_000_000_000,
+          x: 10,
+          y: 1,
+          z: 20,
+          source: "osc",
+        }),
+      ).toBe(true);
+      expect(service.bufferedCount).toBe(1);
+
+      expect(await service.flush()).toBe(true);
+      expect(pubKeyCalls).toEqual([CLOUD_TELEMETRY_PUBKEY_URL]);
+      expect(posted).toHaveLength(1);
+      expect(posted[0].url).toBe(CLOUD_TELEMETRY_ENDPOINT_URL);
+      expect(service.bufferedCount).toBe(0);
+
+      const envelope = JSON.parse(
+        posted[0].bodyJson,
+      ) as EncryptedTelemetryEnvelope;
+      expect(envelope.algorithm).toBe("ECDH-P256-HKDF-SHA256-AES-256-GCM");
+      expect(envelope.keyId).toBe("test-key-1");
+
+      const decrypted = await decryptTelemetryBatch(
+        envelope,
+        privateKey,
+        "test-key-1",
+      );
+      expect(decrypted.samples).toHaveLength(1);
+      expect(decrypted.samples[0].x).toBe(10);
+      expect(decrypted.samples[0].z).toBe(20);
+      expect("worldId" in decrypted).toBe(false);
+      expect("playerName" in decrypted).toBe(false);
+      expect(bufferEvents).toContain(1);
+      expect(bufferEvents.at(-1)).toBe(0);
+    } finally {
+      service.dispose();
+    }
+  });
+
+  test("公開鍵が null の場合は plain-v1 で送信し、サーバー側 enabled=false 時は送信しない", async () => {
+    const posted: { url: string; bodyJson: string }[] = [];
+    let serverEnabled = true;
+
+    const service = new DriverTelemetryService({
+      fetchPubKeyFn: async () => ({
+        enabled: serverEnabled,
+        recipientKey: null,
+      }),
+      postBatchFn: async (url, bodyJson) => {
+        posted.push({ url, bodyJson });
+      },
+    });
+
+    try {
+      await service.setOptedIn(true);
       service.recordSample({
         timestampMs: 1_700_000_000_000,
-        x: 0,
+        x: 5,
         y: 0,
-        z: 0,
+        z: 10,
         source: "osc",
-      }),
-    ).toBe(false);
-    expect(service.bufferedCount).toBe(0);
-    expect(await service.flush()).toBeNull();
+      });
+      expect(await service.flush()).toBe(true);
+      expect(posted).toHaveLength(1);
+      expect(posted[0].url).toBe(CLOUD_TELEMETRY_ENDPOINT_URL);
+
+      const plain = JSON.parse(posted[0].bodyJson) as PlainTelemetryBatchV1;
+      expect(plain.schemaVersion).toBe(1);
+      expect(plain.mode).toBe("plain-v1");
+      expect(plain.payload.samples).toHaveLength(1);
+
+      // サーバー側受信無効時は POST しない
+      serverEnabled = false;
+      service.recordSample({
+        timestampMs: 1_700_000_010_000,
+        x: 30,
+        y: 0,
+        z: 40,
+        source: "osc",
+      });
+      expect(await service.flush()).toBe(false);
+      expect(posted).toHaveLength(1);
+    } finally {
+      service.dispose();
+    }
+  });
+
+  test("オプトアウト・clear・dispose で未送信バッファを即時破棄し、dispose 後は再開されない", async () => {
+    const errors: unknown[] = [];
+    const posted: string[] = [];
+    const service = new DriverTelemetryService({
+      fetchPubKeyFn: async () => {
+        throw new Error("network down");
+      },
+      postBatchFn: async (_url, bodyJson) => {
+        posted.push(bodyJson);
+      },
+      onError: (err) => {
+        errors.push(err);
+      },
+    });
 
     await service.setOptedIn(true);
-    expect(service.optedIn).toBe(true);
-    expect(
-      service.recordSample({
-        timestampMs: 1_700_000_000_000,
-        x: 10,
-        y: 1,
-        z: 20,
-        source: "osc",
-      }),
-    ).toBe(true);
+    service.recordSample({
+      timestampMs: 1_700_000_000_000,
+      x: 1,
+      y: 0,
+      z: 2,
+      source: "osc",
+    });
     expect(service.bufferedCount).toBe(1);
 
-    const env = await service.flush();
-    expect(env).not.toBeNull();
-    expect(env?.algorithm).toBe("ECDH-P256-HKDF-SHA256-AES-256-GCM");
-    expect(env?.keyId).toBe("test-key-1");
+    // clear は同意状態を維持してバッファのみ空にする
+    service.clear();
+    expect(service.optedIn).toBe(true);
+    expect(service.bufferedCount).toBe(0);
 
-    // 再度記録してから OFF に戻すと即座に破棄される
+    // オプトアウト時はバッファを即時破棄
     service.recordSample({
       timestampMs: 1_700_000_010_000,
       x: 50,
@@ -101,6 +249,45 @@ describe("DriverTelemetryService (Fail-Closed オプトイン収集)", () => {
     });
     expect(service.bufferedCount).toBe(1);
     await service.setOptedIn(false);
+    expect(service.optedIn).toBe(false);
     expect(service.bufferedCount).toBe(0);
+
+    // 送信エラーは onError に通知され false を返す
+    await service.setOptedIn(true);
+    service.recordSample({
+      timestampMs: 1_700_000_020_000,
+      x: 80,
+      y: 1,
+      z: 90,
+      source: "osc",
+    });
+    expect(await service.flush()).toBe(false);
+    expect(errors).toHaveLength(1);
+    expect(posted).toHaveLength(0);
+
+    // dispose 後はバッファ破棄かつ再利用不可
+    service.recordSample({
+      timestampMs: 1_700_000_030_000,
+      x: 120,
+      y: 1,
+      z: 130,
+      source: "osc",
+    });
+    expect(service.bufferedCount).toBe(1);
+    service.dispose();
+    expect(service.optedIn).toBe(false);
+    expect(service.bufferedCount).toBe(0);
+
+    await service.setOptedIn(true);
+    expect(service.optedIn).toBe(false);
+    expect(
+      service.recordSample({
+        timestampMs: 1_700_000_040_000,
+        x: 200,
+        y: 1,
+        z: 210,
+        source: "osc",
+      }),
+    ).toBe(false);
   });
 });

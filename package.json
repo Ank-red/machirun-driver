@@ -2,7 +2,7 @@
   "name": "machirun-driver",
   "appTitle": "Machirun Driver",
   "private": true,
-  "version": "2.0.0-pre.6",
+  "version": "2.0.0-pre.7",
   "type": "module",
   "description": "VRChatワールド「町林市 - ドライブ＆フライト」バス運転手向け車載器・LCD・放送配信アプリ",
   "author": {
@@ -55,6 +55,7 @@
   "dependencies": {
     "@ankred/toolkit-machirun": "github:Ank-red/toolkit-machirun#prime",
     "@ankred/toolkit-ui": "^1.1.0",
+    "@fontsource-variable/noto-sans-jp": "^5.3.2",
     "@jsquash/avif": "^2.1.1",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "@tauri-apps/plugin-process": "^2.4.0",

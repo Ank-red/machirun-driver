@@ -458,10 +458,15 @@
             <span class="small-text bold">匿名走行データ収集（開発協力）</span>
           </div>
           <div class="small-text muted top-margin">
-            既定オフです。有効にするとローカルループバック（127.0.0.1:9001）の
-            <code>/usercamera/Pose</code> 座標のみを、プレイヤー名やワールド識別子を含めずに
-            匿名化・暗号化形式で収集準備します。
+            VRChat
+            の移動座標を匿名化・暗号化して町林市の道路網マップ構築へ自動送信します（既定オフ・個人情報は送信されません）。有効時はローカルループバック（127.0.0.1:9001）の
+            <code>/usercamera/Pose</code> 座標のみを受信します。
           </div>
+          {#if settingsState.telemetryOptIn || settingsState.telemetryBufferedCount > 0}
+            <div class="small-text muted top-margin">
+              未送信バッファ: {settingsState.telemetryBufferedCount} 件（60 秒ごとに自動送信）
+            </div>
+          {/if}
         </div>
         <label class="switch">
           <input

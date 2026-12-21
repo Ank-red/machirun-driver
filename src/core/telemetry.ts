@@ -1,8 +1,8 @@
-/** オプトイン式・E2EE 匿名移動ログ収集サービス（Navigator と完全同一形式） */
+/** オプトイン式・E2EE クラウド匿名移動ログ収集サービス（Navigator と完全同一形式） */
 
 // --- 外部・標準モジュール import ---
 
-import { TelemetryCollector } from "@ankred/toolkit-machirun/telemetry";
+import { CloudTelemetrySender } from "@ankred/toolkit-machirun/cloud";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -14,9 +14,9 @@ import {
 // --- 型インポート ---
 
 import type {
-  EncryptedTelemetryEnvelope,
+  CloudTelemetryPublicKeyResponse,
   PositionSample,
-  TelemetryPublicKeyConfig,
+  TelemetryCollectorOptions,
 } from "@ankred/toolkit-machirun";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 
@@ -31,6 +31,17 @@ export const EVENT_OSC_POSE = "machirun://osc-pose";
 /** ループバック限定 OSC 受信の既定ポート（VRChat OSC 既定送信先） */
 export const DEFAULT_OSC_POSE_PORT = 9001;
 
+/** クラウド匿名テレメトリバッチ送信先 URL（HTTPS 固定） */
+export const CLOUD_TELEMETRY_ENDPOINT_URL =
+  "https://maps.machirun.ank.red/v1/telemetry";
+
+/** クラウド匿名テレメトリ受信側公開鍵取得 URL（HTTPS 固定） */
+export const CLOUD_TELEMETRY_PUBKEY_URL =
+  "https://maps.machirun.ank.red/v1/telemetry/public-key";
+
+/** クラウド匿名テレメトリの定期送信間隔（ミリ秒、1,000 以上、既定 60 秒） */
+export const DEFAULT_TELEMETRY_FLUSH_INTERVAL_MS = 60_000;
+
 // --- 型・インターフェース定義 ---
 
 /** Rust 側 `osc_pose` サービスから通知される座標ペイロード */
@@ -41,33 +52,70 @@ export interface OscPosePayload {
   y: number;
   /** ワールド Z 座標（メートル） */
   z: number;
-  /** ヨー角（度、任意） */
+  /** ヨー角（度、任意、0〜360） */
   yawDeg?: number;
   /** 受信時刻（Unix ミリ秒） */
   timestampMs: number;
 }
 
+/** `DriverTelemetryService` の初期化オプション */
+export interface DriverTelemetryServiceOptions {
+  /** テレメトリ送信先 HTTPS URL（既定 `CLOUD_TELEMETRY_ENDPOINT_URL`） */
+  readonly endpointUrl?: string;
+  /** 受信側公開鍵取得 HTTPS URL（既定 `CLOUD_TELEMETRY_PUBKEY_URL`） */
+  readonly publicKeyUrl?: string;
+  /** 定期フラッシュ間隔（ミリ秒、1,000 以上、既定 `60_000`） */
+  readonly flushIntervalMs?: number;
+  /** 内部 `TelemetryCollector` 設定（`optedIn` / `onFlush` は送信器が管理） */
+  readonly collectorOptions?: Omit<
+    TelemetryCollectorOptions,
+    "optedIn" | "onFlush"
+  >;
+  /** 公開鍵取得関数の差し替え（テスト用、省略時は `fetch`） */
+  readonly fetchPubKeyFn?: (
+    url: string,
+  ) => Promise<CloudTelemetryPublicKeyResponse | null>;
+  /** バッチ POST 送信関数の差し替え（テスト用、省略時は `fetch`） */
+  readonly postBatchFn?: (url: string, bodyJson: string) => Promise<void>;
+  /** 送信・設定検証エラー通知コールバック（省略可） */
+  readonly onError?: (err: unknown) => void;
+  /** 未送信バッファ件数の変化通知コールバック（省略可） */
+  readonly onBufferChange?: (count: number) => void;
+}
+
 // --- 公開クラス ---
 
 /**
- * `@ankred/toolkit-machirun/telemetry` の `TelemetryCollector` を用い、
- * 既定 OFF（Fail-Closed）で VRChat ループバック OSC 座標の匿名収集を行うサービス
+ * `@ankred/toolkit-machirun/cloud` の `CloudTelemetrySender` を用い、
+ * 既定 OFF（Fail-Closed）で VRChat ループバック OSC 座標の匿名収集および
+ * E2EE クラウド定期送信を行うサービス
  */
 export class DriverTelemetryService {
-  private readonly collector: TelemetryCollector;
+  private readonly sender: CloudTelemetrySender;
+  private readonly onBufferChange?: (count: number) => void;
   private unlistenPose: UnlistenFn | null = null;
   private listening = false;
+  private disposed = false;
 
-  constructor(options?: {
-    recipientKey?: TelemetryPublicKeyConfig;
-    onFlush?: (envelope: EncryptedTelemetryEnvelope) => void | Promise<void>;
-  }) {
+  /**
+   * サービスを初期化する（保存済みオプトイン設定が true の場合のみ送信器を有効化）
+   */
+  constructor(options?: DriverTelemetryServiceOptions) {
     const initialOptIn = DriverTelemetryService.loadOptIn();
-    this.collector = new TelemetryCollector({
-      optedIn: initialOptIn,
-      recipientKey: options?.recipientKey,
-      onFlush: options?.onFlush,
+    this.onBufferChange = options?.onBufferChange;
+    this.sender = new CloudTelemetrySender({
+      endpointUrl: options?.endpointUrl ?? CLOUD_TELEMETRY_ENDPOINT_URL,
+      publicKeyUrl: options?.publicKeyUrl ?? CLOUD_TELEMETRY_PUBKEY_URL,
+      flushIntervalMs:
+        options?.flushIntervalMs ?? DEFAULT_TELEMETRY_FLUSH_INTERVAL_MS,
+      collectorOptions: options?.collectorOptions,
+      fetchPubKeyFn: options?.fetchPubKeyFn,
+      postBatchFn: options?.postBatchFn,
+      onError: options?.onError,
     });
+    if (initialOptIn) {
+      this.sender.setEnabled(true);
+    }
   }
 
   /**
@@ -81,32 +129,43 @@ export class DriverTelemetryService {
    * 現在のオプトイン同意状態を返す
    */
   get optedIn(): boolean {
-    return this.collector.optedIn;
+    return this.sender.enabled;
   }
 
   /**
    * メモリバッファ内の未送信匿名サンプル件数を返す
    */
   get bufferedCount(): number {
-    return this.collector.bufferedCount;
+    return this.sender.bufferedCount;
   }
 
   /**
-   * オプトイン状態を変更・永続化し、Tauri 環境ではループバック限定 OSC 受信の開始／停止を連動する
-   * @param enabled 収集を有効化する場合は true
+   * オプトイン状態を変更・永続化し、定期クラウド送信および
+   * Tauri 環境でのループバック限定 OSC 受信の開始／停止を連動する
+   * @param enabled 収集・送信を有効化する場合は true
    * @param port 受信ポート（既定 9001、127.0.0.1 固定）
    */
   async setOptedIn(
     enabled: boolean,
     port: number = DEFAULT_OSC_POSE_PORT,
   ): Promise<void> {
+    if (this.disposed) return;
     const next = enabled === true;
     writeStorageBoolean(TELEMETRY_OPT_IN_STORAGE_KEY, next);
-    this.collector.setOptedIn(next);
+    this.sender.setEnabled(next);
+    this.onBufferChange?.(this.sender.bufferedCount);
 
     if (!IS_TAURI) return;
     if (next) {
-      await this.startOscPoseListener(port);
+      try {
+        await this.startOscPoseListener(port);
+      } catch (err) {
+        // OSC 待受開始失敗時は Fail-Closed で永続化状態とタイマーを戻す
+        writeStorageBoolean(TELEMETRY_OPT_IN_STORAGE_KEY, false);
+        this.sender.setEnabled(false);
+        this.onBufferChange?.(0);
+        throw err;
+      }
     } else {
       await this.stopOscPoseListener();
     }
@@ -118,21 +177,43 @@ export class DriverTelemetryService {
    * @returns 記録された場合は true
    */
   recordSample(sample: PositionSample): boolean {
-    return this.collector.recordSample(sample);
+    const recorded = this.sender.recordSample(sample);
+    if (recorded) {
+      this.onBufferChange?.(this.sender.bufferedCount);
+    }
+    return recorded;
   }
 
   /**
-   * 蓄積された匿名位置サンプルを E2EE 封筒化して出力する（未同意・鍵未設定時は null）
+   * 未送信匿名サンプルを公開鍵の有無に応じて E2EE 封筒または `plain-v1` で送信する
+   * @returns 送信を実行した場合は true、未同意・バッファ空・無効・失敗時は false
    */
-  flush(): Promise<EncryptedTelemetryEnvelope | null> {
-    return this.collector.flush();
+  async flush(): Promise<boolean> {
+    const sent = await this.sender.flush();
+    this.onBufferChange?.(this.sender.bufferedCount);
+    return sent;
   }
 
   /**
-   * バッファとセッション ID を即時破棄する
+   * 未送信バッファと揮発セッション ID を即時破棄する（同意状態は維持）
    */
   clear(): void {
-    this.collector.clear();
+    const wasEnabled = this.sender.enabled;
+    this.sender.setEnabled(false);
+    if (wasEnabled) {
+      this.sender.setEnabled(true);
+    }
+    this.onBufferChange?.(this.sender.bufferedCount);
+  }
+
+  /**
+   * 定期送信タイマー停止・未送信バッファ即時破棄・OSC 受信停止を行い終了する
+   */
+  dispose(): void {
+    this.disposed = true;
+    this.sender.dispose();
+    this.onBufferChange?.(0);
+    void this.stopOscPoseListener();
   }
 
   /**
@@ -141,12 +222,13 @@ export class DriverTelemetryService {
   async startOscPoseListener(
     port: number = DEFAULT_OSC_POSE_PORT,
   ): Promise<void> {
-    if (!IS_TAURI || !this.collector.optedIn || this.listening) return;
+    if (!IS_TAURI || this.disposed || !this.sender.enabled || this.listening)
+      return;
     this.unlistenPose = await listen<OscPosePayload>(
       EVENT_OSC_POSE,
       (event) => {
         const p = event.payload;
-        this.collector.recordSample({
+        this.recordSample({
           timestampMs: p.timestampMs,
           x: p.x,
           y: p.y,

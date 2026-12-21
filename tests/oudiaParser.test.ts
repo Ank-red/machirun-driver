@@ -243,6 +243,10 @@ describe("OuDiaSecond 1.18 パーサーと旧形式拒否", () => {
     expect(normalizeOuDiaClock("91530")).toBe("09:15");
     expect(normalizeOuDiaClock("103245")).toBe("10:32");
     expect(normalizeOuDiaClock("2415")).toBe("24:15");
+    expect(normalizeOuDiaClock("36:00")).toBe("36:00");
+    expect(normalizeOuDiaClock("99:59")).toBe("99:59");
+    expect(normalizeOuDiaClock("100:00")).toBeNull();
+    expect(normalizeOuDiaClock("-1:00")).toBeNull();
     expect(normalizeOuDiaClock("bad")).toBeNull();
     expect(normalizeOuDiaClock("")).toBeNull();
   });

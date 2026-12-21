@@ -37,34 +37,78 @@ export class SettingsState {
   /** 匿名走行データ収集エラー文言 */
   telemetryError = $state<string>("");
 
-  /** テレメトリ収集サービス（@ankred/toolkit-machirun/telemetry ラッパー） */
-  private readonly telemetry = new DriverTelemetryService();
+  /** 未送信の匿名走行データバッファ件数 */
+  telemetryBufferedCount = $state<number>(0);
+
+  /** 自動フラッシュ後の件数減少を画面へ反映するための低頻度同期タイマー */
+  private telemetryPollTimer: ReturnType<typeof setInterval> | null = null;
+
+  /** テレメトリ収集・送信サービス（@ankred/toolkit-machirun/cloud ラッパー） */
+  private readonly telemetry = new DriverTelemetryService({
+    onBufferChange: (count) => {
+      this.telemetryBufferedCount = count;
+    },
+    onError: (err) => {
+      this.telemetryError = err instanceof Error ? err.message : String(err);
+    },
+  });
 
   /**
-   * 起動時に保存済みオプトイン状態が true の場合のみループバック OSC 受信を開始する
+   * 起動時に保存済みオプトイン状態が true の場合のみループバック OSC 受信と定期送信同期を開始する
    */
   mountTelemetry(): () => void {
+    this.telemetryBufferedCount = this.telemetry.bufferedCount;
     if (this.telemetryOptIn) {
+      this.startTelemetryPoll();
       void this.telemetry.startOscPoseListener().catch((err) => {
         this.telemetryError = err instanceof Error ? err.message : String(err);
       });
     }
     return () => {
-      void this.telemetry.stopOscPoseListener();
+      this.stopTelemetryPoll();
+      this.telemetry.dispose();
     };
   }
 
   /**
-   * 匿名走行データ収集（ループバック限定 OSC 受信）のオプトインを切り替える
+   * 匿名走行データ収集・クラウド自動送信（ループバック限定 OSC 受信）のオプトインを切り替える
    */
   async setTelemetryOptIn(enabled: boolean): Promise<void> {
     this.telemetryError = "";
     try {
       await this.telemetry.setOptedIn(enabled);
       this.telemetryOptIn = this.telemetry.optedIn;
+      this.telemetryBufferedCount = this.telemetry.bufferedCount;
+      if (this.telemetryOptIn) {
+        this.startTelemetryPoll();
+      } else {
+        this.stopTelemetryPoll();
+      }
     } catch (err) {
       this.telemetryOptIn = false;
+      this.telemetryBufferedCount = 0;
+      this.stopTelemetryPoll();
       this.telemetryError = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  /**
+   * 60 秒周期の自動送信後に未送信バッファ件数を UI へ反映する軽量タイマーを開始する
+   */
+  private startTelemetryPoll(): void {
+    this.stopTelemetryPoll();
+    this.telemetryPollTimer = setInterval(() => {
+      this.telemetryBufferedCount = this.telemetry.bufferedCount;
+    }, 5_000);
+  }
+
+  /**
+   * 未送信バッファ件数の UI 同期タイマーを停止する
+   */
+  private stopTelemetryPoll(): void {
+    if (this.telemetryPollTimer !== null) {
+      clearInterval(this.telemetryPollTimer);
+      this.telemetryPollTimer = null;
     }
   }
 
