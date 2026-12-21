@@ -25,7 +25,6 @@ import {
 
 import type { CloudMapBundle } from "@ankred/toolkit-machirun/cloud";
 import type {
-  PositionSample,
   PositionSnapshot,
   RoadGraph,
   WorldCoordinateTransform,
@@ -481,6 +480,76 @@ describe("DriverRouteGuide 停留所巡回自動ルート案内", () => {
     expect(snap.nextGuidanceText).toBe("次: 市役所前 (100m)");
   });
 
+  test("loadDriverCloudMapBundle は通常時に v クエリを利用し、bustCache / forceRefresh 時のみ _cb と no-store を付与する", async () => {
+    const requested: { url: string; cache?: RequestCache }[] = [];
+    const manifestUrl = "https://maps.example.invalid/manifest.json";
+    const roadUrl = "https://maps.example.invalid/road.json";
+    const layersUrl = "https://maps.example.invalid/stops.geojson";
+
+    const mockFetch: typeof fetch = Object.assign(
+      async (
+        input: RequestInfo | URL,
+        init?: RequestInit,
+      ): Promise<Response> => {
+        const url = String(input);
+        requested.push({ url, cache: init?.cache });
+        const cleanUrl = url.split("?")[0];
+        if (cleanUrl === "https://maps.example.invalid/catalog.json") {
+          return Response.json({
+            schemaVersion: 1,
+            generatedAt: "2026-12-21T00:00:00Z",
+            defaultWorldId: "town",
+            worlds: [{ id: "town", name: "町林", manifestUrl }],
+          });
+        }
+        if (cleanUrl === manifestUrl) {
+          return Response.json({
+            schemaVersion: 2,
+            dataVersion: "2026-12-21.r4",
+            generatedAt: "2026-12-21T00:00:00Z",
+            coordinateTransform: TEST_TRANSFORM,
+            roadGraphUrl: roadUrl,
+            layers: [
+              {
+                id: "stops",
+                name: "停留所",
+                category: "bus-stop",
+                url: layersUrl,
+              },
+            ],
+          });
+        }
+        if (cleanUrl === roadUrl) {
+          return Response.json(createTestRoadGraph());
+        }
+        return Response.json({ type: "FeatureCollection", features: [] });
+      },
+      { preconnect: () => {} },
+    );
+
+    const normal = await loadDriverCloudMapBundle({
+      catalogUrl: "https://maps.example.invalid/catalog.json",
+      fetchFn: mockFetch,
+    });
+    expect(normal).not.toBeNull();
+    const normalRoadReq = requested.find((r) => r.url.startsWith(roadUrl));
+    expect(normalRoadReq?.url).toContain("v=2026-12-21.r4");
+    expect(normalRoadReq?.url).not.toContain("_cb=");
+    expect(normalRoadReq?.cache).toBeUndefined();
+
+    requested.length = 0;
+    const busted = await loadDriverCloudMapBundle({
+      catalogUrl: "https://maps.example.invalid/catalog.json",
+      fetchFn: mockFetch,
+      bustCache: true,
+    });
+    expect(busted).not.toBeNull();
+    const bustedRoadReq = requested.find((r) => r.url.startsWith(roadUrl));
+    expect(bustedRoadReq?.url).toContain("v=2026-12-21.r4");
+    expect(bustedRoadReq?.url).toContain("_cb=");
+    expect(bustedRoadReq?.cache).toBe("no-store");
+  });
+
   test("buildDriverGuidanceTexts が空目標・終着・通常距離フォールバックを安全に整形する", () => {
     expect(
       buildDriverGuidanceTexts({
@@ -510,10 +579,10 @@ describe("ローカル OSC 追跡とオプトインテレメトリ送信の分�
     clearTelemetryStorage();
   });
 
-  test("テレメトリ OFF でもローカル位置追跡は継続し、外部送信は Fail-Closed のまま維持される", async () => {
+  test("テレメトリ OFF でもローカル位置追跡は継続し、平滑化・速度算出済みスナップショットのみをシンクへ渡す", async () => {
     const receivedPoses: PositionSnapshot[] = [];
     const postedBodies: string[] = [];
-    const rawSamples: PositionSample[] = [];
+    const sinkSnapshots: PositionSnapshot[] = [];
 
     const telemetry = new DriverTelemetryService({
       manageOscListener: false,
@@ -523,9 +592,10 @@ describe("ローカル OSC 追跡とオプトインテレメトリ送信の分�
       },
     });
     const localPose = new DriverLocalPoseService({
-      onRawSample: (sample) => {
-        rawSamples.push(sample);
-        telemetry.recordSample(sample);
+      coordinateTransform: TEST_TRANSFORM,
+      onSnapshot: (snapshot) => {
+        sinkSnapshots.push(snapshot);
+        telemetry.recordSample(snapshot);
       },
     });
     const unsubscribe = localPose.subscribe((snap) => {
@@ -549,7 +619,11 @@ describe("ローカル OSC 追跡とオプトインテレメトリ送信の分�
         timestampMs: 3_000,
       });
       expect(receivedPoses).toHaveLength(2);
-      expect(rawSamples).toHaveLength(2);
+      expect(sinkSnapshots).toHaveLength(2);
+      // 2 点目には PositionTracker 通過後の sampleCount / speedMps / yawDeg が付与される
+      expect(sinkSnapshots[1]?.sampleCount).toBe(2);
+      expect(sinkSnapshots[1]?.speedMps).toBeGreaterThan(0);
+      expect(typeof sinkSnapshots[1]?.yawDeg).toBe("number");
       expect(telemetry.optedIn).toBe(false);
       expect(telemetry.bufferedCount).toBe(0);
       expect(await telemetry.flush()).toBe(false);
@@ -576,6 +650,7 @@ describe("ローカル OSC 追跡とオプトインテレメトリ送信の分�
         timestampMs: 7_000,
       });
       expect(receivedPoses).toHaveLength(4);
+      expect(sinkSnapshots[3]?.sampleCount).toBe(4);
       expect(telemetry.bufferedCount).toBe(0);
     } finally {
       unsubscribe();

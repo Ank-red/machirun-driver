@@ -252,7 +252,7 @@ describe("DriverTelemetryService (CloudTelemetrySender 統合・Fail-Closed)", (
     expect(service.optedIn).toBe(false);
     expect(service.bufferedCount).toBe(0);
 
-    // 送信エラーは onError に通知され false を返す
+    // 送信エラーは onError に通知され false を返し、未送信バッファは非破壊で保持される
     await service.setOptedIn(true);
     service.recordSample({
       timestampMs: 1_700_000_020_000,
@@ -264,6 +264,7 @@ describe("DriverTelemetryService (CloudTelemetrySender 統合・Fail-Closed)", (
     expect(await service.flush()).toBe(false);
     expect(errors).toHaveLength(1);
     expect(posted).toHaveLength(0);
+    expect(service.bufferedCount).toBe(1);
 
     // dispose 後はバッファ破棄かつ再利用不可
     service.recordSample({
@@ -273,7 +274,7 @@ describe("DriverTelemetryService (CloudTelemetrySender 統合・Fail-Closed)", (
       z: 130,
       source: "osc",
     });
-    expect(service.bufferedCount).toBe(1);
+    expect(service.bufferedCount).toBe(2);
     service.dispose();
     expect(service.optedIn).toBe(false);
     expect(service.bufferedCount).toBe(0);
@@ -289,5 +290,97 @@ describe("DriverTelemetryService (CloudTelemetrySender 統合・Fail-Closed)", (
         source: "osc",
       }),
     ).toBe(false);
+  });
+
+  test("dispose({ flushPending: true }) はオプトイン中かつ未送信ありの場合にベストエフォート送信を完了してから破棄する", async () => {
+    const posted: string[] = [];
+    const bufferEvents: number[] = [];
+    let releasePost: () => void = () => {};
+    const postStarted = new Promise<void>((resolve) => {
+      releasePost = resolve;
+    });
+    let allowPostFinish: () => void = () => {};
+    const postGate = new Promise<void>((resolve) => {
+      allowPostFinish = resolve;
+    });
+
+    const service = new DriverTelemetryService({
+      manageOscListener: false,
+      fetchPubKeyFn: async () => ({ enabled: true, recipientKey: null }),
+      postBatchFn: async (_url, bodyJson) => {
+        posted.push(bodyJson);
+        releasePost();
+        await postGate;
+      },
+      onBufferChange: (count) => {
+        bufferEvents.push(count);
+      },
+    });
+
+    await service.setOptedIn(true);
+    service.recordSample({
+      timestampMs: 1_700_000_000_000,
+      x: 10,
+      y: 0,
+      z: 20,
+      yawDeg: 90,
+      speedMps: 5.5,
+      source: "osc",
+    });
+    expect(service.bufferedCount).toBe(1);
+
+    // 進行中 flush と dispose({ flushPending: true }) が重なっても二重送信・途中キャンセルされない
+    const manualFlush = service.flush();
+    expect(service.isFlushing).toBe(true);
+    service.dispose({ flushPending: true });
+    expect(service.optedIn).toBe(false);
+    expect(
+      service.recordSample({
+        timestampMs: 1_700_000_010_000,
+        x: 40,
+        y: 0,
+        z: 50,
+        source: "osc",
+      }),
+    ).toBe(false);
+
+    await postStarted;
+    expect(posted).toHaveLength(1);
+    allowPostFinish();
+
+    expect(await manualFlush).toBe(true);
+    expect(service.isFlushing).toBe(false);
+    await Promise.resolve();
+    expect(service.bufferedCount).toBe(0);
+    expect(bufferEvents.at(-1)).toBe(0);
+
+    const parsed = JSON.parse(posted[0]) as PlainTelemetryBatchV1;
+    expect(parsed.payload.samples[0]?.speedMps).toBe(5.5);
+    expect(parsed.payload.samples[0]?.yawDeg).toBe(90);
+  });
+
+  test("オプトイン OFF 後の dispose({ flushPending: true }) は送信しない", async () => {
+    const posted: string[] = [];
+    const service = new DriverTelemetryService({
+      manageOscListener: false,
+      fetchPubKeyFn: async () => ({ enabled: true, recipientKey: null }),
+      postBatchFn: async (_url, bodyJson) => {
+        posted.push(bodyJson);
+      },
+    });
+
+    await service.setOptedIn(true);
+    service.recordSample({
+      timestampMs: 1_700_000_000_000,
+      x: 1,
+      y: 0,
+      z: 2,
+      source: "osc",
+    });
+    await service.setOptedIn(false);
+    service.dispose({ flushPending: true });
+    await Promise.resolve();
+    expect(posted).toHaveLength(0);
+    expect(service.bufferedCount).toBe(0);
   });
 });
