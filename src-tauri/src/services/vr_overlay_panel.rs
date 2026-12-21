@@ -1,8 +1,11 @@
 //! VR オーバーレイのパネルレイアウト・時刻差分バッジ・ボタン定義
 
 use super::{BTN_CYCLE_PRESET, BTN_DOOR_CLOSE, BTN_DOOR_OPEN, BTN_STEP_NEXT, DriverVrPanelState};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use toolkit_vr::{
-    AppIdentity, BadgeTone, ButtonStyle, OverlayButton, PanelPlacement, PanelSpec, StatusBadge,
+    AppIdentity, BadgeTone, ButtonStyle, OverlayButton, PanelImage, PanelPlacement, PanelSpec,
+    StatusBadge,
 };
 
 /// Machirun Driver 固有のアプリ識別情報（同一手の他アプリとの競合タブ表示にも使用）
@@ -91,6 +94,7 @@ pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec {
         badges,
         buttons,
         footer_note,
+        image: decode_panel_image(panel),
     }
 }
 
@@ -177,7 +181,27 @@ pub fn build_head_locked_panel(panel: &DriverVrPanelState) -> PanelSpec {
         buttons: driver_buttons(panel),
         footer_note: (!panel.next_guidance_text.trim().is_empty())
             .then(|| panel.next_guidance_text.trim().to_string()),
+        image: decode_panel_image(panel),
     }
+}
+
+/// `map_png_base64` を Base64 デコードし、有効な PNG の場合のみ `PanelImage` へ変換する
+///
+/// 未設定・不正 Base64・非 PNG・寸法上限超過時はエラーにせず `None` へフォールバックする。
+pub(crate) fn decode_panel_image(panel: &DriverVrPanelState) -> Option<PanelImage> {
+    let raw = panel
+        .map_png_base64
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?;
+    let png_bytes = BASE64_STANDARD.decode(raw).ok()?;
+    let caption = panel
+        .map_caption
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    PanelImage::from_png_bytes(&png_bytes, caption).ok()
 }
 
 /// 配信・マイク割り込み放送の状態表示（値と色調）を返す

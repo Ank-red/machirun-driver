@@ -87,6 +87,18 @@ describe("VrOverlayService.normalizeConfig", () => {
     expect(clampVrOverlayNumber(0.5, 0.2, 1.0, 0.94)).toBe(0.5);
   });
 
+  test("showMap 未指定の旧設定は true で補完し、明示的な false を保持する", () => {
+    const legacy = VrOverlayService.defaultConfig() as Partial<VrOverlayConfig>;
+    delete legacy.showMap;
+    expect(VrOverlayService.normalizeConfig(legacy).showMap).toBe(true);
+    expect(VrOverlayService.normalizeConfig({ showMap: false }).showMap).toBe(
+      false,
+    );
+    expect(VrOverlayService.normalizeConfig({ showMap: true }).showMap).toBe(
+      true,
+    );
+  });
+
   test("loadEnabled は初回未設定時に false を返し、保存済み設定のみ復元する", () => {
     const storage = new Map<string, string>();
     const prevStorage = globalThis.localStorage;

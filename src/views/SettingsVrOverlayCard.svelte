@@ -87,6 +87,7 @@
     ontogglewatchgesture,
     ontoggleautoevade,
     ontogglediagnostics,
+    ontoggleshowmap,
     onapplyconfig,
     onresetoffset,
     onswitchpeer,
@@ -112,6 +113,7 @@
     ontogglewatchgesture?: (enabled: boolean) => void;
     ontoggleautoevade?: (enabled: boolean) => void;
     ontogglediagnostics?: (enabled: boolean) => void;
+    ontoggleshowmap?: (enabled: boolean) => void;
     onapplyconfig?: () => void;
     onresetoffset?: () => void;
     onswitchpeer?: (appId: string) => void;
@@ -466,6 +468,29 @@
             </label>
           </div>
         {/if}
+
+        <!-- VR ミニマップ表示スイッチ（手首・視界固定共通） -->
+        <div class="row gesture-row fill round small-padding">
+          <div class="max gesture-meta">
+            <div class="small-text bold">VR ミニマップ表示</div>
+            <div class="small-text muted">
+              手首パネルは 2
+              列ボタン上、視界固定は運行情報の下に自動ズーム地図を表示
+            </div>
+          </div>
+          <label class="switch">
+            <input
+              id="driver-vr-show-map-toggle"
+              name="showMap"
+              type="checkbox"
+              aria-label="VR ミニマップ表示のON/OFF"
+              checked={config.showMap !== false}
+              disabled={isBusy}
+              onchange={(e) => ontoggleshowmap?.(e.currentTarget.checked)}
+            />
+            <span></span>
+          </label>
+        </div>
 
         <!-- 詳細微調整アコーディオン -->
         <SettingsVrAdvancedDetails

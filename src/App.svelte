@@ -121,7 +121,15 @@
   });
 
   $effect(() => {
-    vrOverlay.syncPanel(driver.vrPanelState);
+    driver.syncRouteGuide();
+  });
+
+  $effect(() => {
+    vrOverlay.syncPanel(driver.vrPanelState, {
+      routeGuide: driver.routeGuideSnapshot,
+      position: driver.currentPose,
+      previewVisible: driver.currentView === "settings",
+    });
   });
 
   $effect(() => {
@@ -133,11 +141,15 @@
   });
 
   onMount(() => {
+    driver.setTelemetrySampleSink((sample) => {
+      settings.recordTelemetrySample(sample);
+    });
     const cleanupWin = win.mount();
     const cleanupDriver = driver.mount();
     const cleanupVrOverlay = vrOverlay.mount();
     const cleanupTelemetry = settings.mountTelemetry();
     return () => {
+      driver.setTelemetrySampleSink(null);
       cleanupWin();
       cleanupDriver();
       cleanupVrOverlay();
@@ -518,6 +530,8 @@
         void vrOverlay.handleToggleAutoEvadeExternal(enabled)}
       ontogglevrdiagnostics={(enabled) =>
         void vrOverlay.handleToggleDiagnostics(enabled)}
+      ontogglevrshowmap={(enabled) =>
+        void vrOverlay.handleToggleShowMap(enabled)}
       onapplyvroverlayconfig={() => void vrOverlay.handleApplyConfig()}
       onresetvroffset={() => void vrOverlay.handleResetOffset()}
       onselectvrplacement={(placement) =>

@@ -9,6 +9,11 @@ import {
   mergeRawFilesIntoPresets,
 } from "../core/driverFileOps.ts";
 import {
+  createEmptyRouteGuideSnapshot,
+  DriverRouteGuide,
+  loadDriverCloudMapBundle,
+} from "../core/driverRouteGuide.ts";
+import {
   resolveDriverResetState,
   resolveInterruptExecution,
   resolveNextCyclePreset,
@@ -41,7 +46,13 @@ import {
 import { PresetService } from "../core/preset.ts";
 import { buildNextGuidanceText } from "../core/routeMapPreview.ts";
 import { StreamService } from "../core/stream.ts";
+import { DriverLocalPoseService } from "../core/telemetry.ts";
 import { TimetableService } from "../core/timetable.ts";
+import type {
+  PositionSample,
+  PositionSnapshot,
+} from "@ankred/toolkit-machirun";
+import type { DriverRouteGuideSnapshot } from "../core/driverRouteGuide.ts";
 import type {
   ActionStep,
   AvailableUpdateInfo,
@@ -92,6 +103,8 @@ export class DriverState {
   private readonly driverAudioPlayer = new AudioPlayerService();
   private readonly lcdImageCache: LcdImageCache;
   private readonly offscreenRasterizer = new OffscreenLcdRasterizer();
+  private readonly localPose = new DriverLocalPoseService();
+  private readonly routeGuide = new DriverRouteGuide();
   private isReloading = false;
 
   /** 自動アップデート状態スライス */
@@ -126,6 +139,10 @@ export class DriverState {
   now = $state<Date>(new Date());
   isMuted = $state<boolean>(false);
   globalKeysEnabled = $state<boolean>(loadGlobalKeysEnabled());
+  currentPose = $state<PositionSnapshot | null>(null);
+  routeGuideSnapshot = $state<DriverRouteGuideSnapshot>(
+    createEmptyRouteGuideSnapshot(),
+  );
 
   // --- Forwarded Slice State (API 互換) ---
 
@@ -446,14 +463,50 @@ export class DriverState {
         scheduledArrival: this.currentStop?.arrival ?? "",
         scheduledDeparture: this.currentStop?.departure ?? "",
         currentTime: this.currentClockLabel,
-        nextGuidanceText: buildNextGuidanceText({
-          nextStopName: this.nextSkipStopName,
-        }),
+        nextGuidanceText:
+          this.routeGuideSnapshot.nextGuidanceText ||
+          buildNextGuidanceText({
+            nextStopName: this.nextSkipStopName,
+          }),
+        mapCaption: this.routeGuideSnapshot.mapCaption || null,
       });
     });
   }
 
   // --- Lifecycle ---
+
+  /**
+   * ローカル OSC 受信生サンプルのテレメトリ転送先を登録する
+   * （送信可否は受け手側のオプトイン同意状態で Fail-Closed 制御される）
+   */
+  setTelemetrySampleSink(
+    handler?: ((sample: PositionSample) => void) | null,
+  ): void {
+    this.localPose.setRawSampleHandler(handler);
+  }
+
+  /**
+   * 運行進行状態・クラウド地図・現在位置をもとに自動ルート案内スナップショットを更新する
+   */
+  syncRouteGuide(): void {
+    const currentStep =
+      this.currentActionIdx >= 0
+        ? (this.effectiveActions[this.currentActionIdx] ?? null)
+        : null;
+    this.routeGuideSnapshot = this.routeGuide.updateContext({
+      presetId: this.activePresetId,
+      preset: $state.snapshot(this.preset),
+      direction: this.selectedDirection,
+      trip: this.currentTrip ? $state.snapshot(this.currentTrip) : null,
+      currentActionIdx: this.currentActionIdx,
+      currentStopIdx: this.currentStopIdx,
+      nextSkipStopIdx: this.nextSkipStopIdx,
+      isAtTerminalComplete: this.isAtTerminalComplete,
+      currentStepPhaseId: currentStep?.phaseId,
+      doorOperationEnabled: this.preset.doorOperationEnabled,
+      position: this.currentPose ? $state.snapshot(this.currentPose) : null,
+    });
+  }
 
   mount(): () => void {
     const handleKeyDown = (e: KeyboardEvent): void => {
@@ -486,6 +539,9 @@ export class DriverState {
 
     let disposed = false;
     let unlistenKey: (() => void) | null = null;
+    const unsubscribePose = this.localPose.subscribe((snapshot) => {
+      this.currentPose = snapshot;
+    }, true);
     if (IS_TAURI) {
       listen<string>("global-key", (ev) => {
         if (this.globalKeysEnabled) this.dispatchDriverKey(ev.payload);
@@ -495,7 +551,16 @@ export class DriverState {
           else unlistenKey = fn;
         })
         .catch(() => {});
+      void this.localPose.start().catch(() => {
+        // 他アプリによるポート占有等は運行操作をブロックしない
+      });
     }
+    void loadDriverCloudMapBundle().then((bundle) => {
+      if (disposed || !bundle) return;
+      this.localPose.setCoordinateTransform(bundle.coordinateTransform);
+      this.routeGuide.setCloudMapBundle(bundle);
+      this.syncRouteGuide();
+    });
 
     const stopBroadcastPolling = this.broadcast.startPolling();
     return () => {
@@ -506,6 +571,8 @@ export class DriverState {
       clearInterval(timer);
       stopBroadcastPolling();
       unlistenKey?.();
+      unsubscribePose();
+      this.localPose.dispose();
       this.lcdImageCache.dispose();
     };
   }
