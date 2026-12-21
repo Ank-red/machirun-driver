@@ -1,5 +1,15 @@
 # 更新履歴
 
+## [2.0.0-pre.9] - 2026-12-22
+
+### ✨ 追加
+
+- 設定画面から未送信の走行データを手動送信でき、終了時の送信試行と受信失敗の案内を追加 ([`3cb8e97`](https://github.com/Ank-red/machirun-driver/commit/3cb8e97))
+
+### 🐛 修正
+
+- 複数の位置情報が同時に届いたときに最新の値を使い、形式の揺れにも対応 ([`33b636e`](https://github.com/Ank-red/machirun-driver/commit/33b636e))
+
 ## [2.0.0-pre.8] - 2026-12-22
 
 ### ✨ 追加
@@ -406,11 +416,3 @@
 - 不要なenvを削除 ([`9deabe6`](https://github.com/Ank-red/machirun-driver/commit/9deabe6))
 - コードの大規模なリファクタリングを実施 ([`42360c8`](https://github.com/Ank-red/machirun-driver/commit/42360c8))
 - 生成AIにコンテキストとして渡す用のMarkdown出力スクリプトを追加 ([`d73317b`](https://github.com/Ank-red/machirun-driver/commit/d73317b))
-- gitignore更新 ([`b57c6b3`](https://github.com/Ank-red/machirun-driver/commit/b57c6b3))
-- 旧方式のダイヤCSVを削除 ([`a51568f`](https://github.com/Ank-red/machirun-driver/commit/a51568f))
-
-## [0.1.8] - 2026-11-09
-
-### 📝 その他
-
-- 一部の表記、アクションステップ自動生成内容の変更 ([`166e58c`](https://github.com/Ank-red/machirun-driver/commit/166e58c))
