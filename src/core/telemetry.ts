@@ -96,10 +96,19 @@ export interface DriverTelemetryServiceOptions {
 export interface DriverLocalPoseServiceOptions {
   /** 真北基準 CoG 算出に用いるワールド⇔地理座標変換（省略可） */
   readonly coordinateTransform?: WorldCoordinateTransform;
-  /** 受信した生 `PositionSample` の転送先（テレメトリ送信器等、省略可） */
-  readonly onRawSample?: (sample: PositionSample) => void;
+  /** 平滑化・速度算出・自動方位補正済みの `PositionSnapshot` 転送先（テレメトリ送信器等、省略可） */
+  readonly onSnapshot?: (snapshot: PositionSnapshot) => void;
   /** OSC 待受開始失敗などのエラー通知コールバック（省略可） */
   readonly onError?: (err: unknown) => void;
+}
+
+/** `DriverTelemetryService.dispose` の終了時オプション */
+export interface DriverTelemetryDisposeOptions {
+  /**
+   * 終了時にオプトイン中かつ未送信バッファが残っていれば、
+   * ベストエフォートで送信完了を待ってからタイマー停止・破棄を行うか（既定 `false`）
+   */
+  readonly flushPending?: boolean;
 }
 
 // --- 公開クラス ---
@@ -113,7 +122,7 @@ export interface DriverLocalPoseServiceOptions {
 export class DriverLocalPoseService {
   private tracker: PositionTracker;
   private coordinateTransform?: WorldCoordinateTransform;
-  private onRawSample?: (sample: PositionSample) => void;
+  private onSnapshot?: (snapshot: PositionSnapshot) => void;
   private readonly onError?: (err: unknown) => void;
   private readonly listeners = new Set<PositionListener>();
   private unlistenPose: UnlistenFn | null = null;
@@ -124,23 +133,23 @@ export class DriverLocalPoseService {
 
   /**
    * ローカル位置追跡サービスを初期化する
-   * @param options 座標変換・生サンプル転送・エラー通知オプション
+   * @param options 座標変換・スナップショット転送・エラー通知オプション
    */
   constructor(options?: DriverLocalPoseServiceOptions) {
     this.coordinateTransform = options?.coordinateTransform;
-    this.onRawSample = options?.onRawSample;
+    this.onSnapshot = options?.onSnapshot;
     this.onError = options?.onError;
     this.tracker = this.createTracker();
   }
 
   /**
-   * 生位置サンプルの転送先コールバックを設定・差し替える
+   * 平滑化・速度算出・自動方位補正済み `PositionSnapshot` の転送先コールバックを設定・差し替える
    * @param handler 転送先コールバック（`null` / `undefined` で解除）
    */
-  setRawSampleHandler(
-    handler?: ((sample: PositionSample) => void) | null,
+  setSnapshotHandler(
+    handler?: ((snapshot: PositionSnapshot) => void) | null,
   ): void {
-    this.onRawSample = handler ?? undefined;
+    this.onSnapshot = handler ?? undefined;
   }
 
   /**
@@ -191,7 +200,8 @@ export class DriverLocalPoseService {
   }
 
   /**
-   * OSC `/usercamera/Pose` 受信ペイロードをトラッカーへ投入し、生サンプル転送も実行する
+   * OSC `/usercamera/Pose` 受信ペイロードをトラッカーへ投入し、
+   * 平滑化・速度算出・自動方位補正済みのスナップショットをシンクへ転送する
    * @param payload 受信座標ペイロード
    * @returns 更新後のスナップショット（破棄済み・非有限値時は `null`）
    */
@@ -215,9 +225,10 @@ export class DriverLocalPoseService {
         : {}),
       source: "osc",
     };
-    this.onRawSample?.(sample);
     try {
-      return this.tracker.pushSample(sample);
+      const snapshot = this.tracker.pushSample(sample);
+      this.onSnapshot?.(snapshot);
+      return snapshot;
     } catch (err) {
       this.onError?.(err);
       return null;
@@ -308,6 +319,7 @@ export class DriverTelemetryService {
   private unlistenPose: UnlistenFn | null = null;
   private listening = false;
   private disposed = false;
+  private activeFlushPromise: Promise<boolean> | null = null;
 
   /**
    * サービスを初期化する（保存済みオプトイン設定が true の場合のみ送信器を有効化）
@@ -342,7 +354,7 @@ export class DriverTelemetryService {
    * 現在のオプトイン同意状態を返す
    */
   get optedIn(): boolean {
-    return this.sender.enabled;
+    return !this.disposed && this.sender.enabled;
   }
 
   /**
@@ -350,6 +362,13 @@ export class DriverTelemetryService {
    */
   get bufferedCount(): number {
     return this.sender.bufferedCount;
+  }
+
+  /**
+   * 現在クラウド送信処理を実行中かどうかを返す
+   */
+  get isFlushing(): boolean {
+    return this.activeFlushPromise !== null;
   }
 
   /**
@@ -385,11 +404,12 @@ export class DriverTelemetryService {
   }
 
   /**
-   * 位置サンプルを手動投入する（未同意時は Fail-Closed で完全 No-Op）
-   * @param sample 投入する位置サンプル
+   * 位置サンプルを手動投入する（未同意時・破棄済み時は Fail-Closed で完全 No-Op）
+   * @param sample 投入する位置サンプル（`PositionSnapshot` もそのまま指定可能）
    * @returns 記録された場合は true
    */
   recordSample(sample: PositionSample): boolean {
+    if (this.disposed) return false;
     const recorded = this.sender.recordSample(sample);
     if (recorded) {
       this.onBufferChange?.(this.sender.bufferedCount);
@@ -399,12 +419,11 @@ export class DriverTelemetryService {
 
   /**
    * 未送信匿名サンプルを公開鍵の有無に応じて E2EE 封筒または `plain-v1` で送信する
-   * @returns 送信を実行した場合は true、未同意・バッファ空・無効・失敗時は false
+   * @returns 送信を実行して全バッチ完了した場合は true、未同意・バッファ空・破棄済み・失敗時は false
    */
   async flush(): Promise<boolean> {
-    const sent = await this.sender.flush();
-    this.onBufferChange?.(this.sender.bufferedCount);
-    return sent;
+    if (this.disposed) return false;
+    return await this.flushCore();
   }
 
   /**
@@ -420,15 +439,51 @@ export class DriverTelemetryService {
   }
 
   /**
-   * 定期送信タイマー停止・未送信バッファ即時破棄・OSC 受信停止を行い終了する
+   * 定期送信タイマー停止・OSC 受信停止・バッファ解放を行い終了する
+   *
+   * `options.flushPending` が `true` かつオプトイン中かつ未送信バッファがある場合は、
+   * 新規記録・再開を拒否しつつベストエフォート送信を実行し、完了（または失敗）後に破棄する。
+   * 省略時または `false` の場合は未送信バッファを即時破棄する。
    */
-  dispose(): void {
+  dispose(options?: DriverTelemetryDisposeOptions): void {
+    if (this.disposed) return;
     this.disposed = true;
-    this.sender.dispose();
-    this.onBufferChange?.(0);
     if (this.manageOscListener) {
       void this.stopOscPoseListener();
     }
+    const shouldFlushPending =
+      options?.flushPending === true &&
+      this.sender.enabled &&
+      this.sender.bufferedCount > 0;
+    if (shouldFlushPending) {
+      const pending = this.flushCore();
+      void pending.finally(() => {
+        this.sender.dispose();
+        this.onBufferChange?.(0);
+      });
+      return;
+    }
+    this.sender.dispose();
+    this.onBufferChange?.(0);
+  }
+
+  private flushCore(): Promise<boolean> {
+    if (this.activeFlushPromise) {
+      return this.activeFlushPromise;
+    }
+    const promise = this.sender
+      .flush()
+      .then((sent) => {
+        this.onBufferChange?.(this.sender.bufferedCount);
+        return sent;
+      })
+      .finally(() => {
+        if (this.activeFlushPromise === promise) {
+          this.activeFlushPromise = null;
+        }
+      });
+    this.activeFlushPromise = promise;
+    return promise;
   }
 
   /**

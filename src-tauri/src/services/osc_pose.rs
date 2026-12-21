@@ -21,6 +21,9 @@ pub const DEFAULT_OSC_POSE_PORT: u16 = 9001;
 /// 座標通知の最小送信間隔（10Hz 上限）
 const MIN_EMIT_INTERVAL: Duration = Duration::from_millis(100);
 
+/// ネストされた OSC `#bundle` の最大探索深さ
+const MAX_BUNDLE_DEPTH: usize = 8;
+
 /// フロントエンドへ送出する座標ペイロード
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,9 +50,19 @@ static SESSION: Mutex<Option<OscPoseSession>> = Mutex::new(None);
 
 /// OSC パケット（単一メッセージまたは `#bundle`）から `/usercamera/Pose` の座標を抽出する
 pub(crate) fn parse_osc_usercamera_pose(packet: &[u8]) -> Option<(f32, f32, f32, f32)> {
+    parse_osc_usercamera_pose_inner(packet, 0)
+}
+
+fn parse_osc_usercamera_pose_inner(packet: &[u8], depth: usize) -> Option<(f32, f32, f32, f32)> {
+    if depth > MAX_BUNDLE_DEPTH {
+        return None;
+    }
+
     if packet.starts_with(b"#bundle\0") {
         // #bundle\0 (8B) + timetag (8B) 以降に [size: i32 BE][element...] が並ぶ
+        // 同一バンドル内に複数メッセージがある場合は末尾（最新）を優先して採用する
         let mut cursor = 16usize;
+        let mut elements = Vec::new();
         while cursor + 4 <= packet.len() {
             let elem_len = u32::from_be_bytes([
                 packet[cursor],
@@ -58,15 +71,19 @@ pub(crate) fn parse_osc_usercamera_pose(packet: &[u8]) -> Option<(f32, f32, f32,
                 packet[cursor + 3],
             ]) as usize;
             cursor += 4;
-            if elem_len == 0 || cursor + elem_len > packet.len() {
+            let Some(end) = cursor.checked_add(elem_len) else {
+                break;
+            };
+            if elem_len == 0 || end > packet.len() {
                 break;
             }
-            if let Some(pose) = parse_osc_usercamera_pose(&packet[cursor..cursor + elem_len]) {
-                return Some(pose);
-            }
-            cursor += elem_len;
+            elements.push(&packet[cursor..end]);
+            cursor = end;
         }
-        return None;
+        return elements
+            .into_iter()
+            .rev()
+            .find_map(|elem| parse_osc_usercamera_pose_inner(elem, depth + 1));
     }
 
     let (address, after_addr) = read_osc_padded_string(packet)?;
@@ -76,31 +93,45 @@ pub(crate) fn parse_osc_usercamera_pose(packet: &[u8]) -> Option<(f32, f32, f32,
 
     let (type_tags, mut cursor_slice) = read_osc_padded_string(after_addr)?;
     let tags = type_tags.strip_prefix(',')?;
-    if !tags.starts_with("ffffff") {
+    if tags.len() < 3 {
         return None;
     }
 
+    // VRChat /usercamera/Pose は (x, y, z[, rx, ry, rz]) 順（度単位のオイラー角）
+    // Float ('f') / Double ('d') 双方と 3 引数以上の座標配列を受理する
     let mut values = [0f32; 6];
-    for slot in &mut values {
-        if cursor_slice.len() < 4 {
-            return None;
-        }
-        let val = f32::from_be_bytes([
-            cursor_slice[0],
-            cursor_slice[1],
-            cursor_slice[2],
-            cursor_slice[3],
-        ]);
-        if !val.is_finite() {
-            return None;
-        }
-        *slot = val;
-        cursor_slice = &cursor_slice[4..];
+    for (idx, tag) in tags.bytes().take(6).enumerate() {
+        let Some((val, rest)) = read_osc_float_or_double(tag, cursor_slice) else {
+            if idx < 3 {
+                return None;
+            }
+            break;
+        };
+        values[idx] = val;
+        cursor_slice = rest;
     }
 
-    // VRChat /usercamera/Pose は (x, y, z, rx, ry, rz) 順（度単位のオイラー角）
+    if !values.into_iter().all(f32::is_finite) {
+        return None;
+    }
+
     let yaw_deg = values[4].rem_euclid(360.0);
     Some((values[0], values[1], values[2], yaw_deg))
+}
+
+/// OSC 引数 1 つを `f32` として読み取る（`f`: Float 4B、`d`: Double 8B）
+fn read_osc_float_or_double(tag: u8, input: &[u8]) -> Option<(f32, &[u8])> {
+    match tag {
+        b'f' => {
+            let bytes: [u8; 4] = input.get(..4)?.try_into().ok()?;
+            Some((f32::from_be_bytes(bytes), &input[4..]))
+        }
+        b'd' => {
+            let bytes: [u8; 8] = input.get(..8)?.try_into().ok()?;
+            Some((f64::from_be_bytes(bytes) as f32, &input[8..]))
+        }
+        _ => None,
+    }
 }
 
 /// OSC 4 バイト境界パディング付き NUL 終端 UTF-8 文字列を読み取る
@@ -224,6 +255,17 @@ mod tests {
         buf
     }
 
+    fn build_bundle(elements: &[&[u8]]) -> Vec<u8> {
+        let mut bundle = Vec::new();
+        bundle.extend_from_slice(b"#bundle\0");
+        bundle.extend_from_slice(&0u64.to_be_bytes());
+        for elem in elements {
+            bundle.extend_from_slice(&(elem.len() as u32).to_be_bytes());
+            bundle.extend_from_slice(elem);
+        }
+        bundle
+    }
+
     #[test]
     fn parses_single_usercamera_pose_message() {
         let packet = build_pose_packet(12.5, 3.0, -45.25, 0.0, 450.0, 0.0);
@@ -237,11 +279,7 @@ mod tests {
     #[test]
     fn parses_usercamera_pose_inside_bundle() {
         let msg = build_pose_packet(-10.0, 1.5, 22.0, 0.0, -45.0, 0.0);
-        let mut bundle = Vec::new();
-        bundle.extend_from_slice(b"#bundle\0");
-        bundle.extend_from_slice(&0u64.to_be_bytes());
-        bundle.extend_from_slice(&(msg.len() as u32).to_be_bytes());
-        bundle.extend_from_slice(&msg);
+        let bundle = build_bundle(&[&msg]);
 
         let parsed = parse_osc_usercamera_pose(&bundle).expect("valid bundle pose");
         assert!((parsed.0 - (-10.0)).abs() < 1e-5);
@@ -249,14 +287,133 @@ mod tests {
     }
 
     #[test]
-    fn rejects_other_addresses_and_non_finite_values() {
+    fn prefers_latest_valid_pose_inside_bundle_and_nested_bundle() {
+        let older = build_pose_packet(1.0, 2.0, 3.0, 0.0, 10.0, 0.0);
+        let newer = build_pose_packet(100.0, 5.0, 200.0, 0.0, 180.0, 0.0);
+        let invalid_tail = build_pose_packet(f32::NAN, 0.0, 0.0, 0.0, 0.0, 0.0);
+        let mut other = Vec::new();
+        push_osc_string(&mut other, "/avatar/parameters/Test");
+        push_osc_string(&mut other, ",f");
+        other.extend_from_slice(&1.0f32.to_be_bytes());
+
+        let bundle = build_bundle(&[&older, &newer, &invalid_tail, &other]);
+        let parsed = parse_osc_usercamera_pose(&bundle).expect("latest valid bundle pose");
+        assert!((parsed.0 - 100.0).abs() < 1e-5);
+        assert!((parsed.2 - 200.0).abs() < 1e-5);
+        assert!((parsed.3 - 180.0).abs() < 1e-5);
+
+        let inner_bundle = build_bundle(&[&newer]);
+        let nested = build_bundle(&[&older, &inner_bundle]);
+        let nested_parsed = parse_osc_usercamera_pose(&nested).expect("nested latest pose");
+        assert!((nested_parsed.0 - 100.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn rejects_excessively_nested_bundle() {
+        let mut packet = build_pose_packet(1.0, 2.0, 3.0, 0.0, 0.0, 0.0);
+        for _ in 0..=MAX_BUNDLE_DEPTH {
+            packet = build_bundle(&[&packet]);
+        }
+        assert!(parse_osc_usercamera_pose(&packet).is_none());
+    }
+
+    #[test]
+    fn parses_double_mixed_and_three_or_more_args() {
+        // Double 6 引数
+        let mut doubles = Vec::new();
+        push_osc_string(&mut doubles, "/usercamera/Pose");
+        push_osc_string(&mut doubles, ",dddddd");
+        for v in [10.25f64, -2.5, 30.75, 0.0, 375.0, 0.0] {
+            doubles.extend_from_slice(&v.to_be_bytes());
+        }
+        let parsed_d = parse_osc_usercamera_pose(&doubles).expect("double pose");
+        assert!((parsed_d.0 - 10.25).abs() < 1e-5);
+        assert!((parsed_d.1 - (-2.5)).abs() < 1e-5);
+        assert!((parsed_d.2 - 30.75).abs() < 1e-5);
+        assert!((parsed_d.3 - 15.0).abs() < 1e-5);
+
+        // Float / Double 混在
+        let mut mixed = Vec::new();
+        push_osc_string(&mut mixed, "/usercamera/Pose");
+        push_osc_string(&mut mixed, ",fdffdf");
+        mixed.extend_from_slice(&1.5f32.to_be_bytes());
+        mixed.extend_from_slice(&2.5f64.to_be_bytes());
+        mixed.extend_from_slice(&3.5f32.to_be_bytes());
+        mixed.extend_from_slice(&0.0f32.to_be_bytes());
+        mixed.extend_from_slice(&270.0f64.to_be_bytes());
+        mixed.extend_from_slice(&0.0f32.to_be_bytes());
+        let parsed_m = parse_osc_usercamera_pose(&mixed).expect("mixed pose");
+        assert!((parsed_m.0 - 1.5).abs() < 1e-5);
+        assert!((parsed_m.1 - 2.5).abs() < 1e-5);
+        assert!((parsed_m.2 - 3.5).abs() < 1e-5);
+        assert!((parsed_m.3 - 270.0).abs() < 1e-5);
+
+        // 3 引数（回転角は 0 扱い）
+        let mut pos_only = Vec::new();
+        push_osc_string(&mut pos_only, "/usercamera/Pose");
+        push_osc_string(&mut pos_only, ",fff");
+        for v in [4.0f32, 5.0, 6.0] {
+            pos_only.extend_from_slice(&v.to_be_bytes());
+        }
+        let parsed_3 = parse_osc_usercamera_pose(&pos_only).expect("3-arg pose");
+        assert_eq!(parsed_3, (4.0, 5.0, 6.0, 0.0));
+
+        // 7 引数以上（先頭 6 引数を使用して受理）
+        let mut extra = Vec::new();
+        push_osc_string(&mut extra, "/usercamera/Pose");
+        push_osc_string(&mut extra, ",ffffffi");
+        for v in [7.0f32, 8.0, 9.0, 0.0, 45.0, 0.0] {
+            extra.extend_from_slice(&v.to_be_bytes());
+        }
+        extra.extend_from_slice(&42i32.to_be_bytes());
+        let parsed_7 = parse_osc_usercamera_pose(&extra).expect("7-arg pose");
+        assert_eq!(parsed_7, (7.0, 8.0, 9.0, 45.0));
+
+        // 4 引数のみ（ry は 0 扱い）と 6 引数未満の非数値末尾
+        let mut four_args = Vec::new();
+        push_osc_string(&mut four_args, "/usercamera/Pose");
+        push_osc_string(&mut four_args, ",fffi");
+        for v in [1.0f32, 2.0, 3.0] {
+            four_args.extend_from_slice(&v.to_be_bytes());
+        }
+        four_args.extend_from_slice(&1i32.to_be_bytes());
+        let parsed_4 = parse_osc_usercamera_pose(&four_args).expect("3-float + extra int");
+        assert_eq!(parsed_4, (1.0, 2.0, 3.0, 0.0));
+    }
+
+    #[test]
+    fn rejects_other_addresses_short_args_and_non_finite_values() {
         let mut other = Vec::new();
         push_osc_string(&mut other, "/avatar/parameters/Test");
         push_osc_string(&mut other, ",f");
         other.extend_from_slice(&1.0f32.to_be_bytes());
         assert!(parse_osc_usercamera_pose(&other).is_none());
 
+        let mut short_args = Vec::new();
+        push_osc_string(&mut short_args, "/usercamera/Pose");
+        push_osc_string(&mut short_args, ",ff");
+        short_args.extend_from_slice(&1.0f32.to_be_bytes());
+        short_args.extend_from_slice(&2.0f32.to_be_bytes());
+        assert!(parse_osc_usercamera_pose(&short_args).is_none());
+
+        let mut non_numeric = Vec::new();
+        push_osc_string(&mut non_numeric, "/usercamera/Pose");
+        push_osc_string(&mut non_numeric, ",sff");
+        push_osc_string(&mut non_numeric, "x");
+        non_numeric.extend_from_slice(&1.0f32.to_be_bytes());
+        non_numeric.extend_from_slice(&2.0f32.to_be_bytes());
+        assert!(parse_osc_usercamera_pose(&non_numeric).is_none());
+
         let nan_packet = build_pose_packet(f32::NAN, 0.0, 0.0, 0.0, 0.0, 0.0);
         assert!(parse_osc_usercamera_pose(&nan_packet).is_none());
+
+        // f64::MAX は f32 変換で inf となるため拒否される
+        let mut overflow_double = Vec::new();
+        push_osc_string(&mut overflow_double, "/usercamera/Pose");
+        push_osc_string(&mut overflow_double, ",ddd");
+        overflow_double.extend_from_slice(&f64::MAX.to_be_bytes());
+        overflow_double.extend_from_slice(&0.0f64.to_be_bytes());
+        overflow_double.extend_from_slice(&0.0f64.to_be_bytes());
+        assert!(parse_osc_usercamera_pose(&overflow_double).is_none());
     }
 }

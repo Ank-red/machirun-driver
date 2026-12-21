@@ -48,10 +48,7 @@ import { buildNextGuidanceText } from "../core/routeMapPreview.ts";
 import { StreamService } from "../core/stream.ts";
 import { DriverLocalPoseService } from "../core/telemetry.ts";
 import { TimetableService } from "../core/timetable.ts";
-import type {
-  PositionSample,
-  PositionSnapshot,
-} from "@ankred/toolkit-machirun";
+import type { PositionSnapshot } from "@ankred/toolkit-machirun";
 import type { DriverRouteGuideSnapshot } from "../core/driverRouteGuide.ts";
 import type {
   ActionStep,
@@ -103,7 +100,11 @@ export class DriverState {
   private readonly driverAudioPlayer = new AudioPlayerService();
   private readonly lcdImageCache: LcdImageCache;
   private readonly offscreenRasterizer = new OffscreenLcdRasterizer();
-  private readonly localPose = new DriverLocalPoseService();
+  private readonly localPose = new DriverLocalPoseService({
+    onError: (err) => {
+      this.localPoseError = err instanceof Error ? err.message : String(err);
+    },
+  });
   private readonly routeGuide = new DriverRouteGuide();
   private isReloading = false;
 
@@ -140,6 +141,7 @@ export class DriverState {
   isMuted = $state<boolean>(false);
   globalKeysEnabled = $state<boolean>(loadGlobalKeysEnabled());
   currentPose = $state<PositionSnapshot | null>(null);
+  localPoseError = $state<string>("");
   routeGuideSnapshot = $state<DriverRouteGuideSnapshot>(
     createEmptyRouteGuideSnapshot(),
   );
@@ -476,13 +478,13 @@ export class DriverState {
   // --- Lifecycle ---
 
   /**
-   * ローカル OSC 受信生サンプルのテレメトリ転送先を登録する
+   * ローカル OSC 受信の平滑化・速度算出・自動方位補正済みスナップショットのテレメトリ転送先を登録する
    * （送信可否は受け手側のオプトイン同意状態で Fail-Closed 制御される）
    */
   setTelemetrySampleSink(
-    handler?: ((sample: PositionSample) => void) | null,
+    handler?: ((snapshot: PositionSnapshot) => void) | null,
   ): void {
-    this.localPose.setRawSampleHandler(handler);
+    this.localPose.setSnapshotHandler(handler);
   }
 
   /**
@@ -551,9 +553,16 @@ export class DriverState {
           else unlistenKey = fn;
         })
         .catch(() => {});
-      void this.localPose.start().catch(() => {
-        // 他アプリによるポート占有等は運行操作をブロックしない
-      });
+      void this.localPose
+        .start()
+        .then(() => {
+          this.localPoseError = "";
+        })
+        .catch((err) => {
+          // 他アプリによるポート占有等は運行操作をブロックせず、設定画面へ控えめに通知する
+          this.localPoseError =
+            err instanceof Error ? err.message : String(err);
+        });
     }
     void loadDriverCloudMapBundle().then((bundle) => {
       if (disposed || !bundle) return;
