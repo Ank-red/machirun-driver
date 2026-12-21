@@ -371,3 +371,80 @@ fn head_locked_settings_pass_through_to_toolkit_config() {
     let png = VrOverlayManager::render_static_preview(&spec, &cfg).expect("preview");
     assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
 }
+
+#[test]
+fn decodes_map_png_base64_and_falls_back_on_invalid_data() {
+    // 既存の 1x1 相当最小 PNG を生成して Base64 エンコード
+    let sample_spec = build_driver_panel(&DriverVrPanelState::default());
+    let sample_png =
+        VrOverlayManager::render_static_preview(&sample_spec, &OverlayConfig::default())
+            .expect("sample png should render");
+    let valid_b64 = BASE64_STANDARD.encode(&sample_png);
+
+    let with_map = DriverVrPanelState {
+        preset_name: "町林循環線".to_string(),
+        stop_name: "市役所前".to_string(),
+        stop_index: 0,
+        total_stops: 4,
+        action_index: 0,
+        total_actions: 8,
+        door_operation_enabled: true,
+        can_door_open: false,
+        can_door_close: true,
+        is_door_open: true,
+        primary_next_label: "中央公園 ▶".to_string(),
+        can_primary_next: true,
+        loaded_preset_count: 2,
+        can_cycle_preset: true,
+        in_driver_view: true,
+        map_png_base64: Some(valid_b64),
+        map_caption: Some("80m 右折 → 中央公園".to_string()),
+        ..DriverVrPanelState::default()
+    };
+
+    // 手首パネル（2 列ボタン＋地図）
+    let wrist_spec = build_panel_for(&with_map, PanelPlacement::Wrist);
+    let wrist_img = wrist_spec
+        .image
+        .as_ref()
+        .expect("wrist image should decode");
+    assert_eq!(wrist_img.width, 512);
+    assert_eq!(wrist_img.height, 640);
+    assert_eq!(wrist_img.caption.as_deref(), Some("80m 右折 → 中央公園"));
+    let wrist_png = VrOverlayManager::render_static_preview(&wrist_spec, &OverlayConfig::default())
+        .expect("wrist preview with image should render");
+    assert!(wrist_png.starts_with(b"\x89PNG\r\n\x1a\n"));
+
+    // 視界固定パネル（運行情報の下に地図）
+    let hud_spec = build_panel_for(&with_map, PanelPlacement::HeadLocked);
+    assert!(hud_spec.image.is_some());
+    let hud_cfg = OverlayConfig {
+        placement: PanelPlacement::HeadLocked,
+        ..OverlayConfig::default()
+    };
+    let hud_png = VrOverlayManager::render_static_preview(&hud_spec, &hud_cfg)
+        .expect("head-locked preview with image should render");
+    assert!(hud_png.starts_with(b"\x89PNG\r\n\x1a\n"));
+
+    // 不正 Base64 や非 PNG データは None にフォールバックし、描画自体はブロックしない
+    let bad_b64 = DriverVrPanelState {
+        map_png_base64: Some("!!!not-valid-base64!!!".to_string()),
+        map_caption: Some("無視されるべきキャプション".to_string()),
+        ..DriverVrPanelState::default()
+    };
+    assert!(
+        build_panel_for(&bad_b64, PanelPlacement::Wrist)
+            .image
+            .is_none()
+    );
+
+    let non_png = DriverVrPanelState {
+        map_png_base64: Some(BASE64_STANDARD.encode(b"plain text not png")),
+        ..DriverVrPanelState::default()
+    };
+    assert!(
+        build_panel_for(&non_png, PanelPlacement::HeadLocked)
+            .image
+            .is_none()
+    );
+}
