@@ -8,7 +8,7 @@ import { TimetableService } from "./timetable.ts";
 // --- 型インポート ---
 
 import type { OptDiaRouteOption } from "./optdiaParser.ts";
-import type { DirectionId, RoutePreset } from "./types.ts";
+import type { BusTrip, DirectionId, RoutePreset } from "./types.ts";
 
 // --- 型・インターフェース定義 ---
 
@@ -80,6 +80,33 @@ export async function importTimetableFileIntoPreset(
 }
 
 /**
+ * 便分布に基づき、空方向の選択を避けるための推奨方向を返す
+ * 対象パターン（未指定時は全便）で `current` 方向の便数が 0 かつ逆方向の便数が 1 件以上なら逆方向を返す
+ * @param trips 判定対象の運行便一覧
+ * @param current 現在選択中の方向
+ * @param patternId 絞り込む運行パターン ID（任意）
+ * @returns 推奨される方向 ID
+ */
+export function resolvePreferredDirectionForTrips(
+  trips: readonly BusTrip[],
+  current: DirectionId,
+  patternId?: string,
+): DirectionId {
+  const scopedTrips = patternId
+    ? trips.filter((t) => t.patternId === patternId)
+    : trips;
+  const targetTrips = scopedTrips.length > 0 ? scopedTrips : trips;
+  const opposite: DirectionId = current === "outbound" ? "inbound" : "outbound";
+  const currentCount = targetTrips.filter(
+    (t) => t.direction === current,
+  ).length;
+  const oppositeCount = targetTrips.filter(
+    (t) => t.direction === opposite,
+  ).length;
+  return currentCount === 0 && oppositeCount > 0 ? opposite : current;
+}
+
+/**
  * 複数路線 OptDia プロジェクトから選択された 1 路線をプリセットへ適用する
  */
 export function applyOptDiaRouteIntoPreset(
@@ -98,9 +125,13 @@ export function applyOptDiaRouteIntoPreset(
     };
   }
   PresetService.applyImportedTimetable(preset, imported);
+  const droppedSuffix =
+    route.droppedTrainCount && route.droppedTrainCount > 0
+      ? `（時刻未入力等の ${route.droppedTrainCount} 便を除外）`
+      : "";
   return {
     kind: "applied",
-    notice: `OptDia「${route.routeName}」を読み込みました（パターン ${preset.servicePatterns.length} 件 / 便 ${imported.trips.length} 本）`,
+    notice: `OptDia「${route.routeName}」を読み込みました（パターン ${preset.servicePatterns.length} 件 / 便 ${imported.trips.length} 本）${droppedSuffix}`,
   };
 }
 

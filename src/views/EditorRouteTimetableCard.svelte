@@ -40,16 +40,15 @@
     <FieldFileButton
       label="ダイヤ読込"
       icon="upload_file"
-      accept=".optd,.oud2,application/gzip,application/json,text/plain"
+      accept=".optd,.optdia,.oud2,application/gzip,application/json,text/plain"
       variant="primary small"
       onselect={(files) => void editor.importTimetableFiles(files)}
     />
   </div>
 
   <p class="small-text muted-text">
-    OptDia (<code>.optd</code>: スキーマ 2026.11.001) と OuDiaSecond (<code
-      >.oud2</code
-    >) に対応
+    OptDia (<code>.optd</code> / <code>.optdia</code>: スキーマ 2026.11.001) と
+    OuDiaSecond (<code>.oud2</code>) に対応
   </p>
 
   {#if editor.pendingOptDiaImport}
@@ -80,6 +79,9 @@
             <span class="max left-align truncate">{route.routeName}</span>
             <span class="small-text muted-text">
               下り {route.outboundTripCount} / 上り {route.inboundTripCount}
+              {#if route.outboundTripCount + route.inboundTripCount === 0}
+                （時刻設定済みの便なし）
+              {/if}
             </span>
           </button>
         {/each}

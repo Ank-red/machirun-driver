@@ -4,6 +4,15 @@
 
 import { Gunzip } from "fflate";
 import {
+  asTrimmedString,
+  buildForwardSegmentEntries,
+  buildStopIndexMaps,
+  collectTrainNumberMap,
+  extractDiagramTrainEntries,
+  isRecord,
+  resolveNextStopMasterIndex,
+} from "./optdiaSegmentIndex.ts";
+import {
   extractDestinationFromRemarks,
   inferAutoMatchDays,
   normalizeOuDiaClock,
@@ -11,6 +20,11 @@ import {
 
 // --- 型インポート ---
 
+import type {
+  ForwardSegmentEntry,
+  RawOptDiaLine,
+  RawOptDiaLineSegment,
+} from "./optdiaSegmentIndex.ts";
 import type {
   BusTrip,
   DirectionId,
@@ -81,6 +95,8 @@ export interface OptDiaRouteOption {
   outboundTripCount: number;
   /** 上り便数 */
   inboundTripCount: number;
+  /** `stops` 定義を持ちながら有効時刻停留所 0 件で除外された列車数 */
+  droppedTrainCount?: number;
 }
 
 /** OptDia プロジェクト全体のパース結果 */
@@ -104,19 +120,6 @@ interface RawOptDiaAgency {
   agency_url?: unknown;
 }
 
-interface RawOptDiaStationEntry {
-  station_entry_id?: unknown;
-  station_id?: unknown;
-  station_number?: unknown;
-}
-
-interface RawOptDiaLine {
-  line_id?: unknown;
-  line_color?: unknown;
-  clockwise_is_inbound?: unknown;
-  station_entries?: unknown;
-}
-
 interface RawOptDiaStation {
   station_name?: unknown;
   station_name_kana?: unknown;
@@ -124,16 +127,10 @@ interface RawOptDiaStation {
   longitude?: unknown;
 }
 
-interface RawOptDiaLineSegment {
-  segment_id?: unknown;
-  line_id?: unknown;
-  start_station_entry?: unknown;
-  end_station_entry?: unknown;
-}
-
 interface RawOptDiaStop {
   segment_id?: unknown;
   station_entry_id?: unknown;
+  station_id?: unknown;
   arrival_time?: unknown;
   departure_time?: unknown;
   stop_type?: unknown;
@@ -143,13 +140,6 @@ interface RawOptDiaTrain {
   train_number?: unknown;
   note?: unknown;
   stops?: unknown;
-}
-
-interface RawOptDiaDiagramTrainEntry {
-  train_id?: unknown;
-  operations?: unknown;
-  destination?: unknown;
-  subsequent_trains?: unknown;
 }
 
 interface RawOptDiaRoute {
@@ -169,12 +159,6 @@ interface RawOptDiaDiagram {
   diagram_id?: unknown;
   diagram_name?: unknown;
   operations?: unknown;
-}
-
-interface ForwardSegmentEntry {
-  key: string;
-  stationId: string;
-  stationNumber?: string;
 }
 
 // --- バージョン分岐アダプタレジストリ ---
@@ -205,14 +189,14 @@ export function isGzipBytes(bytes: Uint8Array): boolean {
 }
 
 /**
- * バイト列およびファイル名から OptDia プロジェクト形式（`.optd` gzip または未圧縮 JSON）かどうかを判定する
+ * バイト列およびファイル名から OptDia プロジェクト形式（`.optd` / `.optdia` gzip または未圧縮 JSON）かどうかを判定する
  */
 export function isOptDiaProjectBytes(
   bytes: Uint8Array,
   fileName: string = "",
 ): boolean {
   const lowerName = fileName.toLowerCase();
-  if (lowerName.endsWith(".optd")) {
+  if (lowerName.endsWith(".optd") || lowerName.endsWith(".optdia")) {
     return true;
   }
   if (isGzipBytes(bytes)) {
@@ -220,7 +204,7 @@ export function isOptDiaProjectBytes(
   }
 
   const head = new TextDecoder("utf-8")
-    .decode(bytes.subarray(0, Math.min(bytes.length, 4096)))
+    .decode(bytes.subarray(0, Math.min(bytes.length, 65536)))
     .replace(/^\uFEFF/, "")
     .trimStart();
   if (!head.startsWith("{")) {
@@ -308,70 +292,10 @@ export function parseOptDiaProjectBytes(
 
 // --- 内部補助関数 ---
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function asTrimmedString(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
-}
-
 function asFiniteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value)
     ? value
     : undefined;
-}
-
-function buildForwardSegmentEntries(
-  segments: RawOptDiaLineSegment[],
-  lineById: Map<string, RawOptDiaLine>,
-): ForwardSegmentEntry[] {
-  const result: ForwardSegmentEntry[] = [];
-
-  for (const seg of segments) {
-    const segmentId = asTrimmedString(seg.segment_id);
-    const lineId = asTrimmedString(seg.line_id);
-    const startEntryId = asTrimmedString(seg.start_station_entry);
-    const endEntryId = asTrimmedString(seg.end_station_entry);
-    const line = lineById.get(lineId);
-    if (!line || !Array.isArray(line.station_entries)) continue;
-
-    const entries = line.station_entries.filter(
-      isRecord,
-    ) as RawOptDiaStationEntry[];
-    if (entries.length === 0) continue;
-
-    const rawStartIdx = startEntryId
-      ? entries.findIndex(
-          (entry) => asTrimmedString(entry.station_entry_id) === startEntryId,
-        )
-      : 0;
-    const rawEndIdx = endEntryId
-      ? entries.findIndex(
-          (entry) => asTrimmedString(entry.station_entry_id) === endEntryId,
-        )
-      : entries.length - 1;
-    if (rawStartIdx < 0 || rawEndIdx < 0) continue;
-
-    const slice =
-      rawStartIdx <= rawEndIdx
-        ? entries.slice(rawStartIdx, rawEndIdx + 1)
-        : entries.slice(rawEndIdx, rawStartIdx + 1).reverse();
-
-    for (const entry of slice) {
-      const entryId = asTrimmedString(entry.station_entry_id);
-      const stationId = asTrimmedString(entry.station_id);
-      if (!entryId || !stationId) continue;
-      const stationNumber = asTrimmedString(entry.station_number) || undefined;
-      result.push({
-        key: `${segmentId}::${entryId}`,
-        stationId,
-        stationNumber,
-      });
-    }
-  }
-
-  return result;
 }
 
 function collectCalendarDaysByDiagram(
@@ -411,7 +335,8 @@ function buildStopMeta(
   stationById: Map<string, RawOptDiaStation>,
 ): OptDiaStopMeta {
   const st = stationById.get(entry.stationId);
-  const name = asTrimmedString(st?.station_name) || entry.stationId;
+  const name =
+    asTrimmedString(st?.station_name) || entry.stationId || entry.entryId;
   const reading = asTrimmedString(st?.station_name_kana) || undefined;
   const lat = asFiniteNumber(st?.latitude);
   const lon = asFiniteNumber(st?.longitude);
@@ -467,17 +392,9 @@ function parseOptDiaV202611001(
   const rawRoutes: RawOptDiaRoute[] = Array.isArray(entities.routes)
     ? (entities.routes.filter(isRecord) as RawOptDiaRoute[])
     : [];
-  const globalTrainNumberById = new Map<string, string>();
-  for (const route of rawRoutes) {
-    for (const dict of [route.outbound_trains, route.inbound_trains]) {
-      if (!isRecord(dict)) continue;
-      for (const [trainId, rawTrain] of Object.entries(dict)) {
-        if (!isRecord(rawTrain)) continue;
-        const num = asTrimmedString(rawTrain.train_number);
-        if (num) globalTrainNumberById.set(trainId, num);
-      }
-    }
-  }
+  const globalTrainNumberById = collectTrainNumberMap(
+    rawRoutes.flatMap((route) => [route.outbound_trains, route.inbound_trains]),
+  );
 
   const routes: OptDiaRouteOption[] = [];
 
@@ -513,14 +430,8 @@ function parseOptDiaV202611001(
     const outboundStopNames = outboundStopsMeta.map((m) => m.name);
     const inboundStopNames = inboundStopsMeta.map((m) => m.name);
 
-    const outboundIndexByKey = new Map<string, number>();
-    forwardEntries.forEach((entry, idx) => {
-      outboundIndexByKey.set(entry.key, idx);
-    });
-    const inboundIndexByKey = new Map<string, number>();
-    reverseEntries.forEach((entry, idx) => {
-      inboundIndexByKey.set(entry.key, idx);
-    });
+    const outboundIndexMaps = buildStopIndexMaps(forwardEntries);
+    const inboundIndexMaps = buildStopIndexMaps(reverseEntries);
 
     const outboundTrainsDict = isRecord(route.outbound_trains)
       ? route.outbound_trains
@@ -528,6 +439,10 @@ function parseOptDiaV202611001(
     const inboundTrainsDict = isRecord(route.inbound_trains)
       ? route.inbound_trains
       : {};
+    const routeTrainNumberById = collectTrainNumberMap([
+      outboundTrainsDict,
+      inboundTrainsDict,
+    ]);
     const trainsByDiagram = isRecord(route.trains_by_diagram)
       ? route.trains_by_diagram
       : {};
@@ -536,6 +451,7 @@ function parseOptDiaV202611001(
     const trips: BusTrip[] = [];
     let outboundTripCount = 0;
     let inboundTripCount = 0;
+    let droppedTrainCount = 0;
 
     for (let dIdx = 0; dIdx < rawDiagrams.length; dIdx++) {
       const diag = rawDiagrams[dIdx];
@@ -570,21 +486,17 @@ function parseOptDiaV202611001(
       if (!diagEntry) continue;
 
       const processDirection = (direction: DirectionId): void => {
-        const listKey =
-          direction === "outbound" ? "outbound_trains" : "inbound_trains";
-        const rawList = diagEntry[listKey];
-        if (!Array.isArray(rawList)) return;
+        const items = extractDiagramTrainEntries(diagEntry, direction);
+        if (items.length === 0) return;
 
         const trainDict =
           direction === "outbound" ? outboundTrainsDict : inboundTrainsDict;
-        const indexByKey =
-          direction === "outbound" ? outboundIndexByKey : inboundIndexByKey;
+        const indexMaps =
+          direction === "outbound" ? outboundIndexMaps : inboundIndexMaps;
         const masterNames =
           direction === "outbound" ? outboundStopNames : inboundStopNames;
 
-        rawList.forEach((rawItem, itemIdx) => {
-          if (!isRecord(rawItem)) return;
-          const item = rawItem as RawOptDiaDiagramTrainEntry;
+        items.forEach((item, itemIdx) => {
           const trainId = asTrimmedString(item.train_id);
           if (!trainId || !isRecord(trainDict[trainId])) return;
 
@@ -594,17 +506,30 @@ function parseOptDiaV202611001(
           if (rawStops.length === 0) return;
 
           const stops: StopSchedule[] = [];
+          let cursor = 0;
 
           for (const rawStop of rawStops) {
             if (!isRecord(rawStop)) continue;
             const st = rawStop as RawOptDiaStop;
-            // stop_type: 1=停車, 0=通過, -1=運転停車（旅客停車 1 のみ採用）
-            if (st.stop_type !== 1) continue;
+            // stop_type: 1=停車, 0=通過, -1=運転停車（未指定は 1 扱い、旅客停車 1 のみ採用）
+            const stopType =
+              st.stop_type === undefined || st.stop_type === null
+                ? 1
+                : Number(st.stop_type);
+            if (stopType !== 1) continue;
 
             const segId = asTrimmedString(st.segment_id);
             const entryId = asTrimmedString(st.station_entry_id);
-            const masterIndex = indexByKey.get(`${segId}::${entryId}`);
+            const stationId = asTrimmedString(st.station_id);
+            const masterIndex = resolveNextStopMasterIndex(
+              indexMaps,
+              segId,
+              entryId,
+              stationId,
+              cursor,
+            );
             if (masterIndex === undefined) continue;
+            cursor = Math.max(cursor, masterIndex + 1);
 
             const rawArr = asTrimmedString(st.arrival_time);
             const rawDep = asTrimmedString(st.departure_time);
@@ -614,14 +539,17 @@ function parseOptDiaV202611001(
             if (!arrival && !departure) continue;
 
             stops.push({
-              name: masterNames[masterIndex] ?? entryId,
+              name: masterNames[masterIndex] ?? (entryId || stationId),
               arrival,
               departure,
               masterIndex,
             });
           }
 
-          if (stops.length === 0) return;
+          if (stops.length === 0) {
+            droppedTrainCount += 1;
+            return;
+          }
 
           const opNumbers: string[] = [];
           if (Array.isArray(item.operations)) {
@@ -646,7 +574,8 @@ function parseOptDiaV202611001(
             item.subsequent_trains,
           );
           const nextTripNumber = subTrainId
-            ? globalTrainNumberById.get(subTrainId)
+            ? (routeTrainNumberById.get(subTrainId) ??
+              globalTrainNumberById.get(subTrainId))
             : undefined;
 
           trips.push({
@@ -688,6 +617,7 @@ function parseOptDiaV202611001(
       trips,
       outboundTripCount,
       inboundTripCount,
+      ...(droppedTrainCount > 0 ? { droppedTrainCount } : {}),
     });
   }
 

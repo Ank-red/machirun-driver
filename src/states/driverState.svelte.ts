@@ -26,6 +26,7 @@ import {
   formatClockHHMM,
   formatNextContinuousTripLabels,
 } from "../core/driverViewModels.ts";
+import { resolvePreferredDirectionForTrips } from "../core/editorRouteOps.ts";
 import {
   computeLcdRenderStateKey,
   LcdImageCache,
@@ -591,6 +592,11 @@ export class DriverState {
       this.patternSelectionMode = "manual";
       this.manualPatternId = value;
     }
+    this.selectedDirection = resolvePreferredDirectionForTrips(
+      this.preset.trips,
+      this.selectedDirection,
+      this.activePatternId,
+    );
     this.selectedTripIdx = 0;
     this.applyStepAt(-1, false);
   }
