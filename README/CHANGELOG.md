@@ -1,6 +1,20 @@
 # 更新履歴
 
-## [2.0.0-pre.6] - 2026-12-21
+## [2.0.0-pre.7] - 2026-12-21
+
+### ✨ 追加
+
+- 走行座標の匿名クラウド送信連携を追加 ([`c2799e5`](https://github.com/Ank-red/machirun-driver/commit/c2799e5))
+
+### 🛠️ 変更・改善
+
+- 文字やアイコンを外部から読み込まずアプリ本体と配布ページに同梱して表示するよう変更 ([`186380d`](https://github.com/Ank-red/machirun-driver/commit/186380d))
+
+### 🐛 修正
+
+- 環状線や分割区間を含むOptDiaダイヤの読込精度と方向自動選択を改善 ([`7e42113`](https://github.com/Ank-red/machirun-driver/commit/7e42113))
+
+## [2.0.0-pre.5] - 2026-12-21
 
 ### ✨ 追加
 
@@ -408,13 +422,3 @@
 ### 📝 その他
 
 - アクションステップタブの実装、その他UIの調整 ([`408caff`](https://github.com/Ank-red/machirun-driver/commit/408caff))
-- gitignore修正 ([`648937c`](https://github.com/Ank-red/machirun-driver/commit/648937c))
-
-## [0.1.4] - 2026-11-07
-
-### 📝 その他
-
-- プリセットエディタのレイヤースロット機能強化とLCDグループ機能の実装 ([`dce7db6`](https://github.com/Ank-red/machirun-driver/commit/dce7db6))
-- エディタで時刻表を読み込んだときに、2回停車する停留所の2回目が読み込まれない不具合の修正 ([`3751d1c`](https://github.com/Ank-red/machirun-driver/commit/3751d1c))
-- gitignore更新 ([`24f2536`](https://github.com/Ank-red/machirun-driver/commit/24f2536))
-- コードの整理 ([`f0cb561`](https://github.com/Ank-red/machirun-driver/commit/f0cb561))
