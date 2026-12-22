@@ -36,7 +36,7 @@
   "packages": {
     "@ankred/toolkit-dev": ["@ankred/toolkit-dev@1.3.0", "", { "bin": { "ank-dev": "cli.ts", "ank-context": "src/context.ts", "ank-release": "src/release.ts", "toolkit-dev": "cli.ts", "ank-changelog": "src/changelog.ts", "ank-ci-release": "src/ciRelease.ts", "ank-architecture": "src/architecture.ts", "ank-release-notes": "src/releaseNotes.ts" } }, "sha512-vM+HP6espkOOMLdlZ2n2WcWQ6GTJLLA8+cvpAjvCY5jb4OVhi8hta24q8TYwkZucZ/HNMcyRpuP58TQlaFGipQ=="],
 
-    "@ankred/toolkit-machirun": ["@ankred/toolkit-machirun@github:Ank-red/toolkit-machirun#317c6d9", { "peerDependencies": { "beercss": "^5.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["beercss", "svelte"] }, "Ank-red-toolkit-machirun-317c6d9", "sha512-nzZ7SingUbi4czLUyJJydGkJWKSDO29PJTKuo1rho0DTrPEaUlCDprwhUsvjtx85JOeKT6ZV9gVBjbLkTrb+ag=="],
+    "@ankred/toolkit-machirun": ["@ankred/toolkit-machirun@github:Ank-red/toolkit-machirun#7248005", { "peerDependencies": { "beercss": "^5.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["beercss", "svelte"] }, "Ank-red-toolkit-machirun-7248005", "sha512-EqyjYGYrilOLsyWbCzMniUIGPb17SVH9DGgTN/kG5AvwC4XJeq/arADpiFHfPrZE5JMekQNqwVk4OVDnIX76/g=="],
 
     "@ankred/toolkit-ui": ["@ankred/toolkit-ui@1.1.0", "", { "peerDependencies": { "@tauri-apps/api": "^2.0.0", "beercss": "^5.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["@tauri-apps/api"] }, "sha512-G/lVlnWajJayTbaXE2o/U9FjQt11I2C16HTTzvD5XI+qXapQpC/XSfAKCfyRB6TrVB8+FB8ZYPwbY/4BlFmeBg=="],
 
