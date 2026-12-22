@@ -1,5 +1,17 @@
 # 更新履歴
 
+## [2.0.0] - 2026-12-22
+
+### 🛠️ 変更・改善
+
+- 情報画面の著作権表示に使用フォントと共通基盤を追加 ([`a4bf080`](https://github.com/Ank-red/machirun-driver/commit/a4bf080))
+
+### 🐛 修正
+
+- 設定画面を閉じている間のプレビュー更新と、静止中・非表示中のミニマップ再描画を停止して動作負荷を軽減 ([`8f7302a`](https://github.com/Ank-red/machirun-driver/commit/8f7302a))
+- 画面幅が狭い環境での文字や選択欄のはみ出しを解消し、表示表記を更新 ([`afca62d`](https://github.com/Ank-red/machirun-driver/commit/afca62d))
+- ダイヤ再取込時の座標保護や音声解放・案内の不具合を修正 ([`c6cabb6`](https://github.com/Ank-red/machirun-driver/commit/c6cabb6))
+
 ## [2.0.0-pre.9] - 2026-12-22
 
 ### ✨ 追加
@@ -386,31 +398,3 @@
 ### 🐛 修正
 
 - バージョン履歴をOS非依存の処理方法で取得するよう変更 ([`dc41f2d`](https://github.com/Ank-red/machirun-driver/commit/dc41f2d))
-
-## [0.2.1] - 2026-11-13
-
-### 🐛 修正
-
-- リリース版でバージョン履歴が一切表示されない不具合の修正 ([`786b64f`](https://github.com/Ank-red/machirun-driver/commit/786b64f))
-- バージョン履歴に余分なコミットが反映されていたのを修正 ([`b092ce9`](https://github.com/Ank-red/machirun-driver/commit/b092ce9))
-
-## [0.2.0] - 2026-11-12
-
-### ✨ 追加
-
-- ソフトウェアページと変更履歴の自動表示を追加 ([`4189c76`](https://github.com/Ank-red/machirun-driver/commit/4189c76))
-
-### 🛠️ 変更・改善
-
-- 音声をミュートしていてもLCD側には常に音声出力されるよう変更。その他、音声ミュート機能を改善 ([`f82fed9`](https://github.com/Ank-red/machirun-driver/commit/f82fed9))
-
-### 🐛 修正
-
-- ドロップダウンの幅が選択肢によって変わる挙動と、画面最下部のドロップダウンも下向きに展開されることで選択肢が選べない不具合の修正 ([`3a27c73`](https://github.com/Ank-red/machirun-driver/commit/3a27c73))
-
-## [0.1.9] - 2026-11-11
-
-### 📝 その他
-
-- サウンドミュート機能を追加 ([`6f1683f`](https://github.com/Ank-red/machirun-driver/commit/6f1683f))
-- 不要なenvを削除 ([`9deabe6`](https://github.com/Ank-red/machirun-driver/commit/9deabe6))
