@@ -242,8 +242,11 @@ fn parses_timetable_clock_strings() {
     assert_eq!(parse_clock_minutes("1032"), Some(632));
     assert_eq!(parse_clock_minutes("905"), Some(545));
     assert_eq!(parse_clock_minutes("103200"), Some(632));
-    // 24 時以降の表記は翌日として扱う
+    // 24 時以降の表記は翌日として扱う（99:59 まで許容、100:00 以上は拒否）
     assert_eq!(parse_clock_minutes("25:10"), Some(70));
+    assert_eq!(parse_clock_minutes("48:00"), Some(0));
+    assert_eq!(parse_clock_minutes("99:59"), Some(239));
+    assert_eq!(parse_clock_minutes("100:00"), None);
     assert_eq!(parse_clock_minutes(""), None);
     assert_eq!(parse_clock_minutes("--"), None);
     assert_eq!(parse_clock_minutes("10:75"), None);
@@ -447,4 +450,47 @@ fn decodes_map_png_base64_and_falls_back_on_invalid_data() {
             .image
             .is_none()
     );
+}
+
+#[test]
+fn wrist_panel_falls_back_to_next_guidance_text_when_map_is_absent() {
+    let base = DriverVrPanelState {
+        preset_name: "町林循環線".to_string(),
+        stop_name: "市役所前".to_string(),
+        stop_index: 1,
+        total_stops: 5,
+        action_index: 2,
+        total_actions: 12,
+        door_operation_enabled: true,
+        is_door_open: false,
+        next_guidance_text: "80m 右折 → 中央公園".to_string(),
+        map_png_base64: None,
+        ..DriverVrPanelState::default()
+    };
+
+    // ミニマップ OFF（画像なし）かつ走行中は next_guidance_text をフッターに表示する
+    let no_map = build_driver_panel(&base);
+    assert!(no_map.image.is_none());
+    assert_eq!(no_map.footer_note.as_deref(), Some("80m 右折 → 中央公園"));
+
+    // 開扉中は既存どおり「開扉中」が優先される
+    let door_open = DriverVrPanelState {
+        is_door_open: true,
+        ..base.clone()
+    };
+    assert_eq!(
+        build_driver_panel(&door_open).footer_note.as_deref(),
+        Some("開扉中")
+    );
+
+    // 有効なミニマップ画像がある場合はフッターに重複表示しない
+    let sample_png = VrOverlayManager::render_static_preview(&no_map, &OverlayConfig::default())
+        .expect("sample png should render");
+    let with_map = DriverVrPanelState {
+        map_png_base64: Some(BASE64_STANDARD.encode(&sample_png)),
+        ..base
+    };
+    let with_map_panel = build_driver_panel(&with_map);
+    assert!(with_map_panel.image.is_some());
+    assert_eq!(with_map_panel.footer_note, None);
 }

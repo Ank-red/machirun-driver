@@ -480,6 +480,32 @@ describe("DriverRouteGuide 停留所巡回自動ルート案内", () => {
     expect(snap.nextGuidanceText).toBe("次: 市役所前 (100m)");
   });
 
+  test("停留所座標が (0, 0) プレースホルダの場合はフォールバック距離から除外する", () => {
+    const { preset, trip } = createTestPresetAndTrip();
+    preset.directions.outbound.stops[1] = {
+      id: "m1",
+      name: "市役所前",
+      location: { x: 0, z: 0, lat: 35.1, lon: 139.1 },
+    };
+
+    const guide = new DriverRouteGuide();
+    const snap = guide.updateContext({
+      presetId: "offline-zero",
+      preset,
+      direction: "outbound",
+      trip,
+      currentActionIdx: 1,
+      currentStopIdx: 0,
+      nextSkipStopIdx: 1,
+      isAtTerminalComplete: false,
+      currentStepPhaseId: "arrive_open",
+      position: makePose(200, 300, 1000, 0),
+    });
+    expect(snap.isFallback).toBe(true);
+    expect(snap.remainingToStopM).toBeNull();
+    expect(snap.mapCaption).toBe("次: 市役所前");
+  });
+
   test("loadDriverCloudMapBundle は通常時に v クエリを利用し、bustCache / forceRefresh 時のみ _cb と no-store を付与する", async () => {
     const requested: { url: string; cache?: RequestCache }[] = [];
     const manifestUrl = "https://maps.example.invalid/manifest.json";

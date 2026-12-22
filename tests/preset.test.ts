@@ -301,6 +301,9 @@ describe("PresetService スキーマ正規化・自然順ソート・グルー�
     expect(TimetableService.parseClockMinutes("1032")).toBe(632);
     expect(TimetableService.parseClockMinutes("905")).toBe(545);
     expect(TimetableService.parseClockMinutes("25:10")).toBe(70);
+    expect(TimetableService.parseClockMinutes("48:00")).toBe(0);
+    expect(TimetableService.parseClockMinutes("99:59")).toBe(239);
+    expect(TimetableService.parseClockMinutes("100:00")).toBeNull();
     expect(TimetableService.parseClockMinutes("")).toBeNull();
     expect(TimetableService.parseClockMinutes("--")).toBeNull();
     expect(TimetableService.parseClockMinutes("10:75")).toBeNull();

@@ -49,6 +49,7 @@ class MockAudioContext {
   };
   startedNodes: MockBufferSourceNode[] = [];
   resumeCount = 0;
+  closeCount = 0;
 
   createGain(): GainNode {
     return this.gainNode as unknown as GainNode;
@@ -63,6 +64,11 @@ class MockAudioContext {
   async resume(): Promise<void> {
     this.resumeCount += 1;
     this.state = "running";
+  }
+
+  async close(): Promise<void> {
+    this.closeCount += 1;
+    this.state = "closed";
   }
 
   async decodeAudioData(buf: ArrayBuffer): Promise<AudioBuffer> {
@@ -355,5 +361,49 @@ describe("AudioPlayerService", () => {
     } finally {
       console.error = origError;
     }
+  });
+
+  test("dispose() が再生停止・キャッシュ解放・AudioContext クローズを行い、再再生時には新 AudioContext を生成する", async () => {
+    const createdContexts: MockAudioContext[] = [];
+    (globalThis as { AudioContext?: unknown }).AudioContext = class extends (
+      MockAudioContext
+    ) {
+      constructor() {
+        super();
+        createdContexts.push(this);
+      }
+    };
+    let fetchCount = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      fetchCount += 1;
+      const bytes = new TextEncoder().encode(String(input));
+      return {
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => bytes.buffer,
+      } as Response;
+    }) as typeof fetch;
+
+    const player = new AudioPlayerService(25);
+    player.playUrls(["blob:chime"]);
+    await flushMicrotasks();
+
+    expect(createdContexts).toHaveLength(1);
+    expect(fetchCount).toBe(1);
+    const firstCtx = createdContexts[0];
+    const firstNode = firstCtx.startedNodes[0];
+
+    player.dispose();
+    expect(firstNode.stopped).toBe(true);
+    expect(firstNode.disconnected).toBe(true);
+    expect(firstCtx.closeCount).toBe(1);
+
+    // dispose 後はキャッシュと AudioContext が解放済みのため再生成・再フェッチされる
+    player.playUrls(["blob:chime"]);
+    await flushMicrotasks();
+    expect(createdContexts).toHaveLength(2);
+    expect(fetchCount).toBe(2);
+    player.dispose();
+    expect(createdContexts[1].closeCount).toBe(1);
   });
 });

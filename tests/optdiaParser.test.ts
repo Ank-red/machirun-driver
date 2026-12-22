@@ -419,6 +419,161 @@ describe("OptDia プロジェクト (.optd / JSON) アダプタパーサー", ()
     expect(presetCustom.meta.routeColor).toBe("#112233");
   });
 
+  test("applyImportedTimetable で既存の非ゼロワールド座標を (0, 0) プレースホルダで上書きせず lat/lon のみマージする", () => {
+    const gzBytes = gzipSync(strToU8(JSON.stringify(buildSampleProject())));
+    const imported = TimetableService.importTimetableBytes(
+      gzBytes,
+      "bus.optd",
+      {
+        routeId: "route_a",
+      },
+    );
+
+    const preset = PresetService.createDefault();
+    preset.directions.outbound.stops = [
+      {
+        id: "existing_station",
+        name: "中央駅",
+        location: { x: 120.5, y: 4.2, z: -88.3, lat: 35.0, lon: 139.0 },
+      },
+    ];
+    PresetService.applyImportedTimetable(preset, imported);
+    expect(preset.directions.outbound.stops[0].location).toEqual({
+      x: 120.5,
+      y: 4.2,
+      z: -88.3,
+      lat: 35.1,
+      lon: 139.1,
+    });
+
+    // 既存座標が (0, 0) かつ新座標が非ゼロの場合は新座標を採用する
+    const presetZero = PresetService.createDefault();
+    presetZero.directions.outbound.stops = [
+      {
+        id: "zero_station",
+        name: "中央駅",
+        location: { x: 0, z: 0 },
+      },
+    ];
+    const withWorld = {
+      ...imported,
+      stopMetaByDirection: {
+        ...imported.stopMetaByDirection,
+        outbound: [
+          {
+            name: "中央駅",
+            location: { x: 25, y: 1, z: 50, lat: 35.2, lon: 139.2 },
+          },
+        ],
+      },
+    };
+    PresetService.applyImportedTimetable(presetZero, withWorld);
+    expect(presetZero.directions.outbound.stops[0].location).toEqual({
+      x: 25,
+      y: 1,
+      z: 50,
+      lat: 35.2,
+      lon: 139.2,
+    });
+  });
+
+  test("複数 line_segments の直列接続境界で連続する同一 (stationId, entryId) の重複が抑止される", () => {
+    const project = {
+      metadata: {
+        project_schema_version: SUPPORTED_OPTDIA_SCHEMA_VERSION,
+      },
+      entities: {
+        lines: [
+          {
+            line_id: "l1",
+            station_entries: [
+              { station_entry_id: "e_a", station_id: "s_a" },
+              { station_entry_id: "e_b", station_id: "s_b" },
+            ],
+          },
+          {
+            line_id: "l2",
+            station_entries: [
+              { station_entry_id: "e_b", station_id: "s_b" },
+              { station_entry_id: "e_c", station_id: "s_c" },
+            ],
+          },
+        ],
+        stations: {
+          s_a: { station_name: "A駅" },
+          s_b: { station_name: "B駅" },
+          s_c: { station_name: "C駅" },
+        },
+        diagrams: [{ diagram_id: "d1", diagram_name: "全日" }],
+        routes: [
+          {
+            route_id: "r_concat",
+            route_name: "直通線",
+            line_segments: [
+              {
+                segment_id: "seg_1",
+                line_id: "l1",
+                start_station_entry: "e_a",
+                end_station_entry: "e_b",
+              },
+              {
+                segment_id: "seg_2",
+                line_id: "l2",
+                start_station_entry: "e_b",
+                end_station_entry: "e_c",
+              },
+            ],
+            outbound_trains: {
+              t1: {
+                train_number: "1",
+                stops: [
+                  {
+                    segment_id: "seg_1",
+                    station_entry_id: "e_a",
+                    departure_time: "08:00:00",
+                    stop_type: 1,
+                  },
+                  {
+                    segment_id: "seg_1",
+                    station_entry_id: "e_b",
+                    arrival_time: "08:05:00",
+                    departure_time: "08:06:00",
+                    stop_type: 1,
+                  },
+                  {
+                    segment_id: "seg_2",
+                    station_entry_id: "e_c",
+                    arrival_time: "08:12:00",
+                    stop_type: 1,
+                  },
+                ],
+              },
+            },
+            inbound_trains: {},
+            trains_by_diagram: {
+              d1: {
+                outbound_trains: [{ train_id: "t1", operations: [] }],
+                inbound_trains: [],
+              },
+            },
+          },
+        ],
+      },
+    };
+
+    const parsed = parseOptDiaProjectBytes(strToU8(JSON.stringify(project)));
+    const route = parsed.routes[0];
+    const imported = TimetableService.toImportedTimetableFromOptDiaRoute(route);
+    expect(imported.stopNamesByDirection.outbound).toEqual([
+      "A駅",
+      "B駅",
+      "C駅",
+    ]);
+    expect(imported.trips[0]?.stops.map((s) => s.masterIndex)).toEqual([
+      0, 1, 2,
+    ]);
+  });
+
   test("gunzipWithLimit が展開サイズ上限を超えたデータを拒否する", () => {
     const payload = strToU8("a".repeat(2048));
     const compressed = gzipSync(payload);
