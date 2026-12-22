@@ -494,3 +494,136 @@ fn wrist_panel_falls_back_to_next_guidance_text_when_map_is_absent() {
     assert!(with_map_panel.image.is_some());
     assert_eq!(with_map_panel.footer_note, None);
 }
+
+#[test]
+fn parses_minimap_raw_payload_and_rejects_invalid_frames() {
+    // 2x2 RGBA 正常フレーム (8 + 16 = 24 bytes)
+    let mut valid = Vec::with_capacity(24);
+    valid.extend_from_slice(&2u32.to_le_bytes());
+    valid.extend_from_slice(&2u32.to_le_bytes());
+    valid.extend_from_slice(&[12u8; 16]);
+    assert_eq!(
+        parse_minimap_raw_payload(&valid).expect("valid raw frame"),
+        ParsedMiniMapRaw::Frame {
+            width: 2,
+            height: 2,
+            rgba: vec![12u8; 16],
+        }
+    );
+
+    // クリアフレーム [0, 0]
+    let clear = [0u8; MINIMAP_RAW_HEADER_LEN];
+    assert_eq!(
+        parse_minimap_raw_payload(&clear).expect("valid clear frame"),
+        ParsedMiniMapRaw::Clear
+    );
+
+    // 不正ケース: 短すぎ・クリア余剰・片側 0・上限超過・バイト長不一致
+    assert!(parse_minimap_raw_payload(&[0u8; 7]).is_err());
+    assert!(parse_minimap_raw_payload(&[0u8; 9]).is_err());
+
+    let mut zero_width = Vec::new();
+    zero_width.extend_from_slice(&0u32.to_le_bytes());
+    zero_width.extend_from_slice(&2u32.to_le_bytes());
+    assert!(parse_minimap_raw_payload(&zero_width).is_err());
+
+    let mut too_large = Vec::new();
+    too_large.extend_from_slice(&(toolkit_vr::PanelImage::MAX_DIMENSION + 1).to_le_bytes());
+    too_large.extend_from_slice(&1u32.to_le_bytes());
+    too_large.extend_from_slice(&vec![0u8; 4100]);
+    assert!(parse_minimap_raw_payload(&too_large).is_err());
+
+    let mut short_body = valid.clone();
+    short_body.pop();
+    assert!(parse_minimap_raw_payload(&short_body).is_err());
+
+    let mut long_body = valid;
+    long_body.push(0);
+    assert!(parse_minimap_raw_payload(&long_body).is_err());
+}
+
+#[test]
+fn service_skips_unchanged_panel_updates_and_tracks_minimap_generation() {
+    let mut svc = VrOverlayService::new();
+    let base_panel = DriverVrPanelState {
+        preset_name: "町林循環線".to_string(),
+        stop_name: "町林駅".to_string(),
+        stop_index: 0,
+        total_stops: 3,
+        action_index: 0,
+        total_actions: 6,
+        primary_next_label: "次へ ▶".to_string(),
+        can_primary_next: true,
+        map_caption: Some("100m 先".to_string()),
+        ..DriverVrPanelState::default()
+    };
+
+    // 初回パネル適用は送信対象となり、直後に同内容を送るとスキップされる
+    let (sig1, spec1) = svc
+        .apply_panel_state(base_panel.clone())
+        .expect("initial panel should require update");
+    assert!(spec1.image.is_none());
+    svc.last_sent_signature = Some(sig1);
+    assert!(svc.apply_panel_state(base_panel.clone()).is_none());
+
+    // 空状態でのクリアフレームは世代番号を進めずスキップされる
+    let (clear_gen0, clear_update0) = svc.apply_minimap_raw(ParsedMiniMapRaw::Clear);
+    assert_eq!(clear_gen0, 0);
+    assert!(clear_update0.is_none());
+
+    // Raw ミニマップフレーム適用で世代番号が 1 になり、更新対象となる
+    let (gen1, raw_update1) = svc.apply_minimap_raw(ParsedMiniMapRaw::Frame {
+        width: 2,
+        height: 2,
+        rgba: vec![255u8; 16],
+    });
+    assert_eq!(gen1, 1);
+    let (sig2, spec2) = raw_update1.expect("first raw frame should require update");
+    let img = spec2.image.as_ref().expect("raw image should be attached");
+    assert_eq!(img.width, 2);
+    assert_eq!(img.height, 2);
+    assert_eq!(img.caption.as_deref(), Some("100m 先"));
+    svc.last_sent_signature = Some(sig2);
+
+    // 同一パネル・同一世代番号なら再送信しない
+    assert!(svc.apply_panel_state(base_panel.clone()).is_none());
+
+    // キャプションのみ変更時は画像バイト列を保持したまま再送信する
+    let caption_changed = DriverVrPanelState {
+        map_caption: Some("50m 右折".to_string()),
+        ..base_panel.clone()
+    };
+    let (sig3, spec3) = svc
+        .apply_panel_state(caption_changed)
+        .expect("caption change should trigger update");
+    assert_eq!(
+        spec3.image.as_ref().and_then(|i| i.caption.as_deref()),
+        Some("50m 右折")
+    );
+    svc.last_sent_signature = Some(sig3);
+
+    // 2 回目の Raw フレームで世代番号が 2 へ進み、更新対象となる
+    let (gen2, raw_update2) = svc.apply_minimap_raw(ParsedMiniMapRaw::Frame {
+        width: 2,
+        height: 2,
+        rgba: vec![0u8; 16],
+    });
+    assert_eq!(gen2, 2);
+    let (sig4, spec4) = raw_update2.expect("new generation should trigger update");
+    let png = VrOverlayManager::render_static_preview(&spec4, &OverlayConfig::default())
+        .expect("raw minimap preview should render");
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+    svc.last_sent_signature = Some(sig4);
+
+    // クリアフレームで世代番号が 3 へ進み、画像なしの更新対象となる
+    let (gen3, clear_update1) = svc.apply_minimap_raw(ParsedMiniMapRaw::Clear);
+    assert_eq!(gen3, 3);
+    let (sig5, spec5) = clear_update1.expect("clear after frame should trigger update");
+    assert!(spec5.image.is_none());
+    svc.last_sent_signature = Some(sig5);
+
+    // クリア後の重複クリアはスキップされる
+    let (gen3_again, clear_update2) = svc.apply_minimap_raw(ParsedMiniMapRaw::Clear);
+    assert_eq!(gen3_again, 3);
+    assert!(clear_update2.is_none());
+}

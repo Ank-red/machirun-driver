@@ -1,22 +1,43 @@
-/** VR オーバーレイ向け自動ズームミニマップの描画・スロットル・変化検知ヘルパー */
+/** VR オーバーレイ向け自動ズームミニマップの Raw RGBA 描画・静止ヒステリシス・スロットル制御 */
 
 // --- 外部・標準モジュール import ---
 
 import {
   computeAutoZoomMiniMapViewport,
-  renderNavigationMiniMapPngBase64,
+  filterMiniMapLayers,
+  renderNavigationMiniMapRgba,
 } from "@ankred/toolkit-machirun/vr-minimap";
 
 // --- 型インポート ---
 
-import type { PositionSnapshot, WorldPoint } from "@ankred/toolkit-machirun";
+import type {
+  MapLayerSource,
+  PositionSnapshot,
+  WorldPoint,
+} from "@ankred/toolkit-machirun";
+import type {
+  NavigationMiniMapRgbaResult,
+  RenderNavigationMiniMapOptions,
+} from "@ankred/toolkit-machirun/vr-minimap";
 import type { DriverRouteGuideSnapshot } from "./driverRouteGuide.ts";
 import type { PanelPlacement } from "./types.ts";
 
 // --- 定数 ---
 
-/** ミニマップ描画の最小間隔（ミリ秒） */
-export const MINIMAP_THROTTLE_MS = 250;
+/** ミニマップ描画の最小間隔（ミリ秒、約 2.2 Hz 上限） */
+export const MINIMAP_THROTTLE_MS = 450;
+
+/** 再描画を発動する水平移動距離の閾値（メートル） */
+export const MINIMAP_MOVE_THRESHOLD_M = 1.5;
+
+/** 再描画を発動する進行方位変化の閾値（度） */
+export const MINIMAP_YAW_THRESHOLD_DEG = 4.0;
+
+/** 速度バケット値（m/s） */
+export const MINIMAP_SPEED_BUCKETS = [0, 6, 13, 22] as const;
+
+/** Raw RGBA バイナリフレームのヘッダー長（`[width: u32 LE, height: u32 LE]` = 8 バイト） */
+export const MINIMAP_RAW_HEADER_BYTES = 8;
 
 /** 手首パネル埋め込みミニマップの解像度 [px]（toolkit-vr v2.1.0 仕様準拠） */
 export const WRIST_MINIMAP_SIZE = { widthPx: 464, heightPx: 164 } as const;
@@ -28,6 +49,21 @@ export const HEAD_LOCKED_MINIMAP_SIZE = {
 } as const;
 
 // --- 型・インターフェース定義 ---
+
+/** 速度バケット値型（0 / 6 / 13 / 22 m/s） */
+export type MiniMapSpeedBucket = (typeof MINIMAP_SPEED_BUCKETS)[number];
+
+/** Raw RGBA ミニマップ描画フレーム */
+export interface VrMiniMapRgbaFrame {
+  /** 描画幅（px） */
+  readonly width: number;
+  /** 描画高さ（px） */
+  readonly height: number;
+  /** RGBA8888 生ピクセル配列（長さ `width * height * 4`） */
+  readonly rgba: Uint8Array;
+  /** ミニマップ上帯キャプション（未設定時は null） */
+  readonly caption: string | null;
+}
 
 /** ミニマップ描画に用いる入力スナップショット */
 export interface VrMiniMapInput {
@@ -41,19 +77,38 @@ export interface VrMiniMapInput {
   readonly showMap: boolean;
 }
 
-/** `VrMiniMapThrottleCache.resolve` の判定結果 */
+/** `VrMiniMapRendererCache.resolve` の判定結果 */
 export type VrMiniMapResolveResult =
   | {
+      readonly kind: "unchanged";
+      readonly caption: string | null;
+    }
+  | {
       readonly kind: "ready";
-      readonly pngBase64: string | null;
+      readonly frame: VrMiniMapRgbaFrame | null;
       readonly caption: string | null;
     }
   | {
       readonly kind: "throttled";
-      readonly pngBase64: string | null;
       readonly caption: string | null;
       readonly waitMs: number;
     };
+
+/** 前回描画時の基準姿勢（累積移動・方位変化・速度バケット判定用） */
+interface MiniMapRenderPose {
+  readonly x: number;
+  readonly z: number;
+  readonly yawDeg: number;
+  readonly speedBucket: MiniMapSpeedBucket;
+}
+
+/** `VrMiniMapRendererCache` のコンストラクタオプション */
+export interface VrMiniMapRendererCacheOptions {
+  /** オフスクリーン RGBA 描画関数の差し替え（テスト用） */
+  readonly renderRgbaFn?: (
+    options: RenderNavigationMiniMapOptions,
+  ) => NavigationMiniMapRgbaResult | null;
+}
 
 // --- 公開関数 ---
 
@@ -72,15 +127,42 @@ export function getVrMiniMapSize(placement: PanelPlacement): {
 }
 
 /**
- * ミニマップ描画の要否を判定する変化検知キーを生成する
- * @param input 描画入力
- * @returns 変化検知キー文字列
+ * 速度（m/s）を `0 / 6 / 13 / 22` の離散バケットへ量子化する
+ * @param speedMps 入力速度（m/s、省略・非有限・負値は 0 扱い）
+ * @returns バケット化後の代表速度（m/s）
  */
-export function buildVrMiniMapRenderKey(input: VrMiniMapInput): string {
-  const { routeGuide, position, placement, showMap } = input;
-  const poseKey = position
-    ? `${Math.round(position.x * 2)}:${Math.round(position.z * 2)}:${Math.round((position.yawDeg ?? 0) / 2)}`
-    : "none";
+export function bucketSpeedMps(speedMps?: number): MiniMapSpeedBucket {
+  if (
+    typeof speedMps !== "number" ||
+    !Number.isFinite(speedMps) ||
+    speedMps < 3
+  ) {
+    return 0;
+  }
+  if (speedMps < 9.5) return 6;
+  if (speedMps < 17.5) return 13;
+  return 22;
+}
+
+/**
+ * 2 つの角度（度）の最短差分（0〜180°）を返す
+ * @param aDeg 角度 A（度）
+ * @param bDeg 角度 B（度）
+ * @returns 最短角度差（度、0〜180）
+ */
+export function angularDiffDeg(aDeg: number, bDeg: number): number {
+  if (!Number.isFinite(aDeg) || !Number.isFinite(bDeg)) return 0;
+  const raw = Math.abs(aDeg - bDeg) % 360;
+  return raw > 180 ? 360 - raw : raw;
+}
+
+/**
+ * ミニマップ描画のベース条件（位置・方位・速度以外のルート・配置等）キーを生成する
+ * @param input 描画入力
+ * @returns ベース変化検知キー文字列
+ */
+export function buildVrMiniMapBaseKey(input: VrMiniMapInput): string {
+  const { routeGuide, placement, showMap } = input;
   const firstStop = routeGuide.resolvedStops.find(
     (s) => s.point !== null,
   )?.point;
@@ -93,27 +175,81 @@ export function buildVrMiniMapRenderKey(input: VrMiniMapInput): string {
     routeGuide.cloudMapBundle?.manifest.generatedAt ?? "",
     routeGuide.routeVersion,
     routeGuide.targetStopIndex ?? -1,
-    poseKey,
     fallbackKey,
   ].join("|");
+}
+
+/**
+ * Raw RGBA フレームを Tauri `InvokeBody::Raw` 送信用バイト列へパックする
+ *
+ * 形式（Little-Endian）: `[width: u32 LE][height: u32 LE][rgba bytes...]`
+ * @param width 画像幅（px、1 以上）
+ * @param height 画像高さ（px、1 以上）
+ * @param rgba RGBA8888 生バイト列（長さ `width * height * 4`）
+ * @returns 送信ペイロード `Uint8Array`
+ */
+export function packVrMiniMapRawPayload(
+  width: number,
+  height: number,
+  rgba: Uint8Array,
+): Uint8Array {
+  const expectedLen = width * height * 4;
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    rgba.byteLength !== expectedLen
+  ) {
+    throw new Error(
+      `Invalid VR minimap RGBA frame: ${width}x${height}, ${rgba.byteLength} bytes`,
+    );
+  }
+  const payload = new Uint8Array(MINIMAP_RAW_HEADER_BYTES + rgba.byteLength);
+  const view = new DataView(payload.buffer);
+  view.setUint32(0, width, true);
+  view.setUint32(4, height, true);
+  payload.set(rgba, MINIMAP_RAW_HEADER_BYTES);
+  return payload;
+}
+
+/**
+ * Rust 側のミニマップ画像をクリアするための 8 バイト Raw ペイロード（`[0, 0]`）を生成する
+ */
+export function packVrMiniMapClearPayload(): Uint8Array {
+  return new Uint8Array(MINIMAP_RAW_HEADER_BYTES);
 }
 
 // --- 公開クラス ---
 
 /**
- * 250ms スロットル・変化検知・自動ズーム平滑化を保持する VR ミニマップ描画キャッシュ
+ * 450ms スロットル・静止ヒステリシス（移動 1.5m / 方位 4° / 速度バケット）・
+ * レイヤー絞り込みキャッシュを保持する VR ミニマップ Raw RGBA 描画キャッシュ
  */
 export class VrMiniMapRendererCache {
-  private lastKey = "";
-  private lastPngBase64: string | null = null;
+  private readonly renderRgbaFn: (
+    options: RenderNavigationMiniMapOptions,
+  ) => NavigationMiniMapRgbaResult | null;
+  private readonly filteredLayersCache = new WeakMap<
+    readonly MapLayerSource[],
+    MapLayerSource[]
+  >();
+
+  private lastBaseKey = "";
+  private lastPose: MiniMapRenderPose | null = null;
+  private lastHasFrame = false;
   private lastZoom: number | null = null;
   private lastRenderAtMs = 0;
 
+  constructor(options?: VrMiniMapRendererCacheOptions) {
+    this.renderRgbaFn = options?.renderRgbaFn ?? renderNavigationMiniMapRgba;
+  }
+
   /**
-   * 変化検知とスロットルを評価し、必要時のみオフスクリーン Canvas 描画を実行する
+   * 静止ヒステリシスと 450ms スロットルを評価し、必要時のみオフスクリーン RGBA 描画を実行する
    * @param input 描画入力
    * @param nowMs 現在時刻（Unix ミリ秒、テスト差し替え用）
-   * @returns 描画結果またはスロットル待機指示
+   * @returns 未変更・描画完了・スロットル待機のいずれか
    */
   resolve(
     input: VrMiniMapInput,
@@ -121,17 +257,24 @@ export class VrMiniMapRendererCache {
   ): VrMiniMapResolveResult {
     const bundle = input.routeGuide.cloudMapBundle;
     if (!input.showMap || !bundle) {
+      const hadState = this.lastBaseKey !== "" || this.lastHasFrame;
       this.clear();
-      return { kind: "ready", pngBase64: null, caption: null };
+      return hadState
+        ? { kind: "ready", frame: null, caption: null }
+        : { kind: "unchanged", caption: null };
     }
 
-    const renderKey = buildVrMiniMapRenderKey(input);
+    const baseKey = buildVrMiniMapBaseKey(input);
     const caption = input.routeGuide.mapCaption || null;
-    if (renderKey === this.lastKey) {
+    const nextPose = toRenderPose(input.position);
+
+    if (
+      baseKey === this.lastBaseKey &&
+      !hasPoseChangedBeyondThreshold(this.lastPose, nextPose)
+    ) {
       return {
-        kind: "ready",
-        pngBase64: this.lastPngBase64,
-        caption: this.lastPngBase64 ? caption : null,
+        kind: "unchanged",
+        caption: this.lastHasFrame ? caption : null,
       };
     }
 
@@ -139,55 +282,82 @@ export class VrMiniMapRendererCache {
     if (this.lastRenderAtMs !== 0 && elapsed < MINIMAP_THROTTLE_MS) {
       return {
         kind: "throttled",
-        pngBase64: this.lastPngBase64,
-        caption: this.lastPngBase64 ? caption : null,
+        caption: this.lastHasFrame ? caption : null,
         waitMs: MINIMAP_THROTTLE_MS - elapsed,
       };
     }
 
-    return this.renderNow(input, renderKey, nowMs);
+    return this.renderNow(input, baseKey, nowMs);
   }
 
   /**
    * スロットル経過後や設定切替時に即座に再描画してキャッシュを更新する
    * @param input 描画入力
+   * @param baseKey 事前計算済みベースキー（省略時は内部計算）
    * @param nowMs 現在時刻（Unix ミリ秒）
    * @returns 最新描画結果
    */
   renderNow(
     input: VrMiniMapInput,
-    renderKey: string = buildVrMiniMapRenderKey(input),
+    baseKey: string = buildVrMiniMapBaseKey(input),
     nowMs: number = Date.now(),
   ): {
     readonly kind: "ready";
-    readonly pngBase64: string | null;
+    readonly frame: VrMiniMapRgbaFrame | null;
     readonly caption: string | null;
   } {
     const bundle = input.routeGuide.cloudMapBundle;
     if (!input.showMap || !bundle) {
       this.clear();
-      return { kind: "ready", pngBase64: null, caption: null };
+      return { kind: "ready", frame: null, caption: null };
     }
 
     this.lastRenderAtMs = nowMs;
-    const pngBase64 = this.renderPngBase64(input);
-    this.lastKey = renderKey;
-    this.lastPngBase64 = pngBase64;
-    const caption = pngBase64 ? input.routeGuide.mapCaption || null : null;
-    return { kind: "ready", pngBase64, caption };
+    const raw = this.renderRgba(input);
+    this.lastBaseKey = baseKey;
+    this.lastPose = toRenderPose(input.position);
+    this.lastHasFrame = raw !== null;
+
+    if (!raw) {
+      return { kind: "ready", frame: null, caption: null };
+    }
+    const caption = input.routeGuide.mapCaption || null;
+    return {
+      kind: "ready",
+      frame: {
+        width: raw.width,
+        height: raw.height,
+        rgba: raw.rgba,
+        caption,
+      },
+      caption,
+    };
   }
 
   /**
-   * キャッシュキー・直近画像・ズーム履歴・時刻をすべてクリアする
+   * キャッシュキー・基準姿勢・ズーム履歴・時刻をすべてクリアする
    */
   clear(): void {
-    this.lastKey = "";
-    this.lastPngBase64 = null;
+    this.lastBaseKey = "";
+    this.lastPose = null;
+    this.lastHasFrame = false;
     this.lastZoom = null;
     this.lastRenderAtMs = 0;
   }
 
-  private renderPngBase64(input: VrMiniMapInput): string | null {
+  private getFilteredLayers(
+    layers: readonly MapLayerSource[],
+  ): MapLayerSource[] {
+    const cached = this.filteredLayersCache.get(layers);
+    if (cached) return cached;
+    const filtered = filterMiniMapLayers(layers);
+    this.filteredLayersCache.set(layers, filtered);
+    return filtered;
+  }
+
+  private renderRgba(
+    input: VrMiniMapInput,
+  ): NavigationMiniMapRgbaResult | null {
     const { routeGuide, position, placement } = input;
     const bundle = routeGuide.cloudMapBundle;
     if (!bundle) return null;
@@ -213,17 +383,52 @@ export class VrMiniMapRendererCache {
       this.lastZoom = viewport.zoom;
     }
 
-    return renderNavigationMiniMapPngBase64({
+    const filteredLayers = this.getFilteredLayers(bundle.layers);
+    const quantizedPosition =
+      targetPose.headingUp && position
+        ? { ...position, speedMps: bucketSpeedMps(position.speedMps) }
+        : null;
+
+    return this.renderRgbaFn({
       viewport,
-      layers: bundle.layers,
+      layers: filteredLayers,
       routePlan: routeGuide.activeRoute,
-      position: targetPose.headingUp ? position : null,
+      position: quantizedPosition,
       coordinateTransform: bundle.coordinateTransform,
     });
   }
 }
 
 // --- 内部補助関数 ---
+
+/** 位置スナップショットをヒステリシス判定用の基準姿勢へ変換する */
+function toRenderPose(
+  position: PositionSnapshot | null,
+): MiniMapRenderPose | null {
+  if (!position) return null;
+  return {
+    x: position.x,
+    z: position.z,
+    yawDeg: position.yawDeg ?? 0,
+    speedBucket: bucketSpeedMps(position.speedMps),
+  };
+}
+
+/** 前回描画基準から水平 1.5m 以上・方位 4.0° 以上・速度バケット変化のいずれかを超えたか判定する */
+function hasPoseChangedBeyondThreshold(
+  prev: MiniMapRenderPose | null,
+  next: MiniMapRenderPose | null,
+): boolean {
+  if (prev === null && next === null) return false;
+  if (prev === null || next === null) return true;
+  if (prev.speedBucket !== next.speedBucket) return true;
+  if (
+    Math.hypot(next.x - prev.x, next.z - prev.z) >= MINIMAP_MOVE_THRESHOLD_M
+  ) {
+    return true;
+  }
+  return angularDiffDeg(prev.yawDeg, next.yawDeg) >= MINIMAP_YAW_THRESHOLD_DEG;
+}
 
 /** ミニマップ描画基準座標を現在地 → ルート先頭点 → 始発停留所座標の優先順で解決する */
 function resolveMiniMapTargetPose(
@@ -246,7 +451,7 @@ function resolveMiniMapTargetPose(
         y: position.y,
         z: position.z,
         ...(position.yawDeg !== undefined ? { yawDeg: position.yawDeg } : {}),
-        speedMps: position.speedMps,
+        speedMps: bucketSpeedMps(position.speedMps),
       },
       headingUp: true,
     };

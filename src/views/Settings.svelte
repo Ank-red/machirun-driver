@@ -81,6 +81,7 @@
     onresetvrheadlocked,
     onswitchvrpeer,
     onrefreshvrpreview,
+    onvrpreviewvisibilitychange,
     onnotice,
   }: {
     settingsState: SettingsState;
@@ -129,6 +130,7 @@
     onresetvrheadlocked?: () => void;
     onswitchvrpeer?: (appId: string) => void;
     onrefreshvrpreview?: () => void;
+    onvrpreviewvisibilitychange?: (visible: boolean) => void;
     onnotice?: (message: string) => void;
   } = $props();
 
@@ -453,6 +455,7 @@
     onresetheadlocked={onresetvrheadlocked}
     onswitchpeer={onswitchvrpeer}
     onrefreshpreview={onrefreshvrpreview}
+    onpreviewvisibilitychange={onvrpreviewvisibilitychange}
   />
 
   <!-- 5. 匿名走行データ収集（オプトイン・既定 OFF） -->

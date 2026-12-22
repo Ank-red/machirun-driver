@@ -1,7 +1,5 @@
 /** VR オーバーレイ（手首・視界固定パネル）の状態管理 */
-import type { PositionSnapshot } from "@ankred/toolkit-machirun";
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import type { DriverRouteGuideSnapshot } from "../core/driverRouteGuide.ts";
 import { IS_TAURI } from "../core/platform.ts";
 import type {
   CoexistenceMode,
@@ -12,18 +10,12 @@ import type {
   VrOverlayConfig,
   VrOverlayStatus,
 } from "../core/types.ts";
-import { VrMiniMapRendererCache } from "../core/vrMiniMapSync.ts";
 import { clampVrOverlayNumber, VrOverlayService } from "../core/vrOverlay.ts";
+import { VrPanelSyncController } from "../core/vrPanelSync.ts";
+import type { VrPanelSyncOptions } from "../core/vrPanelSync.ts";
+import { VrPreviewScheduler } from "../core/vrPreviewScheduler.ts";
 
-/** `VrOverlayState.syncPanel` へ渡すミニマップ描画コンテキスト */
-export interface VrPanelSyncOptions {
-  /** ルート案内・クラウド地図スナップショット（省略時は地図なし） */
-  readonly routeGuide?: DriverRouteGuideSnapshot | null;
-  /** ローカル OSC 追跡の最新位置スナップショット（省略時は null） */
-  readonly position?: PositionSnapshot | null;
-  /** 設定画面のプレビューを表示中かどうか */
-  readonly previewVisible?: boolean;
-}
+export type { VrPanelSyncOptions };
 
 /** VrOverlayState が外部状態（DriverState 等）と連携するためのコールバック群 */
 export interface VrOverlayStateDeps {
@@ -65,29 +57,17 @@ export class VrOverlayState {
   /** 外部依存コールバック */
   private readonly deps: VrOverlayStateDeps;
 
-  /** プレビュー再描画のデバウンスタイマー */
-  private previewTimer: ReturnType<typeof setTimeout> | null = null;
+  /** プレビュー表示ゲート・1000ms スロットルスケジューラ */
+  private readonly previewScheduler: VrPreviewScheduler;
+
+  /** パネル状態・Raw RGBA ミニマップ直列同期コントローラ */
+  private readonly panelSync: VrPanelSyncController;
 
   /** プレビュー描画中に追加の更新要求が来たことを記録するフラグ */
   private pendingPreviewRefresh = false;
 
   /** 空欄入力時にフォールバック復元するための直近有効設定 */
   private lastValidConfig: VrOverlayConfig;
-
-  /** 直近同期済みのパネル状態 JSON（重複送信抑止用） */
-  private lastSyncedPanelJson = "";
-
-  /** 直近同期時のベースパネル状態（設定切替時の即時再同期用） */
-  private lastBasePanel: DriverVrPanelState | null = null;
-
-  /** 直近同期時のミニマップ入力オプション */
-  private lastSyncOptions: VrPanelSyncOptions | null = null;
-
-  /** 自動ズームミニマップの描画・スロットルキャッシュ */
-  private readonly miniMapCache = new VrMiniMapRendererCache();
-
-  /** ミニマップ描画スロットルタイマー */
-  private miniMapThrottleTimer: ReturnType<typeof setTimeout> | null = null;
 
   // --- Derived ---
 
@@ -115,6 +95,26 @@ export class VrOverlayState {
 
   constructor(deps: VrOverlayStateDeps) {
     this.deps = deps;
+    this.previewScheduler = new VrPreviewScheduler({
+      isEnabled: () => IS_TAURI,
+      onRefresh: () => this.handleRefreshPreview(),
+    });
+    this.panelSync = new VrPanelSyncController({
+      isEnabled: () => IS_TAURI,
+      getStatus: () => this.status,
+      getPlacement: () => this.config.placement,
+      getShowMap: () => this.config.showMap !== false,
+      isPreviewVisible: () => this.previewScheduler.isVisible(),
+      sendPanel: (panel) => VrOverlayService.syncPanel(panel),
+      sendMiniMapRaw: (frame) =>
+        VrOverlayService.updateMiniMapRaw(
+          frame.width,
+          frame.height,
+          frame.rgba,
+        ),
+      clearMiniMapRaw: () => VrOverlayService.clearMiniMapRaw(),
+      onSynced: () => this.schedulePreviewRefresh(),
+    });
     this.lastValidConfig = VrOverlayService.normalizeConfig(
       $state.snapshot(this.config),
     );
@@ -193,7 +193,15 @@ export class VrOverlayState {
           nextStatus.activePeerId !== this.status.activePeerId ||
           nextStatus.externalConflicts.length !==
             this.status.externalConflicts.length;
+        const displayChanged =
+          nextStatus.running !== this.status.running ||
+          nextStatus.steamvrConnected !== this.status.steamvrConnected ||
+          nextStatus.visible !== this.status.visible ||
+          nextStatus.isActivePeer !== this.status.isActivePeer;
         this.status = nextStatus;
+        if (displayChanged) {
+          this.panelSync.resyncLast();
+        }
         if (peersChanged) {
           this.schedulePreviewRefresh();
         }
@@ -232,19 +240,25 @@ export class VrOverlayState {
       for (const unlisten of unlisteners) {
         unlisten();
       }
-      if (this.previewTimer) {
-        clearTimeout(this.previewTimer);
-        this.previewTimer = null;
-      }
-      if (this.miniMapThrottleTimer) {
-        clearTimeout(this.miniMapThrottleTimer);
-        this.miniMapThrottleTimer = null;
-      }
+      this.panelSync.dispose();
+      this.previewScheduler.dispose();
     };
   }
 
   /**
-   * バックエンドの現在状態同期と初回プレビュー描画を行う
+   * 設定画面の VR プレビュー表示状態を更新する（非表示時は自動更新 0 Hz）
+   * @param visible プレビューが表示中であれば true
+   */
+  setPreviewVisible(visible: boolean): void {
+    const prev = this.previewScheduler.isVisible();
+    this.previewScheduler.setVisible(visible);
+    if (prev !== visible) {
+      this.panelSync.resyncLast();
+    }
+  }
+
+  /**
+   * バックエンドの現在状態同期と初回プレビュー描画（表示中のみ）を行う
    */
   private async initialize(): Promise<void> {
     try {
@@ -256,7 +270,9 @@ export class VrOverlayState {
     if (IS_TAURI && !this.status.running && VrOverlayService.loadEnabled()) {
       await this.startOverlay(false);
     }
-    await this.handleRefreshPreview();
+    if (this.previewScheduler.isVisible()) {
+      await this.handleRefreshPreview();
+    }
   }
 
   /**
@@ -292,104 +308,19 @@ export class VrOverlayState {
    * @param options ミニマップ描画用の経路案内・位置・プレビュー表示フラグ
    */
   syncPanel(panel: DriverVrPanelState, options?: VrPanelSyncOptions): void {
-    this.lastBasePanel = panel;
-    this.lastSyncOptions = options ?? null;
-    if (!IS_TAURI) return;
-
-    const showMap = this.config.showMap !== false;
-    const routeGuide = options?.routeGuide ?? null;
-    const shouldRenderMap =
-      showMap &&
-      (this.status.running || options?.previewVisible === true) &&
-      Boolean(routeGuide?.cloudMapBundle);
-
-    if (!shouldRenderMap || !routeGuide) {
-      this.clearMiniMapCache();
-      this.sendPanelSnapshot({
-        ...panel,
-        mapPngBase64: null,
-        mapCaption: null,
-      });
-      return;
+    if (options?.previewVisible !== undefined) {
+      this.previewScheduler.setVisible(options.previewVisible);
     }
-
-    const result = this.miniMapCache.resolve({
-      routeGuide,
-      position: options?.position ?? null,
-      placement: this.config.placement,
-      showMap,
-    });
-    const caption = result.pngBase64
-      ? result.caption || panel.mapCaption || null
-      : null;
-
-    this.sendPanelSnapshot({
-      ...panel,
-      mapPngBase64: result.pngBase64,
-      mapCaption: caption,
-    });
-
-    if (result.kind === "throttled" && !this.miniMapThrottleTimer) {
-      this.miniMapThrottleTimer = setTimeout(() => {
-        this.miniMapThrottleTimer = null;
-        if (!this.lastBasePanel || !this.lastSyncOptions?.routeGuide) return;
-        const latest = this.miniMapCache.renderNow({
-          routeGuide: this.lastSyncOptions.routeGuide,
-          position: this.lastSyncOptions.position ?? null,
-          placement: this.config.placement,
-          showMap: this.config.showMap !== false,
-        });
-        this.sendPanelSnapshot({
-          ...this.lastBasePanel,
-          mapPngBase64: latest.pngBase64,
-          mapCaption: latest.pngBase64
-            ? latest.caption || this.lastBasePanel.mapCaption || null
-            : null,
-        });
-      }, result.waitMs);
-    }
-  }
-
-  /**
-   * 変化がない限り重複送信せず Rust 側へパネルスナップショットを送る
-   */
-  private sendPanelSnapshot(panel: DriverVrPanelState): void {
-    const serialized = JSON.stringify(panel);
-    if (serialized === this.lastSyncedPanelJson) return;
-    this.lastSyncedPanelJson = serialized;
-
-    void VrOverlayService.syncPanel(panel)
-      .then(() => {
-        this.schedulePreviewRefresh();
-      })
-      .catch(() => {});
-  }
-
-  /**
-   * ミニマップの描画キャッシュ・予約タイマーをクリアする
-   */
-  private clearMiniMapCache(): void {
-    if (this.miniMapThrottleTimer) {
-      clearTimeout(this.miniMapThrottleTimer);
-      this.miniMapThrottleTimer = null;
-    }
-    this.miniMapCache.clear();
+    this.panelSync.sync(panel, options);
   }
 
   // --- Handlers & Methods ---
 
   /**
-   * ライブ PNG プレビューの更新をデバウンス予約する
+   * ライブ PNG プレビューの更新を予約する（非表示時 0 Hz / 表示時は最大 1 Hz）
    */
   schedulePreviewRefresh(): void {
-    if (!IS_TAURI) return;
-    if (this.previewTimer) {
-      clearTimeout(this.previewTimer);
-    }
-    this.previewTimer = setTimeout(() => {
-      this.previewTimer = null;
-      void this.handleRefreshPreview();
-    }, 220);
+    this.previewScheduler.scheduleRefresh();
   }
 
   /**
@@ -400,7 +331,8 @@ export class VrOverlayState {
     if (!this.status.running) {
       VrOverlayService.saveEnabled(true);
       await this.startOverlay(true);
-      await this.handleRefreshPreview();
+      this.panelSync.resyncLast();
+      this.previewScheduler.refreshNow(true);
       return;
     }
     this.isBusy = true;
@@ -408,7 +340,7 @@ export class VrOverlayState {
       VrOverlayService.saveEnabled(false);
       this.status = await VrOverlayService.stop();
       this.deps.onNotice("VR オーバーレイを停止しました");
-      await this.handleRefreshPreview();
+      this.previewScheduler.refreshNow(true);
     } catch (err) {
       this.deps.onNotice(`VR オーバーレイエラー: ${extractErrorMessage(err)}`);
     } finally {
@@ -508,7 +440,7 @@ export class VrOverlayState {
    */
   async handleToggleShowMap(enabled: boolean): Promise<void> {
     this.config.showMap = enabled;
-    this.clearMiniMapCache();
+    this.panelSync.clearMiniMapCache();
     await this.handleApplyConfig(
       enabled
         ? "VR ミニマップ表示を ON にしました"
@@ -530,10 +462,8 @@ export class VrOverlayState {
       VrOverlayService.saveConfig(snapshot);
       if (IS_TAURI) {
         this.status = await VrOverlayService.updateConfig(snapshot);
-        if (this.lastBasePanel) {
-          this.syncPanel(this.lastBasePanel, this.lastSyncOptions ?? undefined);
-        }
-        await this.handleRefreshPreview();
+        this.panelSync.resyncLast();
+        this.previewScheduler.refreshNow(true);
       }
       this.deps.onNotice(noticeText ?? "VR オーバーレイ設定を反映しました");
     } catch (err) {

@@ -1,12 +1,149 @@
-//! VR オーバーレイのパネルレイアウト・時刻差分バッジ・ボタン定義
+//! VR オーバーレイのパネルレイアウト・時刻差分バッジ・Raw RGBA フレーム検証・ボタン定義
 
 use super::{BTN_CYCLE_PRESET, BTN_DOOR_CLOSE, BTN_DOOR_OPEN, BTN_STEP_NEXT, DriverVrPanelState};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use toolkit_vr::{
     AppIdentity, BadgeTone, ButtonStyle, OverlayButton, PanelImage, PanelPlacement, PanelSpec,
     StatusBadge,
 };
+
+/// Raw RGBA ミニマップバイナリフレームのヘッダー長（`[width: u32 LE, height: u32 LE]` = 8 バイト）
+pub const MINIMAP_RAW_HEADER_LEN: usize = 8;
+
+/// 世代番号付き Raw RGBA ミニマップ画像
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RawMiniMapFrame {
+    /// 画像横幅 [px]（`1..=PanelImage::MAX_DIMENSION`）
+    pub width: u32,
+    /// 画像縦幅 [px]（`1..=PanelImage::MAX_DIMENSION`）
+    pub height: u32,
+    /// RGBA8888 ピクセル列（`width * height * 4` バイト）
+    pub rgba: Vec<u8>,
+    /// 単調増加する世代番号
+    pub generation: u64,
+}
+
+/// Raw RGBA バイナリペイロードの検証結果
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ParsedMiniMapRaw {
+    /// クリアフレーム（`width = 0, height = 0`, 8 バイト固定）
+    Clear,
+    /// 有効な RGBA8888 フレーム
+    Frame {
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    },
+}
+
+/// 画像データ本体を含まない軽量なパネル送信署名（未変更フレームの `SetOverlayRaw` 転送抑止用）
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PanelImageKey {
+    /// 画像なし
+    None,
+    /// Raw RGBA ミニマップ世代番号
+    RawGeneration(u64),
+    /// Base64 互換経路の画像データハッシュ
+    Base64Hash(u64),
+}
+
+/// パネル仕様・置き場所・画像識別子の組み合わせ署名
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PanelSendSignature {
+    pub title: String,
+    pub subtitle: String,
+    pub accent_hex: String,
+    pub badges: Vec<StatusBadge>,
+    pub buttons: Vec<OverlayButton>,
+    pub footer_note: Option<String>,
+    pub placement: PanelPlacement,
+    pub image_caption: Option<String>,
+    pub image_key: PanelImageKey,
+}
+
+/// Raw IPC バイナリ `[width: u32 LE][height: u32 LE][rgba...]` を検証してデコードする
+pub(crate) fn parse_minimap_raw_payload(bytes: &[u8]) -> Result<ParsedMiniMapRaw, String> {
+    if bytes.len() < MINIMAP_RAW_HEADER_LEN {
+        return Err(format!(
+            "VR ミニマップ Raw ペイロードが短すぎます ({} バイト < {MINIMAP_RAW_HEADER_LEN} バイト)",
+            bytes.len()
+        ));
+    }
+    let width = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+    let height = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+    if width == 0 && height == 0 {
+        if bytes.len() != MINIMAP_RAW_HEADER_LEN {
+            return Err(format!(
+                "VR ミニマップクリアフレームのサイズが不正です ({} バイト)",
+                bytes.len()
+            ));
+        }
+        return Ok(ParsedMiniMapRaw::Clear);
+    }
+    let max_dim = PanelImage::MAX_DIMENSION;
+    if width == 0 || height == 0 || width > max_dim || height > max_dim {
+        return Err(format!(
+            "VR ミニマップ寸法が許可範囲 (1..={max_dim}) 外です: {width}x{height}"
+        ));
+    }
+    let expected_rgba_len = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|px| px.checked_mul(4))
+        .ok_or_else(|| "VR ミニマップバッファ長がオーバーフローしました".to_string())?;
+    let expected_total = MINIMAP_RAW_HEADER_LEN
+        .checked_add(expected_rgba_len)
+        .ok_or_else(|| "VR ミニマップペイロード長がオーバーフローしました".to_string())?;
+    if bytes.len() != expected_total {
+        return Err(format!(
+            "VR ミニマップデータ長が寸法と一致しません (actual={}, expected={expected_total})",
+            bytes.len()
+        ));
+    }
+    Ok(ParsedMiniMapRaw::Frame {
+        width,
+        height,
+        rgba: bytes[MINIMAP_RAW_HEADER_LEN..].to_vec(),
+    })
+}
+
+/// パネル状態・置き場所・Raw ミニマップから送信署名と画像有無（Base64 互換判定用）を算出する
+pub(crate) fn compute_panel_send_signature(
+    panel: &DriverVrPanelState,
+    placement: PanelPlacement,
+    raw_image: Option<&RawMiniMapFrame>,
+) -> PanelSendSignature {
+    let base64_raw = panel
+        .map_png_base64
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let caption = normalized_caption(panel);
+    let image_key = if let Some(b64) = base64_raw {
+        let mut hasher = DefaultHasher::new();
+        b64.hash(&mut hasher);
+        PanelImageKey::Base64Hash(hasher.finish())
+    } else if let Some(raw) = raw_image {
+        PanelImageKey::RawGeneration(raw.generation)
+    } else {
+        PanelImageKey::None
+    };
+    let has_image = !matches!(image_key, PanelImageKey::None);
+    let spec_without_image = build_panel_core(panel, placement, has_image);
+    PanelSendSignature {
+        title: spec_without_image.title,
+        subtitle: spec_without_image.subtitle,
+        accent_hex: spec_without_image.accent_hex,
+        badges: spec_without_image.badges,
+        buttons: spec_without_image.buttons,
+        footer_note: spec_without_image.footer_note,
+        placement,
+        image_caption: if has_image { caption } else { None },
+        image_key,
+    }
+}
 
 /// Machirun Driver 固有のアプリ識別情報（同一手の他アプリとの競合タブ表示にも使用）
 pub fn driver_identity() -> AppIdentity {
@@ -18,8 +155,53 @@ pub fn driver_identity() -> AppIdentity {
     }
 }
 
-/// 車載器の同期状態から `toolkit-vr` 用の手首パネル定義を構築する
+/// 車載器の同期状態から `toolkit-vr` 用の手首パネル定義を構築する（Base64 互換経路・テスト用）
+#[cfg(test)]
 pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec {
+    build_panel_for_with_image(panel, PanelPlacement::Wrist, None)
+}
+
+/// 置き方に応じた VR パネル定義を構築する（視界固定時は情報欄向けの内容にする・テスト用）
+#[cfg(test)]
+pub fn build_panel_for(panel: &DriverVrPanelState, placement: PanelPlacement) -> PanelSpec {
+    build_panel_for_with_image(panel, placement, None)
+}
+
+/// 置き方と任意の Raw RGBA ミニマップフレームから VR パネル定義を構築する
+pub fn build_panel_for_with_image(
+    panel: &DriverVrPanelState,
+    placement: PanelPlacement,
+    raw_image: Option<&RawMiniMapFrame>,
+) -> PanelSpec {
+    let image = resolve_panel_image(panel, raw_image);
+    let mut spec = build_panel_core(panel, placement, image.is_some());
+    spec.image = image;
+    spec
+}
+
+/// 視界固定表示向けのパネル定義を構築する（Base64 互換経路・テスト用）
+///
+/// 情報欄には停留所名（タイトル）・プリセットと停留所進捗（サブタイトル）・
+/// 予定時刻・現在時刻・予定との差・配信状態を表示し、ボタン群は手首パネルと共通にする。
+#[cfg(test)]
+pub fn build_head_locked_panel(panel: &DriverVrPanelState) -> PanelSpec {
+    build_panel_for_with_image(panel, PanelPlacement::HeadLocked, None)
+}
+
+/// 画像データ本体を除いたパネル骨格を置き方別に構築する
+fn build_panel_core(
+    panel: &DriverVrPanelState,
+    placement: PanelPlacement,
+    has_image: bool,
+) -> PanelSpec {
+    match placement {
+        PanelPlacement::Wrist => build_wrist_core(panel, has_image),
+        PanelPlacement::HeadLocked => build_head_locked_core(panel),
+    }
+}
+
+/// 手首パネル骨格を構築する
+fn build_wrist_core(panel: &DriverVrPanelState, has_image: bool) -> PanelSpec {
     let subtitle = if panel.preset_name.trim().is_empty() {
         "プリセット未読込".to_string()
     } else {
@@ -75,16 +257,13 @@ pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec {
         },
     ];
 
-    let buttons = driver_buttons(panel);
-
-    let image = decode_panel_image(panel);
     let footer_note = if panel.total_actions == 0 {
         Some("データ未読込".to_string())
     } else if panel.action_index < 0 {
         Some("待機中".to_string())
     } else if panel.door_operation_enabled && panel.is_door_open {
         Some("開扉中".to_string())
-    } else if image.is_none() {
+    } else if !has_image {
         let guidance = panel.next_guidance_text.trim();
         (!guidance.is_empty()).then(|| guidance.to_string())
     } else {
@@ -96,25 +275,14 @@ pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec {
         subtitle,
         accent_hex: "#106f10".to_string(),
         badges,
-        buttons,
+        buttons: driver_buttons(panel),
         footer_note,
-        image,
+        image: None,
     }
 }
 
-/// 置き方に応じた VR パネル定義を構築する（視界固定時は情報欄向けの内容にする）
-pub fn build_panel_for(panel: &DriverVrPanelState, placement: PanelPlacement) -> PanelSpec {
-    match placement {
-        PanelPlacement::Wrist => build_driver_panel(panel),
-        PanelPlacement::HeadLocked => build_head_locked_panel(panel),
-    }
-}
-
-/// 視界固定表示向けのパネル定義を構築する
-///
-/// 情報欄には停留所名（タイトル）・プリセットと停留所進捗（サブタイトル）・
-/// 予定時刻・現在時刻・予定との差・配信状態を表示し、ボタン群は手首パネルと共通にする。
-pub fn build_head_locked_panel(panel: &DriverVrPanelState) -> PanelSpec {
+/// 視界固定パネル骨格を構築する
+fn build_head_locked_core(panel: &DriverVrPanelState) -> PanelSpec {
     let title = if panel.stop_name.trim().is_empty() {
         "運行便なし".to_string()
     } else {
@@ -185,8 +353,35 @@ pub fn build_head_locked_panel(panel: &DriverVrPanelState) -> PanelSpec {
         buttons: driver_buttons(panel),
         footer_note: (!panel.next_guidance_text.trim().is_empty())
             .then(|| panel.next_guidance_text.trim().to_string()),
-        image: decode_panel_image(panel),
+        image: None,
     }
+}
+
+/// 空白を整形したキャプション文字列を取得する
+fn normalized_caption(panel: &DriverVrPanelState) -> Option<String> {
+    panel
+        .map_caption
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+/// Base64 互換画像または Raw RGBA ミニマップフレームから `PanelImage` を解決する
+fn resolve_panel_image(
+    panel: &DriverVrPanelState,
+    raw_image: Option<&RawMiniMapFrame>,
+) -> Option<PanelImage> {
+    if let Some(decoded) = decode_panel_image(panel) {
+        return Some(decoded);
+    }
+    let raw = raw_image?;
+    Some(PanelImage {
+        width: raw.width,
+        height: raw.height,
+        rgba: raw.rgba.clone(),
+        caption: normalized_caption(panel),
+    })
 }
 
 /// `map_png_base64` を Base64 デコードし、有効な PNG の場合のみ `PanelImage` へ変換する
@@ -199,13 +394,7 @@ pub(crate) fn decode_panel_image(panel: &DriverVrPanelState) -> Option<PanelImag
         .map(str::trim)
         .filter(|s| !s.is_empty())?;
     let png_bytes = BASE64_STANDARD.decode(raw).ok()?;
-    let caption = panel
-        .map_caption
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string);
-    PanelImage::from_png_bytes(&png_bytes, caption).ok()
+    PanelImage::from_png_bytes(&png_bytes, normalized_caption(panel)).ok()
 }
 
 /// 配信・マイク割り込み放送の状態表示（値と色調）を返す

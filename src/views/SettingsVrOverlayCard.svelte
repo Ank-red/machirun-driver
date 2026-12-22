@@ -1,6 +1,7 @@
 <script lang="ts">
   // --- Imports ---
 
+  import { onMount } from "svelte";
   import type {
     CoexistenceMode,
     HudInfoPosition,
@@ -94,6 +95,7 @@
     onrefreshpreview,
     onselectplacement,
     onresetheadlocked,
+    onpreviewvisibilitychange,
   }: {
     config: VrOverlayConfig;
     openvrDllPathInput: string;
@@ -120,7 +122,17 @@
     onrefreshpreview?: () => void;
     onselectplacement?: (placement: PanelPlacement) => void;
     onresetheadlocked?: () => void;
+    onpreviewvisibilitychange?: (visible: boolean) => void;
   } = $props();
+
+  // --- Lifecycle ---
+
+  onMount(() => {
+    onpreviewvisibilitychange?.(true);
+    return () => {
+      onpreviewvisibilitychange?.(false);
+    };
+  });
 
   // --- Derived ---
 

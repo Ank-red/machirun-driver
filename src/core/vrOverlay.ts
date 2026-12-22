@@ -3,6 +3,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import {
+  packVrMiniMapClearPayload,
+  packVrMiniMapRawPayload,
+} from "./vrMiniMapSync.ts";
+import {
   IS_TAURI,
   readStorageBoolean,
   readStorageJson,
@@ -403,6 +407,35 @@ export class VrOverlayService {
   static async syncPanel(panel: DriverVrPanelState): Promise<void> {
     if (!IS_TAURI) return;
     await invoke<void>("sync_vr_overlay_panel", { panel });
+  }
+
+  /**
+   * VR ミニマップの Raw RGBA フレームをバイナリ IPC で Rust 側へ送出する
+   * @param width 画像幅（px）
+   * @param height 画像高さ（px）
+   * @param rgba RGBA8888 生ピクセル配列
+   * @returns Rust 側で更新されたミニマップ世代番号
+   */
+  static async updateMiniMapRaw(
+    width: number,
+    height: number,
+    rgba: Uint8Array,
+  ): Promise<number> {
+    if (!IS_TAURI) return 0;
+    const payload = packVrMiniMapRawPayload(width, height, rgba);
+    return invoke<number>("update_vr_overlay_minimap_raw", payload);
+  }
+
+  /**
+   * Rust 側で保持している VR ミニマップ画像をクリアする
+   * @returns Rust 側で更新されたミニマップ世代番号
+   */
+  static async clearMiniMapRaw(): Promise<number> {
+    if (!IS_TAURI) return 0;
+    return invoke<number>(
+      "update_vr_overlay_minimap_raw",
+      packVrMiniMapClearPayload(),
+    );
   }
 
   /**

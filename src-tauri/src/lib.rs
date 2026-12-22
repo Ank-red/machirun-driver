@@ -88,6 +88,7 @@ pub fn run() {
             commands::vr_overlay::stop_vr_overlay,
             commands::vr_overlay::update_vr_overlay_config,
             commands::vr_overlay::sync_vr_overlay_panel,
+            commands::vr_overlay::update_vr_overlay_minimap_raw,
             commands::vr_overlay::get_vr_overlay_status,
             commands::vr_overlay::render_vr_overlay_preview,
             commands::vr_overlay::switch_vr_overlay_peer,

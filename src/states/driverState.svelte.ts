@@ -11,6 +11,7 @@ import {
 import {
   createEmptyRouteGuideSnapshot,
   DriverRouteGuide,
+  extractDirectionRouteAnchors,
   loadDriverCloudMapBundle,
 } from "../core/driverRouteGuide.ts";
 import {
@@ -49,7 +50,10 @@ import { StreamService } from "../core/stream.ts";
 import { DriverLocalPoseService } from "../core/telemetry.ts";
 import { TimetableService } from "../core/timetable.ts";
 import type { PositionSnapshot } from "@ankred/toolkit-machirun";
-import type { DriverRouteGuideSnapshot } from "../core/driverRouteGuide.ts";
+import type {
+  CachedDirectionRouteData,
+  DriverRouteGuideSnapshot,
+} from "../core/driverRouteGuide.ts";
 import type {
   ActionStep,
   AvailableUpdateInfo,
@@ -260,6 +264,8 @@ export class DriverState {
   readonly nextSkipStopName: string;
   readonly canCyclePreset: boolean;
   readonly currentClockLabel: string;
+  readonly routeGuideDirection: CachedDirectionRouteData;
+  readonly routeGuideTrip: Pick<BusTrip, "id" | "stops"> | null;
   readonly vrPanelState: DriverVrPanelState;
 
   constructor() {
@@ -425,6 +431,26 @@ export class DriverState {
         !this.isDirty &&
         this.loadedPresets.length > 1,
     );
+    this.routeGuideDirection = $derived(
+      extractDirectionRouteAnchors(
+        this.activePresetId,
+        this.preset,
+        this.selectedDirection,
+      ),
+    );
+    this.routeGuideTrip = $derived.by(() => {
+      const trip = this.currentTrip;
+      if (!trip) return null;
+      return {
+        id: trip.id,
+        stops: trip.stops.map((stop) => ({
+          name: stop.name,
+          arrival: stop.arrival,
+          departure: stop.departure,
+          masterIndex: stop.masterIndex,
+        })),
+      };
+    });
     this.vrPanelState = $derived.by((): DriverVrPanelState => {
       const totalActions = this.effectiveActions.length;
       const currentStep =
@@ -495,18 +521,31 @@ export class DriverState {
       this.currentActionIdx >= 0
         ? (this.effectiveActions[this.currentActionIdx] ?? null)
         : null;
+    const pose = this.currentPose;
+    const dir = this.routeGuideDirection;
     this.routeGuideSnapshot = this.routeGuide.updateContext({
-      presetId: this.activePresetId,
-      preset: $state.snapshot(this.preset),
-      direction: this.selectedDirection,
-      trip: this.currentTrip ? $state.snapshot(this.currentTrip) : null,
+      presetId: dir.presetId,
+      directionConfig: dir.directionConfig,
+      direction: dir.direction,
+      trip: this.routeGuideTrip,
       currentActionIdx: this.currentActionIdx,
       currentStopIdx: this.currentStopIdx,
       nextSkipStopIdx: this.nextSkipStopIdx,
       isAtTerminalComplete: this.isAtTerminalComplete,
       currentStepPhaseId: currentStep?.phaseId,
-      doorOperationEnabled: this.preset.doorOperationEnabled,
-      position: this.currentPose ? $state.snapshot(this.currentPose) : null,
+      doorOperationEnabled: dir.doorOperationEnabled,
+      position: pose
+        ? {
+            timestampMs: pose.timestampMs,
+            x: pose.x,
+            y: pose.y,
+            z: pose.z,
+            ...(pose.yawDeg !== undefined ? { yawDeg: pose.yawDeg } : {}),
+            speedMps: pose.speedMps,
+            source: pose.source,
+            sampleCount: pose.sampleCount,
+          }
+        : null,
     });
   }
 
