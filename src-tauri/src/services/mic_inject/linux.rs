@@ -4,9 +4,11 @@ use super::pipewire_parse::{
     select_target_node,
 };
 use super::{MicInjectDeviceOption, MicInjectStartConfig, MicInjectStatus, broadcast_volume};
+use crate::services::process_path::resolve_executable_in_path;
 use crate::services::stream::{AUDIO_CHUNK_MS, AUDIO_CHUNK_SAMPLES, resolve_ffmpeg_path};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -35,9 +37,17 @@ static SESSION: Mutex<Option<LinuxMicSession>> = Mutex::new(None);
 static BROADCAST_PCM_QUEUE: LazyLock<Arc<Mutex<VecDeque<i16>>>> =
     LazyLock::new(|| Arc::new(Mutex::new(VecDeque::new())));
 
-/// 指定した PipeWire CLI コマンドが PATH 上で利用可能か確認する
+/// 指定した PipeWire CLI コマンドをカレントディレクトリ除外の絶対パスへ解決する
+fn resolve_pw_command(bin: &str) -> Option<PathBuf> {
+    resolve_executable_in_path(bin)
+}
+
+/// 指定した PipeWire CLI コマンドが PATH 上で安全に利用可能か確認する
 fn command_exists(bin: &str) -> bool {
-    Command::new(bin)
+    let Some(path) = resolve_pw_command(bin) else {
+        return false;
+    };
+    Command::new(path)
         .arg("--version")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -53,7 +63,9 @@ fn is_pipewire_cli_available() -> bool {
 
 /// `pw-dump` を実行して現在の PipeWire グラフ JSON を取得する
 fn run_pw_dump() -> Result<String, String> {
-    let output = Command::new("pw-dump")
+    let pw_dump = resolve_pw_command("pw-dump")
+        .ok_or_else(|| "pw-dump が安全な絶対パスで見つかりませんでした".to_string())?;
+    let output = Command::new(pw_dump)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .output()
@@ -70,7 +82,9 @@ fn run_pw_dump() -> Result<String, String> {
 
 /// `pw-link` で 2 つのポート ID を接続する
 fn pw_link_connect(out_port_id: u64, in_port_id: u64) -> Result<(), String> {
-    let output = Command::new("pw-link")
+    let pw_link = resolve_pw_command("pw-link")
+        .ok_or_else(|| "pw-link が安全な絶対パスで見つかりませんでした".to_string())?;
+    let output = Command::new(pw_link)
         .args([out_port_id.to_string(), in_port_id.to_string()])
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -91,7 +105,10 @@ fn pw_link_connect(out_port_id: u64, in_port_id: u64) -> Result<(), String> {
 
 /// `pw-link -d` で 2 つのポート ID 間のリンクを解除する
 fn pw_link_disconnect(out_port_id: u64, in_port_id: u64) {
-    let _ = Command::new("pw-link")
+    let Some(pw_link) = resolve_pw_command("pw-link") else {
+        return;
+    };
+    let _ = Command::new(pw_link)
         .args(["-d", &out_port_id.to_string(), &in_port_id.to_string()])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -276,7 +293,9 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
     clear_pcm_queue();
 
     // 独立した放送音声出力ノードとして pw-cat を起動（デフォルトスピーカーへは自動接続しない）
-    let mut cmd = Command::new("pw-cat");
+    let pw_cat = resolve_pw_command("pw-cat")
+        .ok_or_else(|| "pw-cat が安全な絶対パスで見つかりませんでした".to_string())?;
+    let mut cmd = Command::new(pw_cat);
     cmd.env("PIPEWIRE_AUTOCONNECT", "false")
         .args([
             "--playback",
