@@ -73,6 +73,24 @@
       ? undefined
       : editor.commonAudioScope;
   }
+
+  let audioGroupViews = $derived(
+    editor.sortedAudioGroups.map(([groupNo, grp]) => {
+      const items = PresetService.getAudioGroupItems(grp);
+      const hasDirectionalSplit = items.some(
+        (it) => it.direction === "outbound" || it.direction === "inbound",
+      );
+      return { groupNo, grp, items, hasDirectionalSplit };
+    }),
+  );
+
+  let audioAssetViews = $derived(
+    editor.sortedAudioAssets.map(([hashId, asset]) => ({
+      hashId,
+      asset,
+      refCount: PresetService.countAudioReferences(preset, hashId),
+    })),
+  );
 </script>
 
 <!-- ワークスペース③：音声（Audio Library） -->
@@ -284,11 +302,7 @@
       <p class="small-text muted-text no-margin">未登録</p>
     {:else}
       <div class="group-stack">
-        {#each editor.sortedAudioGroups as [groupNo, grp], gIdx (groupNo)}
-          {@const groupItems = PresetService.getAudioGroupItems(grp)}
-          {@const hasDirectionalSplit = groupItems.some(
-            (it) => it.direction === "outbound" || it.direction === "inbound",
-          )}
+        {#each audioGroupViews as { groupNo, grp, items: groupItems, hasDirectionalSplit }, gIdx (groupNo)}
           <div class="surface-container round small-padding group-card">
             <div class="row wrap">
               <span class="chip tiny fill bold no-margin">#{groupNo}</span>
@@ -369,7 +383,6 @@
             {:else}
               <ul class="list no-space">
                 {#each groupItems as item, idx (`${item.audioId}-${idx}`)}
-                  {@const activeDir = item.direction ?? "both"}
                   <li class="row wrap small-padding group-audio-item">
                     <span class="small-text">{idx + 1}.</span>
                     <span class="max truncate small-text">
@@ -384,10 +397,11 @@
                       {#each directionFilterButtons as dirBtn (dirBtn.value)}
                         <button
                           type="button"
-                          class={activeDir === dirBtn.value
+                          class={(item.direction ?? "both") === dirBtn.value
                             ? "chip tiny primary no-margin dir-filter-chip"
                             : "chip tiny border no-margin dir-filter-chip"}
-                          aria-pressed={activeDir === dirBtn.value}
+                          aria-pressed={(item.direction ?? "both") ===
+                            dirBtn.value}
                           onclick={() =>
                             editor.setGroupAudioDirection(
                               groupNo,
@@ -508,8 +522,7 @@
       <p class="small-text muted-text no-margin">未登録</p>
     {:else}
       <div class="asset-list">
-        {#each editor.sortedAudioAssets as [hashId, asset] (hashId)}
-          {@const refCount = PresetService.countAudioReferences(preset, hashId)}
+        {#each audioAssetViews as { hashId, asset, refCount } (hashId)}
           <div class="row wrap surface-container round small-padding">
             <button
               type="button"

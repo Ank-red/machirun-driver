@@ -87,6 +87,17 @@
     slide?.elements.find((e) => e.id === selectedElementId) ?? null,
   );
 
+  let selectedRectPct = $derived(
+    selectedElement
+      ? {
+          left: (selectedElement.x / LCD_VIRTUAL_WIDTH) * 100,
+          top: (selectedElement.y / LCD_VIRTUAL_HEIGHT) * 100,
+          width: (selectedElement.width / LCD_VIRTUAL_WIDTH) * 100,
+          height: (selectedElement.height / LCD_VIRTUAL_HEIGHT) * 100,
+        }
+      : null,
+  );
+
   // --- Effects ---
 
   $effect(() => {
@@ -255,23 +266,17 @@
     bind:this={canvasEl}
     width={LCD_VIRTUAL_WIDTH}
     height={LCD_VIRTUAL_HEIGHT}
-    class="lcd-canvas"
-    class:interactive
+    class={["lcd-canvas", interactive && "interactive"]}
     onpointerdown={handleCanvasPointerDown}
   ></canvas>
 
-  {#if interactive && selectedElement && selectedElement.visible}
-    {@const leftPct = (selectedElement.x / LCD_VIRTUAL_WIDTH) * 100}
-    {@const topPct = (selectedElement.y / LCD_VIRTUAL_HEIGHT) * 100}
-    {@const widthPct = (selectedElement.width / LCD_VIRTUAL_WIDTH) * 100}
-    {@const heightPct = (selectedElement.height / LCD_VIRTUAL_HEIGHT) * 100}
+  {#if interactive && selectedElement && selectedElement.visible && selectedRectPct}
     <div
-      class="selection-box"
-      class:locked={selectedElement.locked}
-      style:left={`${leftPct}%`}
-      style:top={`${topPct}%`}
-      style:width={`${widthPct}%`}
-      style:height={`${heightPct}%`}
+      class={["selection-box", selectedElement.locked && "locked"]}
+      style:left={`${selectedRectPct.left}%`}
+      style:top={`${selectedRectPct.top}%`}
+      style:width={`${selectedRectPct.width}%`}
+      style:height={`${selectedRectPct.height}%`}
     >
       {#if !selectedElement.locked}
         {#each resizeHandles as handle (handle)}

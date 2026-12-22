@@ -17,12 +17,16 @@
       label: `${v.token} (${v.label})`,
     })),
   ];
+
+  let el = $derived(editor.selectedElement);
 </script>
 
 <!-- LCD Studio 右ペイン：スライド設定 & 選択中要素インスペクタ -->
 <aside
-  class="pane-column surface-container-low border small-round"
-  class:mobile-hidden={editor.lcdMobilePane !== "inspector"}
+  class={[
+    "pane-column surface-container-low border small-round",
+    editor.lcdMobilePane !== "inspector" && "mobile-hidden",
+  ]}
 >
   <div class="pane-scroll">
     {#if editor.currentSlide}
@@ -60,10 +64,9 @@
       <hr />
     {/if}
 
-    {#if !editor.selectedElement}
+    {#if !el}
       <p class="small-text muted-text">レイヤーを選ぶと設定できます</p>
     {:else}
-      {@const el = editor.selectedElement}
       <div class="row">
         <span class="small-text bold max">プロパティ</span>
         <button

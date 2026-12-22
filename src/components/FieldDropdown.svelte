@@ -38,12 +38,10 @@
   /**
    * モーダル内 overflow-y: auto 等によるクリップを回避するためパネルを body 直下へ配置する
    */
-  function portal(node: HTMLElement): { destroy: () => void } {
+  function portal(node: HTMLElement): () => void {
     document.body.appendChild(node);
-    return {
-      destroy() {
-        node.remove();
-      },
+    return () => {
+      node.remove();
     };
   }
 
@@ -176,7 +174,10 @@
 <svelte:window onpointerdown={handleWindowPointerDown} />
 
 <!-- カスタムドロップダウン（BeerCSS 統一デザイン & a11y 準拠） -->
-<div bind:this={containerEl} class="dropdown-container" class:full-width={full}>
+<div
+  bind:this={containerEl}
+  class={["dropdown-container", full && "full-width"]}
+>
   {#if label}
     <span class="dropdown-label">{label}</span>
   {/if}
@@ -197,13 +198,13 @@
         <span class="dropdown-ghost" aria-hidden="true">{opt.label}</span>
       {/each}
     </span>
-    <i class="dropdown-arrow" class:rotated={isOpen}>arrow_drop_down</i>
+    <i class={["dropdown-arrow", isOpen && "rotated"]}>arrow_drop_down</i>
   </button>
 
   {#if isOpen}
     <div
       bind:this={panelEl}
-      use:portal
+      {@attach portal}
       data-field-dropdown-panel
       class="dropdown-panel surface-container elevate"
       style={panelStyle}
@@ -213,8 +214,7 @@
       {#each options as opt, i (`${String(opt.value)}-${i}`)}
         <button
           type="button"
-          class="dropdown-option"
-          class:selected={opt.value === value}
+          class={["dropdown-option", opt.value === value && "selected"]}
           role="option"
           aria-selected={opt.value === value}
           onmouseenter={() => (activeIndex = i)}
