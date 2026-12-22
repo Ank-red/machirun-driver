@@ -101,8 +101,7 @@ export class VrPanelSyncController {
     return (
       status.running &&
       status.steamvrConnected &&
-      status.visible &&
-      status.isActivePeer
+      (this.deps.getPlacement() === "headLocked" || status.visible)
     );
   }
 
@@ -138,7 +137,7 @@ export class VrPanelSyncController {
     }
 
     if (!this.shouldRenderMiniMapNow()) {
-      // 手首非表示・SteamVR 未接続・非アクティブかつプレビュー非表示時は描画と Raw IPC をスキップ
+      // 非表示（視界固定除く）・SteamVR 未接続かつプレビュー非表示時は描画と Raw IPC をスキップ
       this.sendPanelSnapshot({
         ...panel,
         mapPngBase64: null,
@@ -257,16 +256,29 @@ export class VrPanelSyncController {
     this.lastSyncedPanelJson = serialized;
 
     this.enqueue(async () => {
-      await this.deps.sendPanel(panel);
-      this.deps.onSynced();
+      try {
+        await this.deps.sendPanel(panel);
+        this.deps.onSynced();
+      } catch {
+        // 送信失敗時は次回ティックで確実に再送できるよう送信済みスナップショットを破棄する
+        if (this.lastSyncedPanelJson === serialized) {
+          this.lastSyncedPanelJson = "";
+        }
+      }
     });
   }
 
   private sendMiniMapFrame(frame: VrMiniMapRgbaFrame): void {
     this.hasSentMiniMap = true;
     this.enqueue(async () => {
-      await this.deps.sendMiniMapRaw(frame);
-      this.deps.onSynced();
+      try {
+        await this.deps.sendMiniMapRaw(frame);
+        this.deps.onSynced();
+      } catch {
+        // 送信失敗時は次回ティックで確実に再描画・再送できるよう送信済み状態とキャッシュを破棄する
+        this.hasSentMiniMap = false;
+        this.miniMapCache.clear();
+      }
     });
   }
 
