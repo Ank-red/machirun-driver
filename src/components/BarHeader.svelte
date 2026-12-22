@@ -2,6 +2,7 @@
   // --- Imports ---
 
   import type { Snippet } from "svelte";
+  import BrandWordmark from "./BrandWordmark.svelte";
 
   // --- Props ---
 
@@ -17,9 +18,9 @@
 <!-- タイトルバーとは完全分離された固定ツールバーヘッダー -->
 <header class="fixed transparent app-header">
   <nav class="toolbar elevate padding app-toolbar">
-    <span class="large-text bold left-margin title-label truncate">
-      {title}
-    </span>
+    <div class="left-margin title-label">
+      <BrandWordmark alt={title} height="1.4rem" />
+    </div>
 
     {#if children}
       {@render children()}
@@ -53,16 +54,10 @@
   }
 
   .title-label {
-    flex-shrink: 1;
-    max-inline-size: 11.5rem;
+    align-items: center;
+    display: inline-flex;
+    flex-shrink: 0;
     user-select: none;
-  }
-
-  .truncate {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   @media (max-width: 1380px) {
