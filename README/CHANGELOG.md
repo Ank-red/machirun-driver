@@ -414,5 +414,3 @@
 
 - サウンドミュート機能を追加 ([`6f1683f`](https://github.com/Ank-red/machirun-driver/commit/6f1683f))
 - 不要なenvを削除 ([`9deabe6`](https://github.com/Ank-red/machirun-driver/commit/9deabe6))
-- コードの大規模なリファクタリングを実施 ([`42360c8`](https://github.com/Ank-red/machirun-driver/commit/42360c8))
-- 生成AIにコンテキストとして渡す用のMarkdown出力スクリプトを追加 ([`d73317b`](https://github.com/Ank-red/machirun-driver/commit/d73317b))
