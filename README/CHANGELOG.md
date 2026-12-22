@@ -1,5 +1,12 @@
 # 更新履歴
 
+## [2.0.3] - 2026-12-23
+
+### 🐛 修正
+
+- プリセットファイルの読み書き時の形式・容量・リンク確認を厳格化し、未許可先への上書きを防止 ([`97747de`](https://github.com/Ank-red/machirun-driver/commit/97747de))
+- 外部ツールの起動先確認を厳格化し、意図しない実行ファイルの起動を防止 ([`469cb27`](https://github.com/Ank-red/machirun-driver/commit/469cb27))
+
 ## [2.0.2] - 2026-12-23
 
 ### ✨ 追加
@@ -7,13 +14,15 @@
 - 連携ポートの設定保存とアプリ間共有受信・競合通知に対応 ([`ceaabbe`](https://github.com/Ank-red/machirun-driver/commit/ceaabbe))
 - ヘッダーと情報画面のロゴを公式画像に差し替え ([`408440b`](https://github.com/Ank-red/machirun-driver/commit/408440b))
 
-### 🐛 修正
-
-- VRオーバーレイが数分で描画停止する問題と複数アプリ併用時のミニマップ更新停止を修正 ([`769e2ad`](https://github.com/Ank-red/machirun-driver/commit/769e2ad))
-
 ### 🗑️ 削除
 
 - 旧ダウンロードサイトと不要な起動時の整理処理を削除 ([`c6624a0`](https://github.com/Ank-red/machirun-driver/commit/c6624a0))
+
+## [2.0.1] - 2026-12-23
+
+### 🐛 修正
+
+- VRオーバーレイが数分で描画停止する問題と複数アプリ併用時のミニマップ更新停止を修正 ([`769e2ad`](https://github.com/Ank-red/machirun-driver/commit/769e2ad))
 
 ## [2.0.0] - 2026-12-22
 
