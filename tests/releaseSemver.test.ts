@@ -1,30 +1,25 @@
-/** 配布サイト URL 検証・SemVer 比較・更新エンドポイント選択の単体テスト */
+/** リリース URL 検証・SemVer 比較・更新エンドポイント選択・README リンク変換の単体テスト */
 import { describe, expect, test } from "bun:test";
 import { rewriteReadmeHtmlLinks } from "../scripts/viteReadmeAssets.ts";
 import {
-  classifyInstallerAsset,
   compareReleaseSemver,
-  fetchGitHubReleases,
-  formatAssetSize,
-  formatReleaseDate,
-  GITHUB_RELEASES_PAGE_URL,
-  parseGitHubReleases,
+  parseSemverTag,
   validateReleaseDownloadUrl,
-} from "../src/core/siteReleases.ts";
+} from "../src/core/releaseSemver.ts";
 import {
   classifyVersionUpgrade,
   selectUpdateEndpointFromReleases,
   selectUpdateEndpointsFromReleases,
 } from "../src/core/updater.ts";
 
-describe("siteReleases URL 厳格検証・インストーラ分類・API 取得", () => {
+describe("releaseSemver URL 厳格検証・SemVer 解析・比較", () => {
   test("validateReleaseDownloadUrl が許可ホストの HTTPS のみ許可し危険 URL を拒否する", () => {
     expect(
       validateReleaseDownloadUrl(
-        "https://github.com/Ank-red/machirun-driver/releases/download/v1.3.2/Machirun.Driver_1.3.2_x64-setup.exe",
+        "https://github.com/Ank-red/machirun-driver/releases/download/v2.0.1/Machirun.Driver_2.0.1_x64-setup.exe",
       ),
     ).toBe(
-      "https://github.com/Ank-red/machirun-driver/releases/download/v1.3.2/Machirun.Driver_1.3.2_x64-setup.exe",
+      "https://github.com/Ank-red/machirun-driver/releases/download/v2.0.1/Machirun.Driver_2.0.1_x64-setup.exe",
     );
     expect(
       validateReleaseDownloadUrl(
@@ -59,173 +54,26 @@ describe("siteReleases URL 厳格検証・インストーラ分類・API 取得"
     ).toBeNull();
   });
 
-  test("classifyInstallerAsset が Windows/Linux インストーラのみ抽出し .sig や latest.json を除外する", () => {
-    expect(classifyInstallerAsset("Machirun.Driver_1.3.2_x64-setup.exe")).toBe(
-      "windows-nsis",
-    );
-    expect(classifyInstallerAsset("machirun-driver_1.3.2_amd64.AppImage")).toBe(
-      "linux-appimage",
-    );
-    expect(classifyInstallerAsset("machirun-driver_1.3.2_amd64.deb")).toBe(
-      "linux-deb",
-    );
-    expect(classifyInstallerAsset("machirun-driver-1.3.2-1.x86_64.rpm")).toBe(
-      "linux-rpm",
-    );
-    expect(
-      classifyInstallerAsset("Machirun.Driver_1.3.2_x64-setup.exe.sig"),
-    ).toBeNull();
-    expect(classifyInstallerAsset("latest.json")).toBeNull();
-  });
+  test("parseSemverTag と compareReleaseSemver が SemVer 2.0 優先で比較する", () => {
+    expect(parseSemverTag("v2.0.1")).toEqual({
+      major: 2,
+      minor: 0,
+      patch: 1,
+      prerelease: [],
+    });
+    expect(parseSemverTag("v2.1.0-pre.10+build.1")).toEqual({
+      major: 2,
+      minor: 1,
+      patch: 0,
+      prerelease: ["pre", "10"],
+    });
+    expect(parseSemverTag("invalid")).toBeNull();
 
-  test("parseGitHubReleases が draft・不正 URL を除外し安定版／プレリリースを所定順序で抽出する", () => {
-    const parsed = parseGitHubReleases([
-      {
-        tag_name: "v1.4.0-draft",
-        draft: true,
-        prerelease: true,
-        assets: [],
-      },
-      {
-        tag_name: "v1.3.2-pre.5",
-        name: "v1.3.2-pre.5",
-        draft: false,
-        prerelease: true,
-        published_at: "2026-12-08T01:00:00Z",
-        html_url:
-          "https://github.com/Ank-red/machirun-driver/releases/tag/v1.3.2-pre.5",
-        body: "プレリリース変更点",
-        assets: [
-          {
-            name: "machirun-driver-1.3.2-pre.5.x86_64.rpm",
-            browser_download_url:
-              "https://github.com/Ank-red/machirun-driver/releases/download/v1.3.2-pre.5/machirun-driver-1.3.2-pre.5.x86_64.rpm",
-            size: 15_000_000,
-          },
-          {
-            name: "evil_x64-setup.exe",
-            browser_download_url: "https://evil.example/evil_x64-setup.exe",
-            size: 123,
-          },
-          {
-            name: "Machirun.Driver_1.3.2-pre.5_x64-setup.exe",
-            browser_download_url:
-              "https://github.com/Ank-red/machirun-driver/releases/download/v1.3.2-pre.5/Machirun.Driver_1.3.2-pre.5_x64-setup.exe",
-            size: 25_000_000,
-          },
-          {
-            name: "machirun-driver_1.3.2-pre.5_amd64.AppImage",
-            browser_download_url:
-              "https://release-assets.githubusercontent.com/machirun-driver.AppImage",
-            size: 30_000_000,
-          },
-        ],
-      },
-      {
-        tag_name: "v1.3.1",
-        draft: false,
-        prerelease: false,
-        published_at: "2026-11-01T00:00:00Z",
-        html_url: "javascript:alert(1)",
-        assets: [
-          {
-            name: "machirun-driver_1.3.1_amd64.deb",
-            browser_download_url:
-              "https://objects.githubusercontent.com/machirun-driver_1.3.1_amd64.deb",
-            size: 20_000_000,
-          },
-        ],
-      },
-    ]);
-
-    expect(parsed.prerelease?.tagName).toBe("v1.3.2-pre.5");
-    expect(parsed.prerelease?.installers.map((a) => a.platform)).toEqual([
-      "windows-nsis",
-      "linux-appimage",
-      "linux-rpm",
-    ]);
-    expect(parsed.stable?.tagName).toBe("v1.3.1");
-    expect(parsed.stable?.htmlUrl).toBe(GITHUB_RELEASES_PAGE_URL);
-    expect(parsed.stable?.installers.map((a) => a.platform)).toEqual([
-      "linux-deb",
-    ]);
-  });
-
-  test("fetchGitHubReleases が 403 レート制限・オフライン時にも二重リクエストせずフォールバック情報を返す", async () => {
-    let callCount = 0;
-    const rateLimitedFetch = (async () => {
-      callCount += 1;
-      return new Response("API rate limit exceeded", { status: 403 });
-    }) as unknown as typeof fetch;
-
-    const rateRes = await fetchGitHubReleases(rateLimitedFetch);
-    expect(callCount).toBe(1);
-    expect(rateRes.ok).toBe(false);
-    expect(rateRes.rateLimited).toBe(true);
-    expect(rateRes.errorMessage).toContain("レート制限");
-
-    let offlineCount = 0;
-    const offlineFetch = (async () => {
-      offlineCount += 1;
-      throw new TypeError("NetworkError");
-    }) as unknown as typeof fetch;
-
-    const offlineRes = await fetchGitHubReleases(offlineFetch);
-    expect(offlineCount).toBe(1);
-    expect(offlineRes.ok).toBe(false);
-    expect(offlineRes.rateLimited).toBe(false);
-    expect(offlineRes.errorMessage).toContain("GitHub Releases");
-  });
-
-  test("formatAssetSize と formatReleaseDate が安全にフォーマットする", () => {
-    expect(formatAssetSize(0)).toBe("");
-    expect(formatAssetSize(512)).toBe("512 B");
-    expect(formatAssetSize(2048)).toBe("2.0 KB");
-    expect(formatAssetSize(10 * 1024 * 1024)).toBe("10.0 MB");
-    expect(formatReleaseDate("2026-12-08T01:00:00Z")).toBe("2026-12-08");
-  });
-
-  test("compareReleaseSemver と parseGitHubReleases が SemVer 優先（pre.10 > pre.2・バックポート順序逆転耐性）で最新を選ぶ", () => {
     expect(
       compareReleaseSemver("v1.4.0-pre.10", "v1.4.0-pre.2"),
     ).toBeGreaterThan(0);
     expect(compareReleaseSemver("v1.4.0", "v1.4.0-pre.10")).toBeGreaterThan(0);
     expect(compareReleaseSemver("v1.4.0", "v1.3.9")).toBeGreaterThan(0);
-
-    // 配列先頭に古いマイナーのバックポート (v1.3.5) や pre.2 が来ていても、最高 SemVer を選ぶこと
-    const parsed = parseGitHubReleases([
-      {
-        tag_name: "v1.3.5",
-        draft: false,
-        prerelease: false,
-        published_at: "2026-12-10T00:00:00Z",
-        assets: [],
-      },
-      {
-        tag_name: "v1.4.0",
-        draft: false,
-        prerelease: false,
-        published_at: "2026-12-01T00:00:00Z",
-        assets: [],
-      },
-      {
-        tag_name: "v1.4.1-pre.2",
-        draft: false,
-        prerelease: true,
-        published_at: "2026-12-11T00:00:00Z",
-        assets: [],
-      },
-      {
-        tag_name: "v1.4.1-pre.10",
-        draft: false,
-        prerelease: true,
-        published_at: "2026-12-09T00:00:00Z",
-        assets: [],
-      },
-    ]);
-
-    expect(parsed.stable?.tagName).toBe("v1.4.0");
-    expect(parsed.prerelease?.tagName).toBe("v1.4.1-pre.10");
   });
 
   test("selectUpdateEndpointFromReleases が安定版未公開時は null を返し、プレリリースチャンネルは最高 SemVer を返す", () => {
@@ -258,11 +106,9 @@ describe("siteReleases URL 厳格検証・インストーラ分類・API 取得"
       },
     ];
 
-    // 安定版未公開時は 404 を起こさず null を返す
     expect(
       selectUpdateEndpointFromReleases(preOnlyReleases, "stable"),
     ).toBeNull();
-    // プレリリースは pre.2 より pre.10 を選択
     expect(
       selectUpdateEndpointFromReleases(preOnlyReleases, "pre-release"),
     ).toBe(
@@ -339,7 +185,6 @@ describe("siteReleases URL 厳格検証・インストーラ分類・API 取得"
       },
     ];
 
-    // 1. v1.4.2（安定版）では v2.0.0 が出ていても同一メジャー v1.5.0 が優先選出され、v2.0.0 は大型更新枠へ分離される
     const from142Stable = selectUpdateEndpointsFromReleases(
       mixedReleases,
       "stable",
@@ -359,7 +204,6 @@ describe("siteReleases URL 厳格検証・インストーラ分類・API 取得"
       "https://github.com/Ank-red/machirun-driver/releases/download/v1.5.0/latest.json",
     );
 
-    // 2. v1.5.0（同一メジャー最新）では通常更新は null となり、大型更新枠のみ v2.0.0 となる
     const from150Stable = selectUpdateEndpointsFromReleases(
       mixedReleases,
       "stable",
@@ -368,7 +212,6 @@ describe("siteReleases URL 厳格検証・インストーラ分類・API 取得"
     expect(from150Stable.sameMajorEndpoint).toBeNull();
     expect(from150Stable.majorUpgradeTag).toBe("v2.0.0");
 
-    // 3. v1.5.0-pre.1（プレリリース）でも v1.5.0 が同一メジャー最新として優先され、v2.0.0 が大型更新へ分離される
     const preOnlyMajor = mixedReleases.filter((r) => r.prerelease);
     const from150Pre1 = selectUpdateEndpointsFromReleases(
       preOnlyMajor,
@@ -378,7 +221,6 @@ describe("siteReleases URL 厳格検証・インストーラ分類・API 取得"
     expect(from150Pre1.sameMajorTag).toBe("v1.5.0-pre.2");
     expect(from150Pre1.majorUpgradeTag).toBe("v2.0.0-pre.1");
 
-    // 4. stable チャンネルではプレリリース版のメジャー更新 (v2.0.0-pre.1) を拾わない
     const stableNoPreMajor = selectUpdateEndpointsFromReleases(
       preOnlyMajor,
       "stable",

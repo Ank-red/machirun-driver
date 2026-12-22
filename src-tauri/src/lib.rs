@@ -93,7 +93,8 @@ pub fn run() {
             commands::vr_overlay::render_vr_overlay_preview,
             commands::vr_overlay::switch_vr_overlay_peer,
             commands::telemetry::start_osc_pose_listener,
-            commands::telemetry::stop_osc_pose_listener
+            commands::telemetry::stop_osc_pose_listener,
+            commands::telemetry::get_osc_pose_status
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

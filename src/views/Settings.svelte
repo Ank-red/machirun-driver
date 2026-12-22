@@ -17,10 +17,13 @@
     VrOverlayConfig,
     VrOverlayStatus,
   } from "../core/types";
+  import { DEFAULT_OSC_POSE_PORT } from "../core/telemetry.ts";
+  import type { OscPoseStatus } from "../core/telemetry.ts";
   import { VrOverlayService } from "../core/vrOverlay";
   import { InfoState } from "../states/infoState.svelte";
   import { SettingsState } from "../states/settingsState.svelte";
   import SettingsMicInjectCard from "./SettingsMicInjectCard.svelte";
+  import SettingsOscCard from "./SettingsOscCard.svelte";
   import SettingsVrOverlayCard from "./SettingsVrOverlayCard.svelte";
 
   // --- Props ---
@@ -58,9 +61,20 @@
     isSteamVrConnected = false,
     vrStatusBadgeLabel = "停止中",
     hasVrExternalConflicts = false,
+    oscPosePort = DEFAULT_OSC_POSE_PORT,
+    oscPoseStatus = {
+      mode: "stopped",
+      port: DEFAULT_OSC_POSE_PORT,
+      leaderPort: null,
+      subscriberCount: 0,
+      error: null,
+    },
+    isApplyingOscPort = false,
     localPoseError = "",
     onsetcolormode,
     onsetglobalkeysenabled,
+    onapplyoscposeport,
+    onresetoscposeport,
     ontogglestream,
     onsavestreamsettings,
     ontogglemicinject,
@@ -107,9 +121,14 @@
     isSteamVrConnected?: boolean;
     vrStatusBadgeLabel?: string;
     hasVrExternalConflicts?: boolean;
+    oscPosePort?: number;
+    oscPoseStatus?: OscPoseStatus;
+    isApplyingOscPort?: boolean;
     localPoseError?: string;
     onsetcolormode?: (mode: "dark" | "light") => void;
     onsetglobalkeysenabled?: (enabled: boolean) => void;
+    onapplyoscposeport?: (port: number) => void;
+    onresetoscposeport?: () => void;
     ontogglestream?: () => void;
     onsavestreamsettings?: () => void;
     ontogglemicinject?: () => void;
@@ -458,7 +477,17 @@
     onpreviewvisibilitychange={onvrpreviewvisibilitychange}
   />
 
-  <!-- 5. 匿名走行データ収集（オプトイン・既定 OFF） -->
+  <!-- 5. OSC 受信設定（VRChat 連携）独立カード -->
+  <SettingsOscCard
+    port={oscPosePort}
+    status={oscPoseStatus}
+    {localPoseError}
+    isApplying={isApplyingOscPort}
+    onapplyport={onapplyoscposeport}
+    onresetport={onresetoscposeport}
+  />
+
+  <!-- 6. 匿名走行データ収集（オプトイン・既定 OFF） -->
   {#if IS_TAURI}
     <article class="border round info-card">
       <div class="row preset-color-row">
@@ -469,7 +498,7 @@
           </div>
           <div class="small-text muted top-margin">
             VRChat
-            の移動座標を匿名化・暗号化して町林市の道路網マップ構築へ自動送信します（既定オフ・個人情報は送信されません）。地図案内用のローカル座標受信（127.0.0.1:9001）とは独立しており、オフ時も案内用の現在地追跡は継続します。
+            の移動座標を匿名化・暗号化して町林市の道路網マップ構築へ自動送信します（既定オフ・個人情報は送信されません）。地図案内用のローカル座標受信（127.0.0.1:{oscPosePort}）とは独立しており、オフ時も案内用の現在地追跡は継続します。
           </div>
           {#if settingsState.telemetryOptIn || settingsState.telemetryBufferedCount > 0}
             <div class="row wrap compact-row top-margin-sm">
@@ -515,17 +544,6 @@
       {#if settingsState.telemetryError}
         <p class="small-text error-text wrap-anywhere top-margin no-margin">
           エラー: {settingsState.telemetryError}
-        </p>
-      {/if}
-      {#if localPoseError}
-        <p
-          class="small-text muted wrap-anywhere top-margin no-margin telemetry-warning"
-        >
-          <i>warning</i>
-          <span>
-            ローカル座標受信（127.0.0.1:9001）を開始できませんでした（他アプリがポートを使用中の可能性があります。運行操作はそのまま利用できます）:
-            {localPoseError}
-          </span>
         </p>
       {/if}
     </article>
@@ -621,18 +639,6 @@
 
   .stream-details {
     overflow: hidden;
-  }
-
-  .telemetry-warning {
-    align-items: flex-start;
-    display: flex;
-    gap: 0.35rem;
-  }
-
-  .telemetry-warning i {
-    flex-shrink: 0;
-    font-size: 1rem;
-    margin-top: 0.1rem;
   }
 
   .theme-block {

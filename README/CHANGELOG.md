@@ -1,10 +1,19 @@
 # 更新履歴
 
-## [2.0.1] - 2026-12-23
+## [2.0.2] - 2026-12-23
+
+### ✨ 追加
+
+- 連携ポートの設定保存とアプリ間共有受信・競合通知に対応 ([`ceaabbe`](https://github.com/Ank-red/machirun-driver/commit/ceaabbe))
+- ヘッダーと情報画面のロゴを公式画像に差し替え ([`408440b`](https://github.com/Ank-red/machirun-driver/commit/408440b))
 
 ### 🐛 修正
 
 - VRオーバーレイが数分で描画停止する問題と複数アプリ併用時のミニマップ更新停止を修正 ([`769e2ad`](https://github.com/Ank-red/machirun-driver/commit/769e2ad))
+
+### 🗑️ 削除
+
+- 旧ダウンロードサイトと不要な起動時の整理処理を削除 ([`c6624a0`](https://github.com/Ank-red/machirun-driver/commit/c6624a0))
 
 ## [2.0.0] - 2026-12-22
 
@@ -398,9 +407,3 @@
 ### 🛠️ 変更・改善
 
 - 大規模なコード整理を実施し、動作の安定化と不具合の抑制をしやすい開発環境を整備 ([`60f8195`](https://github.com/Ank-red/machirun-driver/commit/60f8195))
-
-## [0.2.3] - 2026-11-13
-
-### 🐛 修正
-
-- バージョン履歴をOS非依存の処理方法で取得するよう変更 ([`dc41f2d`](https://github.com/Ank-red/machirun-driver/commit/dc41f2d))

@@ -1,6 +1,6 @@
 # Machirun Driver 開発ガイド
 
-本ドキュメントでは、`Machirun Driver` のローカル開発環境構築、ビルド・テストコマンド、FFmpeg サイドカー取得、独立公式配布サイトのビルド、検証ゲートおよびリリース運用手順をまとめます。  
+本ドキュメントでは、`Machirun Driver` のローカル開発環境構築、ビルド・テストコマンド、FFmpeg サイドカー取得、検証ゲートおよびリリース運用手順をまとめます。  
 ディレクトリ構成と実装ルールは [コーディング規約 (`CODING_STANDARDS.md`)](./CODING_STANDARDS.md) を参照してください。
 
 ---
@@ -54,12 +54,6 @@ bun tauri dev
 # フロントエンド本番ビルド（出力先: dist/）
 bun run build
 
-# 独立公式ダウンロード＆使い方サイトのビルド（出力先: dist-site/）
-bun run build:site
-
-# 独立公式ダウンロード＆使い方サイトのローカルプレビュー
-bun run preview:site
-
 # ローカル向け NSIS 単体ビルド（アップデータ署名なし）
 bun run tauri:build:local
 
@@ -94,14 +88,9 @@ bun run changelog   # README/CHANGELOG.md 再生成
 
 ---
 
-## 4. 独立公式ダウンロード＆使い方サイト（GitHub Pages）
+## 4. 公式ダウンロードページの配信先
 
-乗客ポータル（`machirun`）は運行案内・マップを担当し、**`Machirun Driver` の公式ダウンロード＆使い方ページは本リポジトリ自身が配信責務を持ちます**。
-
-- **ビルド設定**: `vite.site.config.ts`
-- **ビルドコマンド**: `bun run build:site`（出力先: `dist-site/`、`.gitignore` 対象）
-- **ローカル確認**: `bun run preview:site`
-- **自動デプロイ**: `.github/workflows/ci.yml` の `deploy-site` ジョブにより、安定版の GitHub Release 公開後（プレリリースは対象外）または手動実行（`workflow_dispatch` の `deploy_site` 指定時）に `https://machirun-driver.ank.red/`（GitHub Pages・カスタムドメイン）へ公開されます。`prime` への push のみでは公開しません。
+`Machirun Driver` の公式ダウンロード＆使い方ページは、`machirun` 総合ポータル（`https://machirun.ank.red/download/driver/`）へ統合されています。本リポジトリはアプリ本体ビルド・GitHub Releases 配布・自動更新マニフェスト配信のみを担当します。
 
 ---
 
@@ -113,14 +102,13 @@ bun run changelog   # README/CHANGELOG.md 再生成
    - `bun run check`
    - `bun test`
    - `bun run build`
-   - `bun run build:site`
 2. **Rust バックエンド検証**:
    - `bun run fetch:ffmpeg`
    - `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`
    - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`
    - `cargo test --manifest-path src-tauri/Cargo.toml --lib`
 3. **UI 変更時の実ブラウザ実測（`chrome-devtools` MCP）**:
-   - デスクトップ UI（`bun run dev` / `bun run preview`）または公式配布サイト（`bun run preview:site`）を起動し、`chrome-devtools` MCP（`bunx` 構成・直列実行）で PC 幅（`1280×800`）・モバイル幅（`390×844`）・ライト／ダークテーマ切替・コンソールエラー 0 件を確認します。
+   - デスクトップ UI（`bun run dev` / `bun run preview`）を起動し、`chrome-devtools` MCP（`bunx` 構成・直列実行）で PC 幅（`1280×800`）・モバイル幅（`390×844`）・ライト／ダークテーマ切替・コンソールエラー 0 件を確認します。
    - Tauri アプリは `window.__TAURI_INTERNALS__` 不在時にも安全にモック／フォールバック動作する構成を維持します。検証後は起動したサーバーを必ず終了します。
 
 ---
@@ -142,10 +130,9 @@ bun run changelog   # README/CHANGELOG.md 再生成
   1. 開発者が `bun run release` 等を用いて `package.json`・`src-tauri/Cargo.toml`・`src-tauri/tauri.conf.json` を `X.Y.Z-pre.N` へ更新し、`README/CHANGELOG.md` を生成して `prime` へ反映します。
   2. `.github/workflows/ci.yml` が `verify` 通過後に `prepare-release` で単一 Draft Release 作成 → `build-tauri` で Windows（x64 NSIS）＆ Linux（x64 `.deb`/`.rpm`/AppImage）署名付き並列ビルド（`includeUpdaterJson: true`）→ `finalize-release`（`--fix-updater-json`）でアトミック公開まで完走します。
 - **安定版リリース**:
-  - 開発者が安定版（`vX.Y.Z`）の注釈付きタグを作成・push して公開します。安定版の公開成功後に `deploy-site` ジョブが GitHub Pages を自動更新します。
+  - 開発者が安定版（`vX.Y.Z`）の注釈付きタグを作成・push して公開します。
 - **手動再実行（`workflow_dispatch`）**:
   - `prerelease` 入力は `auto`（既定・タグ名から自動判定）/ `true` / `false` の選択式で、既存プレリリースが誤って安定版へ昇格することを防止しています。
-  - `deploy_site` 入力を `true` にすると、公式ダウンロードページ（GitHub Pages）を手動で再配備できます。
 
 ### 自動アップデート署名鍵（共通鍵運用・鍵ローテーション）
 
@@ -167,7 +154,7 @@ bun run build:migration -- --key-rotation --tag <TAG> --key "$HOME\.tauri\machir
 bun run build:migration -- --key-rotation --tag <TAG> --key "$HOME\.tauri\machirun-driver.key"
 ```
 
-生成後は出力案内に従い、対象リリースの `latest.json` を上書きアップロードします（`Ank-red/machirun` からの旧リポジトリ移行では `--key-rotation` を外した従来モードを使用します）。
+生成後は出力案内に従い、対象リリースの `latest.json` を上書きアップロードします。
 
 ```bash
 gh release upload <TAG> dist-migration/latest.json --clobber --repo Ank-red/machirun-driver

@@ -1,6 +1,7 @@
 <script lang="ts">
   // --- Imports ---
 
+  import BrandWordmark from "../components/BrandWordmark.svelte";
   import { IS_TAURI } from "../core/platform.ts";
   import type {
     AvailableUpdateInfo,
@@ -74,7 +75,9 @@
       <div class="title-area max">
         <div class="row compact-row">
           <i class="primary-text">directions_bus</i>
-          <h5 class="no-margin bold truncate">{state.title}</h5>
+          <h5 class="no-margin brand-heading">
+            <BrandWordmark alt={state.title} height="1.75rem" />
+          </h5>
         </div>
         <div class="row wrap badge-row">
           <span class="chip small primary bold">v{state.version}</span>
@@ -448,6 +451,12 @@
     align-items: center;
     gap: 0.45rem;
     margin-top: 0.45rem;
+  }
+
+  .brand-heading {
+    align-items: center;
+    display: inline-flex;
+    min-width: 0;
   }
 
   .card-header {

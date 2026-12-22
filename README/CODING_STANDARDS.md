@@ -1,6 +1,6 @@
 # Machirun Driver 固有コーディング規約
 
-本プロジェクト（バス運転手向け車載器・LCD 同期・放送配信デスクトップアプリおよび公式ダウンロード＆使い方ページ）に固有のディレクトリ構成と設計ルールを定めます。
+本プロジェクト（バス運転手向け車載器・LCD 同期・放送配信デスクトップアプリ）に固有のディレクトリ構成と設計ルールを定めます。
 
 ## 適用する共通規約
 
@@ -17,25 +17,24 @@
 
 ## 1. ディレクトリ構成と責務（Driver 固有）
 
-### 1.1 フロントエンド・配布サイト・補助スクリプト・テスト
+### 1.1 フロントエンド・補助スクリプト・テスト
 
-- `index.html`・`src/main.ts`・`src/App.svelte`・`src/app.css`・`src/app.d.ts`: デスクトップアプリの HTML エントリー、起動スクリプト（旧 Service Worker・キャッシュの解除を含む）、アプリシェル、最小 CSS、グローバル型宣言（ビルド設定 `vite.config.ts` / 出力先 `dist/`）。
-- `src/views/`: 画面層（親画面は `View` 接尾辞なしの `Starf.svelte` / `Editor.svelte` / `Settings.svelte` / `Info.svelte`、1 画面専用サブ部品は `EditorRouteWorkspace.svelte` / `EditorRouteTimetableCard.svelte` / `EditorRouteInterruptsCard.svelte` / `EditorLcdWorkspace.svelte` / `EditorLcdCanvas.svelte` / `EditorLcdInspector.svelte` / `EditorAudioWorkspace.svelte` / `SettingsMicInjectCard.svelte` / `SettingsVrOverlayCard.svelte` / `SettingsVrAdvancedDetails.svelte` として直下にフラット配置）。
-- `src/components/`: 2 画面以上（または `App.svelte` シェル）で再利用する汎用 UI 部品（`BarHeader.svelte`, `BarTitle.svelte`, `FieldDropdown.svelte`, `FieldFileButton.svelte`）。
-- `src/states/`: Svelte 5 Runes を用いた画面・機能別状態管理（`editorState.svelte.ts`, `driverState.svelte.ts`, `windowState.svelte.ts`, `settingsState.svelte.ts`, `infoState.svelte.ts`, `siteReleaseState.svelte.ts`, `vrOverlayState.svelte.ts`）。
-- `src/core/`: ドメイン型定義（`types.ts` / `typesRuntime.ts`）、環境判定・永続化基盤（`platform.ts`）、変更履歴整形（`changelog.ts`）、および UI 非依存の純粋ロジック・サービス群（`preset.ts` と `preset*.ts` 群、`timetable.ts`, `oudiaParser.ts`, `optdiaParser.ts`, `lcdRenderer.ts`, `archive.ts` / `archiveValidation.ts`, `audioPlayer.ts`, `lcdSync.ts`, `stream.ts`, `micInject.ts`, `micInjectPresenter.ts`, `vrOverlay.ts`, `updater.ts`, `driverViewModels.ts`, `editor*Ops.ts` 等）。
+- `index.html`・`src/main.ts`・`src/App.svelte`・`src/app.css`・`src/app.d.ts`: デスクトップアプリの HTML エントリー、起動スクリプト、アプリシェル、最小 CSS、グローバル型宣言（ビルド設定 `vite.config.ts` / 出力先 `dist/`）。
+- `src/views/`: 画面層（親画面は `View` 接尾辞なしの `Starf.svelte` / `Editor.svelte` / `Settings.svelte` / `Info.svelte`、1 画面専用サブ部品は `EditorRouteWorkspace.svelte` / `EditorRouteTimetableCard.svelte` / `EditorRouteInterruptsCard.svelte` / `EditorLcdWorkspace.svelte` / `EditorLcdCanvas.svelte` / `EditorLcdInspector.svelte` / `EditorAudioWorkspace.svelte` / `SettingsMicInjectCard.svelte` / `SettingsOscCard.svelte` / `SettingsVrOverlayCard.svelte` / `SettingsVrAdvancedDetails.svelte` として直下にフラット配置）。
+- `src/components/`: 2 画面以上（または `App.svelte` シェル）で再利用する汎用 UI 部品（`BarHeader.svelte`, `BarTitle.svelte`, `BrandWordmark.svelte`, `FieldDropdown.svelte`, `FieldFileButton.svelte`）。
+- `src/states/`: Svelte 5 Runes を用いた画面・機能別状態管理（`editorState.svelte.ts`, `driverState.svelte.ts`, `windowState.svelte.ts`, `settingsState.svelte.ts`, `infoState.svelte.ts`, `vrOverlayState.svelte.ts`）。
+- `src/core/`: ドメイン型定義（`types.ts` / `typesRuntime.ts`）、環境判定・永続化基盤（`platform.ts`）、変更履歴整形（`changelog.ts`）、および UI 非依存の純粋ロジック・サービス群（`preset.ts` と `preset*.ts` 群、`timetable.ts`, `oudiaParser.ts`, `optdiaParser.ts`, `lcdRenderer.ts`, `archive.ts` / `archiveValidation.ts`, `audioPlayer.ts`, `lcdSync.ts`, `stream.ts`, `micInject.ts`, `micInjectPresenter.ts`, `oscPose.ts`, `telemetry.ts`, `releaseSemver.ts`, `vrOverlay.ts`, `updater.ts`, `driverViewModels.ts`, `editor*Ops.ts` 等）。
 - `README/ARCHITECTURE.md`: `ank-architecture` による自動生成構成・公開 API 仕様書（固有データフローは `<!-- manual:start -->` 〜 `<!-- manual:end -->` に保持）。
-- `site/`: 公式ダウンロード＆使い方ページ（`site/index.html`, `site/site.ts`, `site/Site.svelte`）。`vite.site.config.ts`（`bun run build:site`）により静的サイトを `dist-site/` へ生成し、`.github/workflows/deploy-site.yml` で GitHub Pages（`https://machirun-driver.ank.red/`）へ公開する（安定版リリース公開時のみ）（乗客ポータル `machirun` は運行案内・マップを担当）。
 - `scripts/`:
   - `fetchFfmpeg.ts`: 固定リリースタグ＆ SHA-256 検証付きで OS 別 FFmpeg 静的ビルドを取得し `src-tauri/binaries/` へ配置
-  - `buildMigrationManifest.ts`: 旧リポジトリ（`Ank-red/machirun`）からの移行用 `latest.json` 再署名スクリプト
-- `tests/`: TypeScript 側の単体テストを一括集約（`archive.test.ts`, `audioPlayer.test.ts`, `fetchFfmpeg.test.ts`, `lcdVariablesAndRenderer.test.ts`, `migrationAndNextTrip.test.ts`, `optdiaParser.test.ts`, `oudiaParser.test.ts`, `preset.test.ts`, `proxyBoundary.test.ts`, `siteReleases.test.ts`, `vrOverlay.test.ts`）。
+  - `buildMigrationManifest.ts`: 署名鍵ローテーション用 `latest.json` 再署名スクリプト（2 系移行中は維持）
+- `tests/`: TypeScript 側の単体テストを一括集約（`archive.test.ts`, `audioPlayer.test.ts`, `buildMigrationManifest.test.ts`, `driverRouteGuide.test.ts`, `fetchFfmpeg.test.ts`, `lcdSync.test.ts`, `lcdVariablesAndRenderer.test.ts`, `nextTripAndDirectionAudio.test.ts`, `optdiaParser.test.ts`, `oudiaParser.test.ts`, `preset.test.ts`, `presetMigration.test.ts`, `proxyBoundary.test.ts`, `releaseSemver.test.ts`, `routeMapAndTelemetry.test.ts`, `viteBeerCssFonts.test.ts`, `vrMiniMapPerformance.test.ts`, `vrOverlay.test.ts`）。
 
 ### 1.2 バックエンド（`src-tauri/`）
 
 - `src/lib.rs`: アプリの初期化とコマンド登録のみを行うエントリーポイント。
 - `src/commands/`: `#[tauri::command]` を付与した薄い窓口。引数を受け取り `services/` へ委譲して結果を返すだけにとどめる。
-- `src/services/`: 実処理（LCD 状態同期 `lcd_sync`・配信 `stream`・マイク割り込み放送 `mic_inject`・VR 手首オーバーレイ `vr_overlay`・アップデータ検証 `updater`・`.mchrn` ファイル入出力 `mchrn_file`・未保存変更 `unsaved`・グローバル入力 `global_keys`）。
+- `src/services/`: 実処理（LCD 状態同期 `lcd_sync`・配信 `stream`・マイク割り込み放送 `mic_inject`・VR 手首オーバーレイ `vr_overlay`・ループバック OSC 共有リレー `osc_pose`・アップデータ検証 `updater`・`.mchrn` ファイル入出力 `mchrn_file`・未保存変更 `unsaved`・グローバル入力 `global_keys`）。
 - `src/models/`: フロントエンドとやり取りするデータ構造。
 - `src/error.rs`: アプリ共通のエラー型（フロントエンドへはメッセージ文字列として返す）。
 - `linux/machirun-driver.desktop`: Linux `.deb` / `.rpm` 用デスクトップエントリテンプレート（表示名は日本語「まちるん ドライバー」、起動コマンド・アイコン名は英字 `machirun-driver`）。

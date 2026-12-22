@@ -84,7 +84,7 @@ export function patchReadmeDefines<T extends Record<string, string>>(
 
 /**
  * `README/img/` 配下の画像ファイルを開発サーバー・プレビューサーバーで配信し、
- * ビルド時にも出力先 (`dist/README/img/`, `dist-site/README/img/`) へ同梱する Vite プラグイン
+ * ビルド時にも出力先 (`dist/README/img/`) へ同梱する Vite プラグイン
  */
 export function readmeAssetsPlugin(projectRoot: string): Plugin {
   const imgDir = resolve(projectRoot, "README", "img");

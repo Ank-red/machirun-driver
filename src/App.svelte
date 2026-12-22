@@ -514,9 +514,14 @@
       isSteamVrConnected={vrOverlay.isSteamVrConnected}
       vrStatusBadgeLabel={vrOverlay.statusBadgeLabel}
       hasVrExternalConflicts={vrOverlay.hasExternalConflicts}
+      oscPosePort={driver.oscPosePort}
+      oscPoseStatus={driver.oscPoseStatus}
+      isApplyingOscPort={driver.isApplyingOscPort}
       localPoseError={driver.localPoseError}
       onsetcolormode={(mode) => win.setColorMode(mode)}
       onsetglobalkeysenabled={(enabled) => driver.setGlobalKeysEnabled(enabled)}
+      onapplyoscposeport={(port) => void driver.applyOscPosePort(port)}
+      onresetoscposeport={() => void driver.resetOscPosePort()}
       ontogglestream={() => driver.handleToggleStream()}
       onsavestreamsettings={() => driver.handleSaveStreamSettings()}
       ontogglemicinject={() => void driver.handleToggleMicInject()}
@@ -562,8 +567,14 @@
   {/if}
 
   {#if driver.missingFilesNotice}
-    <div class="snackbar active">
-      <i>info</i>
+    <div
+      class={[
+        "snackbar active",
+        driver.noticeTone === "error" && "error-container",
+      ]}
+      role={driver.noticeTone === "error" ? "alert" : "status"}
+    >
+      <i>{driver.noticeTone === "error" ? "error" : "info"}</i>
       <div class="max snackbar-message">{driver.missingFilesNotice}</div>
     </div>
   {/if}

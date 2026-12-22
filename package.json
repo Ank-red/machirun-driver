@@ -2,7 +2,7 @@
   "name": "machirun-driver",
   "appTitle": "Machirun Driver",
   "private": true,
-  "version": "2.0.1",
+  "version": "2.0.2",
   "type": "module",
   "description": "VRChatワールド「町林市 - ドライブ＆フライト」バス運転手向け車載器・LCD・放送配信アプリ",
   "author": {
@@ -13,7 +13,7 @@
       "misskey": "https://misskey.io/@Ankred"
     }
   },
-  "homepage": "https://machirun-driver.ank.red/",
+  "homepage": "https://machirun.ank.red/download/driver/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Ank-red/machirun-driver.git"
@@ -26,8 +26,6 @@
     "dev": "bun --bun vite",
     "build": "bun --bun vite build",
     "preview": "bun --bun vite preview",
-    "build:site": "bun --bun vite build --config vite.site.config.ts",
-    "preview:site": "bun --bun vite preview --config vite.site.config.ts",
     "check": "bun run check:svelte && bun check --no-script && bun fmt",
     "check:svelte": "bun --bun svelte-check --tsconfig ./tsconfig.json --tsgo",
     "test": "bun test",

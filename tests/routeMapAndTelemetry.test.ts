@@ -12,9 +12,15 @@ import {
 import {
   CLOUD_TELEMETRY_ENDPOINT_URL,
   CLOUD_TELEMETRY_PUBKEY_URL,
+  DEFAULT_OSC_POSE_PORT,
+  DriverLocalPoseService,
   DriverTelemetryService,
+  normalizeOscPosePort,
+  OSC_POSE_PORT_STORAGE_KEY,
+  parseOscPosePortInput,
   TELEMETRY_OPT_IN_STORAGE_KEY,
 } from "../src/core/telemetry.ts";
+import type { OscPoseStatus } from "../src/core/telemetry.ts";
 
 import type {
   EncryptedTelemetryEnvelope,
@@ -24,6 +30,7 @@ import type {
 function clearTelemetryStorage(): void {
   try {
     localStorage.removeItem(TELEMETRY_OPT_IN_STORAGE_KEY);
+    localStorage.removeItem(OSC_POSE_PORT_STORAGE_KEY);
   } catch {
     // 非ブラウザ環境で localStorage が利用不可の場合は無視
   }
@@ -382,5 +389,120 @@ describe("DriverTelemetryService (CloudTelemetrySender 統合・Fail-Closed)", (
     await Promise.resolve();
     expect(posted).toHaveLength(0);
     expect(service.bufferedCount).toBe(0);
+  });
+});
+
+const originalLocalStorageDescriptor = Object.getOwnPropertyDescriptor(
+  globalThis,
+  "localStorage",
+);
+
+function installMockLocalStorage(): Map<string, string> {
+  const store = new Map<string, string>();
+  const mockStorage: Storage = {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: mockStorage,
+  });
+  return store;
+}
+
+function restoreLocalStorage(): void {
+  if (originalLocalStorageDescriptor) {
+    Object.defineProperty(
+      globalThis,
+      "localStorage",
+      originalLocalStorageDescriptor,
+    );
+  } else {
+    delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
+}
+
+describe("OSC 受信ポート検証・永続化・DriverLocalPoseService 状態通知", () => {
+  let store: Map<string, string>;
+
+  beforeEach(() => {
+    store = installMockLocalStorage();
+  });
+
+  afterEach(() => {
+    restoreLocalStorage();
+  });
+
+  test("parseOscPosePortInput と normalizeOscPosePort が 1〜65535 の整数のみ受理する", () => {
+    expect(parseOscPosePortInput(1)).toBe(1);
+    expect(parseOscPosePortInput(9001)).toBe(9001);
+    expect(parseOscPosePortInput("65535")).toBe(65535);
+    expect(parseOscPosePortInput(" 9010 ")).toBe(9010);
+
+    expect(parseOscPosePortInput(0)).toBeNull();
+    expect(parseOscPosePortInput(65536)).toBeNull();
+    expect(parseOscPosePortInput(-1)).toBeNull();
+    expect(parseOscPosePortInput(9001.5)).toBeNull();
+    expect(parseOscPosePortInput("9001abc")).toBeNull();
+    expect(parseOscPosePortInput("")).toBeNull();
+
+    expect(normalizeOscPosePort("invalid")).toBe(DEFAULT_OSC_POSE_PORT);
+    expect(normalizeOscPosePort("0")).toBe(DEFAULT_OSC_POSE_PORT);
+    expect(normalizeOscPosePort("19001")).toBe(19001);
+  });
+
+  test("DriverLocalPoseService がポートを永続化し、setPort / restart で状態を更新通知する", async () => {
+    const statuses: OscPoseStatus[] = [];
+    const poseService = new DriverLocalPoseService({
+      onStatusChange: (s) => statuses.push(s),
+    });
+
+    try {
+      expect(poseService.getPort()).toBe(DEFAULT_OSC_POSE_PORT);
+      expect(poseService.getStatus().mode).toBe("stopped");
+
+      await expect(poseService.setPort(0)).rejects.toThrow("1〜65535");
+      await expect(poseService.restart(70000)).rejects.toThrow("1〜65535");
+
+      const saved = await poseService.setPort(9123);
+      expect(saved).toBe(9123);
+      expect(store.get(OSC_POSE_PORT_STORAGE_KEY)).toBe("9123");
+      expect(poseService.getPort()).toBe(9123);
+      expect(DriverLocalPoseService.loadPort()).toBe(9123);
+      expect(statuses.at(-1)?.port).toBe(9123);
+
+      // 保存済みポートが新規インスタンスの初期ポートとして復元されること
+      const restored = new DriverLocalPoseService();
+      try {
+        expect(restored.getPort()).toBe(9123);
+      } finally {
+        restored.dispose();
+      }
+
+      // 破損値保存時は既定値へフォールバックすること
+      store.set(OSC_POSE_PORT_STORAGE_KEY, "99999");
+      expect(DriverLocalPoseService.loadPort()).toBe(DEFAULT_OSC_POSE_PORT);
+
+      await poseService.restart();
+      expect(poseService.getPort()).toBe(9123);
+    } finally {
+      poseService.dispose();
+    }
   });
 });

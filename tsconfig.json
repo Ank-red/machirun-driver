@@ -25,11 +25,8 @@
     "src/**/*.js",
     "src/**/*.svelte",
     "src/**/*.d.ts",
-    "site/**/*.ts",
-    "site/**/*.svelte",
     "scripts/**/*.ts",
     "tests/**/*.ts",
-    "vite.config.ts",
-    "vite.site.config.ts"
+    "vite.config.ts"
   ]
 }

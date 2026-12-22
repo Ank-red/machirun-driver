@@ -3,9 +3,19 @@
 // --- 外部・標準モジュール import ---
 
 import { CloudTelemetrySender } from "@ankred/toolkit-machirun/cloud";
-import { PositionTracker } from "@ankred/toolkit-machirun/position";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import {
+  DEFAULT_OSC_POSE_PORT,
+  DriverLocalPoseService,
+  EVENT_OSC_POSE,
+  EVENT_OSC_POSE_STATUS,
+  MAX_OSC_POSE_PORT,
+  MIN_OSC_POSE_PORT,
+  normalizeOscPosePort,
+  OSC_POSE_PORT_STORAGE_KEY,
+  parseOscPosePortInput,
+} from "./oscPose.ts";
 import {
   IS_TAURI,
   readStorageBoolean,
@@ -17,23 +27,38 @@ import {
 import type {
   CloudTelemetryPublicKeyResponse,
   PositionSample,
-  PositionSnapshot,
   TelemetryCollectorOptions,
-  WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
-import type { PositionListener } from "@ankred/toolkit-machirun/position";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+import type {
+  DriverLocalPoseServiceOptions,
+  OscPosePayload,
+  OscPoseStatus,
+  OscRelayMode,
+} from "./oscPose.ts";
+
+export {
+  DEFAULT_OSC_POSE_PORT,
+  DriverLocalPoseService,
+  EVENT_OSC_POSE,
+  EVENT_OSC_POSE_STATUS,
+  MAX_OSC_POSE_PORT,
+  MIN_OSC_POSE_PORT,
+  normalizeOscPosePort,
+  OSC_POSE_PORT_STORAGE_KEY,
+  parseOscPosePortInput,
+};
+export type {
+  DriverLocalPoseServiceOptions,
+  OscPosePayload,
+  OscPoseStatus,
+  OscRelayMode,
+};
 
 // --- 定数 ---
 
 /** 匿名移動ログ収集のオプトイン設定を保持する localStorage キー（既定 false） */
 export const TELEMETRY_OPT_IN_STORAGE_KEY = "machirun_driver_telemetry_opt_in";
-
-/** Rust 側ループバック限定 OSC `/usercamera/Pose` 受信イベント名 */
-export const EVENT_OSC_POSE = "machirun://osc-pose";
-
-/** ループバック限定 OSC 受信の既定ポート（VRChat OSC 既定送信先） */
-export const DEFAULT_OSC_POSE_PORT = 9001;
 
 /** クラウド匿名テレメトリバッチ送信先 URL（HTTPS 固定） */
 export const CLOUD_TELEMETRY_ENDPOINT_URL =
@@ -47,20 +72,6 @@ export const CLOUD_TELEMETRY_PUBKEY_URL =
 export const DEFAULT_TELEMETRY_FLUSH_INTERVAL_MS = 60_000;
 
 // --- 型・インターフェース定義 ---
-
-/** Rust 側 `osc_pose` サービスから通知される座標ペイロード */
-export interface OscPosePayload {
-  /** ワールド X 座標（メートル） */
-  x: number;
-  /** ワールド Y 座標（メートル） */
-  y: number;
-  /** ワールド Z 座標（メートル） */
-  z: number;
-  /** ヨー角（度、任意、0〜360） */
-  yawDeg?: number;
-  /** 受信時刻（Unix ミリ秒） */
-  timestampMs: number;
-}
 
 /** `DriverTelemetryService` の初期化オプション */
 export interface DriverTelemetryServiceOptions {
@@ -92,16 +103,6 @@ export interface DriverTelemetryServiceOptions {
   readonly manageOscListener?: boolean;
 }
 
-/** `DriverLocalPoseService` の初期化オプション */
-export interface DriverLocalPoseServiceOptions {
-  /** 真北基準 CoG 算出に用いるワールド⇔地理座標変換（省略可） */
-  readonly coordinateTransform?: WorldCoordinateTransform;
-  /** 平滑化・速度算出・自動方位補正済みの `PositionSnapshot` 転送先（テレメトリ送信器等、省略可） */
-  readonly onSnapshot?: (snapshot: PositionSnapshot) => void;
-  /** OSC 待受開始失敗などのエラー通知コールバック（省略可） */
-  readonly onError?: (err: unknown) => void;
-}
-
 /** `DriverTelemetryService.dispose` の終了時オプション */
 export interface DriverTelemetryDisposeOptions {
   /**
@@ -112,200 +113,6 @@ export interface DriverTelemetryDisposeOptions {
 }
 
 // --- 公開クラス ---
-
-/**
- * ローカルループバック OSC（`127.0.0.1:9001`、外部通信ゼロ）の受信と
- * `@ankred/toolkit-machirun/position` の `PositionTracker`（速度ベクトル方位自動補正付き）を管理するサービス
- *
- * テレメトリ送信の ON/OFF とは完全に分離されており、アプリ終了または明示停止時のみ解放する。
- */
-export class DriverLocalPoseService {
-  private tracker: PositionTracker;
-  private coordinateTransform?: WorldCoordinateTransform;
-  private onSnapshot?: (snapshot: PositionSnapshot) => void;
-  private readonly onError?: (err: unknown) => void;
-  private readonly listeners = new Set<PositionListener>();
-  private unlistenPose: UnlistenFn | null = null;
-  private trackerUnsubscribe: (() => void) | null = null;
-  private listening = false;
-  private startPromise: Promise<void> | null = null;
-  private disposed = false;
-
-  /**
-   * ローカル位置追跡サービスを初期化する
-   * @param options 座標変換・スナップショット転送・エラー通知オプション
-   */
-  constructor(options?: DriverLocalPoseServiceOptions) {
-    this.coordinateTransform = options?.coordinateTransform;
-    this.onSnapshot = options?.onSnapshot;
-    this.onError = options?.onError;
-    this.tracker = this.createTracker();
-  }
-
-  /**
-   * 平滑化・速度算出・自動方位補正済み `PositionSnapshot` の転送先コールバックを設定・差し替える
-   * @param handler 転送先コールバック（`null` / `undefined` で解除）
-   */
-  setSnapshotHandler(
-    handler?: ((snapshot: PositionSnapshot) => void) | null,
-  ): void {
-    this.onSnapshot = handler ?? undefined;
-  }
-
-  /**
-   * 座標変換パラメータを設定し、真北基準の自動方位補正を最新化する
-   * @param transform クラウド地図等から取得した座標変換パラメータ
-   */
-  setCoordinateTransform(transform?: WorldCoordinateTransform): void {
-    if (this.disposed) return;
-    if (isSameTransform(this.coordinateTransform, transform)) return;
-    const latest = this.tracker.getSnapshot();
-    this.coordinateTransform = transform;
-    this.trackerUnsubscribe?.();
-    this.tracker = this.createTracker();
-    if (latest) {
-      this.tracker.pushSample({
-        timestampMs: latest.timestampMs,
-        x: latest.x,
-        y: latest.y,
-        z: latest.z,
-        yawDeg: latest.rawYawDeg ?? latest.yawDeg,
-        speedMps: latest.speedMps,
-        source: latest.source,
-      });
-    }
-  }
-
-  /**
-   * 最新の平滑化・方位補正済み位置スナップショットを取得する（未受信時は `null`）
-   */
-  getSnapshot(): PositionSnapshot | null {
-    return this.tracker.getSnapshot();
-  }
-
-  /**
-   * 位置スナップショット更新の購読を開始する
-   * @param listener 通知先コールバック
-   * @param emitImmediately 登録直後に現在値を即通知するか（既定 `true`）
-   * @returns 購読解除関数
-   */
-  subscribe(listener: PositionListener, emitImmediately = true): () => void {
-    this.listeners.add(listener);
-    if (emitImmediately) {
-      listener(this.tracker.getSnapshot());
-    }
-    return () => {
-      this.listeners.delete(listener);
-    };
-  }
-
-  /**
-   * OSC `/usercamera/Pose` 受信ペイロードをトラッカーへ投入し、
-   * 平滑化・速度算出・自動方位補正済みのスナップショットをシンクへ転送する
-   * @param payload 受信座標ペイロード
-   * @returns 更新後のスナップショット（破棄済み・非有限値時は `null`）
-   */
-  pushPayload(payload: OscPosePayload): PositionSnapshot | null {
-    if (this.disposed) return null;
-    if (
-      !Number.isFinite(payload.x) ||
-      !Number.isFinite(payload.y) ||
-      !Number.isFinite(payload.z) ||
-      !Number.isFinite(payload.timestampMs)
-    ) {
-      return null;
-    }
-    const sample: PositionSample = {
-      timestampMs: payload.timestampMs,
-      x: payload.x,
-      y: payload.y,
-      z: payload.z,
-      ...(typeof payload.yawDeg === "number" && Number.isFinite(payload.yawDeg)
-        ? { yawDeg: payload.yawDeg }
-        : {}),
-      source: "osc",
-    };
-    try {
-      const snapshot = this.tracker.pushSample(sample);
-      this.onSnapshot?.(snapshot);
-      return snapshot;
-    } catch (err) {
-      this.onError?.(err);
-      return null;
-    }
-  }
-
-  /**
-   * Tauri 環境でループバック限定 OSC `/usercamera/Pose` 受信を開始する
-   * @param port 受信ポート（既定 9001、127.0.0.1 固定）
-   */
-  async start(port: number = DEFAULT_OSC_POSE_PORT): Promise<void> {
-    if (!IS_TAURI || this.disposed || this.listening) return;
-    if (this.startPromise) {
-      await this.startPromise;
-      return;
-    }
-    this.startPromise = (async () => {
-      const unlisten = await listen<OscPosePayload>(EVENT_OSC_POSE, (event) => {
-        this.pushPayload(event.payload);
-      });
-      if (this.disposed) {
-        unlisten();
-        return;
-      }
-      this.unlistenPose = unlisten;
-      try {
-        await invoke("start_osc_pose_listener", { port });
-        this.listening = true;
-      } catch (err) {
-        this.unlistenPose?.();
-        this.unlistenPose = null;
-        this.onError?.(err);
-        throw err;
-      }
-    })();
-    try {
-      await this.startPromise;
-    } finally {
-      this.startPromise = null;
-    }
-  }
-
-  /**
-   * ループバック限定 OSC 受信を停止し、イベント購読を解除する
-   */
-  async stop(): Promise<void> {
-    this.unlistenPose?.();
-    this.unlistenPose = null;
-    this.listening = false;
-    if (!IS_TAURI) return;
-    await invoke("stop_osc_pose_listener").catch(() => {});
-  }
-
-  /**
-   * トラッカー・購読・OSC 受信をすべて解放して終了する
-   */
-  dispose(): void {
-    this.disposed = true;
-    this.trackerUnsubscribe?.();
-    this.trackerUnsubscribe = null;
-    this.tracker.reset();
-    this.listeners.clear();
-    void this.stop();
-  }
-
-  private createTracker(): PositionTracker {
-    const tracker = new PositionTracker({
-      coordinateTransform: this.coordinateTransform,
-    });
-    this.trackerUnsubscribe = tracker.subscribe((snapshot) => {
-      for (const listener of this.listeners) {
-        listener(snapshot);
-      }
-    }, false);
-    return tracker;
-  }
-}
 
 /**
  * `@ankred/toolkit-machirun/cloud` の `CloudTelemetrySender` を用い、
@@ -534,25 +341,4 @@ export class DriverTelemetryService {
     if (!IS_TAURI || !this.manageOscListener) return;
     await invoke("stop_osc_pose_listener").catch(() => {});
   }
-}
-
-// --- 内部補助関数 ---
-
-function isSameTransform(
-  a?: WorldCoordinateTransform,
-  b?: WorldCoordinateTransform,
-): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return (
-    a.originX === b.originX &&
-    a.originY === b.originY &&
-    a.originZ === b.originZ &&
-    a.originLon === b.originLon &&
-    a.originLat === b.originLat &&
-    a.metersPerDegreeLon === b.metersPerDegreeLon &&
-    a.metersPerDegreeLat === b.metersPerDegreeLat &&
-    a.rotationDeg === b.rotationDeg &&
-    a.invertZ === b.invertZ
-  );
 }
