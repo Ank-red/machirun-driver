@@ -2,6 +2,7 @@
 use crate::error::{AppError, AppResult};
 use crate::models::file::{RawFileResult, StartupLoadResult};
 use crate::services::mchrn_file;
+use crate::state::AppState;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tauri::{AppHandle, Manager};
@@ -57,12 +58,20 @@ fn extract_framed_request<T: DeserializeOwned>(
 #[tauri::command]
 pub(crate) async fn save_mchrn_file(
     app: AppHandle,
+    state: tauri::State<'_, AppState>,
     request: tauri::ipc::Request<'_>,
 ) -> AppResult<String> {
     let (meta, data): (SaveDialogMeta, Vec<u8>) = extract_framed_request(&request)?;
     let document_dir = app.path().document_dir().ok();
+    let app_state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        mchrn_file::save_with_dialog(&meta.default_name, meta.default_dir, document_dir, data)
+        mchrn_file::save_with_dialog(
+            &meta.default_name,
+            meta.default_dir,
+            document_dir,
+            data,
+            &app_state,
+        )
     })
     .await
     .map_err(|e| AppError::Task(format!("ファイル保存処理の実行に失敗しました: {e}")))?
@@ -72,17 +81,19 @@ pub(crate) async fn save_mchrn_file(
 #[tauri::command]
 pub(crate) async fn open_mchrn_files_dialog(
     app: AppHandle,
+    state: tauri::State<'_, AppState>,
     default_dir: Option<String>,
 ) -> AppResult<Vec<RawFileResult>> {
     let document_dir = app.path().document_dir().ok();
+    let app_state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        mchrn_file::pick_and_read_files(default_dir, document_dir)
+        mchrn_file::pick_and_read_files(default_dir, document_dir, &app_state)
     })
     .await
     .map_err(|e| AppError::Task(format!("ファイル選択処理の実行に失敗しました: {e}")))
 }
 
-/// 指定されたファイルパス配列から `.mchrn` ファイルを読み込む（移動・削除されたパスも検出）
+/// 指定されたファイルパス配列から `.mchrn` / `.zip` ファイルを読み込む（移動・削除されたパスも検出）
 #[tauri::command]
 pub(crate) async fn read_mchrn_files_by_paths(paths: Vec<String>) -> StartupLoadResult {
     tauri::async_runtime::spawn_blocking(move || mchrn_file::read_files_by_paths(paths))
@@ -93,13 +104,19 @@ pub(crate) async fn read_mchrn_files_by_paths(paths: Vec<String>) -> StartupLoad
         })
 }
 
-/// 指定されたファイルパスへ Raw IPC 経由の `.mchrn` バイナリを直接上書き保存する
+/// 許可リスト登録済みのファイルパスへ Raw IPC 経由の `.mchrn` バイナリを直接上書き保存する
 #[tauri::command]
-pub(crate) async fn write_mchrn_file_direct(request: tauri::ipc::Request<'_>) -> AppResult<String> {
+pub(crate) async fn write_mchrn_file_direct(
+    state: tauri::State<'_, AppState>,
+    request: tauri::ipc::Request<'_>,
+) -> AppResult<String> {
     let (meta, data): (WriteDirectMeta, Vec<u8>) = extract_framed_request(&request)?;
-    tauri::async_runtime::spawn_blocking(move || mchrn_file::write_direct(meta.path, data))
-        .await
-        .map_err(|e| AppError::Task(format!("上書き保存処理の実行に失敗しました: {e}")))?
+    let app_state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        mchrn_file::write_direct(meta.path, data, &app_state)
+    })
+    .await
+    .map_err(|e| AppError::Task(format!("上書き保存処理の実行に失敗しました: {e}")))?
 }
 
 #[cfg(test)]
