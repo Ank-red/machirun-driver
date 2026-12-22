@@ -39,6 +39,34 @@ const LICENSE_ATTRIBUTIONS: LicenseAttribution[] = [
       "デスクトップアプリ基盤（Windows / Linux 両対応）およびリアクティブ UI フレームワーク。",
     url: "https://v2.tauri.app/",
   },
+  {
+    name: "Noto Sans JP",
+    license: "SIL Open Font License 1.1",
+    description:
+      "車載器 UI および公式配布ページに同梱している日本語バリアブルフォント。",
+    url: "https://fonts.google.com/noto/specimen/Noto+Sans+JP",
+  },
+  {
+    name: "toolkit-vr",
+    license: "MPL-2.0 OR GPL-3.0-only",
+    description:
+      "SteamVR / OpenVR 向け手首・視界固定オーバーレイおよび入力・描画基盤クレート。",
+    url: "https://github.com/Ank-red/toolkit-vr",
+  },
+  {
+    name: "@ankred/toolkit-machirun",
+    license: "MPL-2.0 OR GPL-3.0-only",
+    description:
+      "ルートマップ表示・経路探索・位置追跡・テレメトリ送信の共通基盤ライブラリ。",
+    url: "https://github.com/Ank-red/toolkit-machirun",
+  },
+  {
+    name: "@ankred/toolkit-ui",
+    license: "MPL-2.0 OR GPL-3.0-only",
+    description:
+      "カスタムタイトルバー・テーマ制御などの共通 BeerCSS UI コンポーネント基盤。",
+    url: "https://github.com/Ank-red/toolkit-ui",
+  },
 ];
 
 /**
