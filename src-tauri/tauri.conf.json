@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Machirun Driver",
   "mainBinaryName": "machirun-driver",
-  "version": "2.0.0-pre.10",
+  "version": "2.0.0",
   "identifier": "city.machibayashi.machirun-driver",
   "build": {
     "frontendDist": "../dist",
