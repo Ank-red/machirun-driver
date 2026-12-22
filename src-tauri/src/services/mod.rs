@@ -4,6 +4,7 @@ pub(crate) mod global_keys;
 pub(crate) mod lcd_sync;
 pub(crate) mod mchrn_file;
 pub(crate) mod mic_inject;
+pub(crate) mod osc_codec;
 pub(crate) mod osc_pose;
 pub(crate) mod stream;
 pub(crate) mod unsaved;

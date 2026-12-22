@@ -47,7 +47,11 @@ import {
 import { PresetService } from "../core/preset.ts";
 import { buildNextGuidanceText } from "../core/routeMapPreview.ts";
 import { StreamService } from "../core/stream.ts";
-import { DriverLocalPoseService } from "../core/telemetry.ts";
+import {
+  DEFAULT_OSC_POSE_PORT,
+  DriverLocalPoseService,
+} from "../core/telemetry.ts";
+import type { OscPoseStatus } from "../core/telemetry.ts";
 import { TimetableService } from "../core/timetable.ts";
 import type { PositionSnapshot } from "@ankred/toolkit-machirun";
 import type {
@@ -105,6 +109,19 @@ export class DriverState {
   private readonly lcdImageCache: LcdImageCache;
   private readonly offscreenRasterizer = new OffscreenLcdRasterizer();
   private readonly localPose = new DriverLocalPoseService({
+    onStatusChange: (status) => {
+      const prevMode = this.oscPoseStatus.mode;
+      this.oscPoseStatus = status;
+      this.oscPosePort = status.port;
+      this.localPoseError = status.error ?? "";
+      if (
+        status.mode === "conflict" &&
+        status.error &&
+        prevMode !== "conflict"
+      ) {
+        this.showNotice(`OSC ポート競合: ${status.error}`, "error");
+      }
+    },
     onError: (err) => {
       this.localPoseError = err instanceof Error ? err.message : String(err);
     },
@@ -125,6 +142,7 @@ export class DriverState {
   activePresetId = $state<string>("");
   isLoadingPresets = $state<boolean>(false);
   missingFilesNotice = $state<string>("");
+  noticeTone = $state<"info" | "error">("info");
   patternSelectionMode = $state<"auto" | "manual">("auto");
   manualPatternId = $state<string>("");
   selectedDirection = $state<DirectionId>("outbound");
@@ -145,6 +163,15 @@ export class DriverState {
   isMuted = $state<boolean>(false);
   globalKeysEnabled = $state<boolean>(loadGlobalKeysEnabled());
   currentPose = $state<PositionSnapshot | null>(null);
+  oscPosePort = $state<number>(DriverLocalPoseService.loadPort());
+  oscPoseStatus = $state<OscPoseStatus>({
+    mode: "stopped",
+    port: DriverLocalPoseService.loadPort(),
+    leaderPort: null,
+    subscriberCount: 0,
+    error: null,
+  });
+  isApplyingOscPort = $state<boolean>(false);
   localPoseError = $state<string>("");
   routeGuideSnapshot = $state<DriverRouteGuideSnapshot>(
     createEmptyRouteGuideSnapshot(),
@@ -593,12 +620,12 @@ export class DriverState {
         })
         .catch(() => {});
       void this.localPose
-        .start()
+        .start(this.oscPosePort)
         .then(() => {
           this.localPoseError = "";
         })
         .catch((err) => {
-          // 他アプリによるポート占有等は運行操作をブロックせず、設定画面へ控えめに通知する
+          // 他アプリによるポート占有等は運行操作をブロックせず、設定画面のバナーとトーストで通知する
           this.localPoseError =
             err instanceof Error ? err.message : String(err);
         });
@@ -741,11 +768,51 @@ export class DriverState {
 
   // --- General Handlers ---
 
-  showNotice(message: string): void {
+  showNotice(message: string, tone: "info" | "error" = "info"): void {
+    this.noticeTone = tone;
     this.missingFilesNotice = message;
-    setTimeout(() => {
-      if (this.missingFilesNotice === message) this.missingFilesNotice = "";
-    }, 5000);
+    setTimeout(
+      () => {
+        if (this.missingFilesNotice === message) {
+          this.missingFilesNotice = "";
+          this.noticeTone = "info";
+        }
+      },
+      tone === "error" ? 8000 : 5000,
+    );
+  }
+
+  /**
+   * OSC 受信ポートを保存し、ローカル受信・共有リレーを即時再接続する
+   */
+  async applyOscPosePort(port: number): Promise<boolean> {
+    if (this.isApplyingOscPort) return false;
+    this.isApplyingOscPort = true;
+    try {
+      const saved = await this.localPose.setPort(port);
+      this.oscPosePort = saved;
+      this.localPoseError = "";
+      this.showNotice(
+        IS_TAURI
+          ? `OSC 受信ポートを ${saved} に変更して再接続しました`
+          : `OSC 受信ポート ${saved} を保存しました（デスクトップ版起動時に反映されます）`,
+      );
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.localPoseError = msg;
+      this.showNotice(`OSC 受信エラー: ${msg}`, "error");
+      return false;
+    } finally {
+      this.isApplyingOscPort = false;
+    }
+  }
+
+  /**
+   * OSC 受信ポートを既定値（9001）に戻して再接続する
+   */
+  async resetOscPosePort(): Promise<boolean> {
+    return this.applyOscPosePort(DEFAULT_OSC_POSE_PORT);
   }
 
   handleApplyUpdate(): Promise<void> {

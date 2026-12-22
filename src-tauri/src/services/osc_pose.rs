@@ -1,12 +1,22 @@
-//! ループバック限定 OSC `/usercamera/Pose` 受信サービス（オプトイン時のみ起動）。
+//! ループバック限定 OSC `/usercamera/Pose` 受信および Machirun アプリ間共有リレーサービス。
 //!
 //! - 外部ネットワークへは絶対にバインドせず、`127.0.0.1` 固定で待ち受ける。
-//! - 既定は完全停止。利用者によるオプトイン有効化時のみ受信スレッドを起動し、
-//!   停止要求またはアプリ終了時に確実にスレッドとソケットを解放する。
+//! - `SO_REUSEADDR` を使用しない排他バインドで Leader を決定し、ポート競合時は
+//!   `/machirun/osc/*` 制御メッセージで既存 Leader への Follower 購読を試みる。
+//! - Leader は別エフェメラルソケット（`127.0.0.1:0`）から送信することで、
+//!   Windows の `WSAECONNRESET` (10054) による受信停滞・スリープを回避する。
+//! - 停止要求またはアプリ終了時に `yield` / `unsub` を送出し、スレッドとソケットを確実に解放する。
 
+#[cfg(test)]
+use super::osc_codec::{MAX_APP_ID_LEN, MAX_BUNDLE_DEPTH, push_osc_padded_string};
+use super::osc_codec::{
+    RelayControlMessage, encode_ack, encode_sub, encode_unsub, encode_yield,
+    is_relay_control_packet, parse_osc_relay_message, parse_osc_usercamera_pose,
+};
 use serde::Serialize;
-use std::net::UdpSocket;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::io::ErrorKind;
+use std::net::{SocketAddr, UdpSocket};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -15,14 +25,78 @@ use tauri::{AppHandle, Emitter};
 /// フロントエンドへ座標更新を通知する Tauri イベント名
 pub const EVENT_OSC_POSE: &str = "machirun://osc-pose";
 
+/// フロントエンドへリレー稼働状態の変化を通知する Tauri イベント名
+pub const EVENT_OSC_POSE_STATUS: &str = "machirun://osc-pose-status";
+
 /// VRChat OSC の既定ループバック受信ポート
 pub const DEFAULT_OSC_POSE_PORT: u16 = 9001;
+
+/// Machirun 制御プロトコル上の自アプリ識別子
+const DEFAULT_APP_ID: &str = "machirun-driver";
+
+/// 同時に中継するループバック購読者の上限数
+const MAX_SUBSCRIBERS: usize = 16;
 
 /// 座標通知の最小送信間隔（10Hz 上限）
 const MIN_EMIT_INTERVAL: Duration = Duration::from_millis(100);
 
-/// ネストされた OSC `#bundle` の最大探索深さ
-const MAX_BUNDLE_DEPTH: usize = 8;
+/// UDP 受信バッファサイズ（転送対象パケットの切り詰めを防ぐ余裕サイズ）
+const MAX_UDP_PACKET_BYTES: usize = 8192;
+
+/// ハンドシェイク待機中の個別ソケット読み取りタイムアウト上限
+const HANDSHAKE_SLICE_TIMEOUT: Duration = Duration::from_millis(25);
+
+/// `yield` 受信直後の再バインド待機時間（旧 Leader のソケット解放猶予）
+const YIELD_REBIND_DELAY: Duration = Duration::from_millis(20);
+
+/// 非一時エラー連続時の極短ウェイト（50ms スリープを発生させない）
+const TRANSIENT_ERROR_BACKOFF: Duration = Duration::from_millis(2);
+
+/// ハンドシェイク用 nonce カウンタ
+static NEXT_NONCE: AtomicI32 = AtomicI32::new(1);
+
+/// OSC 受信リレーの動作モード
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OscRelayMode {
+    /// 停止中
+    Stopped,
+    /// ポートを排他保持して直接受信・他アプリへ中継中
+    Leader,
+    /// 既存 Leader からのループバック共有受信中
+    Follower,
+    /// 外部非 Machirun アプリ占有等で受信不可
+    Conflict,
+}
+
+/// フロントエンドへ返す OSC 受信・リレー状態
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OscPoseStatus {
+    /// 現在のリレー動作モード
+    pub mode: OscRelayMode,
+    /// 対象ループバックポート番号（1〜65535）
+    pub port: u16,
+    /// 共有元または自身が保持中の Leader ポート番号（停止・競合時は `None`）
+    pub leader_port: Option<u16>,
+    /// Leader 稼働時の現在購読者数（0〜16）
+    pub subscriber_count: usize,
+    /// エラーメッセージ（正常時は `None`）
+    pub error: Option<String>,
+}
+
+impl OscPoseStatus {
+    /// 停止状態の初期値を生成する
+    pub const fn stopped(port: u16) -> Self {
+        Self {
+            mode: OscRelayMode::Stopped,
+            port,
+            leader_port: None,
+            subscriber_count: 0,
+            error: None,
+        }
+    }
+}
 
 /// フロントエンドへ送出する座標ペイロード
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -40,380 +114,701 @@ pub struct OscPosePayload {
     pub timestamp_ms: u64,
 }
 
-/// 稼働中の OSC 受信セッション
-struct OscPoseSession {
+/// リレープロトコルの各種タイミング設定（テスト時は短縮可能）
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct RelayTimings {
+    pub sub_retry_interval: Duration,
+    pub sub_total_timeout: Duration,
+    pub subscriber_ttl: Duration,
+    pub heartbeat_interval: Duration,
+    pub leader_timeout: Duration,
+    pub socket_read_timeout: Duration,
+}
+
+impl Default for RelayTimings {
+    fn default() -> Self {
+        Self {
+            sub_retry_interval: Duration::from_millis(100),
+            sub_total_timeout: Duration::from_millis(250),
+            subscriber_ttl: Duration::from_secs(6),
+            heartbeat_interval: Duration::from_secs(2),
+            leader_timeout: Duration::from_secs(5),
+            socket_read_timeout: Duration::from_millis(100),
+        }
+    }
+}
+
+/// Leader が保持する購読者エントリ
+struct SubscriberEntry {
+    addr: SocketAddr,
+    app_id: String,
+    last_seen: Instant,
+}
+
+/// 役割交渉で確立したソケット組
+enum NegotiatedRole {
+    Leader {
+        rx_socket: UdpSocket,
+        tx_socket: UdpSocket,
+    },
+    Follower {
+        rx_socket: UdpSocket,
+        leader_port: u16,
+    },
+}
+
+/// 稼働中のリレーインスタンス（単体テストで複数インスタンス並列起動可能）
+pub(crate) struct RelayHandle {
     running: Arc<AtomicBool>,
     join_handle: Option<thread::JoinHandle<()>>,
+    pub(crate) initial_status: OscPoseStatus,
 }
 
-static SESSION: Mutex<Option<OscPoseSession>> = Mutex::new(None);
-
-/// OSC パケット（単一メッセージまたは `#bundle`）から `/usercamera/Pose` の座標を抽出する
-pub(crate) fn parse_osc_usercamera_pose(packet: &[u8]) -> Option<(f32, f32, f32, f32)> {
-    parse_osc_usercamera_pose_inner(packet, 0)
-}
-
-fn parse_osc_usercamera_pose_inner(packet: &[u8], depth: usize) -> Option<(f32, f32, f32, f32)> {
-    if depth > MAX_BUNDLE_DEPTH {
-        return None;
-    }
-
-    if packet.starts_with(b"#bundle\0") {
-        // #bundle\0 (8B) + timetag (8B) 以降に [size: i32 BE][element...] が並ぶ
-        // 同一バンドル内に複数メッセージがある場合は末尾（最新）を優先して採用する
-        let mut cursor = 16usize;
-        let mut elements = Vec::new();
-        while cursor + 4 <= packet.len() {
-            let elem_len = u32::from_be_bytes([
-                packet[cursor],
-                packet[cursor + 1],
-                packet[cursor + 2],
-                packet[cursor + 3],
-            ]) as usize;
-            cursor += 4;
-            let Some(end) = cursor.checked_add(elem_len) else {
-                break;
-            };
-            if elem_len == 0 || end > packet.len() {
-                break;
-            }
-            elements.push(&packet[cursor..end]);
-            cursor = end;
-        }
-        return elements
-            .into_iter()
-            .rev()
-            .find_map(|elem| parse_osc_usercamera_pose_inner(elem, depth + 1));
-    }
-
-    let (address, after_addr) = read_osc_padded_string(packet)?;
-    if address != "/usercamera/Pose" {
-        return None;
-    }
-
-    let (type_tags, mut cursor_slice) = read_osc_padded_string(after_addr)?;
-    let tags = type_tags.strip_prefix(',')?;
-    if tags.len() < 3 {
-        return None;
-    }
-
-    // VRChat /usercamera/Pose は (x, y, z[, rx, ry, rz]) 順（度単位のオイラー角）
-    // Float ('f') / Double ('d') 双方と 3 引数以上の座標配列を受理する
-    let mut values = [0f32; 6];
-    for (idx, tag) in tags.bytes().take(6).enumerate() {
-        let Some((val, rest)) = read_osc_float_or_double(tag, cursor_slice) else {
-            if idx < 3 {
-                return None;
-            }
-            break;
-        };
-        values[idx] = val;
-        cursor_slice = rest;
-    }
-
-    if !values.into_iter().all(f32::is_finite) {
-        return None;
-    }
-
-    let yaw_deg = values[4].rem_euclid(360.0);
-    Some((values[0], values[1], values[2], yaw_deg))
-}
-
-/// OSC 引数 1 つを `f32` として読み取る（`f`: Float 4B、`d`: Double 8B）
-fn read_osc_float_or_double(tag: u8, input: &[u8]) -> Option<(f32, &[u8])> {
-    match tag {
-        b'f' => {
-            let bytes: [u8; 4] = input.get(..4)?.try_into().ok()?;
-            Some((f32::from_be_bytes(bytes), &input[4..]))
-        }
-        b'd' => {
-            let bytes: [u8; 8] = input.get(..8)?.try_into().ok()?;
-            Some((f64::from_be_bytes(bytes) as f32, &input[8..]))
-        }
-        _ => None,
-    }
-}
-
-/// OSC 4 バイト境界パディング付き NUL 終端 UTF-8 文字列を読み取る
-fn read_osc_padded_string(input: &[u8]) -> Option<(&str, &[u8])> {
-    let nul_pos = input.iter().position(|&b| b == 0)?;
-    let text = std::str::from_utf8(&input[..nul_pos]).ok()?;
-    let padded_len = (nul_pos + 1).next_multiple_of(4);
-    if padded_len > input.len() {
-        return None;
-    }
-    Some((text, &input[padded_len..]))
-}
-
-/// ループバック（`127.0.0.1:<port>`）限定の OSC 受信リスナーを開始する
-pub fn start_listener(app: AppHandle, port: Option<u16>) -> Result<(), String> {
-    let target_port = port.unwrap_or(DEFAULT_OSC_POSE_PORT);
-    if target_port == 0 {
-        return Err("無効な OSC ポート番号です".to_string());
-    }
-
-    stop_internal();
-
-    // 外部インターフェースへの公開を禁止し、ループバックアドレスに固定する
-    let bind_addr = format!("127.0.0.1:{target_port}");
-    let socket = UdpSocket::bind(&bind_addr)
-        .map_err(|e| format!("OSC ループバック受信の待受開始に失敗しました ({bind_addr}): {e}"))?;
-    socket
-        .set_read_timeout(Some(Duration::from_millis(200)))
-        .map_err(|e| format!("OSC ソケットタイムアウト設定に失敗しました: {e}"))?;
-
-    let running = Arc::new(AtomicBool::new(true));
-    let thread_running = Arc::clone(&running);
-
-    let join_handle = thread::spawn(move || {
-        let mut buf = [0u8; 2048];
-        let mut last_emit = Instant::now() - MIN_EMIT_INTERVAL;
-
-        while thread_running.load(Ordering::SeqCst) {
-            match socket.recv_from(&mut buf) {
-                Ok((len, peer)) => {
-                    if !peer.ip().is_loopback() {
-                        continue;
-                    }
-                    let Some((x, y, z, yaw_deg)) = parse_osc_usercamera_pose(&buf[..len]) else {
-                        continue;
-                    };
-                    let now = Instant::now();
-                    if now.duration_since(last_emit) < MIN_EMIT_INTERVAL {
-                        continue;
-                    }
-                    last_emit = now;
-
-                    let timestamp_ms = SystemTime::now()
-                        .duration_since(UNIX_EPOCH)
-                        .map(|d| d.as_millis() as u64)
-                        .unwrap_or(0);
-
-                    let _ = app.emit(
-                        EVENT_OSC_POSE,
-                        OscPosePayload {
-                            x,
-                            y,
-                            z,
-                            yaw_deg,
-                            timestamp_ms,
-                        },
-                    );
-                }
-                Err(err)
-                    if matches!(
-                        err.kind(),
-                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                    ) => {}
-                Err(_) => {
-                    thread::sleep(Duration::from_millis(50));
-                }
-            }
-        }
-    });
-
-    if let Ok(mut guard) = SESSION.lock() {
-        *guard = Some(OscPoseSession {
-            running,
-            join_handle: Some(join_handle),
-        });
-    }
-
-    Ok(())
-}
-
-/// 稼働中の OSC 受信リスナーを安全に停止し、スレッドとソケットを解放する
-pub fn stop_internal() {
-    let taken = SESSION.lock().ok().and_then(|mut guard| guard.take());
-    if let Some(mut sess) = taken {
-        sess.running.store(false, Ordering::SeqCst);
-        if let Some(handle) = sess.join_handle.take() {
+impl RelayHandle {
+    /// スレッドを安全に停止し、ソケットと `yield` / `unsub` 送信を完了させる
+    pub(crate) fn stop(mut self) {
+        self.running.store(false, Ordering::SeqCst);
+        if let Some(handle) = self.join_handle.take() {
             let _ = handle.join();
         }
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// Tauri 側セッション状態
+struct OscPoseSession {
+    handle: RelayHandle,
+    port: u16,
+}
 
-    fn push_osc_string(buf: &mut Vec<u8>, s: &str) {
-        buf.extend_from_slice(s.as_bytes());
-        buf.push(0);
-        while !buf.len().is_multiple_of(4) {
-            buf.push(0);
-        }
+type PoseCallback = Arc<dyn Fn(OscPosePayload) + Send + Sync>;
+type StatusCallback = Arc<dyn Fn(OscPoseStatus) + Send + Sync>;
+
+static SESSION: Mutex<Option<OscPoseSession>> = Mutex::new(None);
+static LATEST_STATUS: Mutex<OscPoseStatus> =
+    Mutex::new(OscPoseStatus::stopped(DEFAULT_OSC_POSE_PORT));
+
+/// 現在の OSC 受信・リレー状態を取得する
+pub fn get_status() -> OscPoseStatus {
+    LATEST_STATUS
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_else(|_| OscPoseStatus::stopped(DEFAULT_OSC_POSE_PORT))
+}
+
+/// ループバック（`127.0.0.1:<port>`）限定の OSC 受信または Machirun アプリ間共有を開始する
+pub fn start_listener(app: AppHandle, port: Option<u16>) -> Result<OscPoseStatus, String> {
+    let target_port = port.unwrap_or(DEFAULT_OSC_POSE_PORT);
+    if target_port == 0 {
+        let msg = "OSC 受信ポート番号は 1〜65535 の範囲で指定してください".to_string();
+        let conflict = OscPoseStatus {
+            mode: OscRelayMode::Conflict,
+            port: target_port,
+            leader_port: None,
+            subscriber_count: 0,
+            error: Some(msg.clone()),
+        };
+        set_latest_status_and_emit(&app, conflict);
+        return Err(msg);
     }
 
-    fn build_pose_packet(x: f32, y: f32, z: f32, rx: f32, ry: f32, rz: f32) -> Vec<u8> {
-        let mut buf = Vec::new();
-        push_osc_string(&mut buf, "/usercamera/Pose");
-        push_osc_string(&mut buf, ",ffffff");
-        for v in [x, y, z, rx, ry, rz] {
-            buf.extend_from_slice(&v.to_be_bytes());
+    stop_internal_with_app(Some(&app));
+
+    let running_gate = Arc::new(AtomicBool::new(true));
+    let pose_app = app.clone();
+    let on_pose: PoseCallback = Arc::new(move |payload| {
+        let _ = pose_app.emit(EVENT_OSC_POSE, payload);
+    });
+
+    let status_app = app.clone();
+    let status_gate = Arc::clone(&running_gate);
+    let on_status: StatusCallback = Arc::new(move |status| {
+        if status_gate.load(Ordering::SeqCst) {
+            set_latest_status_and_emit(&status_app, status);
         }
-        buf
-    }
+    });
 
-    fn build_bundle(elements: &[&[u8]]) -> Vec<u8> {
-        let mut bundle = Vec::new();
-        bundle.extend_from_slice(b"#bundle\0");
-        bundle.extend_from_slice(&0u64.to_be_bytes());
-        for elem in elements {
-            bundle.extend_from_slice(&(elem.len() as u32).to_be_bytes());
-            bundle.extend_from_slice(elem);
+    match spawn_relay(
+        target_port,
+        DEFAULT_APP_ID.to_string(),
+        RelayTimings::default(),
+        running_gate,
+        on_pose,
+        on_status,
+    ) {
+        Ok(handle) => {
+            let status = handle.initial_status.clone();
+            set_latest_status_and_emit(&app, status.clone());
+            if let Ok(mut guard) = SESSION.lock() {
+                *guard = Some(OscPoseSession {
+                    handle,
+                    port: target_port,
+                });
+            }
+            Ok(status)
         }
-        bundle
-    }
-
-    #[test]
-    fn parses_single_usercamera_pose_message() {
-        let packet = build_pose_packet(12.5, 3.0, -45.25, 0.0, 450.0, 0.0);
-        let parsed = parse_osc_usercamera_pose(&packet).expect("valid pose packet");
-        assert!((parsed.0 - 12.5).abs() < 1e-5);
-        assert!((parsed.1 - 3.0).abs() < 1e-5);
-        assert!((parsed.2 - (-45.25)).abs() < 1e-5);
-        assert!((parsed.3 - 90.0).abs() < 1e-5);
-    }
-
-    #[test]
-    fn parses_usercamera_pose_inside_bundle() {
-        let msg = build_pose_packet(-10.0, 1.5, 22.0, 0.0, -45.0, 0.0);
-        let bundle = build_bundle(&[&msg]);
-
-        let parsed = parse_osc_usercamera_pose(&bundle).expect("valid bundle pose");
-        assert!((parsed.0 - (-10.0)).abs() < 1e-5);
-        assert!((parsed.3 - 315.0).abs() < 1e-5);
-    }
-
-    #[test]
-    fn prefers_latest_valid_pose_inside_bundle_and_nested_bundle() {
-        let older = build_pose_packet(1.0, 2.0, 3.0, 0.0, 10.0, 0.0);
-        let newer = build_pose_packet(100.0, 5.0, 200.0, 0.0, 180.0, 0.0);
-        let invalid_tail = build_pose_packet(f32::NAN, 0.0, 0.0, 0.0, 0.0, 0.0);
-        let mut other = Vec::new();
-        push_osc_string(&mut other, "/avatar/parameters/Test");
-        push_osc_string(&mut other, ",f");
-        other.extend_from_slice(&1.0f32.to_be_bytes());
-
-        let bundle = build_bundle(&[&older, &newer, &invalid_tail, &other]);
-        let parsed = parse_osc_usercamera_pose(&bundle).expect("latest valid bundle pose");
-        assert!((parsed.0 - 100.0).abs() < 1e-5);
-        assert!((parsed.2 - 200.0).abs() < 1e-5);
-        assert!((parsed.3 - 180.0).abs() < 1e-5);
-
-        let inner_bundle = build_bundle(&[&newer]);
-        let nested = build_bundle(&[&older, &inner_bundle]);
-        let nested_parsed = parse_osc_usercamera_pose(&nested).expect("nested latest pose");
-        assert!((nested_parsed.0 - 100.0).abs() < 1e-5);
-    }
-
-    #[test]
-    fn rejects_excessively_nested_bundle() {
-        let mut packet = build_pose_packet(1.0, 2.0, 3.0, 0.0, 0.0, 0.0);
-        for _ in 0..=MAX_BUNDLE_DEPTH {
-            packet = build_bundle(&[&packet]);
+        Err(msg) => {
+            let conflict = OscPoseStatus {
+                mode: OscRelayMode::Conflict,
+                port: target_port,
+                leader_port: None,
+                subscriber_count: 0,
+                error: Some(msg.clone()),
+            };
+            set_latest_status_and_emit(&app, conflict);
+            Err(msg)
         }
-        assert!(parse_osc_usercamera_pose(&packet).is_none());
-    }
-
-    #[test]
-    fn parses_double_mixed_and_three_or_more_args() {
-        // Double 6 引数
-        let mut doubles = Vec::new();
-        push_osc_string(&mut doubles, "/usercamera/Pose");
-        push_osc_string(&mut doubles, ",dddddd");
-        for v in [10.25f64, -2.5, 30.75, 0.0, 375.0, 0.0] {
-            doubles.extend_from_slice(&v.to_be_bytes());
-        }
-        let parsed_d = parse_osc_usercamera_pose(&doubles).expect("double pose");
-        assert!((parsed_d.0 - 10.25).abs() < 1e-5);
-        assert!((parsed_d.1 - (-2.5)).abs() < 1e-5);
-        assert!((parsed_d.2 - 30.75).abs() < 1e-5);
-        assert!((parsed_d.3 - 15.0).abs() < 1e-5);
-
-        // Float / Double 混在
-        let mut mixed = Vec::new();
-        push_osc_string(&mut mixed, "/usercamera/Pose");
-        push_osc_string(&mut mixed, ",fdffdf");
-        mixed.extend_from_slice(&1.5f32.to_be_bytes());
-        mixed.extend_from_slice(&2.5f64.to_be_bytes());
-        mixed.extend_from_slice(&3.5f32.to_be_bytes());
-        mixed.extend_from_slice(&0.0f32.to_be_bytes());
-        mixed.extend_from_slice(&270.0f64.to_be_bytes());
-        mixed.extend_from_slice(&0.0f32.to_be_bytes());
-        let parsed_m = parse_osc_usercamera_pose(&mixed).expect("mixed pose");
-        assert!((parsed_m.0 - 1.5).abs() < 1e-5);
-        assert!((parsed_m.1 - 2.5).abs() < 1e-5);
-        assert!((parsed_m.2 - 3.5).abs() < 1e-5);
-        assert!((parsed_m.3 - 270.0).abs() < 1e-5);
-
-        // 3 引数（回転角は 0 扱い）
-        let mut pos_only = Vec::new();
-        push_osc_string(&mut pos_only, "/usercamera/Pose");
-        push_osc_string(&mut pos_only, ",fff");
-        for v in [4.0f32, 5.0, 6.0] {
-            pos_only.extend_from_slice(&v.to_be_bytes());
-        }
-        let parsed_3 = parse_osc_usercamera_pose(&pos_only).expect("3-arg pose");
-        assert_eq!(parsed_3, (4.0, 5.0, 6.0, 0.0));
-
-        // 7 引数以上（先頭 6 引数を使用して受理）
-        let mut extra = Vec::new();
-        push_osc_string(&mut extra, "/usercamera/Pose");
-        push_osc_string(&mut extra, ",ffffffi");
-        for v in [7.0f32, 8.0, 9.0, 0.0, 45.0, 0.0] {
-            extra.extend_from_slice(&v.to_be_bytes());
-        }
-        extra.extend_from_slice(&42i32.to_be_bytes());
-        let parsed_7 = parse_osc_usercamera_pose(&extra).expect("7-arg pose");
-        assert_eq!(parsed_7, (7.0, 8.0, 9.0, 45.0));
-
-        // 4 引数のみ（ry は 0 扱い）と 6 引数未満の非数値末尾
-        let mut four_args = Vec::new();
-        push_osc_string(&mut four_args, "/usercamera/Pose");
-        push_osc_string(&mut four_args, ",fffi");
-        for v in [1.0f32, 2.0, 3.0] {
-            four_args.extend_from_slice(&v.to_be_bytes());
-        }
-        four_args.extend_from_slice(&1i32.to_be_bytes());
-        let parsed_4 = parse_osc_usercamera_pose(&four_args).expect("3-float + extra int");
-        assert_eq!(parsed_4, (1.0, 2.0, 3.0, 0.0));
-    }
-
-    #[test]
-    fn rejects_other_addresses_short_args_and_non_finite_values() {
-        let mut other = Vec::new();
-        push_osc_string(&mut other, "/avatar/parameters/Test");
-        push_osc_string(&mut other, ",f");
-        other.extend_from_slice(&1.0f32.to_be_bytes());
-        assert!(parse_osc_usercamera_pose(&other).is_none());
-
-        let mut short_args = Vec::new();
-        push_osc_string(&mut short_args, "/usercamera/Pose");
-        push_osc_string(&mut short_args, ",ff");
-        short_args.extend_from_slice(&1.0f32.to_be_bytes());
-        short_args.extend_from_slice(&2.0f32.to_be_bytes());
-        assert!(parse_osc_usercamera_pose(&short_args).is_none());
-
-        let mut non_numeric = Vec::new();
-        push_osc_string(&mut non_numeric, "/usercamera/Pose");
-        push_osc_string(&mut non_numeric, ",sff");
-        push_osc_string(&mut non_numeric, "x");
-        non_numeric.extend_from_slice(&1.0f32.to_be_bytes());
-        non_numeric.extend_from_slice(&2.0f32.to_be_bytes());
-        assert!(parse_osc_usercamera_pose(&non_numeric).is_none());
-
-        let nan_packet = build_pose_packet(f32::NAN, 0.0, 0.0, 0.0, 0.0, 0.0);
-        assert!(parse_osc_usercamera_pose(&nan_packet).is_none());
-
-        // f64::MAX は f32 変換で inf となるため拒否される
-        let mut overflow_double = Vec::new();
-        push_osc_string(&mut overflow_double, "/usercamera/Pose");
-        push_osc_string(&mut overflow_double, ",ddd");
-        overflow_double.extend_from_slice(&f64::MAX.to_be_bytes());
-        overflow_double.extend_from_slice(&0.0f64.to_be_bytes());
-        overflow_double.extend_from_slice(&0.0f64.to_be_bytes());
-        assert!(parse_osc_usercamera_pose(&overflow_double).is_none());
     }
 }
+
+/// 稼働中の OSC 受信リスナーを安全に停止し、スレッドとソケットを解放する
+pub fn stop_internal() {
+    stop_internal_with_app(None);
+}
+
+/// Tauri 側で停止し、必要に応じて `Stopped` 状態イベントを通知する
+pub fn stop_listener(app: Option<&AppHandle>) -> OscPoseStatus {
+    stop_internal_with_app(app);
+    get_status()
+}
+
+fn stop_internal_with_app(app: Option<&AppHandle>) {
+    let taken = SESSION.lock().ok().and_then(|mut guard| guard.take());
+    let stopped_port = taken
+        .as_ref()
+        .map(|s| s.port)
+        .unwrap_or_else(|| get_status().port);
+
+    if let Some(sess) = taken {
+        sess.handle.stop();
+    }
+
+    let stopped = OscPoseStatus::stopped(stopped_port);
+    if let Some(handle) = app {
+        set_latest_status_and_emit(handle, stopped);
+    } else if let Ok(mut guard) = LATEST_STATUS.lock() {
+        *guard = stopped;
+    }
+}
+
+fn set_latest_status_and_emit(app: &AppHandle, status: OscPoseStatus) {
+    if let Ok(mut guard) = LATEST_STATUS.lock() {
+        *guard = status.clone();
+    }
+    let _ = app.emit(EVENT_OSC_POSE_STATUS, status);
+}
+
+/// 指定ポートで Leader 排他バインドまたは Follower 購読を開始し、ワーカースレッドを起動する
+pub(crate) fn spawn_relay(
+    target_port: u16,
+    app_id: String,
+    timings: RelayTimings,
+    running: Arc<AtomicBool>,
+    on_pose: PoseCallback,
+    on_status: StatusCallback,
+) -> Result<RelayHandle, String> {
+    if target_port == 0 {
+        return Err("OSC 受信ポート番号は 1〜65535 の範囲で指定してください".to_string());
+    }
+
+    let negotiated = negotiate_role(target_port, &app_id, timings)?;
+    let initial_status = match &negotiated {
+        NegotiatedRole::Leader { .. } => OscPoseStatus {
+            mode: OscRelayMode::Leader,
+            port: target_port,
+            leader_port: Some(target_port),
+            subscriber_count: 0,
+            error: None,
+        },
+        NegotiatedRole::Follower { leader_port, .. } => OscPoseStatus {
+            mode: OscRelayMode::Follower,
+            port: target_port,
+            leader_port: Some(*leader_port),
+            subscriber_count: 0,
+            error: None,
+        },
+    };
+
+    let thread_running = Arc::clone(&running);
+    let join_handle = thread::spawn(move || {
+        let mut last_emit = Instant::now() - MIN_EMIT_INTERVAL;
+        match negotiated {
+            NegotiatedRole::Leader {
+                rx_socket,
+                tx_socket,
+            } => {
+                run_leader_loop(
+                    target_port,
+                    rx_socket,
+                    tx_socket,
+                    timings,
+                    &thread_running,
+                    &on_pose,
+                    &on_status,
+                    &mut last_emit,
+                );
+            }
+            NegotiatedRole::Follower {
+                rx_socket,
+                leader_port,
+            } => {
+                run_follower_loop(
+                    target_port,
+                    app_id,
+                    rx_socket,
+                    leader_port,
+                    timings,
+                    &thread_running,
+                    &on_pose,
+                    &on_status,
+                    &mut last_emit,
+                );
+            }
+        }
+    });
+
+    Ok(RelayHandle {
+        running,
+        join_handle: Some(join_handle),
+        initial_status,
+    })
+}
+
+/// ポート排他バインドを試し、`AddrInUse` 時のみ既存 Leader への購読ハンドシェイクを行う
+fn negotiate_role(
+    target_port: u16,
+    app_id: &str,
+    timings: RelayTimings,
+) -> Result<NegotiatedRole, String> {
+    let bind_addr = format!("127.0.0.1:{target_port}");
+    match UdpSocket::bind(&bind_addr) {
+        Ok(rx_socket) => {
+            rx_socket
+                .set_read_timeout(Some(timings.socket_read_timeout))
+                .map_err(|e| format!("OSC ソケットタイムアウト設定に失敗しました: {e}"))?;
+            let tx_socket = UdpSocket::bind("127.0.0.1:0")
+                .map_err(|e| format!("OSC 転送用ソケットの作成に失敗しました: {e}"))?;
+            Ok(NegotiatedRole::Leader {
+                rx_socket,
+                tx_socket,
+            })
+        }
+        Err(err) if err.kind() == ErrorKind::AddrInUse => {
+            handshake_follower(target_port, app_id, timings)
+        }
+        Err(err) => Err(format!(
+            "OSC ループバック受信の待受開始に失敗しました ({bind_addr}): {err}"
+        )),
+    }
+}
+
+/// 既存 Leader へ `/machirun/osc/sub` を最大 2 回（0ms / 100ms、合計 250ms）送り `ack` を待つ
+fn handshake_follower(
+    target_port: u16,
+    app_id: &str,
+    timings: RelayTimings,
+) -> Result<NegotiatedRole, String> {
+    let rx_socket = UdpSocket::bind("127.0.0.1:0")
+        .map_err(|e| format!("OSC 共有受信ソケットの作成に失敗しました: {e}"))?;
+    let leader_addr: SocketAddr = format!("127.0.0.1:{target_port}")
+        .parse()
+        .map_err(|e| format!("OSC 宛先アドレスの解析に失敗しました: {e}"))?;
+
+    let nonce = next_nonce();
+    let sub_packet = encode_sub(nonce, app_id);
+    let _ = rx_socket.send_to(&sub_packet, leader_addr);
+
+    let start = Instant::now();
+    let mut sent_retry = false;
+    let mut buf = [0u8; MAX_UDP_PACKET_BYTES];
+
+    while start.elapsed() < timings.sub_total_timeout {
+        if !sent_retry && start.elapsed() >= timings.sub_retry_interval {
+            sent_retry = true;
+            let _ = rx_socket.send_to(&sub_packet, leader_addr);
+        }
+
+        let remaining = timings.sub_total_timeout.saturating_sub(start.elapsed());
+        if remaining.is_zero() {
+            break;
+        }
+        let slice = remaining.min(HANDSHAKE_SLICE_TIMEOUT);
+        let _ = rx_socket.set_read_timeout(Some(slice));
+
+        match rx_socket.recv_from(&mut buf) {
+            Ok((len, peer)) if peer.ip().is_loopback() => {
+                if let Some(RelayControlMessage::Ack {
+                    nonce: ack_nonce,
+                    leader_port,
+                }) = parse_osc_relay_message(&buf[..len])
+                    && ack_nonce == nonce
+                {
+                    let _ = rx_socket.set_read_timeout(Some(timings.socket_read_timeout));
+                    return Ok(NegotiatedRole::Follower {
+                        rx_socket,
+                        leader_port,
+                    });
+                }
+            }
+            Ok(_) => {}
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    ErrorKind::WouldBlock
+                        | ErrorKind::TimedOut
+                        | ErrorKind::ConnectionReset
+                        | ErrorKind::Interrupted
+                ) => {}
+            Err(_) => {}
+        }
+    }
+
+    Err(format!(
+        "OSC 受信ポート {target_port} (127.0.0.1) は Machirun 以外のアプリケーションに使用されています。競合しているアプリを終了するか、設定画面から OSC 受信ポートを変更してください。"
+    ))
+}
+
+/// Leader ループ: `/machirun/osc/*` 制御を処理しつつ、その他全 UDP パケットを購読者へ即転送する
+#[allow(clippy::too_many_arguments)]
+fn run_leader_loop(
+    target_port: u16,
+    rx_socket: UdpSocket,
+    tx_socket: UdpSocket,
+    timings: RelayTimings,
+    running: &AtomicBool,
+    on_pose: &PoseCallback,
+    on_status: &StatusCallback,
+    last_emit: &mut Instant,
+) {
+    let mut buf = [0u8; MAX_UDP_PACKET_BYTES];
+    let mut subscribers: Vec<SubscriberEntry> = Vec::new();
+    let mut last_reported_count = 0usize;
+
+    while running.load(Ordering::SeqCst) {
+        prune_expired_subscribers(&mut subscribers, timings.subscriber_ttl);
+        if subscribers.len() != last_reported_count {
+            last_reported_count = subscribers.len();
+            on_status(OscPoseStatus {
+                mode: OscRelayMode::Leader,
+                port: target_port,
+                leader_port: Some(target_port),
+                subscriber_count: last_reported_count,
+                error: None,
+            });
+        }
+
+        match rx_socket.recv_from(&mut buf) {
+            Ok((len, peer)) => {
+                if !peer.ip().is_loopback() {
+                    continue;
+                }
+                let packet = &buf[..len];
+                if is_relay_control_packet(packet) {
+                    handle_leader_control_packet(
+                        packet,
+                        peer,
+                        target_port,
+                        &tx_socket,
+                        &mut subscribers,
+                        timings.subscriber_ttl,
+                    );
+                    if subscribers.len() != last_reported_count {
+                        last_reported_count = subscribers.len();
+                        on_status(OscPoseStatus {
+                            mode: OscRelayMode::Leader,
+                            port: target_port,
+                            leader_port: Some(target_port),
+                            subscriber_count: last_reported_count,
+                            error: None,
+                        });
+                    }
+                    continue;
+                }
+
+                // 制御パケット以外は全生存購読者へ即転送する（送信エラーで待機・停止しない）
+                for sub in &subscribers {
+                    let _ = tx_socket.send_to(packet, sub.addr);
+                }
+
+                emit_pose_if_ready(packet, on_pose, last_emit);
+            }
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    ErrorKind::WouldBlock
+                        | ErrorKind::TimedOut
+                        | ErrorKind::ConnectionReset
+                        | ErrorKind::Interrupted
+                ) => {}
+            Err(_) => {
+                thread::sleep(TRANSIENT_ERROR_BACKOFF);
+            }
+        }
+    }
+
+    // 停止時に生存購読者へ yield を通知して自動昇格・再購読を即座に促す
+    let yield_packet = encode_yield(target_port);
+    prune_expired_subscribers(&mut subscribers, timings.subscriber_ttl);
+    for sub in &subscribers {
+        let _ = tx_socket.send_to(&yield_packet, sub.addr);
+    }
+}
+
+/// Follower ループ: ハートビート維持、`yield` / タイムアウト時の自動昇格または再購読を担う
+#[allow(clippy::too_many_arguments)]
+fn run_follower_loop(
+    target_port: u16,
+    app_id: String,
+    rx_socket: UdpSocket,
+    leader_port: u16,
+    timings: RelayTimings,
+    running: &AtomicBool,
+    on_pose: &PoseCallback,
+    on_status: &StatusCallback,
+    last_emit: &mut Instant,
+) {
+    let mut buf = [0u8; MAX_UDP_PACKET_BYTES];
+    let leader_addr: SocketAddr = match format!("127.0.0.1:{target_port}").parse() {
+        Ok(addr) => addr,
+        Err(_) => return,
+    };
+    let mut current_leader_port = leader_port;
+    let mut last_leader_activity = Instant::now();
+    let mut last_heartbeat = Instant::now();
+
+    while running.load(Ordering::SeqCst) {
+        if last_heartbeat.elapsed() >= timings.heartbeat_interval {
+            let nonce = next_nonce();
+            let sub_packet = encode_sub(nonce, &app_id);
+            let _ = rx_socket.send_to(&sub_packet, leader_addr);
+            last_heartbeat = Instant::now();
+        }
+
+        if last_leader_activity.elapsed() >= timings.leader_timeout {
+            drop(rx_socket);
+            let _ = promote_or_resubscribe(
+                target_port,
+                app_id,
+                timings,
+                running,
+                on_pose,
+                on_status,
+                last_emit,
+            );
+            return;
+        }
+
+        match rx_socket.recv_from(&mut buf) {
+            Ok((len, peer)) => {
+                if !peer.ip().is_loopback() {
+                    continue;
+                }
+                let packet = &buf[..len];
+                if is_relay_control_packet(packet) {
+                    match parse_osc_relay_message(packet) {
+                        Some(RelayControlMessage::Ack { leader_port, .. }) => {
+                            current_leader_port = leader_port;
+                            last_leader_activity = Instant::now();
+                        }
+                        Some(RelayControlMessage::Yield { leader_port })
+                            if leader_port == current_leader_port || leader_port == target_port =>
+                        {
+                            drop(rx_socket);
+                            let _ = promote_or_resubscribe(
+                                target_port,
+                                app_id,
+                                timings,
+                                running,
+                                on_pose,
+                                on_status,
+                                last_emit,
+                            );
+                            return;
+                        }
+                        _ => {}
+                    }
+                    continue;
+                }
+
+                last_leader_activity = Instant::now();
+                emit_pose_if_ready(packet, on_pose, last_emit);
+            }
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    ErrorKind::WouldBlock
+                        | ErrorKind::TimedOut
+                        | ErrorKind::ConnectionReset
+                        | ErrorKind::Interrupted
+                ) => {}
+            Err(_) => {
+                thread::sleep(TRANSIENT_ERROR_BACKOFF);
+            }
+        }
+    }
+
+    let unsub_packet = encode_unsub(&app_id);
+    let _ = rx_socket.send_to(&unsub_packet, leader_addr);
+}
+
+/// `yield` 受信または Leader タイムアウト後に Leader 昇格または新 Leader への再購読を試みる
+fn promote_or_resubscribe(
+    target_port: u16,
+    app_id: String,
+    timings: RelayTimings,
+    running: &AtomicBool,
+    on_pose: &PoseCallback,
+    on_status: &StatusCallback,
+    last_emit: &mut Instant,
+) -> bool {
+    if !running.load(Ordering::SeqCst) {
+        return false;
+    }
+
+    // 旧 Leader のソケット解放と競合しないよう極短待機してから再交渉する
+    thread::sleep(YIELD_REBIND_DELAY);
+    if !running.load(Ordering::SeqCst) {
+        return false;
+    }
+
+    match negotiate_role(target_port, &app_id, timings) {
+        Ok(NegotiatedRole::Leader {
+            rx_socket,
+            tx_socket,
+        }) => {
+            on_status(OscPoseStatus {
+                mode: OscRelayMode::Leader,
+                port: target_port,
+                leader_port: Some(target_port),
+                subscriber_count: 0,
+                error: None,
+            });
+            run_leader_loop(
+                target_port,
+                rx_socket,
+                tx_socket,
+                timings,
+                running,
+                on_pose,
+                on_status,
+                last_emit,
+            );
+            true
+        }
+        Ok(NegotiatedRole::Follower {
+            rx_socket,
+            leader_port,
+        }) => {
+            on_status(OscPoseStatus {
+                mode: OscRelayMode::Follower,
+                port: target_port,
+                leader_port: Some(leader_port),
+                subscriber_count: 0,
+                error: None,
+            });
+            run_follower_loop(
+                target_port,
+                app_id,
+                rx_socket,
+                leader_port,
+                timings,
+                running,
+                on_pose,
+                on_status,
+                last_emit,
+            );
+            true
+        }
+        Err(msg) => {
+            on_status(OscPoseStatus {
+                mode: OscRelayMode::Conflict,
+                port: target_port,
+                leader_port: None,
+                subscriber_count: 0,
+                error: Some(msg),
+            });
+            false
+        }
+    }
+}
+
+fn handle_leader_control_packet(
+    packet: &[u8],
+    peer: SocketAddr,
+    target_port: u16,
+    tx_socket: &UdpSocket,
+    subscribers: &mut Vec<SubscriberEntry>,
+    subscriber_ttl: Duration,
+) {
+    match parse_osc_relay_message(packet) {
+        Some(RelayControlMessage::Sub { nonce, app_id }) => {
+            prune_expired_subscribers(subscribers, subscriber_ttl);
+            let now = Instant::now();
+            if let Some(existing) = subscribers.iter_mut().find(|s| s.addr == peer) {
+                existing.last_seen = now;
+                existing.app_id = app_id;
+            } else if subscribers.len() < MAX_SUBSCRIBERS {
+                subscribers.push(SubscriberEntry {
+                    addr: peer,
+                    app_id,
+                    last_seen: now,
+                });
+            } else if let Some(same_app) = subscribers.iter_mut().find(|s| s.app_id == app_id) {
+                same_app.addr = peer;
+                same_app.last_seen = now;
+            } else {
+                return;
+            }
+            let ack = encode_ack(nonce, target_port);
+            let _ = tx_socket.send_to(&ack, peer);
+        }
+        Some(RelayControlMessage::Unsub { app_id }) => {
+            if let Some(pos) = subscribers.iter().position(|s| s.addr == peer) {
+                subscribers.swap_remove(pos);
+            } else {
+                subscribers.retain(|s| s.app_id != app_id);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn prune_expired_subscribers(subscribers: &mut Vec<SubscriberEntry>, ttl: Duration) {
+    subscribers.retain(|s| s.last_seen.elapsed() < ttl);
+}
+
+fn emit_pose_if_ready(packet: &[u8], on_pose: &PoseCallback, last_emit: &mut Instant) {
+    let Some((x, y, z, yaw_deg)) = parse_osc_usercamera_pose(packet) else {
+        return;
+    };
+    let now = Instant::now();
+    if now.duration_since(*last_emit) < MIN_EMIT_INTERVAL {
+        return;
+    }
+    *last_emit = now;
+
+    let timestamp_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+
+    on_pose(OscPosePayload {
+        x,
+        y,
+        z,
+        yaw_deg,
+        timestamp_ms,
+    });
+}
+
+fn next_nonce() -> i32 {
+    let seq = NEXT_NONCE.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| (d.subsec_nanos() & 0x3FFF_FFFF) as i32)
+        .unwrap_or(0);
+    (seq.wrapping_mul(16_645).wrapping_add(nanos)) & 0x7FFF_FFFF
+}
+
+#[cfg(test)]
+#[path = "osc_pose_tests.rs"]
+mod tests;
