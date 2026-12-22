@@ -35,11 +35,19 @@
     state.formatDownloadBytes(updateProgressEvent),
   );
 
+  const CATEGORY_CHIP_CLASS: Record<string, string> = {
+    add: "primary",
+    change: "secondary",
+    fix: "tertiary",
+    remove: "error",
+    other: "border",
+  };
+
   /**
    * 内蔵 README 内の外部リンククリックを OS 既定ブラウザ（openUrl）へ委譲し、
-   * WebView 内遷移でアプリ画面が失われるのを防ぐアクション
+   * WebView 内遷移でアプリ画面が失われるのを防ぐアタッチメント
    */
-  function delegateExternalLinks(node: HTMLElement): { destroy: () => void } {
+  function delegateExternalLinks(node: HTMLElement): () => void {
     const handleClick = (event: MouseEvent): void => {
       const target = event.target;
       if (!(target instanceof Element)) return;
@@ -52,10 +60,8 @@
       }
     };
     node.addEventListener("click", handleClick);
-    return {
-      destroy() {
-        node.removeEventListener("click", handleClick);
-      },
+    return () => {
+      node.removeEventListener("click", handleClick);
     };
   }
 </script>
@@ -241,13 +247,13 @@
           <div class="status-panel error-container round small-text">
             <div class="row compact-row">
               <i>error</i>
-              <span class="max">{state.updateErrorMessage}</span>
+              <span class="max wrap-anywhere">{state.updateErrorMessage}</span>
             </div>
           </div>
         {:else if state.updateStatusMessage}
           <div class="status-panel fill round row compact-row small-text">
             <i class="primary-text">check_circle</i>
-            <span>{state.updateStatusMessage}</span>
+            <span class="max wrap-anywhere">{state.updateStatusMessage}</span>
           </div>
         {:else}
           <div class="status-panel fill round small-text muted">
@@ -322,7 +328,7 @@
         <span>使い方・概要ガイド</span>
       </h6>
 
-      <div class="section-body readme-content" use:delegateExternalLinks>
+      <div class="section-body readme-content" {@attach delegateExternalLinks}>
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
         {@html state.readmeHtml}
       </div>
@@ -391,12 +397,10 @@
                 {#each sec.categories as cat (cat.key)}
                   <div class="changelog-group">
                     <span
-                      class="chip tiny category-chip"
-                      class:primary={cat.key === "add"}
-                      class:secondary={cat.key === "change"}
-                      class:tertiary={cat.key === "fix"}
-                      class:error={cat.key === "remove"}
-                      class:border={cat.key === "other"}
+                      class={[
+                        "chip tiny category-chip",
+                        CATEGORY_CHIP_CLASS[cat.key],
+                      ]}
                     >
                       <i class="tiny">{cat.icon}</i>
                       <span>{cat.label}</span>
@@ -730,5 +734,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .wrap-anywhere {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 </style>

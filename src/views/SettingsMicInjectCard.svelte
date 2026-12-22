@@ -161,7 +161,7 @@
       <div class="section-body settings-stack">
         <div class="status-panel fill round small-text row wrap compact-row">
           <i class="primary-text">check_circle</i>
-          <span class="max">
+          <span class="max wrap-anywhere">
             出力先: <strong>{status.vbCableDeviceName}</strong>
             {#if status.isActive && status.connectedTargetName}
               / {status.connectedTargetName}
@@ -196,7 +196,7 @@
           <i class={status.isConnected ? "primary-text" : "muted"}>
             {status.isConnected ? "link" : "hub"}
           </i>
-          <span class="max">
+          <span class="max wrap-anywhere">
             {#if status.isActive && status.isConnected}
               リンク済み: <strong>{status.connectedTargetName}</strong>
             {:else if status.isActive}
@@ -288,7 +288,7 @@
   {/if}
 
   {#if status.lastError}
-    <p class="small-text error-text top-margin no-margin">
+    <p class="small-text error-text wrap-anywhere top-margin no-margin">
       エラー: {status.lastError}
     </p>
   {/if}
@@ -376,12 +376,17 @@
   .volume-grid {
     display: grid;
     gap: 0.75rem;
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   }
 
   .volume-range {
     accent-color: var(--primary);
     cursor: pointer;
     width: 100%;
+  }
+
+  .wrap-anywhere {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 </style>

@@ -58,6 +58,10 @@
   );
 
   let elementCount = $derived(editor.currentSlide?.elements.length ?? 0);
+
+  let reversedElements = $derived(
+    editor.currentSlide ? [...editor.currentSlide.elements].reverse() : [],
+  );
 </script>
 
 <!-- ワークスペース②：LCD Studio（固定3ペイン／モバイル切替） -->
@@ -81,8 +85,10 @@
   <div class="lcd-three-pane">
     <!-- 左ペイン：LCDグループ・スライド・要素レイヤースタック -->
     <aside
-      class="pane-column surface-container-low border small-round"
-      class:mobile-hidden={editor.lcdMobilePane !== "layers"}
+      class={[
+        "pane-column surface-container-low border small-round",
+        editor.lcdMobilePane !== "layers" && "mobile-hidden",
+      ]}
     >
       <div class="pane-scroll">
         <!-- LCD グループ -->
@@ -134,8 +140,10 @@
         <div class="group-list">
           {#each editor.sortedLcdGroups as [groupNo, grp] (groupNo)}
             <div
-              class="group-item small-round"
-              class:selected={editor.selectedLcdGroupNo === groupNo}
+              class={[
+                "group-item small-round",
+                editor.selectedLcdGroupNo === groupNo && "selected",
+              ]}
             >
               <button
                 type="button"
@@ -317,18 +325,17 @@
         </div>
 
         {#if editor.currentSlide}
-          {@const reversedElements = [
-            ...editor.currentSlide.elements,
-          ].reverse()}
           {#if reversedElements.length === 0}
             <p class="small-text muted-text">要素がありません。</p>
           {:else}
             <div class="layer-stack">
               {#each reversedElements as el (el.id)}
                 <div
-                  class="layer-row small-round"
-                  class:selected={editor.selectedElementId === el.id}
-                  class:hidden-layer={!el.visible}
+                  class={[
+                    "layer-row small-round",
+                    editor.selectedElementId === el.id && "selected",
+                    !el.visible && "hidden-layer",
+                  ]}
                 >
                   <button
                     type="button"
@@ -414,8 +421,10 @@
 
     <!-- 中央ペイン：16:9 インタラクティブ Canvas + プレビュー検証バー -->
     <section
-      class="canvas-column"
-      class:mobile-hidden={editor.lcdMobilePane !== "canvas"}
+      class={[
+        "canvas-column",
+        editor.lcdMobilePane !== "canvas" && "mobile-hidden",
+      ]}
     >
       <!-- プレビュー検証バー -->
       <article class="border round surface-container-low small-padding">
@@ -451,15 +460,17 @@
             />
           {/if}
 
-          <FieldDropdown
-            value={editor.previewTrip?.id ?? ""}
-            options={previewTripOptions}
-            ariaLabel="プレビュー運行便"
-            onchange={(val) => {
-              editor.previewTripId = val;
-              editor.previewActionIdx = 0;
-            }}
-          />
+          <div class="preview-dropdown-wrap">
+            <FieldDropdown
+              value={editor.previewTrip?.id ?? ""}
+              options={previewTripOptions}
+              ariaLabel="プレビュー運行便"
+              onchange={(val) => {
+                editor.previewTripId = val;
+                editor.previewActionIdx = 0;
+              }}
+            />
+          </div>
 
           <div class="step-controls">
             <button
@@ -522,16 +533,24 @@
         class="var-preview-strip surface-container-low border round small-padding"
       >
         <span class="chip tiny border no-margin">
-          現在: {editor.previewVariables.stop_name || "-"}
+          <span class="truncate">
+            現在: {editor.previewVariables.stop_name || "-"}
+          </span>
         </span>
         <span class="chip tiny border no-margin">
-          前: {editor.previewVariables.prev_stop || "-"}
+          <span class="truncate">
+            前: {editor.previewVariables.prev_stop || "-"}
+          </span>
         </span>
         <span class="chip tiny border no-margin">
-          次: {editor.previewVariables.next_stop || "-"}
+          <span class="truncate">
+            次: {editor.previewVariables.next_stop || "-"}
+          </span>
         </span>
         <span class="chip tiny border no-margin">
-          行先: {editor.previewVariables.destination || "-"}
+          <span class="truncate">
+            行先: {editor.previewVariables.destination || "-"}
+          </span>
         </span>
       </div>
     </section>
@@ -705,6 +724,11 @@
     gap: 0.45rem;
   }
 
+  .preview-dropdown-wrap {
+    max-inline-size: min(100%, 16rem);
+    min-width: 0;
+  }
+
   .preview-step-label {
     max-inline-size: 13rem;
   }
@@ -735,6 +759,13 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
+  }
+
+  .var-preview-strip .chip {
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   @media (max-width: 1120px) {

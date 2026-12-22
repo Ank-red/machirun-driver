@@ -9,6 +9,14 @@
 
   const site = new SiteReleaseState();
 
+  const CATEGORY_CHIP_CLASS: Record<string, string> = {
+    add: "primary",
+    change: "secondary",
+    fix: "tertiary",
+    remove: "error",
+    other: "border",
+  };
+
   onMount(() => {
     site.mount();
   });
@@ -75,7 +83,7 @@
           </span>
           <span class="chip small border no-margin">
             <i>vrpano</i>
-            <span>SteamVR 手首操作</span>
+            <span>SteamVR 手首・視界固定</span>
           </span>
           <span class="chip small border no-margin">{site.appLicense}</span>
         </div>
@@ -120,9 +128,10 @@
         role="tab"
         aria-selected={site.activeSection === "download"}
         aria-controls="panel-download"
-        class="tab-btn"
-        class:primary={site.activeSection === "download"}
-        class:border={site.activeSection !== "download"}
+        class={[
+          "tab-btn",
+          site.activeSection === "download" ? "primary" : "border",
+        ]}
         onclick={() => site.selectSection("download")}
       >
         <i>download</i>
@@ -135,9 +144,10 @@
         role="tab"
         aria-selected={site.activeSection === "guide"}
         aria-controls="panel-guide"
-        class="tab-btn"
-        class:primary={site.activeSection === "guide"}
-        class:border={site.activeSection !== "guide"}
+        class={[
+          "tab-btn",
+          site.activeSection === "guide" ? "primary" : "border",
+        ]}
         onclick={() => site.selectSection("guide")}
       >
         <i>menu_book</i>
@@ -150,9 +160,10 @@
         role="tab"
         aria-selected={site.activeSection === "spec"}
         aria-controls="panel-spec"
-        class="tab-btn"
-        class:primary={site.activeSection === "spec"}
-        class:border={site.activeSection !== "spec"}
+        class={[
+          "tab-btn",
+          site.activeSection === "spec" ? "primary" : "border",
+        ]}
         onclick={() => site.selectSection("spec")}
       >
         <i>folder_zip</i>
@@ -182,9 +193,10 @@
             >
               <button
                 type="button"
-                class="small action-btn"
-                class:primary={site.selectedChannel === "stable"}
-                class:border={site.selectedChannel !== "stable"}
+                class={[
+                  "small action-btn",
+                  site.selectedChannel === "stable" ? "primary" : "border",
+                ]}
                 aria-pressed={site.selectedChannel === "stable"}
                 onclick={() => site.selectChannel("stable")}
               >
@@ -195,9 +207,10 @@
               </button>
               <button
                 type="button"
-                class="small action-btn"
-                class:primary={site.selectedChannel === "pre-release"}
-                class:border={site.selectedChannel !== "pre-release"}
+                class={[
+                  "small action-btn",
+                  site.selectedChannel === "pre-release" ? "primary" : "border",
+                ]}
                 aria-pressed={site.selectedChannel === "pre-release"}
                 onclick={() => site.selectChannel("pre-release")}
               >
@@ -411,7 +424,7 @@
             <nav class="toc-bar" aria-label="ガイド目次">
               {#each site.guideTocItems as item (item.id)}
                 <a class="chip small border no-margin" href={`#${item.id}`}>
-                  {item.text}
+                  <span class="toc-chip-label">{item.text}</span>
                 </a>
               {/each}
             </nav>
@@ -542,12 +555,10 @@
                       {#each sec.categories as cat (cat.key)}
                         <div class="changelog-group">
                           <span
-                            class="chip tiny category-chip"
-                            class:primary={cat.key === "add"}
-                            class:secondary={cat.key === "change"}
-                            class:tertiary={cat.key === "fix"}
-                            class:error={cat.key === "remove"}
-                            class:border={cat.key === "other"}
+                            class={[
+                              "chip tiny category-chip",
+                              CATEGORY_CHIP_CLASS[cat.key],
+                            ]}
                           >
                             <i class="tiny">{cat.icon}</i>
                             <span>{cat.label}</span>

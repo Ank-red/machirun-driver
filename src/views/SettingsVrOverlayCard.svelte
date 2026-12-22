@@ -148,10 +148,14 @@
 
     <div class="row wrap compact-row">
       <span
-        class="chip small bold no-margin"
-        class:primary={isRunning && isSteamVrConnected}
-        class:secondary={isRunning && !isSteamVrConnected}
-        class:border={!isRunning}
+        class={[
+          "chip small bold no-margin",
+          isRunning && isSteamVrConnected
+            ? "primary"
+            : isRunning
+              ? "secondary"
+              : "border",
+        ]}
       >
         {statusBadgeLabel}
       </span>
@@ -172,9 +176,7 @@
 
       <button
         type="button"
-        class="small action-btn"
-        class:primary={!isRunning}
-        class:error={isRunning}
+        class={["small action-btn", isRunning ? "error" : "primary"]}
         disabled={!isAvailable || isBusy}
         onclick={() => ontogglerunning?.()}
       >
@@ -194,7 +196,7 @@
     <div class="section-body overlay-layout">
       <!-- 左カラム: ライブ PNG プレビュー & 競合情報 -->
       <div class="preview-column">
-        <div class="preview-frame fill round" class:hud-frame={isHeadLocked}>
+        <div class={["preview-frame fill round", isHeadLocked && "hud-frame"]}>
           {#if previewDataUrl}
             <img
               src={previewDataUrl}
@@ -262,9 +264,10 @@
               {#each status.peers as peer (peer.appId)}
                 <button
                   type="button"
-                  class="chip small no-margin"
-                  class:primary={status.activePeerId === peer.appId}
-                  class:border={status.activePeerId !== peer.appId}
+                  class={[
+                    "chip small no-margin",
+                    status.activePeerId === peer.appId ? "primary" : "border",
+                  ]}
                   onclick={() => onswitchpeer?.(peer.appId)}
                 >
                   <span>{peer.shortLabel}</span>
@@ -276,10 +279,12 @@
 
         {#if status.lastError}
           <div
-            class="small-text wait-note round small-padding"
-            class:muted={isRunning && !isSteamVrConnected}
-            class:fill={isRunning && !isSteamVrConnected}
-            class:error-container={!(isRunning && !isSteamVrConnected)}
+            class={[
+              "small-text wait-note round small-padding",
+              isRunning && !isSteamVrConnected
+                ? "muted fill"
+                : "error-container",
+            ]}
           >
             {#if isRunning && !isSteamVrConnected}
               接続待機中: {status.lastError}
@@ -299,9 +304,10 @@
             {#each PLACEMENT_OPTIONS as opt (opt.id)}
               <button
                 type="button"
-                class="preset-btn round"
-                class:primary={config.placement === opt.id}
-                class:border={config.placement !== opt.id}
+                class={[
+                  "preset-btn round",
+                  config.placement === opt.id ? "primary" : "border",
+                ]}
                 disabled={isBusy}
                 onclick={() => onselectplacement?.(opt.id)}
               >
@@ -320,9 +326,10 @@
               {#each SIDE_OPTIONS as opt (opt.id)}
                 <button
                   type="button"
-                  class="small max action-btn"
-                  class:primary={config.headLocked.side === opt.id}
-                  class:border={config.headLocked.side !== opt.id}
+                  class={[
+                    "small max action-btn",
+                    config.headLocked.side === opt.id ? "primary" : "border",
+                  ]}
                   disabled={isBusy}
                   onclick={() =>
                     updateHeadLocked(() => (config.headLocked.side = opt.id))}
@@ -341,9 +348,12 @@
               {#each INFO_POSITION_OPTIONS as opt (opt.id)}
                 <button
                   type="button"
-                  class="small action-btn"
-                  class:primary={config.headLocked.infoPosition === opt.id}
-                  class:border={config.headLocked.infoPosition !== opt.id}
+                  class={[
+                    "small action-btn",
+                    config.headLocked.infoPosition === opt.id
+                      ? "primary"
+                      : "border",
+                  ]}
                   disabled={isBusy}
                   onclick={() =>
                     updateHeadLocked(
@@ -363,9 +373,12 @@
               {#each POINTER_HAND_OPTIONS as opt (opt.id)}
                 <button
                   type="button"
-                  class="small max action-btn"
-                  class:primary={config.headLocked.pointerHand === opt.id}
-                  class:border={config.headLocked.pointerHand !== opt.id}
+                  class={[
+                    "small max action-btn",
+                    config.headLocked.pointerHand === opt.id
+                      ? "primary"
+                      : "border",
+                  ]}
                   disabled={isBusy}
                   onclick={() =>
                     updateHeadLocked(
@@ -385,9 +398,10 @@
               {#each MOUNT_PRESET_OPTIONS as opt (opt.id)}
                 <button
                   type="button"
-                  class="preset-btn round"
-                  class:primary={config.mountPreset === opt.id}
-                  class:border={config.mountPreset !== opt.id}
+                  class={[
+                    "preset-btn round",
+                    config.mountPreset === opt.id ? "primary" : "border",
+                  ]}
                   disabled={isBusy}
                   onclick={() => onselectmountpreset?.(opt.id)}
                 >
@@ -404,9 +418,12 @@
             <div class="row wrap mode-row">
               <button
                 type="button"
-                class="small max action-btn"
-                class:primary={config.coexistenceMode === "exclusiveTab"}
-                class:border={config.coexistenceMode !== "exclusiveTab"}
+                class={[
+                  "small max action-btn",
+                  config.coexistenceMode === "exclusiveTab"
+                    ? "primary"
+                    : "border",
+                ]}
                 disabled={isBusy}
                 onclick={() => onselectcoexistencemode?.("exclusiveTab")}
               >
@@ -415,9 +432,12 @@
               </button>
               <button
                 type="button"
-                class="small max action-btn"
-                class:primary={config.coexistenceMode === "stackedOffset"}
-                class:border={config.coexistenceMode !== "stackedOffset"}
+                class={[
+                  "small max action-btn",
+                  config.coexistenceMode === "stackedOffset"
+                    ? "primary"
+                    : "border",
+                ]}
                 disabled={isBusy}
                 onclick={() => onselectcoexistencemode?.("stackedOffset")}
               >
@@ -650,6 +670,7 @@
 
   .hud-frame {
     aspect-ratio: auto;
+    max-block-size: 22rem;
     min-block-size: 12rem;
   }
 

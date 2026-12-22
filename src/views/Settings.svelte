@@ -156,9 +156,10 @@
         <div class="row wrap compact-row top-margin-sm">
           <button
             type="button"
-            class="small max action-btn"
-            class:primary={colorMode === "dark"}
-            class:border={colorMode !== "dark"}
+            class={[
+              "small max action-btn",
+              colorMode === "dark" ? "primary" : "border",
+            ]}
             onclick={() => onsetcolormode?.("dark")}
           >
             <i>dark_mode</i>
@@ -166,9 +167,10 @@
           </button>
           <button
             type="button"
-            class="small max action-btn"
-            class:primary={colorMode === "light"}
-            class:border={colorMode !== "light"}
+            class={[
+              "small max action-btn",
+              colorMode === "light" ? "primary" : "border",
+            ]}
             onclick={() => onsetcolormode?.("light")}
           >
             <i>light_mode</i>
@@ -316,7 +318,7 @@
       </div>
 
       {#if streamStatus.lastError}
-        <p class="small-text error-text top-margin no-margin">
+        <p class="small-text error-text wrap-anywhere top-margin no-margin">
           エラー: {streamStatus.lastError}
         </p>
       {/if}
@@ -503,17 +505,19 @@
         </label>
       </div>
       {#if settingsState.telemetryNotice}
-        <p class="small-text muted top-margin no-margin">
+        <p class="small-text muted wrap-anywhere top-margin no-margin">
           {settingsState.telemetryNotice}
         </p>
       {/if}
       {#if settingsState.telemetryError}
-        <p class="small-text error-text top-margin no-margin">
+        <p class="small-text error-text wrap-anywhere top-margin no-margin">
           エラー: {settingsState.telemetryError}
         </p>
       {/if}
       {#if localPoseError}
-        <p class="small-text muted top-margin no-margin telemetry-warning">
+        <p
+          class="small-text muted wrap-anywhere top-margin no-margin telemetry-warning"
+        >
           <i>warning</i>
           <span>
             ローカル座標受信（127.0.0.1:9001）を開始できませんでした（他アプリがポートを使用中の可能性があります。運行操作はそのまま利用できます）:
@@ -635,7 +639,7 @@
   .theme-grid {
     display: grid;
     gap: 0.85rem;
-    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   }
 
   .top-margin {
@@ -655,5 +659,10 @@
 
   .url-box {
     padding: 0.55rem 0.85rem;
+  }
+
+  .wrap-anywhere {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 </style>

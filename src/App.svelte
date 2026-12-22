@@ -557,7 +557,7 @@
   {#if driver.missingFilesNotice}
     <div class="snackbar active">
       <i>info</i>
-      <div class="max">{driver.missingFilesNotice}</div>
+      <div class="max snackbar-message">{driver.missingFilesNotice}</div>
     </div>
   {/if}
 </main>
@@ -623,6 +623,11 @@
     margin-inline: 0;
     max-inline-size: none;
     padding-inline: 0.75rem;
+  }
+
+  .snackbar-message {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .toolbar-action-group,
