@@ -277,7 +277,8 @@ fn leader_shares_packets_with_follower_and_promotes_on_yield() {
     assert_eq!(promoted.mode, OscRelayMode::Leader);
     assert_eq!(promoted.leader_port, Some(port));
 
-    // 昇格後の新 Leader が直接 UDP を受信できること
+    // 昇格後の新 Leader が直接 UDP を受信できること（10Hz 通知間隔を超えた後に送信）
+    thread::sleep(MIN_EMIT_INTERVAL + Duration::from_millis(30));
     sender
         .send_to(&build_pose_packet(42.0, 1.0, 88.0, 0.0, 180.0, 0.0), target)
         .unwrap();
