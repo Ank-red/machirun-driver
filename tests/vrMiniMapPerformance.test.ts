@@ -563,6 +563,216 @@ describe("VrPanelSyncController 可視ゲート・順序保証", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(renderCount).toBe(2);
   });
+
+  test("isActivePeer: false でも visible: true や headLocked では描画継続し、手首非表示（visible: false）はスキップする", async () => {
+    const bundle = createManyLayerBundle();
+    const preset = PresetService.createDefault();
+    preset.directions.outbound.stops = [
+      { id: "m0", name: "町林駅", location: { x: 0, z: 0 } },
+    ];
+    const guide = new DriverRouteGuide();
+    guide.setCloudMapBundle(bundle);
+    const dirData = extractDirectionRouteAnchors("p1", preset, "outbound");
+    const snap = guide.updateContext({
+      presetId: dirData.presetId,
+      directionConfig: dirData.directionConfig,
+      direction: dirData.direction,
+      trip: {
+        id: "t1",
+        stops: [
+          { name: "町林駅", arrival: null, departure: "08:00", masterIndex: 0 },
+        ],
+      },
+      currentActionIdx: -1,
+      currentStopIdx: 0,
+      nextSkipStopIdx: null,
+      isAtTerminalComplete: false,
+      doorOperationEnabled: false,
+      position: makePose(0, 0, 1000, 0, 0),
+    });
+
+    let renderCount = 0;
+    let miniMapSendCount = 0;
+    let placement: "wrist" | "headLocked" = "wrist";
+    let status = {
+      running: true,
+      steamvrConnected: true,
+      visible: false,
+      isActivePeer: true,
+    };
+
+    const controller = new VrPanelSyncController({
+      isEnabled: () => true,
+      getStatus: () => status,
+      getPlacement: () => placement,
+      getShowMap: () => true,
+      isPreviewVisible: () => false,
+      sendPanel: async () => {},
+      sendMiniMapRaw: async () => {
+        miniMapSendCount += 1;
+      },
+      clearMiniMapRaw: async () => {},
+      onSynced: () => {},
+      miniMapCache: new VrMiniMapRendererCache({
+        renderRgbaFn: (opts) => {
+          renderCount += 1;
+          return {
+            width: 2,
+            height: 2,
+            rgba: new Uint8Array(16).fill(255),
+            zoom: opts.viewport.zoom,
+            aheadDistanceM: 130,
+          };
+        },
+      }),
+    });
+
+    // 手首かつ visible: false（exclusiveTab 非表示タブ相当）は 0 Hz スキップ
+    expect(controller.shouldRenderMiniMapNow()).toBe(false);
+    controller.sync(
+      createDummyPanel(snap.mapCaption || null),
+      { routeGuide: snap, position: makePose(0, 0, 1000) },
+      1000,
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    expect(renderCount).toBe(0);
+    expect(miniMapSendCount).toBe(0);
+
+    // 手首かつ visible: true・isActivePeer: false（stackedOffset 並列表示相当）は描画・送信を継続
+    status = {
+      running: true,
+      steamvrConnected: true,
+      visible: true,
+      isActivePeer: false,
+    };
+    expect(controller.shouldRenderMiniMapNow()).toBe(true);
+    controller.sync(
+      createDummyPanel(snap.mapCaption || null),
+      { routeGuide: snap, position: makePose(0, 0, 1000) },
+      1000,
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    expect(renderCount).toBe(1);
+    expect(miniMapSendCount).toBe(1);
+
+    // headLocked では visible: false・isActivePeer: false でも描画・送信を継続
+    placement = "headLocked";
+    status = {
+      running: true,
+      steamvrConnected: true,
+      visible: false,
+      isActivePeer: false,
+    };
+    expect(controller.shouldRenderMiniMapNow()).toBe(true);
+    controller.sync(
+      createDummyPanel(snap.mapCaption || null),
+      { routeGuide: snap, position: makePose(5, 0, 2000) },
+      2000,
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    expect(renderCount).toBe(2);
+    expect(miniMapSendCount).toBe(2);
+  });
+
+  test("sendPanel / sendMiniMapRaw 失敗時は送信済み状態を破棄し、次回ティックで再送する", async () => {
+    const bundle = createManyLayerBundle();
+    const preset = PresetService.createDefault();
+    preset.directions.outbound.stops = [
+      { id: "m0", name: "町林駅", location: { x: 0, z: 0 } },
+    ];
+    const guide = new DriverRouteGuide();
+    guide.setCloudMapBundle(bundle);
+    const dirData = extractDirectionRouteAnchors("p1", preset, "outbound");
+    const snap = guide.updateContext({
+      presetId: dirData.presetId,
+      directionConfig: dirData.directionConfig,
+      direction: dirData.direction,
+      trip: {
+        id: "t1",
+        stops: [
+          { name: "町林駅", arrival: null, departure: "08:00", masterIndex: 0 },
+        ],
+      },
+      currentActionIdx: -1,
+      currentStopIdx: 0,
+      nextSkipStopIdx: null,
+      isAtTerminalComplete: false,
+      doorOperationEnabled: false,
+      position: makePose(0, 0, 1000, 0, 0),
+    });
+
+    let failPanel = true;
+    let failMiniMap = true;
+    let panelAttempts = 0;
+    let miniMapAttempts = 0;
+    let syncedCount = 0;
+    let renderCount = 0;
+
+    const controller = new VrPanelSyncController({
+      isEnabled: () => true,
+      getStatus: () => ({
+        running: true,
+        steamvrConnected: true,
+        visible: true,
+        isActivePeer: true,
+      }),
+      getPlacement: () => "wrist",
+      getShowMap: () => true,
+      isPreviewVisible: () => false,
+      sendPanel: async () => {
+        panelAttempts += 1;
+        if (failPanel) throw new Error("panel IPC failed");
+      },
+      sendMiniMapRaw: async () => {
+        miniMapAttempts += 1;
+        if (failMiniMap) throw new Error("minimap IPC failed");
+      },
+      clearMiniMapRaw: async () => {},
+      onSynced: () => {
+        syncedCount += 1;
+      },
+      miniMapCache: new VrMiniMapRendererCache({
+        renderRgbaFn: (opts) => {
+          renderCount += 1;
+          return {
+            width: 2,
+            height: 2,
+            rgba: new Uint8Array(16).fill(255),
+            zoom: opts.viewport.zoom,
+            aheadDistanceM: 130,
+          };
+        },
+      }),
+    });
+
+    const panel = createDummyPanel(snap.mapCaption || null);
+    const pose = makePose(0, 0, 1000);
+
+    // 1回目: パネル・ミニマップとも IPC 失敗 → onSynced は呼ばれない
+    controller.sync(panel, { routeGuide: snap, position: pose }, 1000);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(panelAttempts).toBe(1);
+    expect(miniMapAttempts).toBe(1);
+    expect(renderCount).toBe(1);
+    expect(syncedCount).toBe(0);
+
+    // 2回目: 同一パネル・同一位置でも失敗後なので再送される（今度は成功）
+    failPanel = false;
+    failMiniMap = false;
+    controller.sync(panel, { routeGuide: snap, position: pose }, 1050);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(panelAttempts).toBe(2);
+    expect(miniMapAttempts).toBe(2);
+    expect(renderCount).toBe(2);
+    expect(syncedCount).toBe(2);
+
+    // 3回目: 成功済みの同一内容は重複送信されない
+    controller.sync(panel, { routeGuide: snap, position: pose }, 1100);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(panelAttempts).toBe(2);
+    expect(miniMapAttempts).toBe(2);
+    expect(renderCount).toBe(2);
+  });
 });
 
 describe("extractDirectionRouteAnchors 停留所キャッシュ", () => {
