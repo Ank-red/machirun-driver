@@ -23,9 +23,9 @@
 
 ## 3. リポジトリ固有の境界制約
 
-- **乗客向けポータルとの責務分離と公式配布ページの自前配信**:
-  - 乗客向けポータル（`machirun`）は **運行案内・マップ** を担当し、それらを本リポジトリへ持ち込まない。
-  - 一方、**`Machirun Driver` 公式ダウンロード＆使い方ページ（`dist-site/` → GitHub Pages `https://machirun-driver.ank.red/`）は本リポジトリ自身が配信責務を持つ**（ビルド設定 `vite.site.config.ts` / デプロイ `.github/workflows/ci.yml`）。
+- **乗客向けポータルとの責務分離**:
+  - 乗客向けポータル（`machirun`）が運行案内・マップおよび全 3 アプリ総合の公式ダウンロード案内（`https://machirun.ank.red/download/driver/`）を担当する。
+  - 本リポジトリはデスクトップアプリ本体・GitHub Releases 配布・自動更新マニフェスト配信に専念し、単独のダウンロードサイトや乗客向けマップ機能を持ち込まない。
 - **ドキュメント責務の分離**: ルート `README.md` はエンドユーザー向けガイド（アプリ内蔵表示兼用）とし、ビルド手順や開発環境情報は `README/DEVELOPMENT.md` および `README/CODING_STANDARDS.md` へ分離維持する。
 - **FFmpeg サイドカーの扱い**: `src-tauri/binaries/` は `.gitignore` 対象とし、バイナリを Git 管理しない。必要時に `bun run fetch:ffmpeg`（定期安定版自動解決・SHA-256 検証付き）で取得する。
 - **将来予定定数の保持**: `BroadcastChannel` 名など将来使用予定として明示されている定数を勝手に削除しない。
@@ -51,16 +51,15 @@
 
 コード・ワークフロー・UI・ドキュメントを変更したら、完了報告前に以下がエラー・警告ゼロで通過することを確認する：
 
-- **フロントエンド & 独立公式配布サイト**:
+- **フロントエンド**:
   - `bun run check`
   - `bun test`
   - `bun run build`
-  - `bun run build:site`
 - **バックエンド（`src-tauri/`）**:
   - `bun run fetch:ffmpeg`（未配置時）
   - `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`
   - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`
   - `cargo test --manifest-path src-tauri/Cargo.toml --lib`
 - **UI 変更時の実ブラウザ検証（`chrome-devtools` MCP 必須ゲート）**:
-  - Svelte / CSS 等の UI（デスクトップ本体または公式配布サイト）を変更した場合は、`bun run dev` / `bun run preview` / `bun run preview:site` を起動し、**`chrome-devtools` MCP（`bunx` 構成・ポート競合回避のため直列実行）** で PC 幅（`1280×800`）・モバイル幅（`390×844`）の実描画崩れ有無・ライト／ダークテーマ切替・コンソールエラー 0 件を実測確認すること。
+  - Svelte / CSS 等の UI を変更した場合は、`bun run dev` または `bun run preview` を起動し、**`chrome-devtools` MCP（`bunx` 構成・ポート競合回避のため直列実行）** で PC 幅（`1280×800`）・モバイル幅（`390×844`）の実描画崩れ有無・ライト／ダークテーマ切替・コンソールエラー 0 件を実測確認すること。
   - `window.__TAURI_INTERNALS__` 不在時の安全なブラウザモックフォールバックを維持し、検証完了後は起動したサーバープロセスを必ず終了させること。

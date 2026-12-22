@@ -1,4 +1,4 @@
-name: CI・リリース・公式サイト配備
+name: CI・リリース
 
 on:
   pull_request:
@@ -22,11 +22,6 @@ on:
           - "auto"
           - "true"
           - "false"
-      deploy_site:
-        description: "公式ダウンロードページ（GitHub Pages）を手動で再配備する"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -37,7 +32,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Verify (Frontend, Site & Rust)
+    name: Verify (Frontend & Rust)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -87,9 +82,6 @@ jobs:
       - name: Build desktop frontend
         run: bun run build
 
-      - name: Build official download site
-        run: bun run build:site
-
       - name: Fetch FFmpeg sidecar (SHA-256 verified)
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -107,7 +99,7 @@ jobs:
   prepare-release:
     name: Prepare Draft Release
     needs: verify
-    if: (github.event_name == 'workflow_dispatch' && !inputs.deploy_site) || (github.event_name == 'push' && (github.ref == 'refs/heads/prime' || startsWith(github.ref, 'refs/tags/')))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/prime' || startsWith(github.ref, 'refs/tags/')))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -238,55 +230,3 @@ jobs:
           TAG_NAME: ${{ needs.prepare-release.outputs.tag_name }}
           INPUT_PRERELEASE: ${{ inputs.prerelease || 'auto' }}
         run: bunx @ankred/toolkit-dev ci-release --finalize --fix-updater-json --release-id "$RELEASE_ID" --tag "$TAG_NAME" --prerelease "$INPUT_PRERELEASE"
-
-  # 公式ダウンロードページは安定版の公開時または手動指定時のみ更新する
-  build-site:
-    name: Build Official Site (GitHub Pages)
-    needs: [verify, prepare-release, finalize-release]
-    if: ${{ !failure() && !cancelled() && needs.verify.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.deploy_site == true) || (needs.finalize-release.result == 'success' && needs.prepare-release.outputs.is_prerelease != 'true')) }}
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      pages: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          fetch-tags: true
-          persist-credentials: false
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Build official site
-        run: bun run build:site
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist-site
-
-  deploy-site:
-    name: Deploy Official Site (GitHub Pages)
-    needs: [build-site]
-    if: ${{ !failure() && !cancelled() && needs.build-site.result == 'success' }}
-    runs-on: ubuntu-24.04
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4

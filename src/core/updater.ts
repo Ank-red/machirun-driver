@@ -7,7 +7,7 @@ import {
   compareReleaseSemver,
   parseSemverTag,
   validateReleaseDownloadUrl,
-} from "./siteReleases.ts";
+} from "./releaseSemver.ts";
 import type {
   AvailableUpdateInfo,
   UpdateChannel,
