@@ -720,12 +720,11 @@ describe("VrMiniMapRendererCache サイズ・スロットル・無効時フォ�
       1000,
     );
     expect(disabled).toEqual({
-      kind: "ready",
-      pngBase64: null,
+      kind: "unchanged",
       caption: null,
     });
 
-    // 初回実行（非 DOM 環境では pngBase64=null だがスロットル時刻は記録される）
+    // 初回実行（非 DOM 環境では frame=null だがスロットル時刻は記録される）
     const first = cache.resolve(
       {
         routeGuide: snap,
@@ -737,7 +736,7 @@ describe("VrMiniMapRendererCache サイズ・スロットル・無効時フォ�
     );
     expect(first.kind).toBe("ready");
 
-    // 100ms 後の位置変化は throttled
+    // 100ms 後の位置変化は throttled（最小間隔 450ms）
     const throttled = cache.resolve(
       {
         routeGuide: snap,
@@ -749,18 +748,18 @@ describe("VrMiniMapRendererCache サイズ・スロットル・無効時フォ�
     );
     expect(throttled.kind).toBe("throttled");
     if (throttled.kind === "throttled") {
-      expect(throttled.waitMs).toBe(150);
+      expect(throttled.waitMs).toBe(350);
     }
 
-    // 250ms 経過後は ready
+    // 450ms 経過後は ready
     const afterWait = cache.resolve(
       {
         routeGuide: snap,
-        position: makePose(5, 5, 1250, 0),
+        position: makePose(5, 5, 1450, 0),
         placement: "wrist",
         showMap: true,
       },
-      1250,
+      1450,
     );
     expect(afterWait.kind).toBe("ready");
   });
