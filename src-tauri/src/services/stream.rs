@@ -1,5 +1,6 @@
 //! FFmpeg による直接 RTMP 配信および音声デコードキャッシュサービス
 use super::lcd_sync::{ASSET_REVISION, AUDIO_BLOBS_CACHE};
+use super::process_path::{resolve_executable_in_path, verify_sidecar_executable};
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
 use std::fs;
@@ -188,11 +189,12 @@ pub(crate) fn apply_no_window(cmd: &mut Command) {
     }
 }
 
-/// 同梱バイナリ優先でFFmpeg実行パスを解決する（未同梱時はシステムPATHを参照）
+/// 同梱バイナリ優先でFFmpeg実行パスを解決する（未同梱時はカレントディレクトリ除外でシステムPATHを参照）
 pub fn resolve_ffmpeg_path() -> Option<PathBuf> {
     if let Ok(cache) = CACHED_FFMPEG_PATH.lock()
         && let Some(cached) = cache.as_ref()
-        && (cached.components().count() == 1 || cached.is_file())
+        && cached.is_absolute()
+        && cached.is_file()
     {
         return Some(cached.clone());
     }
@@ -218,12 +220,12 @@ fn resolve_ffmpeg_path_uncached() -> Option<PathBuf> {
         && let Some(dir) = exe_path.parent()
     {
         let direct = dir.join(exe_name);
-        if direct.is_file() {
-            return Some(direct);
+        if let Some(verified) = verify_sidecar_executable(&direct) {
+            return Some(verified);
         }
         let in_bin = dir.join("binaries").join(exe_name);
-        if in_bin.is_file() {
-            return Some(in_bin);
+        if let Some(verified) = verify_sidecar_executable(&in_bin) {
+            return Some(verified);
         }
     }
 
@@ -232,25 +234,27 @@ fn resolve_ffmpeg_path_uncached() -> Option<PathBuf> {
     if let Ok(entries) = fs::read_dir(dev_bin_dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_file()
-                && let Some(name) = path.file_name().and_then(|n| n.to_str())
+            if let Some(name) = path.file_name().and_then(|n| n.to_str())
                 && name.starts_with("ffmpeg")
                 && (cfg!(target_os = "windows") == name.ends_with(".exe"))
+                && let Some(verified) = verify_sidecar_executable(&path)
             {
-                return Some(path);
+                return Some(verified);
             }
         }
     }
 
-    // システムのPATHにffmpegがあるか確認
-    let mut probe = Command::new(exe_name);
-    probe
-        .arg("-version")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    apply_no_window(&mut probe);
-    if probe.status().map(|s| s.success()).unwrap_or(false) {
-        return Some(PathBuf::from(exe_name));
+    // システムのPATHからカレントディレクトリ・相対要素を除外して絶対パス解決
+    if let Some(candidate) = resolve_executable_in_path(exe_name) {
+        let mut probe = Command::new(&candidate);
+        probe
+            .arg("-version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        apply_no_window(&mut probe);
+        if probe.status().map(|s| s.success()).unwrap_or(false) {
+            return Some(candidate);
+        }
     }
 
     None

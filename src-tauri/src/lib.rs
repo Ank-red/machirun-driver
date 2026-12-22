@@ -3,12 +3,14 @@
 //! - `commands/`: フロントエンドから呼び出す Tauri コマンド（薄い窓口）
 //! - `services/`: 配信・マイク割り込み・VR オーバーレイ・ファイル入出力などの実処理
 //! - `models/`: フロントエンドとやり取りするデータ構造
+//! - `state.rs`: アプリ全体で共有するランタイム状態
 //! - `error.rs`: アプリ共通のエラー型
 
 mod commands;
 mod error;
 mod models;
 mod services;
+mod state;
 
 use tauri::WindowEvent;
 
@@ -16,6 +18,7 @@ use tauri::WindowEvent;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(state::AppState::default())
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
