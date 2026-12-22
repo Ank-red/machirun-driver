@@ -4,36 +4,39 @@
 
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
-- 解析対象モジュール数: **90**
-- 総行数: **25,249** 行
-- 800 行超ファイル数: **2**
-- doc 未記載の公開要素数: **3**
+- 解析対象モジュール数: **96**
+- 総行数: **29,620** 行
+- 800 行超ファイル数: **4**
+- doc 未記載の公開要素数: **2**
 
 | レイヤー        | ファイル                                              | 行数 | 要約                                                                                                       |
 | :-------------- | :---------------------------------------------------- | ---: | :--------------------------------------------------------------------------------------------------------- |
+| `dist-site`     | `dist-site/assets/index.Bqd8tMn6.js`                  |  139 | —                                                                                                          |
 | `scripts`       | `scripts/buildMigrationManifest.ts`                   |  364 | 旧リポジトリ (Ank-red/machirun) 向け 橋渡し latest.json 生成スクリプト                                     |
 | `scripts`       | `scripts/fetchFfmpeg.ts`                              |  522 | 定期安定版（n<major>.<minor>）自動解決・SHA-256 厳格検証付きで OS 別 FFmpeg サイドカーを取得するスクリプト |
+| `scripts`       | `scripts/viteBeerCssFonts.ts`                         |   69 | BeerCSS の CSS から外部 CDN フォールバックと未使用アイコンフォント定義を除去する Vite プラグイン           |
 | `scripts`       | `scripts/viteReadmeAssets.ts`                         |  180 | Vite ビルド時に README 内ローカル画像パスおよび相対リンクを解決する補助                                    |
-| `site`          | `site/site.ts`                                        |   15 | 公式ダウンロード＆使い方ガイドページのマウントエントリ                                                     |
 | `src`           | `src/app.d.ts`                                        |   13 | アプリ全体のグローバル型宣言（@ankred/toolkit-dev/env および BeerCSS）                                     |
 | `src/core`      | `src/core/archive.ts`                                 |  544 | .mchrn アーカイブの読み書き・検証・画像/音声アセット変換サービス                                           |
 | `src/core`      | `src/core/archiveValidation.ts`                       |  432 | .mchrn アーカイブの安全性検証・ストリーミング展開・バイナリパッキング補助                                  |
-| `src/core`      | `src/core/audioPlayer.ts`                             |  370 | Web Audio API / HTMLAudioElement による順次音声再生プレイヤー                                              |
+| `src/core`      | `src/core/audioPlayer.ts`                             |  388 | Web Audio API / HTMLAudioElement による順次音声再生プレイヤー                                              |
 | `src/core`      | `src/core/changelog.ts`                               |  189 | コミット履歴のバージョン・カテゴリ別整形ヘルパー                                                           |
 | `src/core`      | `src/core/driverFileOps.ts`                           |  140 | 車載器のファイル読込・URL 解放・新規プリセット生成・UI ショートカット判定ヘルパー                          |
+| `src/core`      | `src/core/driverRouteGuide.ts`                        |  799 | プリセット停留所巡回の自動ルート案内・クラウド地図キャッシュ管理エンジン                                   |
 | `src/core`      | `src/core/driverStepOps.ts`                           |  207 | 車載器のステップ適用・割り込み解決・プリセット循環・クランプ計算ヘルパー                                   |
-| `src/core`      | `src/core/driverViewModels.ts`                        |  228 | 車載器ヘッダーバッジ・選択肢・次便ラベル・VR オーバーレイ表示モデルの純粋ビルダー                          |
+| `src/core`      | `src/core/driverViewModels.ts`                        |  236 | 車載器ヘッダーバッジ・選択肢・次便ラベル・VR オーバーレイ表示モデルの純粋ビルダー                          |
 | `src/core`      | `src/core/editorAudioOps.ts`                          |  241 | エディタのドロップダウン選択肢ビルダーおよびアセット・音声グループ操作                                     |
 | `src/core`      | `src/core/editorControllerOps.ts`                     |  113 | エディタのメディア変換登録およびスライド要素境界・レイヤースロット操作                                     |
 | `src/core`      | `src/core/editorLcdOps.ts`                            |  125 | エディタ Workspace 2（LCD Studio）の純粋データ操作関数                                                     |
 | `src/core`      | `src/core/editorPresetOps.ts`                         |  202 | エディタのプリセット編集操作（要素生成・方向別共通設定・未使用アセット整理・停留所上書き）                 |
 | `src/core`      | `src/core/editorRouteOps.ts`                          |  218 | エディタ Workspace 1（運行・ダイヤ・停留所・割り込み）の純粋データ操作関数                                 |
 | `src/core`      | `src/core/lcdRenderer.ts`                             |  684 | 1280×720 仮想 LCD キャンバスの描画キー生成および OffscreenCanvas ラスタライザ                              |
-| `src/core`      | `src/core/lcdSync.ts`                                 |  211 | Rust 側への LCD RGBA フレーム送出および放送音声差分同期サービス                                            |
+| `src/core`      | `src/core/lcdSync.ts`                                 |  225 | Rust 側への LCD RGBA フレーム送出および放送音声差分同期サービス                                            |
 | `src/core`      | `src/core/micInject.ts`                               |  184 | VRChat 向けマイク割り込み放送（補助モード）の設定管理と Rust 連携サービス                                  |
 | `src/core`      | `src/core/micInjectPresenter.ts`                      |  128 | マイク割り込み放送カードの UI 表示文言・状態判定プレゼンター                                               |
 | `src/core`      | `src/core/optdiaParser.ts`                            |  629 | OptDia (.optd) プロジェクト形式のダイヤデータ解析パーサー（バージョン分岐アダプタ構造）                    |
-| `src/core`      | `src/core/optdiaSegmentIndex.ts`                      |  317 | OptDia 路線区間解決・単調進行カーソル付き停留所インデックス・列車一覧抽出ヘルパー                          |
+| `src/core`      | `src/core/optdiaSegmentIndex.ts`                      |  325 | OptDia 路線区間解決・単調進行カーソル付き停留所インデックス・列車一覧抽出ヘルパー                          |
+| `src/core`      | `src/core/oscPose.ts`                                 |  586 | ローカルループバック OSC 受信・Machirun アプリ間共有リレー管理および位置追跡サービス                       |
 | `src/core`      | `src/core/oudiaParser.ts`                             |  666 | OuDiaSecond (.oud2 / 1.18) 形式のダイヤデータ解析パーサー                                                  |
 | `src/core`      | `src/core/platform.ts`                                |  114 | 実行環境判定および安全な localStorage 永続化ヘルパー                                                       |
 | `src/core`      | `src/core/preset.ts`                                  |  128 | 路線プリセット操作ファサード（PresetService および共通定数・型の公開入口）                                 |
@@ -42,28 +45,30 @@
 | `src/core`      | `src/core/presetCleanup.ts`                           |  325 | プリセット内のアセット参照集計・範囲外データ整理・停留所並び替え追従ヘルパー                               |
 | `src/core`      | `src/core/presetDefaults.ts`                          |  551 | 路線プリセット（v2）の既定定数・ID 生成・クローン・初期 LCD 要素ファクトリ                                 |
 | `src/core`      | `src/core/presetGroups.ts`                            |  404 | プリセットの連番グループ・アセット並び替え・参照リマップ・削除ヘルパー                                     |
-| `src/core`      | `src/core/presetMigration.ts`                         |  678 | v1→v2 プリセット自動マイグレーションおよびダイヤ取込反映処理                                               |
+| `src/core`      | `src/core/presetMigration.ts`                         |  696 | v1→v2 プリセット自動マイグレーションおよびダイヤ取込反映処理                                               |
 | `src/core`      | `src/core/presetMigrationLegacyCsv.ts`                |  200 | 旧 v1 .mchrn アーカイブ移行専用の内部 CSV 変換ヘルパー（新規取込 UI では使用しない）                       |
 | `src/core`      | `src/core/presetMigrationV2Fields.ts`                 |  161 | .mchrn v2.0 拡張オプショナルフィールドの正規化ヘルパー                                                     |
+| `src/core`      | `src/core/releaseSemver.ts`                           |  127 | リリースタグの SemVer 比較・解析およびダウンロード URL 厳格検証ヘルパー                                    |
 | `src/core`      | `src/core/routeMapPreview.ts`                         |  263 | —                                                                                                          |
-| `src/core`      | `src/core/siteReleases.ts`                            |  444 | GitHub Releases 一覧 API エンドポイント                                                                    |
 | `src/core`      | `src/core/stream.ts`                                  |  130 | FFmpeg による直接 RTMP 配信の設定管理および Rust 連携サービス                                              |
-| `src/core`      | `src/core/telemetry.ts`                               |  262 | オプトイン式・E2EE クラウド匿名移動ログ収集サービス（Navigator と完全同一形式）                            |
+| `src/core`      | `src/core/telemetry.ts`                               |  345 | オプトイン式・E2EE クラウド匿名移動ログ収集サービス（Navigator と完全同一形式）                            |
 | `src/core`      | `src/core/timetable.ts`                               |  388 | ダイヤファイル自動判別取込（.optd / .oud2）・営業日パターン選択・次便継続検索サービス                      |
-| `src/core`      | `src/core/types.ts`                                   |  650 | 路線プリセット（.mchrn v2）・アーカイブ・更新情報のドメイン型定義                                          |
-| `src/core`      | `src/core/typesRuntime.ts`                            |  278 | 配信・マイク割り込み・VR オーバーレイ・車載器操作状態の型定義                                              |
+| `src/core`      | `src/core/types.ts`                                   |  654 | 路線プリセット（.mchrn v2）・アーカイブ・更新情報のドメイン型定義                                          |
+| `src/core`      | `src/core/typesRuntime.ts`                            |  280 | 配信・マイク割り込み・VR オーバーレイ・車載器操作状態の型定義                                              |
 | `src/core`      | `src/core/updater.ts`                                 |  532 | アプリケーション自動アップデートの確認・ダウンロード・適用サービス                                         |
-| `src/core`      | `src/core/vrOverlay.ts`                               |  521 | OpenVR 手首・視界固定オーバーレイの設定管理および Tauri IPC 連携サービス                                   |
-| `src`           | `src/main.ts`                                         |   44 | デスクトップアプリの起動エントリポイント（テーマ・マウント・旧 Service Worker 掃除）                       |
+| `src/core`      | `src/core/vrMiniMapSync.ts`                           |  477 | VR オーバーレイ向け自動ズームミニマップの Raw RGBA 描画・静止ヒステリシス・スロットル制御                  |
+| `src/core`      | `src/core/vrOverlay.ts`                               |  556 | OpenVR 手首・視界固定オーバーレイの設定管理および Tauri IPC 連携サービス                                   |
+| `src/core`      | `src/core/vrPanelSync.ts`                             |  290 | VR オーバーレイへのパネル状態・Raw RGBA ミニマップ直列同期コントローラ                                     |
+| `src/core`      | `src/core/vrPreviewScheduler.ts`                      |  144 | VR オーバーレイライブプレビューの表示ゲートおよび固定間隔スロットル制御                                    |
+| `src`           | `src/main.ts`                                         |   22 | デスクトップアプリの起動エントリポイント（テーマ・マウント）                                               |
 | `src/states`    | `src/states/driverBroadcastState.svelte.ts`           |  283 | 車載器の直接 RTMP 配信およびマイク割り込み放送の状態管理スライス                                           |
-| `src/states`    | `src/states/driverState.svelte.ts`                    | 1097 | 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri 連携                    |
+| `src/states`    | `src/states/driverState.svelte.ts`                    | 1280 | 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri 連携                    |
 | `src/states`    | `src/states/driverUpdateState.svelte.ts`              |  111 | 車載器の自動アップデート確認・ダウンロード進捗・適用状態スライス                                           |
 | `src/states`    | `src/states/editorPreviewState.svelte.ts`             |  218 | エディタ Workspace 2（LCD Studio）の選択・プレビュー検証バー状態スライス                                   |
 | `src/states`    | `src/states/editorState.svelte.ts`                    |  893 | 3 ワークスペース構成エディタの状態管理・アセット変換・Canvas 編集・プレビュー検証                          |
-| `src/states`    | `src/states/infoState.svelte.ts`                      |  191 | ソフトウェア情報画面の状態管理・アップデート確認・変更履歴整形                                             |
-| `src/states`    | `src/states/settingsState.svelte.ts`                  |  187 | 設定画面（外観・配信・オーディオ・VRオーバーレイ連携）の状態管理                                           |
-| `src/states`    | `src/states/siteReleaseState.svelte.ts`               |  171 | 独立公式ダウンロード＆使い方ガイドページの状態管理                                                         |
-| `src/states`    | `src/states/vrOverlayState.svelte.ts`                 |  571 | VR オーバーレイ（手首・視界固定パネル）の状態管理                                                          |
+| `src/states`    | `src/states/infoState.svelte.ts`                      |  219 | ソフトウェア情報画面の状態管理・アップデート確認・変更履歴整形                                             |
+| `src/states`    | `src/states/settingsState.svelte.ts`                  |  264 | 設定画面（外観・配信・オーディオ・VRオーバーレイ連携）の状態管理                                           |
+| `src/states`    | `src/states/vrOverlayState.svelte.ts`                 |  621 | VR オーバーレイ（手首・視界固定パネル）の状態管理                                                          |
 | `src/states`    | `src/states/windowState.svelte.ts`                    |  126 | ボーダーレスウィンドウ操作・カラーモード・テーマアクセントカラーの状態管理                                 |
 | `src-tauri`     | `src-tauri/build.rs`                                  |    5 | Tauri v2 ビルドスクリプト                                                                                  |
 | `src-tauri/src` | `src-tauri/src/commands/app.rs`                       |   29 | アプリ共通・グローバルキー監視の Tauri コマンド窓口                                                        |
@@ -72,11 +77,11 @@
 | `src-tauri/src` | `src-tauri/src/commands/mic_inject.rs`                |   52 | マイク割り込み放送の Tauri コマンド窓口                                                                    |
 | `src-tauri/src` | `src-tauri/src/commands/mod.rs`                       |   13 | フロントエンドから呼び出す Tauri コマンド（薄い窓口）。                                                    |
 | `src-tauri/src` | `src-tauri/src/commands/stream.rs`                    |   22 | 直接 RTMP 配信の Tauri コマンド窓口                                                                        |
-| `src-tauri/src` | `src-tauri/src/commands/telemetry.rs`                 |   18 | オプトイン移動ログ収集向けループバック OSC 受信の Tauri コマンド窓口。                                     |
+| `src-tauri/src` | `src-tauri/src/commands/telemetry.rs`                 |   27 | ループバック OSC 受信・Machirun アプリ間共有リレーの Tauri コマンド窓口。                                  |
 | `src-tauri/src` | `src-tauri/src/commands/updater.rs`                   |   23 | 自動アップデート確認・適用の Tauri コマンド窓口                                                            |
-| `src-tauri/src` | `src-tauri/src/commands/vr_overlay.rs`                |   55 | VR オーバーレイ制御・プレビュー描画の Tauri コマンド窓口                                                   |
+| `src-tauri/src` | `src-tauri/src/commands/vr_overlay.rs`                |   66 | VR オーバーレイ制御・プレビュー描画の Tauri コマンド窓口                                                   |
 | `src-tauri/src` | `src-tauri/src/error.rs`                              |   64 | アプリ共通のエラー型。                                                                                     |
-| `src-tauri/src` | `src-tauri/src/lib.rs`                                |  100 | Machirun Driver のネイティブ処理。                                                                         |
+| `src-tauri/src` | `src-tauri/src/lib.rs`                                |  102 | Machirun Driver のネイティブ処理。                                                                         |
 | `src-tauri/src` | `src-tauri/src/main.rs`                               |    8 | デスクトップアプリ実行バイナリのエントリポイント                                                           |
 | `src-tauri/src` | `src-tauri/src/models/file.rs`                        |   20 | .mchrn ファイル入出力用 DTO モデル                                                                         |
 | `src-tauri/src` | `src-tauri/src/models/lcd.rs`                         |   15 | LCD 同期・放送音声トリガー用 DTO モデル                                                                    |
@@ -90,17 +95,18 @@
 | `src-tauri/src` | `src-tauri/src/services/mic_inject/windows_audio.rs`  |  528 | Windows 向け CPAL 入出力ストリーム構築・フォーマット候補収集・ミキシング補助                               |
 | `src-tauri/src` | `src-tauri/src/services/mic_inject/windows_tests.rs`  |  182 | Windows マイク割り込み放送のユニットテスト                                                                 |
 | `src-tauri/src` | `src-tauri/src/services/mic_inject/windows.rs`        |  774 | Windows（VB-Cable / CPAL）向けマイク割り込み放送サービス                                                   |
-| `src-tauri/src` | `src-tauri/src/services/mod.rs`                       |   21 | 機能ごとの実処理。Tauri コマンド（commands/）からはここを呼び出す。                                        |
-| `src-tauri/src` | `src-tauri/src/services/osc_pose.rs`                  |  263 | ループバック限定 OSC /usercamera/Pose 受信サービス（オプトイン時のみ起動）。                               |
+| `src-tauri/src` | `src-tauri/src/services/mod.rs`                       |   22 | 機能ごとの実処理。Tauri コマンド（commands/）からはここを呼び出す。                                        |
+| `src-tauri/src` | `src-tauri/src/services/osc_codec.rs`                 |  234 | OSC /usercamera/Pose 解析および Machirun 共有リレー制御メッセージ（/machirun/osc/*）コーデック。           |
+| `src-tauri/src` | `src-tauri/src/services/osc_pose_tests.rs`            |  542 | osc_pose サービスのパーサーおよびループバック Leader/Follower リレー単体テスト。                           |
+| `src-tauri/src` | `src-tauri/src/services/osc_pose.rs`                  |  815 | ループバック限定 OSC /usercamera/Pose 受信および Machirun アプリ間共有リレーサービス。                     |
 | `src-tauri/src` | `src-tauri/src/services/stream_tests.rs`              |   65 | stream モジュールのユニットテスト                                                                          |
 | `src-tauri/src` | `src-tauri/src/services/stream.rs`                    |  749 | FFmpeg による直接 RTMP 配信および音声デコードキャッシュサービス                                            |
 | `src-tauri/src` | `src-tauri/src/services/unsaved.rs`                   |   55 | 未保存の変更の管理と、確認ダイアログの表示。                                                               |
 | `src-tauri/src` | `src-tauri/src/services/updater.rs`                   |  428 | ソフトウェア自動更新（tauri-plugin-updater）モジュール。                                                   |
-| `src-tauri/src` | `src-tauri/src/services/vr_overlay_panel.rs`          |  311 | VR オーバーレイのパネルレイアウト・時刻差分バッジ・ボタン定義                                              |
-| `src-tauri/src` | `src-tauri/src/services/vr_overlay_tests.rs`          |  374 | vr_overlay モジュールのユニットテスト                                                                      |
-| `src-tauri/src` | `src-tauri/src/services/vr_overlay.rs`                |  736 | Machirun Driver 向け SteamVR / OpenVR 腕時計型オーバーレイ統合モジュール。                                 |
-| `root`          | `vite.config.ts`                                      |   86 | デスクトップアプリ本体向け Vite ビルド設定                                                                 |
-| `root`          | `vite.site.config.ts`                                 |   81 | 公式ダウンロード＆使い方ページ向け Vite ビルド設定                                                         |
+| `src-tauri/src` | `src-tauri/src/services/vr_overlay_panel.rs`          |  528 | VR オーバーレイのパネルレイアウト・時刻差分バッジ・Raw RGBA フレーム検証・ボタン定義                       |
+| `src-tauri/src` | `src-tauri/src/services/vr_overlay_tests.rs`          |  630 | vr_overlay モジュールのユニットテスト                                                                      |
+| `src-tauri/src` | `src-tauri/src/services/vr_overlay.rs`                |  855 | Machirun Driver 向け SteamVR / OpenVR 腕時計型オーバーレイ統合モジュール。                                 |
+| `root`          | `vite.config.ts`                                      |   88 | デスクトップアプリ本体向け Vite ビルド設定                                                                 |
 
 ## 2. モジュール依存関係図
 
@@ -108,14 +114,14 @@
 
 ```mermaid
 flowchart LR
-  n_root["root (2)"]
-  n_scripts["scripts (3)"]
-  n_site["site (1)"]
+  n_dist_site["dist-site (1)"]
+  n_root["root (1)"]
+  n_scripts["scripts (4)"]
   n_src["src (2)"]
   n_src_tauri["src-tauri (1)"]
-  n_src_tauri_src["src-tauri/src (33)"]
-  n_src_core["src/core (38)"]
-  n_src_states["src/states (10)"]
+  n_src_tauri_src["src-tauri/src (35)"]
+  n_src_core["src/core (43)"]
+  n_src_states["src/states (9)"]
   n_root --> n_scripts
   n_src --> n_src_core
   n_src_states --> n_src_core
@@ -135,6 +141,10 @@ flowchart LR
 | `interface`           | `CategoryGroup`                  | `src/core/changelog.ts`                               | カテゴリごとに分類されたコミットグループ                                                                     |
 | `interface`           | `ReleaseSection`                 | `src/core/changelog.ts`                               | リリースバージョン単位のセクション                                                                           |
 | `interface`           | `CategoryRule`                   | `src/core/changelog.ts`                               | コミットプレフィックスと表示カテゴリの定義                                                                   |
+| `interface`           | `DriverRouteGuideContext`        | `src/core/driverRouteGuide.ts`                        | DriverRouteGuide.updateContext の入力コンテキスト                                                            |
+| `interface`           | `CachedDirectionRouteData`       | `src/core/driverRouteGuide.ts`                        | ルート案内用に事前抽出した対象方向のプレーンキャッシュ                                                       |
+| `interface`           | `DriverRouteGuideSnapshot`       | `src/core/driverRouteGuide.ts`                        | ルート案内エンジンの出力スナップショット                                                                     |
+| `interface`           | `DriverGuidanceTexts`            | `src/core/driverRouteGuide.ts`                        | 案内テキスト生成結果                                                                                         |
 | `interface`           | `InterruptResolution`            | `src/core/driverStepOps.ts`                           | 割り込みショートカット実行結果                                                                               |
 | `interface`           | `HeaderBadgeModel`               | `src/core/driverViewModels.ts`                        | ヘッダーのステータスボタン表示情報                                                                           |
 | `interface`           | `SelectOption`                   | `src/core/editorAudioOps.ts`                          | エディタ共通のドロップダウン選択肢型                                                                         |
@@ -156,18 +166,17 @@ flowchart LR
 | `interface`           | `RawOptDiaDiagramTrainEntry`     | `src/core/optdiaSegmentIndex.ts`                      | OptDia trains_by_diagram 配下の列車エントリ生要素                                                            |
 | `interface`           | `ForwardSegmentEntry`            | `src/core/optdiaSegmentIndex.ts`                      | 進行順セグメント展開後の停留所 1 件分エントリ                                                                |
 | `interface`           | `StopIndexMaps`                  | `src/core/optdiaSegmentIndex.ts`                      | 単調進行マッチング用の 3 系統インデックスマップ                                                              |
+| `type`                | `OscRelayMode`                   | `src/core/oscPose.ts`                                 | OSC 受信リレーの動作モード（Rust 側 OscRelayMode と 1:1 対応）                                               |
+| `interface`           | `OscPoseStatus`                  | `src/core/oscPose.ts`                                 | Rust 側 osc_pose サービスから返却・通知されるリレー状態                                                      |
+| `interface`           | `OscPosePayload`                 | `src/core/oscPose.ts`                                 | Rust 側 osc_pose サービスから通知される座標ペイロード                                                        |
+| `interface`           | `DriverLocalPoseServiceOptions`  | `src/core/oscPose.ts`                                 | DriverLocalPoseService の初期化オプション                                                                    |
 | `interface`           | `ParsedOuDiaResult`              | `src/core/oudiaParser.ts`                             | OuDiaSecond パース結果                                                                                       |
 | `interface`           | `LcdVariableContext`             | `src/core/presetAudioAndVars.ts`                      | 動的変数解決の入力コンテキスト                                                                               |
 | `interface`           | `OutOfRangeStopDataSummary`      | `src/core/presetCleanup.ts`                           | 範囲外データ集計サマリー                                                                                     |
+| `interface`           | `ParsedSemver`                   | `src/core/releaseSemver.ts`                           | SemVer 2.0 形式のタグ文字列（v1.4.0-pre.10 等）の構造化表現                                                  |
 | `interface`           | `RouteMapPreviewData`            | `src/core/routeMapPreview.ts`                         | ルートマッププレビュー生成結果                                                                               |
-| `type`                | `InstallerPlatform`              | `src/core/siteReleases.ts`                            | 配布インストーラのプラットフォーム種別                                                                       |
-| `interface`           | `SiteReleaseAsset`               | `src/core/siteReleases.ts`                            | 検証済みの配布インストーラアセット情報                                                                       |
-| `interface`           | `SiteReleaseEntry`               | `src/core/siteReleases.ts`                            | 検証・整形済みのリリース情報                                                                                 |
-| `interface`           | `ParsedSiteReleases`             | `src/core/siteReleases.ts`                            | GitHub Releases API 解析結果                                                                                 |
-| `interface`           | `SiteReleaseFetchResult`         | `src/core/siteReleases.ts`                            | リリース取得結果（例外を投げず UI で安全に扱える判別共用体）                                                 |
-| `interface`           | `ParsedSemver`                   | `src/core/siteReleases.ts`                            | SemVer 2.0 形式のタグ文字列（v1.4.0-pre.10 等）を構造化パースする                                            |
-| `interface`           | `OscPosePayload`                 | `src/core/telemetry.ts`                               | Rust 側 osc_pose サービスから通知される座標ペイロード                                                        |
 | `interface`           | `DriverTelemetryServiceOptions`  | `src/core/telemetry.ts`                               | DriverTelemetryService の初期化オプション                                                                    |
+| `interface`           | `DriverTelemetryDisposeOptions`  | `src/core/telemetry.ts`                               | DriverTelemetryService.dispose の終了時オプション                                                            |
 | `type`                | `ScheduleDiffTone`               | `src/core/timetable.ts`                               | 予定時刻との差（遅延・早着）の色調種別                                                                       |
 | `interface`           | `ScheduleDiffInfo`               | `src/core/timetable.ts`                               | 予定時刻との差（遅延・早着）の表示情報                                                                       |
 | `interface`           | `ImportedTimetableData`          | `src/core/timetable.ts`                               | ダイヤファイル取り込み結果（OuDiaSecond / OptDia プロジェクト共通）                                          |
@@ -247,24 +256,34 @@ flowchart LR
 | `interface`           | `DriverControlState`             | `src/core/typesRuntime.ts`                            | 車載器の操作ボタン状態（ドア開閉の排他制御および次停留所進行）                                               |
 | `type`                | `VrOverlayActionId`              | `src/core/typesRuntime.ts`                            | VR オーバーレイパネルから送出される操作アクション ID                                                         |
 | `interface`           | `SelectedUpdateEndpoints`        | `src/core/updater.ts`                                 | GitHub Releases 一覧から抽出した同一メジャー／メジャー引き上げ別エンドポイント                               |
+| `type`                | `MiniMapSpeedBucket`             | `src/core/vrMiniMapSync.ts`                           | 速度バケット値型（0 / 6 / 13 / 22 m/s）                                                                      |
+| `interface`           | `VrMiniMapRgbaFrame`             | `src/core/vrMiniMapSync.ts`                           | Raw RGBA ミニマップ描画フレーム                                                                              |
+| `interface`           | `VrMiniMapInput`                 | `src/core/vrMiniMapSync.ts`                           | ミニマップ描画に用いる入力スナップショット                                                                   |
+| `discriminated-union` | `VrMiniMapResolveResult`         | `src/core/vrMiniMapSync.ts`                           | VrMiniMapRendererCache.resolve の判定結果                                                                    |
+| `interface`           | `VrMiniMapRendererCacheOptions`  | `src/core/vrMiniMapSync.ts`                           | VrMiniMapRendererCache のコンストラクタオプション                                                            |
+| `interface`           | `VrPanelSyncOptions`             | `src/core/vrPanelSync.ts`                             | VrPanelSyncController.sync へ渡す入力オプション                                                              |
+| `interface`           | `VrPanelSyncDeps`                | `src/core/vrPanelSync.ts`                             | VrPanelSyncController が利用する外部連携・差し替え依存                                                       |
+| `interface`           | `VrPreviewSchedulerOptions`      | `src/core/vrPreviewScheduler.ts`                      | VrPreviewScheduler の外部依存コールバック・テスト差し替えオプション                                          |
 | `interface`           | `DriverBroadcastDeps`            | `src/states/driverBroadcastState.svelte.ts`           | DriverBroadcastState が親状態と連携するためのコールバック群                                                  |
 | `type`                | `DriverViewMode`                 | `src/states/driverState.svelte.ts`                    | 車載器アプリの表示ビュー種別                                                                                 |
 | `interface`           | `DriverUpdateDeps`               | `src/states/driverUpdateState.svelte.ts`              | DriverUpdateState が親状態と連携するためのコールバック群                                                     |
 | `type`                | `LcdMobilePane`                  | `src/states/editorPreviewState.svelte.ts`             | モバイル幅時の LCD Studio ペイン切替種別                                                                     |
 | `type`                | `EditorWorkspaceTab`             | `src/states/editorState.svelte.ts`                    | エディタの 3 ワークスペース種別                                                                              |
 | `type`                | `EditorDeps`                     | `src/states/editorState.svelte.ts`                    | EditorState 初期化時に親コンポーネントから受け取るリアクティブ依存                                           |
-| `type`                | `SiteSection`                    | `src/states/siteReleaseState.svelte.ts`               | 公式サイトのセクションタブ種別                                                                               |
 | `interface`           | `VrOverlayStateDeps`             | `src/states/vrOverlayState.svelte.ts`                 | VrOverlayState が外部状態（DriverState 等）と連携するためのコールバック群                                    |
 | `pub struct`          | `MicInjectStatus`                | `src-tauri/src/services/mic_inject/mod.rs`            | フロントエンドへ返すマイク割り込み放送の稼働ステータス                                                       |
 | `pub struct`          | `MicInjectDeviceOption`          | `src-tauri/src/services/mic_inject/mod.rs`            | UI の選択肢として返すデバイス／PipeWire ノード情報                                                           |
 | `pub struct`          | `MicInjectStartConfig`           | `src-tauri/src/services/mic_inject/mod.rs`            | マイク割り込み放送の開始リクエスト設定                                                                       |
 | `pub struct`          | `PwPortInfo`                     | `src-tauri/src/services/mic_inject/pipewire_parse.rs` | PipeWire ポートの解析結果                                                                                    |
 | `pub struct`          | `PwInputNode`                    | `src-tauri/src/services/mic_inject/pipewire_parse.rs` | PipeWire の音声入力ストリームノード解析結果                                                                  |
+| `pub enum`            | `OscRelayMode`                   | `src-tauri/src/services/osc_pose.rs`                  | OSC 受信リレーの動作モード                                                                                   |
+| `pub struct`          | `OscPoseStatus`                  | `src-tauri/src/services/osc_pose.rs`                  | フロントエンドへ返す OSC 受信・リレー状態                                                                    |
 | `pub struct`          | `OscPosePayload`                 | `src-tauri/src/services/osc_pose.rs`                  | フロントエンドへ送出する座標ペイロード                                                                       |
 | `pub struct`          | `StreamStatus`                   | `src-tauri/src/services/stream.rs`                    | フロントエンドへ返す配信ステータス情報                                                                       |
 | `pub struct`          | `UpdateCheckInfo`                | `src-tauri/src/services/updater.rs`                   | 自動更新チェックの結果情報                                                                                   |
 | `pub struct`          | `UpdateProgressEvent`            | `src-tauri/src/services/updater.rs`                   | 自動更新ダウンロード進捗イベントのペイロード                                                                 |
 | `pub struct`          | `UpdateInstallResult`            | `src-tauri/src/services/updater.rs`                   | 自動更新インストール実行後のクライアント側制御情報                                                           |
+| `pub struct`          | `RawMiniMapFrame`                | `src-tauri/src/services/vr_overlay_panel.rs`          | 世代番号付き Raw RGBA ミニマップ画像                                                                         |
 | `pub struct`          | `VrTouchConfig`                  | `src-tauri/src/services/vr_overlay.rs`                | 反対側コントローラで指してトリガーで押す操作の判定パラメータ（TS 側 VrTouchConfig と 1:1 対応）              |
 | `pub struct`          | `VrOverlayConfigPayload`         | `src-tauri/src/services/vr_overlay.rs`                | フロントエンドから受け取る VR オーバーレイ動作設定ペイロード                                                 |
 | `pub struct`          | `DriverVrPanelState`             | `src-tauri/src/services/vr_overlay.rs`                | フロントエンドから同期される車載器パネル表示用の状態スナップショット                                         |
@@ -282,6 +301,8 @@ flowchart LR
 | `function` | `export function verifySha256Hex( bytes: Uint8Array \| ArrayBuffer, expected: string, ): string`                                                                                             | `scripts/fetchFfmpeg.ts`                              | バイト列の SHA-256 ハッシュを算出し、期待値と一致することを検証する                                              |
 | `function` | `export async function resolveStableFfmpegTarget( platform: NodeJS.Platform = process.platform, fetchFn: typeof fetch = globalThis.fetch, ): Promise<FfmpegTargetInfo>`                      | `scripts/fetchFfmpeg.ts`                              | GitHub Releases API から最新の定期安定版 GPL FFmpeg アセットと SHA-256 を解決する                                |
 | `function` | `export async function main(): Promise<void>`                                                                                                                                                | `scripts/fetchFfmpeg.ts`                              | FFmpeg の GPL 静的ビルドを定期安定版から自動解決し、SHA-256 検証後に src-tauri/binaries/ へ配置する              |
+| `function` | `export function sanitizeBeerCssFonts(css: string): string`                                                                                                                                  | `scripts/viteBeerCssFonts.ts`                         | BeerCSS のスタイルシート文字列から未使用 Material Symbols（Rounded / Sharp / Subset）の                          |
+| `function` | `export function beerCssFontSanitizerPlugin(): Plugin`                                                                                                                                       | `scripts/viteBeerCssFonts.ts`                         | node_modules/beercss/dist/cdn/beer(.min).css 変換時に外部フォント参照と                                          |
 | `function` | `export function rewriteReadmeHtmlLinks( html: string, repositoryUrl: string, branch: string = "prime", ): string`                                                                           | `scripts/viteReadmeAssets.ts`                         | README 変換済み HTML 内の相対ドキュメントリンク (./README/*.md, ./LICENSE 等) を                                 |
 | `function` | `export function readmeAssetsPlugin(projectRoot: string): Plugin`                                                                                                                            | `scripts/viteReadmeAssets.ts`                         | README/img/ 配下の画像ファイルを開発サーバー・プレビューサーバーで配信し、                                       |
 | `function` | `export function isPlainObject( value: unknown, ): value is Record<string, unknown>`                                                                                                         | `src/core/archiveValidation.ts`                       | 値がプレーンオブジェクト（非 null・非配列の object）かどうかを判定する                                           |
@@ -299,6 +320,12 @@ flowchart LR
 | `function` | `export function revokePresetObjectUrls( item: Pick<LoadedPresetItem, "imageUrls" \| "audioUrls">, ): void`                                                                                  | `src/core/driverFileOps.ts`                           | プリセットが保持する画像・音声 Object URL をすべて解放する                                                       |
 | `function` | `export function createEmptyLoadedPresetItem(): LoadedPresetItem`                                                                                                                            | `src/core/driverFileOps.ts`                           | 空の新規プリセットアイテムを生成する                                                                             |
 | `function` | `export function mergeRawFilesIntoPresets(params:`                                                                                                                                           | `src/core/driverFileOps.ts`                           | 生ファイル配列を解析してプリセット一覧へ反映する                                                                 |
+| `function` | `export async function loadDriverCloudMapBundle(options?:`                                                                                                                                   | `src/core/driverRouteGuide.ts`                        | クラウドベクター地図バンドルを非同期読込・メモリキャッシュする                                                   |
+| `function` | `export function clearDriverCloudMapBundleCache(): void`                                                                                                                                     | `src/core/driverRouteGuide.ts`                        | クラウド地図バンドルのメモリキャッシュを破棄する（テスト・再読込用）                                             |
+| `function` | `export function resolveTargetStopIndex(params:`                                                                                                                                             | `src/core/driverRouteGuide.ts`                        | 運行進行状態から次に目指すべき停留所インデックスを解決する                                                       |
+| `function` | `export function buildDriverGuidanceTexts(params:`                                                                                                                                           | `src/core/driverRouteGuide.ts`                        | 経路進行評価結果（またはオフライン時の簡易距離）から VR 案内文を生成する                                         |
+| `function` | `export function extractDirectionRouteAnchors( presetId: string, preset: RoutePreset, direction: DirectionId, ): CachedDirectionRouteData`                                                   | `src/core/driverRouteGuide.ts`                        | プリセットから対象方向の停留所アンカー・ポリラインのみをプレーン抽出する                                         |
+| `function` | `export function createEmptyRouteGuideSnapshot(): DriverRouteGuideSnapshot`                                                                                                                  | `src/core/driverRouteGuide.ts`                        | 初期状態の空 DriverRouteGuideSnapshot を返す                                                                     |
 | `function` | `export function resolveInterruptExecution(params:`                                                                                                                                          | `src/core/driverStepOps.ts`                           | ショートカットキーに対応する全割り込みアクションを評価して音声・LCD 切替指示を返す                               |
 | `function` | `export function resolveDriverResetState( preset: RoutePreset, activePatternId: string, ):`                                                                                                  | `src/core/driverStepOps.ts`                           | 初期リセット時の運行方向・LCD グループ・レイヤー初期値を算出する                                                 |
 | `function` | `export function resolveNextCyclePreset( loadedPresets: LoadedPresetItem[], activePresetId: string, ): LoadedPresetItem \| null`                                                             | `src/core/driverStepOps.ts`                           | 次に循環切替すべきプリセットを返す                                                                               |
@@ -364,6 +391,8 @@ flowchart LR
 | `function` | `export function resolveNextStopMasterIndex( maps: StopIndexMaps, segmentId: string, entryId: string, stationId: string,`                                                                    | `src/core/optdiaSegmentIndex.ts`                      | 単調進行カーソル以降で一致する最小のマスター停留所インデックスを 3 段優先順で解決する                            |
 | `function` | `export function collectTrainNumberMap( dicts: unknown[], target: Map<string, string> = new Map<string, string>(), ): Map<string, string>`                                                   | `src/core/optdiaSegmentIndex.ts`                      | 列車辞書配列から train_id → train_number の引き当てマップを収集する                                              |
 | `function` | `export function extractDiagramTrainEntries( diagEntry: Record<string, unknown>, direction: DirectionId, ): RawOptDiaDiagramTrainEntry[]`                                                    | `src/core/optdiaSegmentIndex.ts`                      | trains_by_diagram の指定方向列車リストを配列・Record 双方から安全に抽出する                                      |
+| `function` | `export function parseOscPosePortInput(raw: string \| number): number \| null`                                                                                                               | `src/core/oscPose.ts`                                 | ポート入力文字列または数値を厳格検証する（1〜65535 の整数のみ許可）                                              |
+| `function` | `export function normalizeOscPosePort( raw: unknown, fallback: number = DEFAULT_OSC_POSE_PORT, ): number`                                                                                    | `src/core/oscPose.ts`                                 | 任意の値を安全な OSC 受信ポート番号へ正規化する（範囲外・不正時は既定値）                                        |
 | `function` | `export function decodeTimetableBytes(bytes: Uint8Array): string`                                                                                                                            | `src/core/oudiaParser.ts`                             | OuDiaSecond (.oud2) バイト列を UTF-8（BOM あり／なし）で厳密デコードする                                         |
 | `function` | `export function isLegacyOuDiaFormat( text: string, fileName: string = "", ): boolean`                                                                                                       | `src/core/oudiaParser.ts`                             | テキストまたはファイル名が旧 OuDia（.oud）形式かどうかを判定する                                                 |
 | `function` | `export function isOuDiaFormat(text: string, fileName: string = ""): boolean`                                                                                                                | `src/core/oudiaParser.ts`                             | テキストまたはファイル名が OuDiaSecond（.oud2）形式かどうかを判定する                                            |
@@ -436,19 +465,20 @@ flowchart LR
 | `function` | `export function normalizePresetCredits(rawList: unknown[]): PresetCredit[]`                                                                                                                 | `src/core/presetMigrationV2Fields.ts`                 | プリセット全体のクレジット表記配列を検証・正規化する（http(s): 以外の URL を除外）                               |
 | `function` | `export function normalizeStopLocation(raw: unknown): StopLocation \| undefined`                                                                                                             | `src/core/presetMigrationV2Fields.ts`                 | 停留所座標オブジェクト（ワールド座標および任意で地理座標）を検証・正規化する                                     |
 | `function` | `export function normalizeRouteMap(raw: unknown): DirectionRouteMap \| undefined`                                                                                                            | `src/core/presetMigrationV2Fields.ts`                 | 方向別ルートマップ定義（ポリライン・道路ノード参照・環状方向）を検証・正規化する                                 |
+| `function` | `export function validateReleaseDownloadUrl(rawUrl: string): string \| null`                                                                                                                 | `src/core/releaseSemver.ts`                           | ダウンロード URL が https: スキームかつ許可ホストのみを指すことを厳格検証する                                    |
+| `function` | `export function parseSemverTag(tag: string): ParsedSemver \| null`                                                                                                                          | `src/core/releaseSemver.ts`                           | SemVer 2.0 形式のタグ文字列（v1.4.0-pre.10 等）を構造化パースする                                                |
+| `function` | `export function compareReleaseSemver( tagA: string, tagB: string, publishedAtA?: string, publishedAtB?: string,`                                                                            | `src/core/releaseSemver.ts`                           | 2 つのリリースタグを SemVer 2.0 優先・公開日時フォールバックで比較する                                           |
 | `function` | `export function buildRouteMapPreview( preset: RoutePreset, direction: DirectionId, ): RouteMapPreviewData`                                                                                  | `src/core/routeMapPreview.ts`                         | プリセットの指定方向データ（routeMap.polyline・stops[].location）から                                            |
 | `function` | `export function buildNextGuidanceText(params:`                                                                                                                                              | `src/core/routeMapPreview.ts`                         | 現在の停車停留所・次停留所・距離から VR オーバーレイ表示用の短い 1 行案内文を生成する                            |
-| `function` | `export function validateReleaseDownloadUrl(rawUrl: string): string \| null`                                                                                                                 | `src/core/siteReleases.ts`                            | ダウンロード URL が https: スキームかつ許可ホストのみを指すことを厳格検証する                                    |
-| `function` | `export function classifyInstallerAsset( fileName: string, ): InstallerPlatform \| null`                                                                                                     | `src/core/siteReleases.ts`                            | アセットファイル名から配布インストーラ種別を判定する                                                             |
-| `function` | `export function parseSemverTag(tag: string): ParsedSemver \| null`                                                                                                                          | `src/core/siteReleases.ts`                            | —                                                                                                                |
-| `function` | `export function compareReleaseSemver( tagA: string, tagB: string, publishedAtA?: string, publishedAtB?: string,`                                                                            | `src/core/siteReleases.ts`                            | 2 つのリリースタグを SemVer 2.0 優先・公開日時フォールバックで比較する                                           |
-| `function` | `export function parseGitHubReleases(raw: unknown): ParsedSiteReleases`                                                                                                                      | `src/core/siteReleases.ts`                            | GitHub Releases API の JSON レスポンスを検証・正規化し、                                                         |
-| `function` | `export function formatAssetSize(bytes: number): string`                                                                                                                                     | `src/core/siteReleases.ts`                            | バイトサイズを人間が読みやすい MB / KB 表記へ整形する                                                            |
-| `function` | `export function formatReleaseDate(iso: string): string`                                                                                                                                     | `src/core/siteReleases.ts`                            | ISO 8601 日時文字列を日本語の日付表記（YYYY-MM-DD）へ整形する                                                    |
-| `function` | `export async function fetchGitHubReleases( fetchImpl: typeof fetch = fetch, ): Promise<SiteReleaseFetchResult>`                                                                             | `src/core/siteReleases.ts`                            | GitHub Releases API から最新リリース情報を単発リクエスト（8秒タイムアウト・リトライなし）で取得する              |
 | `function` | `export function classifyVersionUpgrade( currentVersion: string, candidateVersion: string, ): UpdateScope \| null`                                                                           | `src/core/updater.ts`                                 | 現在バージョンと候補バージョンを比較し、同一メジャー更新・メジャー引き上げ・対象外を分類する                     |
 | `function` | `export function selectUpdateEndpointsFromReleases( rawReleases: unknown, channel: UpdateChannel, currentVersion: string, ): SelectedUpdateEndpoints`                                        | `src/core/updater.ts`                                 | GitHub Releases 一覧 JSON から、現在バージョン基準で                                                             |
 | `function` | `export function selectUpdateEndpointFromReleases( rawReleases: unknown, channel: UpdateChannel, currentVersion?: string, ): string \| null`                                                 | `src/core/updater.ts`                                 | GitHub Releases 一覧 JSON から指定チャンネルに対応する latest.json URL を解決する                                |
+| `function` | `export function getVrMiniMapSize(placement: PanelPlacement):`                                                                                                                               | `src/core/vrMiniMapSync.ts`                           | パネル置き場所に応じたミニマップ描画解像度を返す                                                                 |
+| `function` | `export function bucketSpeedMps(speedMps?: number): MiniMapSpeedBucket`                                                                                                                      | `src/core/vrMiniMapSync.ts`                           | 速度（m/s）を 0 / 6 / 13 / 22 の離散バケットへ量子化する                                                         |
+| `function` | `export function angularDiffDeg(aDeg: number, bDeg: number): number`                                                                                                                         | `src/core/vrMiniMapSync.ts`                           | 2 つの角度（度）の最短差分（0〜180°）を返す                                                                      |
+| `function` | `export function buildVrMiniMapBaseKey(input: VrMiniMapInput): string`                                                                                                                       | `src/core/vrMiniMapSync.ts`                           | ミニマップ描画のベース条件（位置・方位・速度以外のルート・配置等）キーを生成する                                 |
+| `function` | `export function packVrMiniMapRawPayload( width: number, height: number, rgba: Uint8Array, ): Uint8Array`                                                                                    | `src/core/vrMiniMapSync.ts`                           | Raw RGBA フレームを Tauri InvokeBody::Raw 送信用バイト列へパックする                                             |
+| `function` | `export function packVrMiniMapClearPayload(): Uint8Array`                                                                                                                                    | `src/core/vrMiniMapSync.ts`                           | Rust 側のミニマップ画像をクリアするための 8 バイト Raw ペイロード（[0, 0]）を生成する                            |
 | `function` | `export function clampVrOverlayNumber( value: unknown, min: number, max: number, fallback: number,`                                                                                          | `src/core/vrOverlay.ts`                               | 数値入力を安全範囲へ丸めるヘルパー（空欄・null・boolean 等は 0 に潰さず fallback を維持する）                    |
 | `pub fn`   | `pub fn run()`                                                                                                                                                                               | `src-tauri/src/lib.rs`                                | Tauriアプリケーションを初期化して実行するエントリーポイント                                                      |
 | `pub fn`   | `pub fn is_active() -> bool`                                                                                                                                                                 | `src-tauri/src/services/mic_inject/linux.rs`          | 現在稼働中かどうかを返す                                                                                         |
@@ -482,8 +512,10 @@ flowchart LR
 | `pub fn`   | `pub fn get_status() -> MicInjectStatus`                                                                                                                                                     | `src-tauri/src/services/mic_inject/windows.rs`        | 現在のステータスを取得する                                                                                       |
 | `pub fn`   | `pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String>`                                                                                                              | `src-tauri/src/services/mic_inject/windows.rs`        | VB-Cable (CABLE Input) 向けリアルタイムミキサーを開始する                                                        |
 | `pub fn`   | `pub fn stop() -> MicInjectStatus`                                                                                                                                                           | `src-tauri/src/services/mic_inject/windows.rs`        | 実行中の Windows ミキサーセッションを停止する                                                                    |
-| `pub fn`   | `pub fn start_listener(app: AppHandle, port: Option<u16>) -> Result<(), String>`                                                                                                             | `src-tauri/src/services/osc_pose.rs`                  | ループバック（127.0.0.1:<port>）限定の OSC 受信リスナーを開始する                                                |
+| `pub fn`   | `pub fn get_status() -> OscPoseStatus`                                                                                                                                                       | `src-tauri/src/services/osc_pose.rs`                  | 現在の OSC 受信・リレー状態を取得する                                                                            |
+| `pub fn`   | `pub fn start_listener(app: AppHandle, port: Option<u16>) -> Result<OscPoseStatus, String>`                                                                                                  | `src-tauri/src/services/osc_pose.rs`                  | ループバック（127.0.0.1:<port>）限定の OSC 受信または Machirun アプリ間共有を開始する                            |
 | `pub fn`   | `pub fn stop_internal()`                                                                                                                                                                     | `src-tauri/src/services/osc_pose.rs`                  | 稼働中の OSC 受信リスナーを安全に停止し、スレッドとソケットを解放する                                            |
+| `pub fn`   | `pub fn stop_listener(app: Option<&AppHandle>) -> OscPoseStatus`                                                                                                                             | `src-tauri/src/services/osc_pose.rs`                  | Tauri 側で停止し、必要に応じて Stopped 状態イベントを通知する                                                    |
 | `pub fn`   | `pub fn resolve_ffmpeg_path() -> Option<PathBuf>`                                                                                                                                            | `src-tauri/src/services/stream.rs`                    | 同梱バイナリ優先でFFmpeg実行パスを解決する（未同梱時はシステムPATHを参照）                                       |
 | `pub fn`   | `pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String>`                                                                                                             | `src-tauri/src/services/stream.rs`                    | RTMP直接配信を開始する                                                                                           |
 | `pub fn`   | `pub fn stop_stream_internal() -> StreamStatus`                                                                                                                                              | `src-tauri/src/services/stream.rs`                    | 実行中のRTMP配信を停止する                                                                                       |
@@ -494,9 +526,10 @@ flowchart LR
 | `pub fn`   | `pub async fn check_update_with_endpoint( app: AppHandle, endpoint: String, ) -> Result<UpdateCheckInfo, String>`                                                                            | `src-tauri/src/services/updater.rs`                   | 指定したエンドポイントで最新アップデートの有無を確認する                                                         |
 | `pub fn`   | `pub async fn install_update_with_endpoint( app: AppHandle, endpoint: String, ) -> Result<UpdateInstallResult, String>`                                                                      | `src-tauri/src/services/updater.rs`                   | 指定したエンドポイントのアップデートをダウンロード・インストールし進捗イベントを送出する                         |
 | `pub fn`   | `pub fn driver_identity() -> AppIdentity`                                                                                                                                                    | `src-tauri/src/services/vr_overlay_panel.rs`          | Machirun Driver 固有のアプリ識別情報（同一手の他アプリとの競合タブ表示にも使用）                                 |
-| `pub fn`   | `pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec`                                                                                                                         | `src-tauri/src/services/vr_overlay_panel.rs`          | 車載器の同期状態から toolkit-vr 用の手首パネル定義を構築する                                                     |
-| `pub fn`   | `pub fn build_panel_for(panel: &DriverVrPanelState, placement: PanelPlacement) -> PanelSpec`                                                                                                 | `src-tauri/src/services/vr_overlay_panel.rs`          | 置き方に応じた VR パネル定義を構築する（視界固定時は情報欄向けの内容にする）                                     |
-| `pub fn`   | `pub fn build_head_locked_panel(panel: &DriverVrPanelState) -> PanelSpec`                                                                                                                    | `src-tauri/src/services/vr_overlay_panel.rs`          | 視界固定表示向けのパネル定義を構築する                                                                           |
+| `pub fn`   | `pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec`                                                                                                                         | `src-tauri/src/services/vr_overlay_panel.rs`          | 車載器の同期状態から toolkit-vr 用の手首パネル定義を構築する（Base64 互換経路・テスト用）                        |
+| `pub fn`   | `pub fn build_panel_for(panel: &DriverVrPanelState, placement: PanelPlacement) -> PanelSpec`                                                                                                 | `src-tauri/src/services/vr_overlay_panel.rs`          | 置き方に応じた VR パネル定義を構築する（視界固定時は情報欄向けの内容にする・テスト用）                           |
+| `pub fn`   | `pub fn build_panel_for_with_image( panel: &DriverVrPanelState, placement: PanelPlacement, raw_image: Option<&RawMiniMapFrame>, ) -> PanelSpec`                                              | `src-tauri/src/services/vr_overlay_panel.rs`          | 置き方と任意の Raw RGBA ミニマップフレームから VR パネル定義を構築する                                           |
+| `pub fn`   | `pub fn build_head_locked_panel(panel: &DriverVrPanelState) -> PanelSpec`                                                                                                                    | `src-tauri/src/services/vr_overlay_panel.rs`          | 視界固定表示向けのパネル定義を構築する（Base64 互換経路・テスト用）                                              |
 | `pub fn`   | `pub fn parse_clock_minutes(raw: &str) -> Option<i32>`                                                                                                                                       | `src-tauri/src/services/vr_overlay_panel.rs`          | ダイヤの時刻文字列（H:MM / HH:MM / HH:MM:SS / HMM / HHMM / HHMMSS）を                                            |
 | `pub fn`   | `pub fn format_clock_minutes(minutes: i32) -> String`                                                                                                                                        | `src-tauri/src/services/vr_overlay_panel.rs`          | 0 時からの分数を HH:MM 形式へ整形する                                                                            |
 | `pub fn`   | `pub fn to_toolkit_config(&self) -> Result<OverlayConfig, String>`                                                                                                                           | `src-tauri/src/services/vr_overlay.rs`                | toolkit-vr の OverlayConfig へ変換する                                                                           |
@@ -504,7 +537,8 @@ flowchart LR
 | `pub fn`   | `pub fn start_vr_overlay( app: AppHandle, config: VrOverlayConfigPayload, ) -> Result<OverlayRuntimeStatus, String>`                                                                         | `src-tauri/src/services/vr_overlay.rs`                | SteamVR / OpenVR 腕時計型オーバーレイを開始する                                                                  |
 | `pub fn`   | `pub fn stop_vr_overlay(app: AppHandle) -> Result<OverlayRuntimeStatus, String>`                                                                                                             | `src-tauri/src/services/vr_overlay.rs`                | 稼働中または待機中の VR オーバーレイを停止する                                                                   |
 | `pub fn`   | `pub fn update_vr_overlay_config( config: VrOverlayConfigPayload, ) -> Result<OverlayRuntimeStatus, String>`                                                                                 | `src-tauri/src/services/vr_overlay.rs`                | VR オーバーレイの動作設定を更新する（稼働中は即時反映）                                                          |
-| `pub fn`   | `pub fn sync_vr_overlay_panel(panel: DriverVrPanelState) -> Result<(), String>`                                                                                                              | `src-tauri/src/services/vr_overlay.rs`                | 車載器の最新状態を VR パネルへ同期する                                                                           |
+| `pub fn`   | `pub fn sync_vr_overlay_panel(panel: DriverVrPanelState) -> Result<(), String>`                                                                                                              | `src-tauri/src/services/vr_overlay.rs`                | 車載器の最新状態を VR パネルへ同期する（署名未変更時は update_panel 転送をスキップ）                             |
+| `pub fn`   | `pub fn update_vr_overlay_minimap_raw(bytes: &[u8]) -> Result<u64, String>`                                                                                                                  | `src-tauri/src/services/vr_overlay.rs`                | Raw RGBA バイナリフレームを受信・検証し、VR パネルのミニマップ画像を更新する                                     |
 | `pub fn`   | `pub fn get_vr_overlay_status() -> Result<OverlayRuntimeStatus, String>`                                                                                                                     | `src-tauri/src/services/vr_overlay.rs`                | 現在の VR オーバーレイ稼働状態を取得する                                                                         |
 | `pub fn`   | `pub fn render_vr_overlay_preview(config: Option<VrOverlayConfigPayload>) -> Result<String, String>`                                                                                         | `src-tauri/src/services/vr_overlay.rs`                | 手首パネルの現在表示を PNG Data URL としてレンダリングして返す                                                   |
 | `pub fn`   | `pub fn switch_vr_overlay_peer(target_app_id: String) -> Result<(), String>`                                                                                                                 | `src-tauri/src/services/vr_overlay.rs`                | 同一手に競合する他アプリとのアクティブタブを切り替える                                                           |
@@ -513,14 +547,15 @@ flowchart LR
 
 ### 800 行超ファイル警告
 
-- `src/states/driverState.svelte.ts`: **1097** 行
+- `src/states/driverState.svelte.ts`: **1280** 行
 - `src/states/editorState.svelte.ts`: **893** 行
+- `src-tauri/src/services/vr_overlay.rs`: **855** 行
+- `src-tauri/src/services/osc_pose.rs`: **815** 行
 
 ### doc 未記載の公開要素
 
 - `src/core/platform.ts` — `function readStorageString`
 - `src/core/platform.ts` — `function readStorageString`
-- `src/core/siteReleases.ts` — `function parseSemverTag`
 
 <!-- manual:start -->
 
