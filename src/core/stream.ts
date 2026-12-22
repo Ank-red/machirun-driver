@@ -1,5 +1,6 @@
 /** FFmpeg による直接 RTMP 配信の設定管理および Rust 連携サービス */
 import { invoke } from "@tauri-apps/api/core";
+import { LcdSyncService } from "./lcdSync.ts";
 import { IS_TAURI, readStorageJson, writeStorageJson } from "./platform.ts";
 import type { StreamSettings, StreamStatus } from "./types.ts";
 
@@ -122,8 +123,7 @@ export class StreamService {
   /**
    * RTMP配信およびマイク割り込み双方の放送音声キューと進行中デコードを一括停止・クリアする
    */
-  static async clearAudio(): Promise<void> {
-    if (!IS_TAURI) return;
-    await invoke("clear_broadcast_audio");
+  static clearAudio(): Promise<void> {
+    return LcdSyncService.clearBroadcastAudio();
   }
 }

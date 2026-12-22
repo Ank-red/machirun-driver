@@ -614,9 +614,27 @@ export function applyImportedTimetableToPreset(
         stop.stationNumber = meta.stationNumber;
       }
       if (meta?.location) {
-        stop.location = stop.location
-          ? { ...stop.location, ...meta.location }
-          : { ...meta.location };
+        if (stop.location) {
+          const existingHasWorld =
+            Math.abs(stop.location.x) + Math.abs(stop.location.z) > 0.01;
+          const incomingIsPlaceholder =
+            Math.abs(meta.location.x) + Math.abs(meta.location.z) <= 0.01;
+          if (existingHasWorld && incomingIsPlaceholder) {
+            stop.location = {
+              ...stop.location,
+              ...(meta.location.lat !== undefined
+                ? { lat: meta.location.lat }
+                : {}),
+              ...(meta.location.lon !== undefined
+                ? { lon: meta.location.lon }
+                : {}),
+            };
+          } else {
+            stop.location = { ...stop.location, ...meta.location };
+          }
+        } else {
+          stop.location = { ...meta.location };
+        }
       }
 
       return stop;

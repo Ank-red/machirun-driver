@@ -201,6 +201,20 @@ export class LcdSyncService {
   }
 
   /**
+   * RTMP 配信およびマイク割り込み双方の放送音声キューと進行中デコードを一括停止・クリアする（直列キュー経由）
+   */
+  static clearBroadcastAudio(): Promise<void> {
+    if (!IS_TAURI) return Promise.resolve();
+    return LcdSyncService.enqueue(async () => {
+      try {
+        await invoke("clear_broadcast_audio");
+      } catch (err) {
+        console.error("Failed to invoke clear_broadcast_audio:", err);
+      }
+    });
+  }
+
+  /**
    * フロントエンド側の送信済みキャッシュ記録をクリアする（テスト・再同期用）
    */
   static resetSyncCache(): void {

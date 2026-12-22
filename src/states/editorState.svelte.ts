@@ -318,7 +318,7 @@ export class EditorState {
   }
 
   destroy(): void {
-    this.previewAudio.stop();
+    this.previewAudio.dispose();
   }
 
   playTargetAudio(targetId?: string, direction?: DirectionId): void {

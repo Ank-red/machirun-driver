@@ -77,12 +77,16 @@ pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec {
 
     let buttons = driver_buttons(panel);
 
+    let image = decode_panel_image(panel);
     let footer_note = if panel.total_actions == 0 {
         Some("データ未読込".to_string())
     } else if panel.action_index < 0 {
         Some("待機中".to_string())
     } else if panel.door_operation_enabled && panel.is_door_open {
         Some("開扉中".to_string())
+    } else if image.is_none() {
+        let guidance = panel.next_guidance_text.trim();
+        (!guidance.is_empty()).then(|| guidance.to_string())
     } else {
         None
     };
@@ -94,7 +98,7 @@ pub fn build_driver_panel(panel: &DriverVrPanelState) -> PanelSpec {
         badges,
         buttons,
         footer_note,
-        image: decode_panel_image(panel),
+        image,
     }
 }
 
@@ -246,7 +250,7 @@ pub fn parse_clock_minutes(raw: &str) -> Option<i32> {
         let split = digits.len() - 2;
         (digits[..split].parse().ok()?, digits[split..].parse().ok()?)
     };
-    if !(0..48).contains(&h) || !(0..60).contains(&m) {
+    if !(0..=99).contains(&h) || !(0..60).contains(&m) {
         return None;
     }
     Some((h * 60 + m).rem_euclid(MINUTES_PER_DAY))

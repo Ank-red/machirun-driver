@@ -140,10 +140,18 @@ export function buildForwardSegmentEntries(
         ? entries.slice(rawStartIdx, rawEndIdx + 1)
         : entries.slice(rawEndIdx, rawStartIdx + 1).reverse();
 
+    let isSegBoundary = result.length > 0;
     for (const entry of slice) {
       const entryId = asTrimmedString(entry.station_entry_id);
       const stationId = asTrimmedString(entry.station_id);
       if (!entryId && !stationId) continue;
+      if (isSegBoundary) {
+        isSegBoundary = false;
+        const prev = result[result.length - 1];
+        if (prev && prev.stationId === stationId && prev.entryId === entryId) {
+          continue;
+        }
+      }
       const stationNumber = asTrimmedString(entry.station_number) || undefined;
       result.push({ segmentId, entryId, stationId, stationNumber });
     }

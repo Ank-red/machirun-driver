@@ -715,7 +715,8 @@ function computeFallbackDistanceMeters(
   if (
     master?.location &&
     Number.isFinite(master.location.x) &&
-    Number.isFinite(master.location.z)
+    Number.isFinite(master.location.z) &&
+    Math.abs(master.location.x) + Math.abs(master.location.z) > 0.01
   ) {
     return Math.hypot(
       master.location.x - position.x,

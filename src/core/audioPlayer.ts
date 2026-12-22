@@ -289,6 +289,24 @@ export class AudioPlayerService {
   }
 
   /**
+   * 進行中の音声再生を停止し、デコードキャッシュと共有 AudioContext を解放する
+   */
+  dispose(): void {
+    this.stop();
+    this.bufferCache.clear();
+    const ctx = this.audioCtx;
+    this.audioCtx = null;
+    this.gainNode = null;
+    if (ctx) {
+      void ctx.close().catch(() => {});
+    }
+    if (this.fallbackAudio) {
+      this.fallbackAudio.src = "";
+      this.fallbackAudio = null;
+    }
+  }
+
+  /**
    * ミュート状態を更新し、再生中の音声があれば即座に反映する
    * @param isMuted ミュートにする場合はtrue
    */

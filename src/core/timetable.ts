@@ -244,7 +244,7 @@ export class TimetableService {
       minutes = Number.parseInt(digits.slice(split), 10);
     }
 
-    if (hours < 0 || hours >= 48 || minutes < 0 || minutes >= 60) {
+    if (hours < 0 || hours > 99 || minutes < 0 || minutes >= 60) {
       return null;
     }
     return (
