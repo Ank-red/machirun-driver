@@ -138,7 +138,9 @@
             style:background-color={routeColor || "#106f10"}
             aria-hidden="true"
           ></span>
-          <span class="chip border route-chip">{displayRouteLabel}</span>
+          <span class="chip border route-chip">
+            <span class="chip-ellipsis">{displayRouteLabel}</span>
+          </span>
         </div>
       {/if}
 
@@ -182,7 +184,7 @@
         </div>
       {:else if tripOptions.length === 1}
         <span class="chip fill trip-static-chip">
-          {tripOptions[0].label}
+          <span class="chip-ellipsis">{tripOptions[0].label}</span>
         </span>
       {/if}
     </div>
@@ -249,9 +251,10 @@
         {#if controlState.doorOperationEnabled}
           <button
             type="button"
-            class="door-btn door-open-btn console-action-btn"
-            class:secondary={controlState.canDoorOpen}
-            class:border={!controlState.canDoorOpen}
+            class={[
+              "door-btn door-open-btn console-action-btn",
+              controlState.canDoorOpen ? "secondary" : "border",
+            ]}
             disabled={!controlState.canDoorOpen}
             onclick={ondooropen}
           >
@@ -260,9 +263,10 @@
 
           <button
             type="button"
-            class="door-btn door-close-btn console-action-btn"
-            class:tertiary={controlState.canDoorClose}
-            class:border={!controlState.canDoorClose}
+            class={[
+              "door-btn door-close-btn console-action-btn",
+              controlState.canDoorClose ? "tertiary" : "border",
+            ]}
             disabled={!controlState.canDoorClose}
             onclick={ondoorclose}
           >
@@ -488,12 +492,25 @@
     display: inline-flex;
     gap: 0.5rem;
     justify-content: center;
+    max-inline-size: 100%;
+    min-width: 0;
   }
 
   .route-chip {
     font-size: clamp(0.95rem, 1.6vmin, 1.18rem);
     font-weight: 700;
     margin: 0;
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chip-ellipsis {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .route-color-bar {
@@ -619,6 +636,10 @@
     font-size: clamp(0.95rem, 1.6vmin, 1.18rem);
     font-weight: 700;
     margin: 0;
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   @media (max-width: 780px) {

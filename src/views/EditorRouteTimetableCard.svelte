@@ -17,6 +17,14 @@
   } = $props();
 
   const weekDayLabels = ["日", "月", "火", "水", "木", "金", "土"];
+
+  let patternTripCounts = $derived.by(() => {
+    const counts = new Map<string, number>();
+    for (const trip of preset.trips) {
+      counts.set(trip.patternId, (counts.get(trip.patternId) ?? 0) + 1);
+    }
+    return counts;
+  });
 </script>
 
 <!-- ダイヤ取込 & 運行パターン管理 -->
@@ -92,9 +100,6 @@
 
   <div class="pattern-list">
     {#each preset.servicePatterns as pattern (pattern.id)}
-      {@const tripCount = preset.trips.filter(
-        (t) => t.patternId === pattern.id,
-      ).length}
       <div class="pattern-row surface-container round small-padding">
         <div class="row wrap">
           <div class="field border small max no-margin">
@@ -107,7 +112,9 @@
               placeholder="パターン名"
             />
           </div>
-          <span class="chip tiny border no-margin">{tripCount} 便</span>
+          <span class="chip tiny border no-margin">
+            {patternTripCounts.get(pattern.id) ?? 0} 便
+          </span>
           <button
             type="button"
             class="circle transparent small"
@@ -121,13 +128,12 @@
         <div class="row wrap weekday-row">
           <span class="small-text muted-text">曜日:</span>
           {#each weekDayLabels as label, dayIdx (dayIdx)}
-            {@const active = pattern.autoMatchDays.includes(dayIdx)}
             <button
               type="button"
-              class={active
+              class={pattern.autoMatchDays.includes(dayIdx)
                 ? "chip tiny primary no-margin"
                 : "chip tiny border no-margin"}
-              aria-pressed={active}
+              aria-pressed={pattern.autoMatchDays.includes(dayIdx)}
               onclick={() => editor.togglePatternDay(pattern.id, dayIdx)}
             >
               {label}

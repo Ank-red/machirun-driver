@@ -73,14 +73,17 @@
               intr.direction = val as AudioDirectionFilter;
             }}
           />
-          <FieldDropdown
-            value={intr.playAudioId ?? ""}
-            options={editor.audioTargetOptions}
-            ariaLabel="割り込み音声"
-            onchange={(val) => {
-              intr.playAudioId = val || undefined;
-            }}
-          />
+          <div class="interrupt-audio-dropdown">
+            <FieldDropdown
+              value={intr.playAudioId ?? ""}
+              options={editor.audioTargetOptions}
+              ariaLabel="割り込み音声"
+              full={true}
+              onchange={(val) => {
+                intr.playAudioId = val || undefined;
+              }}
+            />
+          </div>
           <FieldFileButton
             label="音声"
             icon="audio_file"
@@ -127,6 +130,11 @@
 </article>
 
 <style>
+  .interrupt-audio-dropdown {
+    flex: 1 1 12rem;
+    min-width: 0;
+  }
+
   .muted-text {
     opacity: 0.78;
   }

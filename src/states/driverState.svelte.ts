@@ -583,6 +583,7 @@ export class DriverState {
       unsubscribePose();
       this.localPose.dispose();
       this.lcdImageCache.dispose();
+      this.driverAudioPlayer.dispose();
     };
   }
 

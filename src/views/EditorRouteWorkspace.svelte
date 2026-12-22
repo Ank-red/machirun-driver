@@ -10,6 +10,7 @@
   } from "../core/preset.ts";
   import type {
     DirectionId,
+    MasterStop,
     RoutePreset,
     StandardPhaseId,
   } from "../core/types.ts";
@@ -45,6 +46,21 @@
       (currentDirConfig.preStartSteps?.length ?? 0) === 0 &&
       (preset.directions.outbound?.preStartSteps?.length ?? 0) > 0,
   );
+
+  function hasStopOverrides(stop: MasterStop): boolean {
+    return (
+      Object.keys(stop.override?.phases ?? {}).length > 0 ||
+      (stop.override?.afterSteps?.length ?? 0) > 0
+    );
+  }
+
+  function resolvePhaseEnabledState(
+    enabled: boolean | undefined,
+  ): "on" | "off" | "auto" {
+    if (enabled === true) return "on";
+    if (enabled === false) return "off";
+    return "auto";
+  }
 </script>
 
 <!-- ワークスペース①：運行・ダイヤ -->
@@ -269,24 +285,30 @@
                   placeholder="ステップ名"
                 />
               </div>
-              <FieldDropdown
-                value={step.playAudioId ?? ""}
-                options={editor.audioTargetOptions}
-                ariaLabel="始発前ステップの音声"
-                onchange={(val) => {
-                  step.playAudioId = val || undefined;
-                }}
-              />
-              <FieldDropdown
-                value={step.setLcdGroupNo !== undefined
-                  ? String(step.setLcdGroupNo)
-                  : ""}
-                options={editor.lcdGroupOptions}
-                ariaLabel="始発前ステップのLCD"
-                onchange={(val) => {
-                  step.setLcdGroupNo = val ? Number(val) : undefined;
-                }}
-              />
+              <div class="sub-step-dropdown">
+                <FieldDropdown
+                  value={step.playAudioId ?? ""}
+                  options={editor.audioTargetOptions}
+                  ariaLabel="始発前ステップの音声"
+                  full={true}
+                  onchange={(val) => {
+                    step.playAudioId = val || undefined;
+                  }}
+                />
+              </div>
+              <div class="sub-step-dropdown">
+                <FieldDropdown
+                  value={step.setLcdGroupNo !== undefined
+                    ? String(step.setLcdGroupNo)
+                    : ""}
+                  options={editor.lcdGroupOptions}
+                  ariaLabel="始発前ステップのLCD"
+                  full={true}
+                  onchange={(val) => {
+                    step.setLcdGroupNo = val ? Number(val) : undefined;
+                  }}
+                />
+              </div>
               <button
                 type="button"
                 class="circle border small"
@@ -329,10 +351,6 @@
     {:else}
       <div class="stop-list">
         {#each editor.editingStops as stop, idx (stop.id)}
-          {@const expanded = Boolean(editor.expandedStopIds[stop.id])}
-          {@const hasOverrides =
-            Object.keys(stop.override?.phases ?? {}).length > 0 ||
-            (stop.override?.afterSteps?.length ?? 0) > 0}
           <div
             class="stop-card surface-container round"
             role="region"
@@ -349,11 +367,17 @@
               <button
                 type="button"
                 class="circle transparent small"
-                aria-expanded={expanded}
-                aria-label={expanded ? "子階層を閉じる" : "子階層を開く"}
+                aria-expanded={Boolean(editor.expandedStopIds[stop.id])}
+                aria-label={editor.expandedStopIds[stop.id]
+                  ? "子階層を閉じる"
+                  : "子階層を開く"}
                 onclick={() => editor.toggleStopExpanded(stop.id)}
               >
-                <i>{expanded ? "expand_more" : "chevron_right"}</i>
+                <i
+                  >{editor.expandedStopIds[stop.id]
+                    ? "expand_more"
+                    : "chevron_right"}</i
+                >
               </button>
 
               <span class="chip tiny border no-margin">#{idx + 1}</span>
@@ -421,7 +445,7 @@
                 <i>play_arrow</i>
               </button>
 
-              {#if hasOverrides}
+              {#if hasStopOverrides(stop)}
                 <span class="chip tiny primary no-margin">個別</span>
               {/if}
 
@@ -454,23 +478,18 @@
             </div>
 
             <!-- 子階層：フェーズ別オーバーライドと停留所直後の例外ステップ -->
-            {#if expanded}
+            {#if editor.expandedStopIds[stop.id]}
               <div class="stop-child-panel">
                 {#each activePhaseDefs as ph (ph.id)}
-                  {@const ov = stop.override?.phases?.[ph.id]}
-                  {@const enabledState =
-                    ov?.enabled === true
-                      ? "on"
-                      : ov?.enabled === false
-                        ? "off"
-                        : "auto"}
                   <div class="row wrap phase-override-row">
                     <span class="chip tiny fill phase-badge no-margin">
                       {ph.label}
                     </span>
 
                     <FieldDropdown
-                      value={enabledState}
+                      value={resolvePhaseEnabledState(
+                        stop.override?.phases?.[ph.id]?.enabled,
+                      )}
                       ariaLabel={`${ph.label}の有効設定`}
                       options={[
                         { value: "auto", label: "標準" },
@@ -491,7 +510,8 @@
 
                     <div class="phase-audio-dropdown">
                       <FieldDropdown
-                        value={ov?.audioTargetId ?? ""}
+                        value={stop.override?.phases?.[ph.id]?.audioTargetId ??
+                          ""}
                         options={editor.audioTargetOptions}
                         ariaLabel={`${ph.label}の音声上書き`}
                         full={true}
@@ -514,8 +534,9 @@
                     />
 
                     <FieldDropdown
-                      value={ov?.lcdGroupNo !== undefined
-                        ? String(ov.lcdGroupNo)
+                      value={stop.override?.phases?.[ph.id]?.lcdGroupNo !==
+                      undefined
+                        ? String(stop.override?.phases?.[ph.id]?.lcdGroupNo)
                         : ""}
                       options={editor.lcdGroupOptions}
                       ariaLabel={`${ph.label}のLCD上書き`}
@@ -556,14 +577,17 @@
                             placeholder="例外ステップ名"
                           />
                         </div>
-                        <FieldDropdown
-                          value={ex.playAudioId ?? ""}
-                          options={editor.audioTargetOptions}
-                          ariaLabel="例外ステップの音声"
-                          onchange={(val) => {
-                            ex.playAudioId = val || undefined;
-                          }}
-                        />
+                        <div class="sub-step-dropdown">
+                          <FieldDropdown
+                            value={ex.playAudioId ?? ""}
+                            options={editor.audioTargetOptions}
+                            ariaLabel="例外ステップの音声"
+                            full={true}
+                            onchange={(val) => {
+                              ex.playAudioId = val || undefined;
+                            }}
+                          />
+                        </div>
                         <FieldFileButton
                           label="音声"
                           icon="audio_file"
@@ -576,16 +600,19 @@
                               files,
                             )}
                         />
-                        <FieldDropdown
-                          value={ex.setLcdGroupNo !== undefined
-                            ? String(ex.setLcdGroupNo)
-                            : ""}
-                          options={editor.lcdGroupOptions}
-                          ariaLabel="例外ステップのLCD"
-                          onchange={(val) => {
-                            ex.setLcdGroupNo = val ? Number(val) : undefined;
-                          }}
-                        />
+                        <div class="sub-step-dropdown">
+                          <FieldDropdown
+                            value={ex.setLcdGroupNo !== undefined
+                              ? String(ex.setLcdGroupNo)
+                              : ""}
+                            options={editor.lcdGroupOptions}
+                            ariaLabel="例外ステップのLCD"
+                            full={true}
+                            onchange={(val) => {
+                              ex.setLcdGroupNo = val ? Number(val) : undefined;
+                            }}
+                          />
+                        </div>
                         <button
                           type="button"
                           class="circle transparent small"
@@ -742,6 +769,11 @@
     min-width: 0;
   }
 
+  .sub-step-dropdown {
+    flex: 1 1 12rem;
+    min-width: 0;
+  }
+
   .sub-step-list {
     display: flex;
     flex-direction: column;
@@ -751,6 +783,11 @@
   .sub-step-row {
     align-items: center;
     gap: 0.4rem;
+  }
+
+  .sub-step-row .field.max {
+    flex: 1 1 10rem;
+    min-width: 0;
   }
 
   .workspace-stack {
