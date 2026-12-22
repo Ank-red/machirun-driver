@@ -1,5 +1,5 @@
 //! VR オーバーレイ制御・プレビュー描画の Tauri コマンド窓口
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::services::vr_overlay::{self, DriverVrPanelState, VrOverlayConfigPayload};
 use tauri::AppHandle;
 use toolkit_vr::OverlayRuntimeStatus;
@@ -31,6 +31,17 @@ pub(crate) fn update_vr_overlay_config(
 #[tauri::command]
 pub(crate) fn sync_vr_overlay_panel(panel: DriverVrPanelState) -> AppResult<()> {
     Ok(vr_overlay::sync_vr_overlay_panel(panel)?)
+}
+
+/// Raw RGBA ミニマップフレームをバイナリ IPC 経由で受信して VR パネルへ反映する
+#[tauri::command]
+pub(crate) fn update_vr_overlay_minimap_raw(request: tauri::ipc::Request<'_>) -> AppResult<u64> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(AppError::from(
+            "VR ミニマップ同期には Raw バイナリペイロードが必要です".to_string(),
+        ));
+    };
+    Ok(vr_overlay::update_vr_overlay_minimap_raw(bytes)?)
 }
 
 /// VR 手首オーバーレイの現在の状態を取得する

@@ -364,6 +364,12 @@ struct VrOverlayService {
     config: OverlayConfig,
     touch_config: VrTouchConfig,
     panel_state: DriverVrPanelState,
+    /// Raw RGBA IPC 経由で受信した最新ミニマップ画像
+    raw_minimap: Option<RawMiniMapFrame>,
+    /// ミニマップ画像の単調増加世代番号
+    minimap_generation: u64,
+    /// 直近で `handle.update_panel` へ送信済みのパネル署名
+    last_sent_signature: Option<PanelSendSignature>,
     /// ユーザーが VR オーバーレイを ON にしているか（SteamVR 起動待ち含む）
     desired_running: bool,
     /// SteamVR 稼働中のみ保持する OpenVR オーバーレイハンドル
@@ -378,6 +384,9 @@ impl VrOverlayService {
             config: OverlayConfig::default(),
             touch_config: VrTouchConfig::default(),
             panel_state: DriverVrPanelState::default(),
+            raw_minimap: None,
+            minimap_generation: 0,
+            last_sent_signature: None,
             desired_running: false,
             handle: None,
             watcher: None,
@@ -429,11 +438,13 @@ impl VrOverlayService {
     }
 
     fn take_handle(&mut self) -> Option<VrOverlayHandle> {
+        self.last_sent_signature = None;
         self.handle.take()
     }
 
     fn take_session(&mut self) -> (Option<VrOverlayWatcher>, Option<VrOverlayHandle>) {
         self.desired_running = false;
+        self.last_sent_signature = None;
         (self.watcher.take(), self.handle.take())
     }
 
@@ -447,9 +458,78 @@ impl VrOverlayService {
         val
     }
 
-    fn update_panel_if_running(&self, spec: PanelSpec) {
-        if let Some(handle) = &self.handle {
-            let _ = handle.update_panel(spec);
+    fn next_minimap_generation(&mut self) -> u64 {
+        let next = self.minimap_generation.wrapping_add(1);
+        self.minimap_generation = if next == 0 { 1 } else { next };
+        self.minimap_generation
+    }
+
+    /// 現在のパネル状態・ミニマップ世代番号の署名が直近送信分から変わった場合のみ送信対象を返す
+    fn build_panel_update_if_changed(&self) -> Option<(PanelSendSignature, PanelSpec)> {
+        let sig = compute_panel_send_signature(
+            &self.panel_state,
+            self.config.placement,
+            self.raw_minimap.as_ref(),
+        );
+        if self.last_sent_signature.as_ref() == Some(&sig) {
+            return None;
+        }
+        let spec = build_panel_for_with_image(
+            &self.panel_state,
+            self.config.placement,
+            self.raw_minimap.as_ref(),
+        );
+        Some((sig, spec))
+    }
+
+    /// パネル状態を更新し、署名に変化がある場合のみ新しい `(署名, PanelSpec)` を返す
+    fn apply_panel_state(
+        &mut self,
+        panel: DriverVrPanelState,
+    ) -> Option<(PanelSendSignature, PanelSpec)> {
+        self.panel_state = panel;
+        self.build_panel_update_if_changed()
+    }
+
+    /// Raw RGBA ミニマップフレームを反映して世代番号を更新し、署名変化がある場合のみ送信対象を返す
+    fn apply_minimap_raw(
+        &mut self,
+        parsed: ParsedMiniMapRaw,
+    ) -> (u64, Option<(PanelSendSignature, PanelSpec)>) {
+        match parsed {
+            ParsedMiniMapRaw::Clear => {
+                if self.raw_minimap.is_none() {
+                    return (self.minimap_generation, None);
+                }
+                self.raw_minimap = None;
+                let generation = self.next_minimap_generation();
+                (generation, self.build_panel_update_if_changed())
+            }
+            ParsedMiniMapRaw::Frame {
+                width,
+                height,
+                rgba,
+            } => {
+                let generation = self.next_minimap_generation();
+                self.raw_minimap = Some(RawMiniMapFrame {
+                    width,
+                    height,
+                    rgba,
+                    generation,
+                });
+                (generation, self.build_panel_update_if_changed())
+            }
+        }
+    }
+
+    fn flush_panel_if_running(&mut self, update: Option<(PanelSendSignature, PanelSpec)>) {
+        let Some((sig, spec)) = update else {
+            return;
+        };
+        if let Some(handle) = &self.handle
+            && handle.update_panel(spec).is_ok()
+        {
+            self.last_sent_signature = Some(sig);
         }
     }
 
@@ -463,7 +543,8 @@ impl VrOverlayService {
             return handle.render_preview_png().map_err(|e| e.to_string());
         }
         let cfg = config_override.unwrap_or_else(|| self.config.clone());
-        let spec = build_panel_for(&self.panel_state, cfg.placement);
+        let spec =
+            build_panel_for_with_image(&self.panel_state, cfg.placement, self.raw_minimap.as_ref());
         VrOverlayManager::render_static_preview(&spec, &cfg).map_err(|e| e.to_string())
     }
 }
@@ -542,15 +623,22 @@ fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
 
 /// SteamVR が稼働している場合のみ `VrOverlayManager::start` を実行してハンドルを接続する
 fn try_attach_openvr_handle(app: &AppHandle) -> Result<Option<OverlayRuntimeStatus>, String> {
-    let (cfg, spec) = {
+    let (cfg, sig, spec) = {
         let guard = lock_service()?;
         if !guard.desired_running || guard.handle.is_some() {
             return Ok(None);
         }
-        (
-            guard.config.clone(),
-            build_panel_for(&guard.panel_state, guard.config.placement),
-        )
+        let sig = compute_panel_send_signature(
+            &guard.panel_state,
+            guard.config.placement,
+            guard.raw_minimap.as_ref(),
+        );
+        let spec = build_panel_for_with_image(
+            &guard.panel_state,
+            guard.config.placement,
+            guard.raw_minimap.as_ref(),
+        );
+        (guard.config.clone(), sig, spec)
     };
 
     let identity = driver_identity();
@@ -567,6 +655,7 @@ fn try_attach_openvr_handle(app: &AppHandle) -> Result<Option<OverlayRuntimeStat
         return Ok(None);
     }
     guard.handle = Some(handle);
+    guard.last_sent_signature = Some(sig);
     Ok(Some(guard.status()))
 }
 
@@ -693,26 +782,48 @@ pub fn update_vr_overlay_config(
     let placement_changed = guard.config.placement != toolkit_config.placement;
     guard.touch_config = touch_config;
     guard.config = toolkit_config.clone();
+    let mut updated_sig = None;
     if let Some(handle) = &guard.handle {
         // 置き方が変わった場合は、パネルの内容（手首向け / 視界固定向け）も差し替える
         if placement_changed {
-            let spec = build_panel_for(&guard.panel_state, toolkit_config.placement);
+            let sig = compute_panel_send_signature(
+                &guard.panel_state,
+                toolkit_config.placement,
+                guard.raw_minimap.as_ref(),
+            );
+            let spec = build_panel_for_with_image(
+                &guard.panel_state,
+                toolkit_config.placement,
+                guard.raw_minimap.as_ref(),
+            );
             handle.update_panel(spec).map_err(|e| e.to_string())?;
+            updated_sig = Some(sig);
         }
         handle
             .update_config(toolkit_config)
             .map_err(|e| e.to_string())?;
     }
+    if let Some(sig) = updated_sig {
+        guard.last_sent_signature = Some(sig);
+    }
     Ok(guard.status())
 }
 
-/// 車載器の最新状態を VR パネルへ同期する
+/// 車載器の最新状態を VR パネルへ同期する（署名未変更時は `update_panel` 転送をスキップ）
 pub fn sync_vr_overlay_panel(panel: DriverVrPanelState) -> Result<(), String> {
     let mut guard = lock_service()?;
-    let spec = build_panel_for(&panel, guard.config.placement);
-    guard.panel_state = panel;
-    guard.update_panel_if_running(spec);
+    let update = guard.apply_panel_state(panel);
+    guard.flush_panel_if_running(update);
     Ok(())
+}
+
+/// Raw RGBA バイナリフレームを受信・検証し、VR パネルのミニマップ画像を更新する
+pub fn update_vr_overlay_minimap_raw(bytes: &[u8]) -> Result<u64, String> {
+    let parsed = parse_minimap_raw_payload(bytes)?;
+    let mut guard = lock_service()?;
+    let (generation, update) = guard.apply_minimap_raw(parsed);
+    guard.flush_panel_if_running(update);
+    Ok(generation)
 }
 
 /// 現在の VR オーバーレイ稼働状態を取得する

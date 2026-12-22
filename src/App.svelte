@@ -70,6 +70,13 @@
     { value: "info", label: "情報", icon: "info" },
   ];
 
+  /** 運転画面の簡易ルートマッププレビュー（1 Hz の `driver.now` 時計更新から切り離す） */
+  const routeMapPreview = $derived(
+    driver.activeItem
+      ? buildRouteMapPreview(driver.preset, driver.selectedDirection)
+      : null,
+  );
+
   // --- Effects & Lifecycle ---
 
   $effect(() => {
@@ -414,9 +421,7 @@
           currentStopIdx={driver.currentStopIdx}
           controlState={driver.controlState}
           now={driver.now}
-          routeMapPreview={driver.activeItem
-            ? buildRouteMapPreview(driver.preset, driver.selectedDirection)
-            : null}
+          {routeMapPreview}
           onselectpattern={(val) => driver.selectServicePattern(val)}
           onselectdirection={(dir) => driver.selectDirection(dir)}
           onselecttrip={(idx) => {
@@ -540,6 +545,8 @@
       onresetvrheadlocked={() => void vrOverlay.handleResetHeadLocked()}
       onswitchvrpeer={(appId) => void vrOverlay.handleSwitchPeer(appId)}
       onrefreshvrpreview={() => void vrOverlay.handleRefreshPreview()}
+      onvrpreviewvisibilitychange={(visible) =>
+        vrOverlay.setPreviewVisible(visible)}
       onnotice={(msg) => driver.showNotice(msg)}
     />
   {:else if driver.currentView === "info"}

@@ -64,12 +64,14 @@ const TURN_MANEUVER_LABELS: Partial<Record<RouteGuidanceManeuver, string>> = {
 export interface DriverRouteGuideContext {
   /** 読み込み済みプリセット識別子（キャッシュ識別用） */
   readonly presetId: string;
-  /** 選択中プリセット */
-  readonly preset: RoutePreset;
+  /** 選択中プリセット（`directionConfig` 未指定時に参照する後方互換フィールド） */
+  readonly preset?: RoutePreset;
+  /** 事前抽出した対象方向の停留所・ポリライン（指定時は `preset` の参照・スナップショットを避ける） */
+  readonly directionConfig?: DirectionConfig;
   /** 選択中の運行方向 */
   readonly direction: DirectionId;
   /** 選択中の運行便（未選択時は null） */
-  readonly trip: BusTrip | null;
+  readonly trip: Pick<BusTrip, "id" | "stops"> | null;
   /** 現在のアクションステップインデックス（-1 は始発前） */
   readonly currentActionIdx: number;
   /** 現在の停留所インデックス（0 始まり） */
@@ -84,6 +86,14 @@ export interface DriverRouteGuideContext {
   readonly doorOperationEnabled?: boolean;
   /** ローカル OSC 追跡の最新位置スナップショット（未取得時は null） */
   readonly position: PositionSnapshot | null;
+}
+
+/** ルート案内用に事前抽出した対象方向のプレーンキャッシュ */
+export interface CachedDirectionRouteData {
+  readonly presetId: string;
+  readonly direction: DirectionId;
+  readonly doorOperationEnabled: boolean;
+  readonly directionConfig: DirectionConfig;
 }
 
 /** ルート案内エンジンの出力スナップショット */
@@ -320,6 +330,39 @@ export function buildDriverGuidanceTexts(params: {
 }
 
 /**
+ * プリセットから対象方向の停留所アンカー・ポリラインのみをプレーン抽出する
+ * （LCD・音声・他便を含むプリセット全体のディープコピーを避けるため `$derived` と併用する）
+ */
+export function extractDirectionRouteAnchors(
+  presetId: string,
+  preset: RoutePreset,
+  direction: DirectionId,
+): CachedDirectionRouteData {
+  const dir = preset.directions[direction];
+  const stops = (dir?.stops ?? []).map((stop) => ({
+    id: stop.id,
+    name: stop.name,
+    ...(stop.location ? { location: { ...stop.location } } : {}),
+  }));
+  const polyline = dir?.routeMap?.polyline?.map((pt) =>
+    pt.length === 3
+      ? ([pt[0], pt[1], pt[2]] as [number, number, number])
+      : ([pt[0], pt[1]] as [number, number]),
+  );
+  return {
+    presetId,
+    direction,
+    doorOperationEnabled: preset.doorOperationEnabled,
+    directionConfig: {
+      id: direction,
+      label: dir?.label ?? "",
+      stops,
+      ...(polyline ? { routeMap: { polyline } } : {}),
+    },
+  };
+}
+
+/**
  * 初期状態の空 `DriverRouteGuideSnapshot` を返す
  */
 export function createEmptyRouteGuideSnapshot(): DriverRouteGuideSnapshot {
@@ -349,6 +392,8 @@ export function createEmptyRouteGuideSnapshot(): DriverRouteGuideSnapshot {
 export class DriverRouteGuide {
   private cloudMapBundle: CloudMapBundle | null = null;
   private cacheKey = "";
+  private lastDirRef: DirectionConfig | undefined = undefined;
+  private lastTripRef: Pick<BusTrip, "id" | "stops"> | null = null;
   private resolvedStops: readonly ResolvedStopWorldPoint[] = [];
   private sequentialRoute: SequentialStopsRoute | null = null;
   private activeTargetStopIndex: number | null = null;
@@ -384,7 +429,8 @@ export class DriverRouteGuide {
    * @returns 更新後のスナップショット
    */
   updateContext(ctx: DriverRouteGuideContext): DriverRouteGuideSnapshot {
-    const dirConfig = ctx.preset.directions[ctx.direction];
+    const dirConfig =
+      ctx.directionConfig ?? ctx.preset?.directions[ctx.direction];
     const tripStops = ctx.trip?.stops ?? [];
     const targetStopIndex = resolveTargetStopIndex({
       stopCount: tripStops.length,
@@ -394,7 +440,7 @@ export class DriverRouteGuide {
       isAtTerminalComplete: ctx.isAtTerminalComplete,
       currentStepPhaseId: ctx.currentStepPhaseId,
       doorOperationEnabled:
-        ctx.doorOperationEnabled ?? ctx.preset.doorOperationEnabled,
+        ctx.doorOperationEnabled ?? ctx.preset?.doorOperationEnabled,
     });
     const targetStopName =
       targetStopIndex !== null ? (tripStops[targetStopIndex]?.name ?? "") : "";
@@ -437,34 +483,42 @@ export class DriverRouteGuide {
     }
 
     const bundle = this.cloudMapBundle;
-    const stopInputs = buildStopSequenceInputs(dirConfig, ctx.trip);
-    const nextCacheKey = buildRouteCacheKey(
-      ctx.presetId,
-      ctx.direction,
-      ctx.trip?.id ?? "",
-      stopInputs,
-    );
-
-    if (nextCacheKey !== this.cacheKey) {
-      this.cacheKey = nextCacheKey;
-      this.resolvedStops = resolveStopSequenceWorldPoints(
+    const sameInputsRef =
+      this.cacheKey !== "" &&
+      ctx.directionConfig !== undefined &&
+      this.lastDirRef === ctx.directionConfig &&
+      this.lastTripRef === ctx.trip;
+    if (!sameInputsRef) {
+      const stopInputs = buildStopSequenceInputs(dirConfig, ctx.trip);
+      const nextCacheKey = buildRouteCacheKey(
+        ctx.presetId,
+        ctx.direction,
+        ctx.trip?.id ?? "",
         stopInputs,
-        bundle.layers,
-        bundle.coordinateTransform,
-        { direction: ctx.direction },
       );
-      this.sequentialRoute = buildSequentialStopsRoute(
-        bundle.roadGraph,
-        this.resolvedStops,
-        { mode: "driving" },
-      );
-      this.activeTargetStopIndex = null;
-      this.activeRoute = null;
-      this.routeProgress = null;
-      this.consecutiveOffRouteCount = 0;
-      this.lastEvaluatedPoseKey = "";
-      this.lastRouteHadPosition = false;
-      this.routeVersion += 1;
+      if (nextCacheKey !== this.cacheKey) {
+        this.cacheKey = nextCacheKey;
+        this.resolvedStops = resolveStopSequenceWorldPoints(
+          stopInputs,
+          bundle.layers,
+          bundle.coordinateTransform,
+          { direction: ctx.direction },
+        );
+        this.sequentialRoute = buildSequentialStopsRoute(
+          bundle.roadGraph,
+          this.resolvedStops,
+          { mode: "driving" },
+        );
+        this.activeTargetStopIndex = null;
+        this.activeRoute = null;
+        this.routeProgress = null;
+        this.consecutiveOffRouteCount = 0;
+        this.lastEvaluatedPoseKey = "";
+        this.lastRouteHadPosition = false;
+        this.routeVersion += 1;
+      }
+      this.lastDirRef = ctx.directionConfig;
+      this.lastTripRef = ctx.trip;
     }
 
     if (targetStopIndex === null || !this.sequentialRoute) {
@@ -595,6 +649,8 @@ export class DriverRouteGuide {
 
   private resetRouteCache(): void {
     this.cacheKey = "";
+    this.lastDirRef = undefined;
+    this.lastTripRef = null;
     this.resolvedStops = [];
     this.sequentialRoute = null;
     this.activeTargetStopIndex = null;
@@ -616,7 +672,7 @@ function clampIndex(index: number, length: number): number {
 
 function buildStopSequenceInputs(
   dirConfig: DirectionConfig | undefined,
-  trip: BusTrip | null,
+  trip: Pick<BusTrip, "id" | "stops"> | null,
 ): StopSequenceInput[] {
   if (!trip) return [];
   const masterStops = dirConfig?.stops ?? [];
@@ -704,7 +760,7 @@ function formatRoundedMeters(meters: number | null): string {
 
 function computeFallbackDistanceMeters(
   dirConfig: DirectionConfig | undefined,
-  trip: BusTrip | null,
+  trip: Pick<BusTrip, "id" | "stops"> | null,
   targetStopIndex: number | null,
   position: WorldPoint | null,
 ): number | null {
