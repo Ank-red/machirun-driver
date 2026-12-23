@@ -43,7 +43,7 @@
   }
 
   .brand-wordmark-mask {
-    background-color: #005313;
+    background-color: #40804b;
     block-size: calc(500 / 204 * 100%);
     inline-size: calc(1500 / 1224 * 100%);
     inset-block-start: calc(-148 / 204 * 100%);

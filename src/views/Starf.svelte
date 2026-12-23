@@ -5,6 +5,7 @@
   import FieldDropdown from "../components/FieldDropdown.svelte";
   import FieldFileButton from "../components/FieldFileButton.svelte";
   import { resolveDoorToggleAction } from "../core/driverStepOps.ts";
+  import { DEFAULT_ROUTE_COLOR } from "../core/preset.ts";
   import type { RouteMapPreviewData } from "../core/routeMapPreview.ts";
   import { TimetableService } from "../core/timetable.ts";
   import type {
@@ -149,7 +150,7 @@
         <span class="route-banner">
           <span
             class="route-color-bar"
-            style:background-color={routeColor || "#106f10"}
+            style:background-color={routeColor || DEFAULT_ROUTE_COLOR}
             aria-hidden="true"
           ></span>
           <span class="chip border route-chip">
