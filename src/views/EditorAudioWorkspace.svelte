@@ -98,10 +98,10 @@
   <!-- 標準共通音声スロット（開扉音・閉扉音・チャイム・既定LCD） -->
   <article class="border round surface-container-low">
     <div class="row wrap">
-      <h6 class="small max no-margin">
+      <h2 class="section-heading max no-margin">
         <i>campaign</i>
         <span>共通音・LCD</span>
-      </h6>
+      </h2>
 
       <div
         class="scope-switch-group"
@@ -282,10 +282,10 @@
   <!-- 音声グループ（連続再生シーケンス・上下方向別出し分け対応） -->
   <article class="border round surface-container-low">
     <div class="row wrap">
-      <h6 class="small max no-margin">
+      <h2 class="section-heading max no-margin">
         <i>queue_music</i>
         <span>連続再生グループ</span>
-      </h6>
+      </h2>
       <button
         type="button"
         class="primary small"
@@ -305,7 +305,9 @@
         {#each audioGroupViews as { groupNo, grp, items: groupItems, hasDirectionalSplit }, gIdx (groupNo)}
           <div class="surface-container round small-padding group-card">
             <div class="row wrap">
-              <span class="chip tiny fill bold no-margin">#{groupNo}</span>
+              <span class="chip tiny fill bold no-margin mono-num"
+                >#{groupNo}</span
+              >
               <div class="field border small max no-margin">
                 <input
                   id={`audio-group-name-${groupNo}`}
@@ -384,7 +386,7 @@
               <ul class="list no-space">
                 {#each groupItems as item, idx (`${item.audioId}-${idx}`)}
                   <li class="row wrap small-padding group-audio-item">
-                    <span class="small-text">{idx + 1}.</span>
+                    <span class="small-text mono-num">{idx + 1}.</span>
                     <span class="max truncate small-text">
                       {preset.audios[item.audioId]?.originalName ??
                         item.audioId}
@@ -491,10 +493,14 @@
       )}
   >
     <div class="row wrap">
-      <h6 class="small max no-margin">
+      <h2 class="section-heading max no-margin">
         <i>library_music</i>
-        <span>音声一覧 ({editor.sortedAudioAssets.length})</span>
-      </h6>
+        <span
+          >音声一覧 (<span class="mono-num"
+            >{editor.sortedAudioAssets.length}</span
+          >)</span
+        >
+      </h2>
       <button
         type="button"
         class="border small"
@@ -537,7 +543,7 @@
             </div>
             <span
               class={refCount > 0
-                ? "chip tiny primary no-margin"
+                ? "chip tiny primary no-margin mono-num"
                 : "chip tiny border no-margin"}
             >
               {refCount > 0 ? `使用中 (${refCount})` : "未使用"}
@@ -631,6 +637,15 @@
     align-items: center;
     display: inline-flex;
     gap: 0.25rem;
+  }
+
+  .section-heading {
+    align-items: center;
+    display: inline-flex;
+    font-size: 1rem;
+    font-weight: 700;
+    gap: 0.45rem;
+    line-height: 1.35;
   }
 
   .truncate {

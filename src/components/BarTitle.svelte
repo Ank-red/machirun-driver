@@ -158,6 +158,7 @@
           id: "open-settings",
           label: "設定...",
           icon: "settings",
+          shortcut: "Ctrl+,",
           onSelect: () => onopensettings("appearance"),
         },
         {

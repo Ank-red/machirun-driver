@@ -40,6 +40,8 @@ const STDERR_TAIL_LIMIT_BYTES: usize = 4096;
 
 /// デコード済み PCM キャッシュの最大メモリ使用量 (32MB)
 const MAX_DECODED_AUDIO_CACHE_BYTES: usize = 32 * 1024 * 1024;
+/// FFmpeg 音声デコード時の最大 PCM 出力バイト数 (64 MiB、48kHz/2ch/16bit で約 5 分 49 秒分)
+const MAX_DECODED_PCM_BYTES: usize = 64 * 1024 * 1024;
 
 /// `ASSET_REVISION` 連動・最大バイト数制限付き LRU 音声 PCM キャッシュ
 struct DecodedAudioCache {
@@ -344,12 +346,21 @@ fn mask_single_rtmp_url(url: &str) -> String {
 /// 音声バイナリを標準入力 (`pipe:0`) 経由で FFmpeg に渡し、48kHz ステレオ PCM (i16) へデコードする
 ///
 /// 一時ファイルを作成せず、標準入力への書き込みと stderr 読み取りを別スレッドで並行処理することで
-/// パイプバッファ満杯によるデッドロックを防止し、`BrokenPipe` の吸収および終了ステータス・stderr 回収を行う。
+/// パイプバッファ満杯によるデッドロックを防止し、出力サイズ上限 (`MAX_DECODED_PCM_BYTES`) で OOM を防ぐ。
 pub(crate) fn decode_audio_bytes_with_ffmpeg(
     ffmpeg: &Path,
     raw_bytes: Vec<u8>,
 ) -> Option<Vec<i16>> {
-    if raw_bytes.is_empty() {
+    decode_audio_bytes_with_ffmpeg_limited(ffmpeg, raw_bytes, MAX_DECODED_PCM_BYTES)
+}
+
+/// 出力バイト数上限を指定して FFmpeg による音声デコードを実行する
+fn decode_audio_bytes_with_ffmpeg_limited(
+    ffmpeg: &Path,
+    raw_bytes: Vec<u8>,
+    max_pcm_bytes: usize,
+) -> Option<Vec<i16>> {
+    if raw_bytes.is_empty() || max_pcm_bytes == 0 {
         return None;
     }
 
@@ -369,7 +380,7 @@ pub(crate) fn decode_audio_bytes_with_ffmpeg(
     };
     let stderr = child.stderr.take();
 
-    // 不正入力等で FFmpeg が先に閉じた場合の BrokenPipe は正常系として吸収し、必ず drop で EOF を通知する
+    // 不正入力や上限超過等で FFmpeg が先に閉じた場合の BrokenPipe は正常系として吸収し、必ず drop で EOF を通知する
     let writer_handle = thread::spawn(move || -> std::io::Result<()> {
         let result = match stdin.write_all(&raw_bytes) {
             Ok(()) => Ok(()),
@@ -398,10 +409,12 @@ pub(crate) fn decode_audio_bytes_with_ffmpeg(
         })
     });
 
+    let limit = (max_pcm_bytes as u64).saturating_add(1);
     let mut pcm_bytes = Vec::new();
-    let read_result = stdout.read_to_end(&mut pcm_bytes);
+    let read_result = (&mut stdout).take(limit).read_to_end(&mut pcm_bytes);
+    let exceeded_limit = pcm_bytes.len() > max_pcm_bytes;
     drop(stdout);
-    if read_result.is_err() {
+    if read_result.is_err() || exceeded_limit {
         let _ = child.kill();
     }
 
@@ -412,6 +425,12 @@ pub(crate) fn decode_audio_bytes_with_ffmpeg(
         .unwrap_or_default();
 
     if read_result.is_err() {
+        return None;
+    }
+    if exceeded_limit {
+        log::warn!(
+            "FFmpeg 音声デコード出力が上限（{max_pcm_bytes} バイト）を超えたため中断しました"
+        );
         return None;
     }
     let status = status?;

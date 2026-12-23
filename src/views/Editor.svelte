@@ -1,7 +1,8 @@
 <script lang="ts">
   // --- Imports ---
 
-  import { onDestroy } from "svelte";
+  import { onDestroy, onMount } from "svelte";
+  import { resolveGlobalUiShortcutAction } from "../core/driverFileOps.ts";
   import type { RoutePreset } from "../core/types";
   import {
     EditorState,
@@ -63,6 +64,20 @@
     editor.clampIndices();
   });
 
+  onMount(() => {
+    const handleEditorKeyDown = (e: KeyboardEvent): void => {
+      if (!editor.pendingOptDiaImport) return;
+      if (resolveGlobalUiShortcutAction(e) !== "close-overlay") return;
+      if (document.querySelector("dialog[open], dialog.active")) return;
+      e.preventDefault();
+      editor.cancelOptDiaRouteImport();
+    };
+    window.addEventListener("keydown", handleEditorKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleEditorKeyDown);
+    };
+  });
+
   onDestroy(() => {
     editor.destroy();
   });
@@ -93,11 +108,14 @@
     </div>
 
     <div class="workspace-meta">
-      <strong class="truncate preset-title">{preset.meta.name}</strong>
+      <h1 class="truncate preset-title">{preset.meta.name}</h1>
       {#if editor.isConverting}
         <span class="chip tiny primary no-margin">
           <i>sync</i>
-          <span>変換中 ({editor.convertingCount})</span>
+          <span
+            >変換中 (<span class="mono-num">{editor.convertingCount}</span
+            >)</span
+          >
         </span>
       {/if}
     </div>
@@ -124,6 +142,10 @@
   }
 
   .preset-title {
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.3;
+    margin: 0;
     max-inline-size: 16rem;
   }
 

@@ -196,3 +196,31 @@ fn decode_audio_bytes_rejects_empty_and_invalid_bytes_without_deadlock() {
     let after_temp = list_machirun_aud_temp_files();
     assert_eq!(after_temp, before_temp);
 }
+
+#[test]
+fn decode_audio_bytes_rejects_output_exceeding_max_pcm_bytes() {
+    let ffmpeg = resolve_ffmpeg_path().expect("FFmpeg binary must be available");
+    let before_temp = list_machirun_aud_temp_files();
+
+    // 1 秒分（約 192,000 バイト）の Ogg/Opus に対し、小さい上限および境界値で検証する
+    let opus_bytes = generate_test_ogg_opus(&ffmpeg, "1", "64k");
+    assert_eq!(
+        decode_audio_bytes_with_ffmpeg_limited(&ffmpeg, opus_bytes.clone(), 64 * 1024),
+        None
+    );
+
+    let full = decode_audio_bytes_with_ffmpeg(&ffmpeg, opus_bytes.clone())
+        .expect("baseline decode should succeed");
+    let exact_bytes = full.len().saturating_mul(std::mem::size_of::<i16>());
+    assert!(exact_bytes > 64 * 1024);
+    assert!(
+        decode_audio_bytes_with_ffmpeg_limited(&ffmpeg, opus_bytes.clone(), exact_bytes).is_some()
+    );
+    assert_eq!(
+        decode_audio_bytes_with_ffmpeg_limited(&ffmpeg, opus_bytes, exact_bytes - 1),
+        None
+    );
+
+    let after_temp = list_machirun_aud_temp_files();
+    assert_eq!(after_temp, before_temp);
+}

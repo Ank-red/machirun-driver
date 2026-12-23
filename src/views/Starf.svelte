@@ -117,11 +117,11 @@
   {#if isLoading}
     <article class="empty-state-panel border round surface-container-high">
       <progress class="circle large"></progress>
-      <h6 class="top-margin">読み込み中...</h6>
+      <h1 class="state-heading top-margin">読み込み中...</h1>
     </article>
   {:else if !hasLoadedPresets}
     <article class="empty-state-panel border round surface-container-high">
-      <h2>データ未読込</h2>
+      <h1>データ未読込</h1>
       <nav class="center-align top-margin">
         {#if isTauri}
           {#if onopennativefiles}
@@ -197,7 +197,7 @@
           />
         </div>
       {:else if tripOptions.length === 1}
-        <span class="chip fill trip-static-chip">
+        <span class="chip fill trip-static-chip mono-num">
           <span class="chip-ellipsis">{tripOptions[0].label}</span>
         </span>
       {/if}
@@ -343,7 +343,7 @@
       {/if}
     {:else}
       <article class="empty-state-panel border round surface-container-high">
-        <p class="empty">便がありません</p>
+        <h1 class="empty">便がありません</h1>
         <p class="small-text">
           {#if !hasTimetable}
             エディタの「運行」からダイヤを読み込んでください
@@ -614,6 +614,13 @@
   .status-badge-text {
     font-size: clamp(1.2rem, 2.7vmin, 2rem);
     line-height: 1.25;
+  }
+
+  .state-heading {
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.35;
+    margin: 0;
   }
 
   .step-status-row {

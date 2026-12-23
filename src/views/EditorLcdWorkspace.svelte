@@ -155,7 +155,7 @@
                   editor.selectedElementId = "";
                 }}
               >
-                <span class="bold group-no-badge">#{groupNo}</span>
+                <span class="bold group-no-badge mono-num">#{groupNo}</span>
                 <span class="truncate item-name-text">{grp.name}</span>
               </button>
             </div>
@@ -224,8 +224,8 @@
               <button
                 type="button"
                 class={sIdx === editor.selectedSlideIndex
-                  ? "chip tiny primary no-margin"
-                  : "chip tiny border no-margin"}
+                  ? "chip tiny primary no-margin mono-num"
+                  : "chip tiny border no-margin mono-num"}
                 onclick={() => {
                   editor.selectedSlideIndex = sIdx;
                   editor.selectedElementId = "";
@@ -482,7 +482,7 @@
             >
               <i>skip_previous</i>
             </button>
-            <span class="small-text bold truncate preview-step-label">
+            <span class="small-text bold truncate preview-step-label mono-num">
               {currentPreviewStep
                 ? `${editor.previewActionIdx + 1}/${editor.previewActions.length} ${currentPreviewStep.label}`
                 : "未設定"}

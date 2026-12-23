@@ -153,10 +153,10 @@
 <!-- VR オーバーレイ管理カード -->
 <article id="vr-overlay-section" class="border round info-card">
   <div class="row wrap card-header">
-    <h6 class="max no-margin section-heading">
+    <h4 class="max no-margin section-heading">
       <i>vrpano</i>
       <span>VR オーバーレイ</span>
-    </h6>
+    </h4>
 
     <div class="row wrap compact-row">
       <span
@@ -710,7 +710,10 @@
   .section-heading {
     align-items: center;
     display: inline-flex;
+    font-size: 1.05rem;
+    font-weight: 700;
     gap: 0.5rem;
+    line-height: 1.35;
     min-width: 0;
   }
 

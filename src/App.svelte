@@ -7,6 +7,10 @@
   import BarTitle from "./components/BarTitle.svelte";
   import FieldDropdown from "./components/FieldDropdown.svelte";
   import FieldFileButton from "./components/FieldFileButton.svelte";
+  import {
+    closeTopmostSubPanel,
+    resolveGlobalUiShortcutAction,
+  } from "./core/driverFileOps.ts";
   import { ArchiveService } from "./core/archive.ts";
   import { LcdSyncService } from "./core/lcdSync.ts";
   import { IS_TAURI } from "./core/platform.ts";
@@ -172,11 +176,27 @@
     driver.setTelemetrySampleSink((snapshot) => {
       settings.recordTelemetrySample(snapshot);
     });
+    const handleGlobalUiKeyDown = (e: KeyboardEvent): void => {
+      const action = resolveGlobalUiShortcutAction(e);
+      if (action === "toggle-settings") {
+        e.preventDefault();
+        settingsOpen = !settingsOpen;
+      } else if (action === "close-overlay") {
+        if (settingsOpen) {
+          e.preventDefault();
+          settingsOpen = false;
+        } else if (closeTopmostSubPanel()) {
+          e.preventDefault();
+        }
+      }
+    };
+    window.addEventListener("keydown", handleGlobalUiKeyDown);
     const cleanupWin = win.mount();
     const cleanupDriver = driver.mount();
     const cleanupVrOverlay = vrOverlay.mount();
     const cleanupTelemetry = settings.mountTelemetry();
     return () => {
+      window.removeEventListener("keydown", handleGlobalUiKeyDown);
       driver.setTelemetrySampleSink(null);
       cleanupWin();
       cleanupDriver();
@@ -420,8 +440,9 @@
           aria-label="設定を開く"
           aria-haspopup="dialog"
           aria-expanded={settingsOpen}
+          aria-keyshortcuts="Control+, Meta+,"
           onclick={() => openSettings(settingsCategoryId)}
-          title="設定・ソフトウェア情報"
+          title="設定・ソフトウェア情報 (Ctrl+,)"
         >
           <i>settings</i>
           <span class="toolbar-tab-label">設定</span>
@@ -479,7 +500,9 @@
         <section class="editor-empty-state" aria-label="エディタ">
           <article class="border round large-padding center-align">
             <progress class="circle large"></progress>
-            <h6 class="top-margin">プリセットファイルを読み込み中...</h6>
+            <h1 class="state-heading top-margin">
+              プリセットファイルを読み込み中...
+            </h1>
           </article>
         </section>
       {:else if driver.activeItem}
@@ -499,7 +522,7 @@
       {:else}
         <section class="editor-empty-state" aria-label="エディタ">
           <article class="border round large-padding center-align">
-            <p>プリセットが読み込まれていません。</p>
+            <h1 class="state-heading">プリセットが読み込まれていません</h1>
             <nav class="center-align">
               {#if IS_TAURI}
                 <button
@@ -658,6 +681,13 @@
   .snackbar-message {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  .state-heading {
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.35;
+    margin: 0;
   }
 
   .toolbar-action-group,
