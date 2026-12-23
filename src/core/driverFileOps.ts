@@ -3,29 +3,125 @@ import { ArchiveService } from "./archive.ts";
 import { PresetService } from "./preset.ts";
 import type { LoadedPresetItem } from "./types.ts";
 
+/** グローバル UI ショートカットの実行種別 */
+export type UiShortcutAction = "toggle-settings" | "close-overlay" | null;
+
+/**
+ * 対象要素または現在フォーカス中の要素がテキスト入力・選択欄か判定する
+ * @param target キーイベントの発生元要素（省略時は `document.activeElement` のみ参照）
+ */
+export function isEditableElementFocused(target?: EventTarget | null): boolean {
+  const candidates: Element[] = [];
+  if (typeof Element !== "undefined" && target instanceof Element) {
+    candidates.push(target);
+  }
+  if (typeof document !== "undefined" && document.activeElement) {
+    candidates.push(document.activeElement);
+  }
+  for (const el of candidates) {
+    const tag = el.tagName.toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") {
+      return true;
+    }
+    if (
+      (typeof HTMLElement !== "undefined" &&
+        el instanceof HTMLElement &&
+        el.isContentEditable) ||
+      el.getAttribute("contenteditable") === "true" ||
+      el.getAttribute("contenteditable") === ""
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * カスタムドロップダウンまたはタイトルバーメニューが展開中か判定する
+ */
+export function isUiDropdownOpen(): boolean {
+  if (typeof document === "undefined") return false;
+  return Boolean(
+    document.querySelector(
+      "[data-field-dropdown-panel], [data-titlebar-dropdown-open]",
+    ),
+  );
+}
+
 /**
  * 入力欄・ドロップダウン・別ダイアログが開いているためショートカットをブロックすべきか判定する
  */
 export function isShortcutBlockedByUi(): boolean {
   if (typeof document === "undefined") return false;
   if (
+    isUiDropdownOpen() ||
     document.querySelector(
-      "[data-field-dropdown-panel], [data-titlebar-dropdown-open], dialog.active:not(.driver-console-dialog)",
+      "dialog.active:not(.driver-console-dialog), dialog[open]:not(.driver-console-dialog)",
     )
   ) {
     return true;
   }
-  const active = document.activeElement;
-  if (active instanceof HTMLElement) {
-    const tag = active.tagName.toLowerCase();
-    if (
-      tag === "input" ||
-      tag === "textarea" ||
-      tag === "select" ||
-      active.isContentEditable
-    ) {
-      return true;
-    }
+  return isEditableElementFocused();
+}
+
+/**
+ * グローバル UI ショートカット（`Ctrl+,` / `Meta+,`・`Escape`）の実行アクションを判定する
+ * @param event キーボードイベント相当の入力情報
+ * @param context ドロップダウン展開中かなどのUI状態（省略時は DOM から自動判定）
+ * @returns 実行すべきアクション種別。入力欄フォーカス中・誤爆防止条件該当時は `null`
+ */
+export function resolveGlobalUiShortcutAction(
+  event: Pick<
+    KeyboardEvent,
+    "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "repeat"
+  > & { target?: EventTarget | null },
+  context?: { editableFocused?: boolean; dropdownOpen?: boolean },
+): UiShortcutAction {
+  if (event.repeat) return null;
+  const editableFocused =
+    context?.editableFocused ?? isEditableElementFocused(event.target);
+  if (editableFocused) return null;
+
+  const isCommaKey = event.key === "," || event.code === "Comma";
+  if (
+    isCommaKey &&
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    !event.shiftKey
+  ) {
+    return "toggle-settings";
+  }
+
+  if (
+    event.key === "Escape" &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    !event.shiftKey
+  ) {
+    const dropdownOpen = context?.dropdownOpen ?? isUiDropdownOpen();
+    if (dropdownOpen) return null;
+    return "close-overlay";
+  }
+
+  return null;
+}
+
+/**
+ * 開いているルートマッププレビュー等のサブパネルを安全に 1 件閉じる
+ * @param root 探索対象のルートノード（省略時は `document`）
+ * @returns サブパネルを閉じた場合は `true`
+ */
+export function closeTopmostSubPanel(
+  root: ParentNode | null = typeof document !== "undefined" ? document : null,
+): boolean {
+  if (!root) return false;
+  const openPanel = root.querySelector(
+    "details.driver-route-map-details[open]",
+  );
+  if (openPanel && "open" in openPanel) {
+    (openPanel as HTMLDetailsElement).open = false;
+    return true;
   }
   return false;
 }

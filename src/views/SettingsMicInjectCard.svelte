@@ -60,10 +60,10 @@
 <!-- マイク割り込み放送（補助モード）設定カード -->
 <article id="mic-inject-section" class="border round info-card">
   <div class="row wrap card-header">
-    <h6 class="max no-margin section-heading">
+    <h4 class="max no-margin section-heading">
       <i>mic</i>
       <span>マイク割り込み放送</span>
-    </h6>
+    </h4>
 
     <div class="row wrap compact-row">
       <span class={`chip small bold no-margin ${statusBadge.chipClass}`}>
@@ -231,7 +231,7 @@
       <div class="volume-control fill round">
         <div class="row compact-row">
           <span class="small-text bold max">放送音声の音量</span>
-          <span class="small-text muted tabular">
+          <span class="small-text muted mono-num">
             {MicInjectCardPresenter.formatPercent(settings.broadcastVolume)}
           </span>
         </div>
@@ -253,7 +253,7 @@
         <div class="volume-control fill round">
           <div class="row compact-row">
             <span class="small-text bold max">物理マイクの音量</span>
-            <span class="small-text muted tabular">
+            <span class="small-text muted mono-num">
               {MicInjectCardPresenter.formatPercent(settings.micVolume)}
             </span>
           </div>
@@ -335,7 +335,10 @@
   .section-heading {
     align-items: center;
     display: inline-flex;
+    font-size: 1.05rem;
+    font-weight: 700;
     gap: 0.5rem;
+    line-height: 1.35;
     min-width: 0;
   }
 
@@ -356,10 +359,6 @@
   .status-panel {
     line-height: 1.5;
     padding: 0.95rem 1.15rem;
-  }
-
-  .tabular {
-    font-variant-numeric: tabular-nums;
   }
 
   .top-margin {

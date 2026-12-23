@@ -32,10 +32,10 @@
 <!-- ルートマッププレビューカード（@ankred/toolkit-machirun 統合） -->
 <article class="border round surface-container-low">
   <div class="row wrap">
-    <h6 class="small max no-margin">
+    <h2 class="section-heading max no-margin">
       <i>map</i>
       <span>ルートマッププレビュー（{directionLabel}）</span>
-    </h6>
+    </h2>
     {#if preset.directions[direction]?.routeMap?.clockwise !== undefined}
       <span class="chip tiny border no-margin">
         {preset.directions[direction]?.routeMap?.clockwise
@@ -75,5 +75,14 @@
 
   .muted-text {
     opacity: 0.78;
+  }
+
+  .section-heading {
+    align-items: center;
+    display: inline-flex;
+    font-size: 1rem;
+    font-weight: 700;
+    gap: 0.45rem;
+    line-height: 1.35;
   }
 </style>

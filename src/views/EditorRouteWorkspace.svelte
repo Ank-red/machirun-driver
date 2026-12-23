@@ -68,10 +68,10 @@
   <!-- 路線基本設定 -->
   <article class="border round surface-container-low">
     <div class="row wrap">
-      <h6 class="small max no-margin">
+      <h2 class="section-heading max no-margin">
         <i>directions_bus</i>
         <span>基本設定</span>
-      </h6>
+      </h2>
       <label class="switch">
         <input
           id="ws-door-operation-toggle"
@@ -138,6 +138,7 @@
               id="ws-route-color-hex"
               name="routeColor"
               type="text"
+              class="mono-num"
               aria-label="路線カラー HEX"
               bind:value={preset.meta.routeColor}
               onchange={() => {
@@ -182,6 +183,7 @@
               id="ws-custom-color-hex"
               name="customColor"
               type="text"
+              class="mono-num"
               aria-label="カスタムカラー HEX"
               bind:value={preset.meta.customColor}
               onchange={() => {
@@ -210,10 +212,10 @@
   <!-- 編集方向切替 & 階層型停留所リスト -->
   <article class="border round surface-container-low">
     <div class="row wrap">
-      <h6 class="small max no-margin">
+      <h2 class="section-heading max no-margin">
         <i>alt_route</i>
         <span>停留所</span>
-      </h6>
+      </h2>
 
       <div class="dir-switch-group" role="group" aria-label="編集方向切替">
         {#each ["outbound", "inbound"] as DirectionId[] as dir (dir)}
@@ -226,7 +228,7 @@
             onclick={() => (editor.editingDirection = dir)}
           >
             <span>{preset.directions[dir].label}</span>
-            <span class="small-text">
+            <span class="small-text mono-num">
               ({preset.directions[dir].stops.length})
             </span>
           </button>
@@ -251,7 +253,11 @@
           onclick={() => editor.cleanupOutOfRangeStopData()}
         >
           <i>cleaning_services</i>
-          <span>範囲外整理 ({editor.outOfRangeStopData.totalCount})</span>
+          <span
+            >範囲外整理 (<span class="mono-num"
+              >{editor.outOfRangeStopData.totalCount}</span
+            >)</span
+          >
         </button>
       {/if}
     </div>
@@ -380,7 +386,8 @@
                 >
               </button>
 
-              <span class="chip tiny border no-margin">#{idx + 1}</span>
+              <span class="chip tiny border no-margin mono-num">#{idx + 1}</span
+              >
 
               <div class="field border small stop-name-field no-margin">
                 <input
@@ -728,6 +735,15 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+  }
+
+  .section-heading {
+    align-items: center;
+    display: inline-flex;
+    font-size: 1rem;
+    font-weight: 700;
+    gap: 0.45rem;
+    line-height: 1.35;
   }
 
   .stop-audio-field {

@@ -38,11 +38,11 @@
     )}
 >
   <div class="row wrap">
-    <h6 class="small max no-margin">
+    <h2 class="section-heading max no-margin">
       <i>calendar_month</i>
       <span>ダイヤ</span>
-    </h6>
-    <span class="chip small border no-margin">
+    </h2>
+    <span class="chip small border no-margin mono-num">
       {preset.trips.length} 便
     </span>
     <FieldFileButton
@@ -85,7 +85,7 @@
               style:background-color={route.routeColor ?? DEFAULT_ROUTE_COLOR}
             ></span>
             <span class="max left-align truncate">{route.routeName}</span>
-            <span class="small-text muted-text">
+            <span class="small-text muted-text mono-num">
               下り {route.outboundTripCount} / 上り {route.inboundTripCount}
               {#if route.outboundTripCount + route.inboundTripCount === 0}
                 （時刻設定済みの便なし）
@@ -112,7 +112,7 @@
               placeholder="パターン名"
             />
           </div>
-          <span class="chip tiny border no-margin">
+          <span class="chip tiny border no-margin mono-num">
             {patternTripCounts.get(pattern.id) ?? 0} 便
           </span>
           <button
@@ -213,6 +213,15 @@
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
+  }
+
+  .section-heading {
+    align-items: center;
+    display: inline-flex;
+    font-size: 1rem;
+    font-weight: 700;
+    gap: 0.45rem;
+    line-height: 1.35;
   }
 
   .truncate {

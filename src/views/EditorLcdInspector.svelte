@@ -46,6 +46,7 @@
             id="lcd-slide-sec"
             name="slideDurationSec"
             type="number"
+            class="mono-num"
             min="1"
             max="300"
             value={editor.currentSlide.durationSec}
@@ -101,11 +102,23 @@
 
       <div class="prop-grid-2">
         <div class="field label border small no-margin">
-          <input id="el-x" name="elementX" type="number" bind:value={el.x} />
+          <input
+            id="el-x"
+            name="elementX"
+            type="number"
+            class="mono-num"
+            bind:value={el.x}
+          />
           <label for="el-x">X</label>
         </div>
         <div class="field label border small no-margin">
-          <input id="el-y" name="elementY" type="number" bind:value={el.y} />
+          <input
+            id="el-y"
+            name="elementY"
+            type="number"
+            class="mono-num"
+            bind:value={el.y}
+          />
           <label for="el-y">Y</label>
         </div>
         <div class="field label border small no-margin">
@@ -113,6 +126,7 @@
             id="el-w"
             name="elementWidth"
             type="number"
+            class="mono-num"
             min="1"
             bind:value={el.width}
           />
@@ -123,6 +137,7 @@
             id="el-h"
             name="elementHeight"
             type="number"
+            class="mono-num"
             min="1"
             bind:value={el.height}
           />
@@ -135,6 +150,7 @@
           id="el-opacity"
           name="elementOpacity"
           type="number"
+          class="mono-num"
           min="0"
           max="1"
           step="0.05"
@@ -173,6 +189,7 @@
               id="shape-radius"
               name="shapeBorderRadius"
               type="number"
+              class="mono-num"
               min="0"
               bind:value={el.borderRadius}
             />
@@ -228,6 +245,7 @@
               id="shape-sw"
               name="shapeStrokeWidth"
               type="number"
+              class="mono-num"
               min="0"
               bind:value={el.strokeWidth}
             />
@@ -264,6 +282,7 @@
               id="text-size"
               name="textFontSize"
               type="number"
+              class="mono-num"
               min="8"
               max="300"
               bind:value={el.fontSize}
@@ -297,6 +316,7 @@
               id="text-stroke-w"
               name="textStrokeWidth"
               type="number"
+              class="mono-num"
               min="0"
               bind:value={el.strokeWidth}
             />

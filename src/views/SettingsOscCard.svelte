@@ -110,10 +110,10 @@
 <!-- OSC 受信設定（VRChat 連携）独立カード -->
 <article class="border round info-card" id="osc-pose-settings-card">
   <div class="row wrap card-header">
-    <h6 class="max no-margin section-heading">
+    <h4 class="max no-margin section-heading">
       <i>settings_input_antenna</i>
       <span>OSC 受信設定（VRChat 連携）</span>
-    </h6>
+    </h4>
 
     <span
       class={["chip small bold no-margin status-badge", badgeSpec.chipClass]}
@@ -132,7 +132,8 @@
       <div class="row compact-row error-banner-head">
         <i>error</i>
         <strong class="small-text">
-          OSC ポート（127.0.0.1:{status.port}）で競合・接続エラーが発生しました
+          OSC ポート（<span class="mono-num">127.0.0.1:{status.port}</span
+          >）で競合・接続エラーが発生しました
         </strong>
       </div>
       <p class="small-text no-margin wrap-anywhere">{errorText}</p>
@@ -150,7 +151,8 @@
       <p class="small-text no-margin top-margin status-detail">
         <i>hub</i>
         <span>
-          他 {status.subscriberCount} 件の Machirun アプリへ受信データを共有中
+          他 <span class="mono-num">{status.subscriberCount}</span> 件の Machirun
+          アプリへ受信データを共有中
         </span>
       </p>
     {:else if IS_TAURI && status.mode === "follower" && status.leaderPort}
@@ -283,7 +285,10 @@
   .section-heading {
     align-items: center;
     display: inline-flex;
+    font-size: 1.05rem;
+    font-weight: 700;
     gap: 0.5rem;
+    line-height: 1.35;
     min-width: 0;
   }
 
