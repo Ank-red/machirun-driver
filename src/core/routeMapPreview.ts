@@ -1,4 +1,4 @@
-/** `@ankred/toolkit-machirun` を用いたルートマッププレビュー・次案内生成アダプタ */
+/** `@ankred/toolkit-machirun` を用いたルートマッププレビュー・路線上ルート案内・次案内生成アダプタ */
 
 // --- 外部・標準モジュール import ---
 
@@ -10,7 +10,9 @@ import type {
   GeoPoint,
   MapFeature,
   MapLayerSource,
+  RoutePlan,
   WorldCoordinateTransform,
+  WorldPoint,
 } from "@ankred/toolkit-machirun";
 import type { DirectionConfig, DirectionId, RoutePreset } from "./types.ts";
 
@@ -29,7 +31,79 @@ export const DEFAULT_PREVIEW_WORLD_TRANSFORM: WorldCoordinateTransform = {
   originY: 0,
 };
 
+/** 現在地が運行路線上または近傍にあるとみなす水平距離閾値（メートル） */
+export const ROUTE_GUIDE_SNAP_THRESHOLD_M = 80;
+
+/** 路線上ルート案内ハイライトの標準色 */
+export const ROUTE_GUIDE_HIGHLIGHT_COLOR = "#00bcd4";
+
 // --- 型・インターフェース定義 ---
+
+/** 路線上ルート案内ジオメトリ算出入力 */
+export interface ActiveRouteGuideInput {
+  /** 対象プリセット */
+  readonly preset: RoutePreset;
+  /** 対象方向 */
+  readonly direction: DirectionId;
+  /** 現在位置ワールド座標（未取得時は null） */
+  readonly currentPosition: {
+    readonly x: number;
+    readonly y?: number;
+    readonly z: number;
+  } | null;
+  /** 目標（次）停留所の便内またはマスターインデックス（未確定時は null） */
+  readonly targetStopIdx?: number | null;
+  /** 対象便の停留所列（指定時は `targetStopIdx` をマスター座標へ正確に解決する） */
+  readonly tripStops?: readonly {
+    readonly name: string;
+    readonly masterIndex?: number;
+  }[];
+  /** クラウド道路網で計算済みの経路計画（存在時は最優先で使用） */
+  readonly activeRoute?: RoutePlan | null;
+  /** 路線近傍判定の水平距離閾値（メートル、既定 `80`） */
+  readonly snapThresholdM?: number;
+}
+
+/** 現在地から次停留所・終点へ続く路線上ルート案内ジオメトリ */
+export interface ActiveRouteGuideGeometry {
+  /** 現在地から路線を経由して終点へ続くワールド座標列 */
+  readonly points: readonly WorldPoint[];
+  /** 次停留所のワールド座標（解決不可時は null） */
+  readonly nextStopPoint: WorldPoint | null;
+  /** 次停留所名（未確定時は空文字） */
+  readonly nextStopName: string;
+  /** 次停留所までの路線上距離（メートル、解決不可時は null） */
+  readonly distanceToNextStopM: number | null;
+  /** 終点までの路線上総残距離（メートル） */
+  readonly totalRemainingDistanceM: number;
+  /** 現在地から路線中心線までの最短水平距離（メートル） */
+  readonly distanceFromRouteM: number;
+  /** 案内ポリラインの算出元種別 */
+  readonly source: "road-graph" | "preset-polyline" | "stop-sequence";
+}
+
+/** ルートマッププレビュー生成の追加オプション */
+export interface RouteMapPreviewOptions {
+  /** 現在位置ワールド座標（指定かつ路線近傍なら案内ハイライトを重ねる） */
+  readonly currentPosition?: {
+    readonly x: number;
+    readonly y?: number;
+    readonly z: number;
+  } | null;
+  /** 目標（次）停留所インデックス */
+  readonly targetStopIdx?: number | null;
+  /** 対象便の停留所列 */
+  readonly tripStops?: readonly {
+    readonly name: string;
+    readonly masterIndex?: number;
+  }[];
+  /** クラウド道路網の経路計画（最優先） */
+  readonly activeRoute?: RoutePlan | null;
+  /** ワールド座標変換パラメータ（省略時はプレビュー既定値） */
+  readonly coordinateTransform?: WorldCoordinateTransform;
+  /** 既定の次案内テキスト（指定時は距離計算と統合表示） */
+  readonly nextGuidanceText?: string;
+}
 
 /** ルートマッププレビュー生成結果 */
 export interface RouteMapPreviewData {
@@ -43,24 +117,159 @@ export interface RouteMapPreviewData {
   readonly zoom: number;
   /** 使用するワールド座標⇔地理座標変換 */
   readonly coordinateTransform: WorldCoordinateTransform;
+  /** 現在地が路線近傍にある場合のアクティブ案内ジオメトリ（非該当時は null） */
+  readonly activeGuide: ActiveRouteGuideGeometry | null;
+  /** プレビュー枠内へ表示する次案内・距離テキスト（不要時は空文字） */
+  readonly guidanceText: string;
 }
 
 // --- 公開関数 ---
 
 /**
- * プリセットの指定方向データ（`routeMap.polyline`・`stops[].location`）から
+ * 現在地が運行路線上（または近傍）にある場合に、
+ * 現在地から次停留所・終点へ続くルート案内ポリラインと残距離を算出する
+ * @param input プリセット・方向・現在地・目標停留所・クラウド経路
+ * @returns 案内ジオメトリ（現在地なし・路線座標不足・閾値外時は null）
+ */
+export function buildActiveRouteGuideGeometry(
+  input: ActiveRouteGuideInput,
+): ActiveRouteGuideGeometry | null {
+  const pos = input.currentPosition;
+  if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) {
+    return null;
+  }
+
+  const thresholdM =
+    typeof input.snapThresholdM === "number" &&
+    Number.isFinite(input.snapThresholdM) &&
+    input.snapThresholdM >= 0
+      ? input.snapThresholdM
+      : ROUTE_GUIDE_SNAP_THRESHOLD_M;
+  const currentPt: WorldPoint = {
+    x: pos.x,
+    y: typeof pos.y === "number" && Number.isFinite(pos.y) ? pos.y : 0,
+    z: pos.z,
+  };
+
+  const dirConfig = input.preset.directions[input.direction];
+  const resolvedBase = resolveBasePolyline(dirConfig, input.activeRoute);
+  if (!resolvedBase) return null;
+
+  const nearest = projectPointOntoPolyline(currentPt, resolvedBase.points);
+  if (!nearest || nearest.distanceM > thresholdM) {
+    return null;
+  }
+
+  const remainingPoints: WorldPoint[] = [currentPt];
+  if (horizontalDistance(currentPt, nearest.snappedPoint) > 0.5) {
+    remainingPoints.push(nearest.snappedPoint);
+  }
+  for (let i = nearest.segmentIndex + 1; i < resolvedBase.points.length; i++) {
+    const pt = resolvedBase.points[i];
+    if (pt && horizontalDistance(remainingPoints.at(-1)!, pt) > 0.25) {
+      remainingPoints.push(pt);
+    }
+  }
+  if (remainingPoints.length < 2) {
+    const fallbackEnd = resolvedBase.points[resolvedBase.points.length - 1];
+    if (fallbackEnd) {
+      remainingPoints.push(fallbackEnd);
+    }
+  }
+
+  const totalRemainingDistanceM = computePolylineLength(remainingPoints);
+  const targetInfo = resolveTargetStopWorldPoint(
+    dirConfig,
+    input.tripStops,
+    input.targetStopIdx ?? null,
+  );
+
+  let distanceToNextStopM: number | null = null;
+  if (targetInfo.point) {
+    const stopSnap = projectPointOntoPolyline(
+      targetInfo.point,
+      remainingPoints,
+    );
+    distanceToNextStopM =
+      stopSnap && stopSnap.distanceM <= thresholdM
+        ? stopSnap.distanceAlongM
+        : horizontalDistance(currentPt, targetInfo.point);
+  } else if (resolvedBase.source === "road-graph") {
+    distanceToNextStopM = totalRemainingDistanceM;
+  }
+
+  return {
+    points: remainingPoints,
+    nextStopPoint: targetInfo.point,
+    nextStopName: targetInfo.name,
+    distanceToNextStopM,
+    totalRemainingDistanceM,
+    distanceFromRouteM: nearest.distanceM,
+    source: resolvedBase.source,
+  };
+}
+
+/**
+ * 路線上案内ジオメトリから `@ankred/toolkit-machirun` のミニマップ描画互換 `RoutePlan` を生成する
+ * @param guide 算出済みの案内ジオメトリ
+ * @returns ミニマップへそのまま渡せる簡易 `RoutePlan`
+ */
+export function buildRoutePlanFromGuideGeometry(
+  guide: ActiveRouteGuideGeometry,
+): RoutePlan {
+  const destinationPoint = guide.points[guide.points.length - 1] ?? {
+    x: 0,
+    y: 0,
+    z: 0,
+  };
+  return {
+    points: guide.points,
+    nodeIds: [],
+    edgeIds: [],
+    totalDistanceM: guide.totalRemainingDistanceM,
+    travelMode: "driving",
+    steps: [
+      {
+        index: 0,
+        maneuver: "depart",
+        distanceM: guide.distanceToNextStopM ?? guide.totalRemainingDistanceM,
+        instruction: guide.nextStopName
+          ? `${guide.nextStopName}方面へ進む`
+          : "路線に沿って進む",
+        point: guide.points[0] ?? destinationPoint,
+        turnAngleDeg: 0,
+      },
+      {
+        index: 1,
+        maneuver: "arrive",
+        distanceM: 0,
+        instruction: guide.nextStopName
+          ? `${guide.nextStopName}に到着`
+          : "終点に到着",
+        point: guide.nextStopPoint ?? destinationPoint,
+        turnAngleDeg: 0,
+      },
+    ],
+  };
+}
+
+/**
+ * プリセットの指定方向データ（`routeMap.polyline`・`stops[].location`）と任意の現在地情報から
  * `@ankred/toolkit-machirun/svelte` の `MapCanvas` 用プレビューデータを生成する
  * @param preset 対象プリセット
  * @param direction 対象方向
- * @returns マップレイヤーと初期ビューポート情報
+ * @param options 現在位置・目標停留所・クラウド経路等の追加オプション
+ * @returns マップレイヤーと初期ビューポート情報・案内ハイライト
  */
 export function buildRouteMapPreview(
   preset: RoutePreset,
   direction: DirectionId,
+  options?: RouteMapPreviewOptions,
 ): RouteMapPreviewData {
   const dirConfig: DirectionConfig | undefined = preset.directions[direction];
   const color = normalizeHexColor(preset.meta.routeColor, DEFAULT_ROUTE_COLOR);
-  const transform = DEFAULT_PREVIEW_WORLD_TRANSFORM;
+  const transform =
+    options?.coordinateTransform ?? DEFAULT_PREVIEW_WORLD_TRANSFORM;
 
   const pointsLonLat: [number, number][] = [];
   const lineFeatures: MapFeature[] = [];
@@ -158,6 +367,82 @@ export function buildRouteMapPreview(
       visible: true,
     });
   }
+
+  // 現在地が路線上または近傍にある場合、現在地→次停留所→終点の案内ハイライトを重ねる
+  const activeGuide = options?.currentPosition
+    ? buildActiveRouteGuideGeometry({
+        preset,
+        direction,
+        currentPosition: options.currentPosition,
+        targetStopIdx: options.targetStopIdx,
+        tripStops: options.tripStops,
+        activeRoute: options.activeRoute,
+      })
+    : null;
+
+  if (activeGuide && activeGuide.points.length >= 2) {
+    const guideCoords = activeGuide.points.map((pt) =>
+      projectWorldToLonLat(pt.x, pt.z, transform),
+    );
+    layers.push({
+      entry: {
+        id: "preview-active-guide",
+        name: "ルート案内",
+        category: "bus-route",
+        url: "about:blank",
+        color: ROUTE_GUIDE_HIGHLIGHT_COLOR,
+        zIndex: 15,
+      },
+      collection: {
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            id: "active-guide-polyline",
+            geometry: {
+              type: "LineString",
+              coordinates: guideCoords,
+            },
+            properties: {
+              id: "active-guide-polyline",
+              name: activeGuide.nextStopName
+                ? `案内: ${activeGuide.nextStopName}`
+                : "案内ルート",
+              category: "bus-route",
+              color: ROUTE_GUIDE_HIGHLIGHT_COLOR,
+              strokeWidth: 6,
+            },
+          },
+        ],
+      },
+      visible: true,
+    });
+  }
+
+  if (activeGuide?.nextStopPoint) {
+    const targetCoord = projectWorldToLonLat(
+      activeGuide.nextStopPoint.x,
+      activeGuide.nextStopPoint.z,
+      transform,
+    );
+    stopFeatures.push({
+      type: "Feature",
+      id: "preview-target-stop",
+      geometry: {
+        type: "Point",
+        coordinates: targetCoord,
+      },
+      properties: {
+        id: "preview-target-stop",
+        name: activeGuide.nextStopName
+          ? `次: ${activeGuide.nextStopName}`
+          : "次停留所",
+        category: "bus-stop",
+        color: ROUTE_GUIDE_HIGHLIGHT_COLOR,
+      },
+    });
+  }
+
   if (stopFeatures.length > 0) {
     layers.push({
       entry: {
@@ -176,6 +461,56 @@ export function buildRouteMapPreview(
     });
   }
 
+  if (
+    options?.currentPosition &&
+    Number.isFinite(options.currentPosition.x) &&
+    Number.isFinite(options.currentPosition.z)
+  ) {
+    const poseCoord = projectWorldToLonLat(
+      options.currentPosition.x,
+      options.currentPosition.z,
+      transform,
+    );
+    layers.push({
+      entry: {
+        id: "preview-current-pose",
+        name: "現在地",
+        category: "bus-stop",
+        url: "about:blank",
+        color: "#ff5722",
+        zIndex: 30,
+      },
+      collection: {
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            id: "current-pose-marker",
+            geometry: {
+              type: "Point",
+              coordinates: poseCoord,
+            },
+            properties: {
+              id: "current-pose-marker",
+              name: "現在地",
+              category: "bus-stop",
+              color: "#ff5722",
+            },
+          },
+        ],
+      },
+      visible: true,
+    });
+  }
+
+  const guidanceText = activeGuide
+    ? buildNextGuidanceText({
+        nextStopName: activeGuide.nextStopName,
+        distanceMeters: activeGuide.distanceToNextStopM,
+      }) ||
+      (options?.nextGuidanceText?.trim() ?? "")
+    : (options?.nextGuidanceText?.trim() ?? "");
+
   const center = computeCenter(pointsLonLat, transform);
   return {
     hasGeometry: pointsLonLat.length > 0,
@@ -183,6 +518,8 @@ export function buildRouteMapPreview(
     center,
     zoom: pointsLonLat.length > 0 ? 15 : 14,
     coordinateTransform: transform,
+    activeGuide,
+    guidanceText,
   };
 }
 
@@ -212,6 +549,163 @@ export function buildNextGuidanceText(params: {
 }
 
 // --- 内部補助関数 ---
+
+function resolveBasePolyline(
+  dirConfig: DirectionConfig | undefined,
+  activeRoute: RoutePlan | null | undefined,
+): {
+  points: WorldPoint[];
+  source: "road-graph" | "preset-polyline" | "stop-sequence";
+} | null {
+  if (activeRoute && activeRoute.points.length >= 2) {
+    return {
+      points: [...activeRoute.points],
+      source: "road-graph",
+    };
+  }
+  const rawPoly = dirConfig?.routeMap?.polyline ?? [];
+  if (rawPoly.length >= 2) {
+    return {
+      points: rawPoly.map((pt) =>
+        pt.length === 3
+          ? { x: pt[0], y: pt[1], z: pt[2] }
+          : { x: pt[0], y: 0, z: pt[1] },
+      ),
+      source: "preset-polyline",
+    };
+  }
+  const stopPts: WorldPoint[] = [];
+  for (const stop of dirConfig?.stops ?? []) {
+    if (
+      stop.location &&
+      Number.isFinite(stop.location.x) &&
+      Number.isFinite(stop.location.z) &&
+      Math.abs(stop.location.x) + Math.abs(stop.location.z) > 0.01
+    ) {
+      stopPts.push({
+        x: stop.location.x,
+        y: stop.location.y ?? 0,
+        z: stop.location.z,
+      });
+    }
+  }
+  if (stopPts.length >= 2) {
+    return { points: stopPts, source: "stop-sequence" };
+  }
+  return null;
+}
+
+function resolveTargetStopWorldPoint(
+  dirConfig: DirectionConfig | undefined,
+  tripStops:
+    | readonly { readonly name: string; readonly masterIndex?: number }[]
+    | undefined,
+  targetStopIdx: number | null,
+): { point: WorldPoint | null; name: string } {
+  if (targetStopIdx === null || targetStopIdx < 0) {
+    return { point: null, name: "" };
+  }
+  const masterStops = dirConfig?.stops ?? [];
+  const tripStop = tripStops?.[targetStopIdx];
+  const masterIdx =
+    tripStop && typeof tripStop.masterIndex === "number"
+      ? tripStop.masterIndex
+      : targetStopIdx;
+  const master = masterStops[masterIdx];
+  const name = tripStop?.name?.trim() || master?.name?.trim() || "";
+  if (
+    master?.location &&
+    Number.isFinite(master.location.x) &&
+    Number.isFinite(master.location.z) &&
+    Math.abs(master.location.x) + Math.abs(master.location.z) > 0.01
+  ) {
+    return {
+      point: {
+        x: master.location.x,
+        y: master.location.y ?? 0,
+        z: master.location.z,
+      },
+      name,
+    };
+  }
+  return { point: null, name };
+}
+
+function projectPointOntoPolyline(
+  point: WorldPoint,
+  polyline: readonly WorldPoint[],
+): {
+  snappedPoint: WorldPoint;
+  distanceM: number;
+  segmentIndex: number;
+  distanceAlongM: number;
+} | null {
+  if (polyline.length === 0) return null;
+  if (polyline.length === 1) {
+    return {
+      snappedPoint: polyline[0],
+      distanceM: horizontalDistance(point, polyline[0]),
+      segmentIndex: 0,
+      distanceAlongM: 0,
+    };
+  }
+  let bestDist = Infinity;
+  let bestPt = polyline[0];
+  let bestSeg = 0;
+  let bestAlong = 0;
+  let prefixLen = 0;
+
+  for (let i = 0; i < polyline.length - 1; i++) {
+    const a = polyline[i];
+    const b = polyline[i + 1];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const segLenSq = dx * dx + dz * dz;
+    const segLen = Math.sqrt(segLenSq);
+    const t =
+      segLenSq > 1e-6
+        ? Math.max(
+            0,
+            Math.min(
+              1,
+              ((point.x - a.x) * dx + (point.z - a.z) * dz) / segLenSq,
+            ),
+          )
+        : 0;
+    const proj: WorldPoint = {
+      x: a.x + dx * t,
+      y: a.y + (b.y - a.y) * t,
+      z: a.z + dz * t,
+    };
+    const dist = horizontalDistance(point, proj);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestPt = proj;
+      bestSeg = i;
+      bestAlong = prefixLen + segLen * t;
+    }
+    prefixLen += segLen;
+  }
+
+  return {
+    snappedPoint: bestPt,
+    distanceM: bestDist,
+    segmentIndex: bestSeg,
+    distanceAlongM: bestAlong,
+  };
+}
+
+function horizontalDistance(a: WorldPoint, b: WorldPoint): number {
+  return Math.hypot(b.x - a.x, b.z - a.z);
+}
+
+function computePolylineLength(points: readonly WorldPoint[]): number {
+  let sum = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    sum += horizontalDistance(points[i], points[i + 1]);
+  }
+  return sum;
+}
 
 function projectWorldToLonLat(
   x: number,

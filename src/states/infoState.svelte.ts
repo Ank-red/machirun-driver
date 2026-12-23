@@ -1,11 +1,15 @@
 /** ソフトウェア情報画面の状態管理・アップデート確認・変更履歴整形 */
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { buildReleaseSections } from "../core/changelog.ts";
+import {
+  buildAboutChangelogReleases,
+  buildReleaseSections,
+} from "../core/changelog.ts";
 import type {
   CategoryGroup,
   CommitItem,
   ReleaseSection,
 } from "../core/changelog.ts";
+import type { SettingsChangelogRelease } from "@ankred/toolkit-ui/types";
 import type {
   LicenseAttribution,
   UpdateChannel,
@@ -45,6 +49,13 @@ const LICENSE_ATTRIBUTIONS: LicenseAttribution[] = [
     description:
       "車載器 UI および公式配布ページに同梱している日本語バリアブルフォント。",
     url: "https://fonts.google.com/noto/specimen/Noto+Sans+JP",
+  },
+  {
+    name: "Monaspace Neon",
+    license: "SIL Open Font License 1.1",
+    description:
+      "運行時計・予定時刻・遅延表示・バージョン番号・コード表記に同梱している等幅フォント。",
+    url: "https://monaspace.githubnext.com/",
   },
   {
     name: "toolkit-vr",
@@ -116,6 +127,9 @@ export class InfoState {
   /** ビルド時に注入されたGitコミット履歴をバージョン・カテゴリ別に整形した配列 */
   readonly sections: ReleaseSection[];
 
+  /** 共通 `SettingsAboutPanel` 向けの変更履歴リリース配列 */
+  readonly aboutChangelog: readonly SettingsChangelogRelease[];
+
   /** アップデートチャンネルの選択肢 */
   readonly channelOptions: { value: UpdateChannel; label: string }[] = [
     { value: "stable", label: "安定版" },
@@ -137,6 +151,7 @@ export class InfoState {
   constructor() {
     this.issuesUrl = `${this.repositoryUrl.replace(/\/+$/, "")}/issues`;
     this.sections = buildReleaseSections(__APP_CHANGELOG__ ?? []);
+    this.aboutChangelog = buildAboutChangelogReleases(__APP_CHANGELOG__ ?? []);
   }
 
   /**

@@ -4,6 +4,7 @@
   import { MapCanvas } from "@ankred/toolkit-machirun/svelte";
   import FieldDropdown from "../components/FieldDropdown.svelte";
   import FieldFileButton from "../components/FieldFileButton.svelte";
+  import { resolveDoorToggleAction } from "../core/driverStepOps.ts";
   import type { RouteMapPreviewData } from "../core/routeMapPreview.ts";
   import { TimetableService } from "../core/timetable.ts";
   import type {
@@ -33,6 +34,8 @@
     currentStop,
     currentStopIdx,
     controlState,
+    canPrevStop = false,
+    prevStopLabel = "前の停留所",
     now,
     routeMapPreview = null,
     onselectpattern,
@@ -40,6 +43,7 @@
     onselecttrip,
     ondooropen,
     ondoorclose,
+    onprevstop,
     onprimarynext,
     onopennativefiles,
     onopenbrowserfiles,
@@ -61,6 +65,8 @@
     currentStop: StopSchedule | null;
     currentStopIdx: number;
     controlState: DriverControlState;
+    canPrevStop?: boolean;
+    prevStopLabel?: string;
     now: Date;
     routeMapPreview?: RouteMapPreviewData | null;
     onselectpattern?: (patternVal: string) => void;
@@ -68,6 +74,7 @@
     onselecttrip?: (tripIdx: number) => void;
     ondooropen: () => void;
     ondoorclose: () => void;
+    onprevstop: () => void;
     onprimarynext: () => void;
     onopennativefiles?: () => void;
     onopenbrowserfiles?: (files: FileList) => void;
@@ -76,10 +83,13 @@
   // --- Derived ---
 
   /** 表示用の路線・プリセットラベル */
-  let displayRouteLabel = $derived(routeName.trim() || presetName.trim());
+  const displayRouteLabel = $derived(routeName.trim() || presetName.trim());
+
+  /** 相互排他の単一扉開閉トグル仕様 */
+  const doorToggle = $derived(resolveDoorToggleAction(controlState));
 
   /** VR オーバーレイと同一基準で算出した予定時刻との差（遅延・早着） */
-  let scheduleDiff = $derived(
+  const scheduleDiff = $derived(
     TimetableService.computeScheduleDiff(
       now,
       currentStop?.arrival,
@@ -89,25 +99,29 @@
 
   let mapCenter = $state({ lon: 139.0, lat: 35.0 });
   let mapZoom = $state(15);
+  let hasInitializedMapView = false;
 
   $effect(() => {
-    if (routeMapPreview?.hasGeometry) {
+    if (routeMapPreview?.hasGeometry && !hasInitializedMapView) {
       mapCenter = routeMapPreview.center;
       mapZoom = routeMapPreview.zoom;
+      hasInitializedMapView = true;
+    } else if (!routeMapPreview?.hasGeometry) {
+      hasInitializedMapView = false;
     }
   });
 </script>
 
 <!-- 車載器メイン運行画面 -->
-<div class="center-align driver-console-card">
+<section class="center-align driver-console-card" aria-label="車載器">
   {#if isLoading}
-    <div class="empty-state-panel center-align">
+    <article class="empty-state-panel border round surface-container-high">
       <progress class="circle large"></progress>
       <h6 class="top-margin">読み込み中...</h6>
-    </div>
+    </article>
   {:else if !hasLoadedPresets}
-    <div class="empty-state-panel">
-      <h5>データ未読込</h5>
+    <article class="empty-state-panel border round surface-container-high">
+      <h2>データ未読込</h2>
       <nav class="center-align top-margin">
         {#if isTauri}
           {#if onopennativefiles}
@@ -127,12 +141,12 @@
           />
         {/if}
       </nav>
-    </div>
+    </article>
   {:else}
     <!-- 上部メタバー：路線・パターン・方向・便 -->
-    <div class="console-meta-bar">
+    <header class="console-meta-bar">
       {#if displayRouteLabel}
-        <div class="route-banner">
+        <span class="route-banner">
           <span
             class="route-color-bar"
             style:background-color={routeColor || "#106f10"}
@@ -141,7 +155,7 @@
           <span class="chip border route-chip">
             <span class="chip-ellipsis">{displayRouteLabel}</span>
           </span>
-        </div>
+        </span>
       {/if}
 
       {#if patternOptions.length >= 2}
@@ -167,7 +181,7 @@
               onclick={() => onselectdirection?.(dir.id)}
             >
               <span>{dir.label}</span>
-              <span class="dir-count">{dir.tripCount}</span>
+              <span class="dir-count mono-num">{dir.tripCount}</span>
             </button>
           {/each}
         </div>
@@ -187,91 +201,103 @@
           <span class="chip-ellipsis">{tripOptions[0].label}</span>
         </span>
       {/if}
-    </div>
+    </header>
 
     {#if currentTrip && currentStop}
-      <div class="stop-header-row">
-        <div
-          class="bold fill round center-align stop-side-card stop-count-card"
-        >
-          {currentStopIdx + 1} / {currentTrip.stops.length}
-        </div>
-        <h1 class="bold center-align stop-name-heading">
-          {currentStop.name}
-        </h1>
-        <div
-          class="bold fill round center-align stop-side-card stop-clock-card"
-        >
-          {now.toLocaleTimeString("ja-JP", { hour12: false })}
-        </div>
-      </div>
-
-      {#if controlState.statusBadgeLabel}
-        <div class="step-status-row">
+      <article class="stop-console-panel border round surface-container-high">
+        <header class="stop-header-row">
           <span
-            class={controlState.statusBadgeLabel === "待機中"
-              ? "amber-text bold status-badge-text"
-              : controlState.isDoorOpen
-                ? "chip fill bold status-badge-chip door-open-chip"
-                : "chip fill bold status-badge-chip"}
+            class="bold fill round center-align stop-side-card stop-count-card mono-num"
+            aria-label="停留所進捗"
           >
-            {controlState.statusBadgeLabel}
+            {currentStopIdx + 1} / {currentTrip.stops.length}
           </span>
-        </div>
-      {/if}
+          <h1 class="bold center-align stop-name-heading">
+            {currentStop.name}
+          </h1>
+          <time
+            class="bold fill round center-align stop-side-card stop-clock-card mono-num"
+            aria-label="現在時刻"
+          >
+            {now.toLocaleTimeString("ja-JP", { hour12: false })}
+          </time>
+        </header>
 
-      <div class="schedule-cards-row">
-        {#if currentStop.arrival}
-          <div class="fill round center-align middle-align schedule-card">
-            <div class="schedule-card-inner">
-              <div class="bold schedule-label">着</div>
-              <div class="bold schedule-time">{currentStop.arrival}</div>
-            </div>
-          </div>
+        {#if controlState.statusBadgeLabel}
+          <p class="step-status-row no-margin">
+            <span
+              class={controlState.statusBadgeLabel === "待機中"
+                ? "amber-text bold status-badge-text"
+                : controlState.isDoorOpen
+                  ? "chip fill bold status-badge-chip door-open-chip"
+                  : "chip fill bold status-badge-chip"}
+            >
+              {controlState.statusBadgeLabel}
+            </span>
+          </p>
         {/if}
-        {#if currentStop.departure}
-          <div class="fill round center-align middle-align schedule-card">
-            <div class="schedule-card-inner">
-              <div class="bold schedule-label">発</div>
-              <div class="bold schedule-time">{currentStop.departure}</div>
-            </div>
-          </div>
-        {/if}
-        <div
-          class={`fill round center-align middle-align schedule-card schedule-diff-card diff-${scheduleDiff.tone}`}
-        >
-          <div class="schedule-card-inner">
-            <div class="bold schedule-label">差</div>
-            <div class="bold schedule-diff-value">{scheduleDiff.label}</div>
-          </div>
-        </div>
-      </div>
 
-      <nav class="action-nav" aria-label="運行操作">
-        {#if controlState.doorOperationEnabled}
+        <section class="schedule-cards-row" aria-label="予定時刻と差分">
+          {#if currentStop.arrival}
+            <div class="fill round center-align middle-align schedule-card">
+              <span class="bold schedule-label">着</span>
+              <span class="bold schedule-time mono-num">
+                {currentStop.arrival}
+              </span>
+            </div>
+          {/if}
+          {#if currentStop.departure}
+            <div class="fill round center-align middle-align schedule-card">
+              <span class="bold schedule-label">発</span>
+              <span class="bold schedule-time mono-num">
+                {currentStop.departure}
+              </span>
+            </div>
+          {/if}
+          <div
+            class={`fill round center-align middle-align schedule-card schedule-diff-card diff-${scheduleDiff.tone}`}
+          >
+            <span class="bold schedule-label">差</span>
+            <span class="bold schedule-diff-value mono-num">
+              {scheduleDiff.label}
+            </span>
+          </div>
+        </section>
+
+        <nav class="action-nav" aria-label="運行操作">
           <button
             type="button"
-            class={[
-              "door-btn door-open-btn console-action-btn",
-              controlState.canDoorOpen ? "secondary" : "border",
-            ]}
-            disabled={!controlState.canDoorOpen}
-            onclick={ondooropen}
+            class="border prev-stop-btn console-action-btn"
+            disabled={!canPrevStop}
+            onclick={onprevstop}
+            title="1 つ前の停留所へ戻り、案内音声を再再生します"
           >
-            開け
+            <i>skip_previous</i>
+            <span class="action-btn-label">{prevStopLabel}</span>
           </button>
 
-          <button
-            type="button"
-            class={[
-              "door-btn door-close-btn console-action-btn",
-              controlState.canDoorClose ? "tertiary" : "border",
-            ]}
-            disabled={!controlState.canDoorClose}
-            onclick={ondoorclose}
-          >
-            閉め
-          </button>
+          {#if controlState.doorOperationEnabled}
+            <button
+              type="button"
+              class={[
+                "door-btn console-action-btn",
+                doorToggle.action === "close"
+                  ? doorToggle.enabled
+                    ? "tertiary"
+                    : "border"
+                  : doorToggle.enabled
+                    ? "secondary"
+                    : "border",
+              ]}
+              aria-pressed={doorToggle.isOpen}
+              disabled={!doorToggle.enabled}
+              onclick={() =>
+                doorToggle.action === "open" ? ondooropen() : ondoorclose()}
+            >
+              <i>{doorToggle.icon}</i>
+              <span class="action-btn-label">{doorToggle.label}</span>
+            </button>
+          {/if}
 
           <button
             type="button"
@@ -279,36 +305,30 @@
             disabled={!controlState.canPrimaryNext}
             onclick={onprimarynext}
           >
-            <span class="advance-btn-label">
+            <span class="action-btn-label">
               {controlState.nextButtonLabel}
             </span>
             {#if controlState.canPrimaryNext}
-              <span class="advance-btn-arrow" aria-hidden="true">▶</span>
+              <i class="advance-btn-arrow" aria-hidden="true">play_arrow</i>
             {/if}
           </button>
-        {:else}
-          <button
-            type="button"
-            class="max primary advance-btn single-next-btn console-action-btn"
-            disabled={!controlState.canPrimaryNext}
-            onclick={onprimarynext}
-          >
-            <span class="advance-btn-label">
-              {controlState.nextButtonLabel}
-            </span>
-            {#if controlState.canPrimaryNext}
-              <span class="advance-btn-arrow" aria-hidden="true">▶</span>
-            {/if}
-          </button>
-        {/if}
-      </nav>
+        </nav>
+      </article>
 
       {#if routeMapPreview?.hasGeometry}
         <details
           class="driver-route-map-details border round surface-container-low"
         >
           <summary class="small-text bold driver-route-map-summary">
-            ルートマッププレビュー
+            <span class="route-map-summary-title">
+              <i>map</i>
+              <span>ルートマッププレビュー</span>
+            </span>
+            {#if routeMapPreview.guidanceText}
+              <span class="chip tiny primary no-margin mono-num">
+                {routeMapPreview.guidanceText}
+              </span>
+            {/if}
           </summary>
           <div class="driver-route-map-frame">
             <MapCanvas
@@ -322,7 +342,7 @@
         </details>
       {/if}
     {:else}
-      <div class="empty-state-panel">
+      <article class="empty-state-panel border round surface-container-high">
         <p class="empty">便がありません</p>
         <p class="small-text">
           {#if !hasTimetable}
@@ -331,31 +351,40 @@
             上のダイヤや方向を切り替えてください
           {/if}
         </p>
-      </div>
+      </article>
     {/if}
   {/if}
-</div>
+</section>
 
 <style>
+  .action-btn-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .action-nav {
     align-items: stretch;
     display: flex;
     flex-wrap: wrap;
-    gap: clamp(0.65rem, 1.5vmin, 1.25rem);
+    gap: clamp(0.6rem, 1.5vmin, 1.15rem);
     inline-size: 100%;
     margin: 0;
   }
 
   .advance-btn {
-    flex: 2.2 1 14rem;
+    flex: 2.2 1 13rem;
+    gap: 0.45rem;
     min-width: 0;
   }
 
   .advance-btn-arrow {
     flex-shrink: 0;
+    font-size: 1.15em;
   }
 
-  .advance-btn-label {
+  .chip-ellipsis {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -363,29 +392,37 @@
   }
 
   .console-action-btn {
+    align-items: center;
     block-size: auto;
-    font-size: clamp(1.35rem, 3.3vmin, 2.75rem);
+    display: inline-flex;
+    font-size: clamp(1.15rem, 2.7vmin, 2.15rem);
     font-weight: 700;
+    gap: 0.45rem;
+    justify-content: center;
     margin: 0;
-    min-block-size: clamp(4.2rem, 12.5vh, 7.75rem);
-    padding-block: clamp(0.75rem, 1.8vh, 1.5rem);
-    padding-inline: clamp(1rem, 2.4vw, 2.25rem);
+    min-block-size: clamp(4rem, 11.5vh, 7.25rem);
+    padding-block: clamp(0.65rem, 1.6vh, 1.35rem);
+    padding-inline: clamp(0.9rem, 2.2vw, 1.85rem);
+  }
+
+  .console-action-btn i {
+    font-size: 1.2em;
   }
 
   .console-action-btn:disabled {
-    opacity: 0.32;
+    opacity: 0.34;
   }
 
   .console-meta-bar {
     align-items: center;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.6rem;
+    gap: 0.55rem;
     justify-content: center;
   }
 
   .diff-danger {
-    border: 1px solid rgba(239, 68, 68, 0.55);
+    border: 1px solid rgb(239 68 68 / 55%);
   }
 
   .diff-danger .schedule-diff-value {
@@ -393,7 +430,7 @@
   }
 
   .diff-info {
-    border: 1px solid rgba(59, 130, 246, 0.45);
+    border: 1px solid rgb(59 130 246 / 45%);
   }
 
   .diff-info .schedule-diff-value {
@@ -401,7 +438,7 @@
   }
 
   .diff-success {
-    border: 1px solid rgba(34, 197, 94, 0.5);
+    border: 1px solid rgb(34 197 94 / 50%);
   }
 
   .diff-success .schedule-diff-value {
@@ -409,7 +446,7 @@
   }
 
   .diff-warning {
-    border: 1px solid rgba(245, 158, 11, 0.55);
+    border: 1px solid rgb(245 158 11 / 55%);
   }
 
   .diff-warning .schedule-diff-value {
@@ -417,31 +454,15 @@
   }
 
   .dir-btn {
-    font-size: clamp(0.95rem, 1.5vmin, 1.15rem);
-    gap: 0.4rem;
+    font-size: clamp(0.9rem, 1.5vmin, 1.1rem);
+    gap: 0.35rem;
     margin: 0;
-    padding-inline: 0.9rem;
+    padding-inline: 0.85rem;
   }
 
   .dir-count {
     font-size: 0.85em;
     opacity: 0.8;
-  }
-
-  .driver-route-map-details {
-    inline-size: 100%;
-    overflow: hidden;
-    text-align: left;
-  }
-
-  .driver-route-map-frame {
-    block-size: 14rem;
-    position: relative;
-  }
-
-  .driver-route-map-summary {
-    cursor: pointer;
-    padding: 0.5rem 0.85rem;
   }
 
   .direction-switch {
@@ -451,8 +472,8 @@
   }
 
   .door-btn {
-    flex: 1 1 8rem;
-    min-inline-size: clamp(6.5rem, 13vw, 12rem);
+    flex: 1.15 1 11rem;
+    min-inline-size: clamp(8.5rem, 16vw, 14rem);
     white-space: nowrap;
   }
 
@@ -466,11 +487,33 @@
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: clamp(0.75rem, 1.8vh, 1.5rem);
+    gap: clamp(0.65rem, 1.5vh, 1.15rem);
     inline-size: 100%;
-    justify-content: space-between;
     margin: 0;
-    padding: clamp(0.95rem, 2.4vmin, 2.15rem);
+    min-block-size: 0;
+    padding: 0.35rem 0.75rem 1rem;
+  }
+
+  .driver-route-map-details {
+    inline-size: 100%;
+    overflow: hidden;
+    text-align: left;
+  }
+
+  .driver-route-map-frame {
+    block-size: 15rem;
+    position: relative;
+  }
+
+  .driver-route-map-summary {
+    align-items: center;
+    cursor: pointer;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: space-between;
+    padding: 0.55rem 0.9rem;
+    user-select: none;
   }
 
   .empty-state-panel {
@@ -479,12 +522,19 @@
     flex: 1 1 auto;
     flex-direction: column;
     justify-content: center;
+    margin: 0;
     padding: clamp(1.5rem, 4vmin, 3rem);
   }
 
   .meta-dropdown-wrap {
     max-inline-size: min(92vw, 16rem);
     min-width: 0;
+  }
+
+  .prev-stop-btn {
+    flex: 1 1 10.5rem;
+    min-inline-size: clamp(8.5rem, 14vw, 13rem);
+    white-space: nowrap;
   }
 
   .route-banner {
@@ -497,17 +547,10 @@
   }
 
   .route-chip {
-    font-size: clamp(0.95rem, 1.6vmin, 1.18rem);
+    font-size: clamp(0.95rem, 1.6vmin, 1.15rem);
     font-weight: 700;
     margin: 0;
     max-inline-size: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .chip-ellipsis {
-    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -520,19 +563,21 @@
     inline-size: 0.4rem;
   }
 
+  .route-map-summary-title {
+    align-items: center;
+    display: inline-flex;
+    gap: 0.4rem;
+  }
+
   .schedule-card {
     box-sizing: border-box;
     display: flex;
     flex: 1 1 11rem;
-    margin: 0;
-    min-block-size: clamp(5rem, 14vh, 12rem);
-    padding: clamp(0.8rem, 2vmin, 1.65rem);
-  }
-
-  .schedule-card-inner {
-    display: flex;
     flex-direction: column;
-    gap: clamp(0.2rem, 0.7vh, 0.5rem);
+    gap: clamp(0.15rem, 0.6vh, 0.45rem);
+    margin: 0;
+    min-block-size: clamp(4.75rem, 13vh, 11rem);
+    padding: clamp(0.75rem, 1.8vmin, 1.5rem);
   }
 
   .schedule-cards-row {
@@ -540,40 +585,34 @@
     display: flex;
     flex: 1 1 auto;
     flex-wrap: wrap;
-    gap: clamp(0.65rem, 1.6vmin, 1.25rem);
+    gap: clamp(0.6rem, 1.5vmin, 1.15rem);
     inline-size: 100%;
   }
 
   .schedule-diff-value {
-    font-size: clamp(1.6rem, 4.3vmin, 4.2rem);
-    font-variant-numeric: tabular-nums;
+    font-size: clamp(1.5rem, 4vmin, 3.85rem);
     line-height: 1.15;
     white-space: nowrap;
   }
 
   .schedule-label {
-    font-size: clamp(1.05rem, 2.2vmin, 1.7rem);
+    font-size: clamp(1rem, 2vmin, 1.6rem);
     opacity: 0.85;
   }
 
   .schedule-time {
-    font-size: clamp(1.85rem, 5.2vmin, 5rem);
-    font-variant-numeric: tabular-nums;
+    font-size: clamp(1.8rem, 4.9vmin, 4.65rem);
     line-height: 1.15;
   }
 
-  .single-next-btn {
-    flex: 1 1 100%;
-  }
-
   .status-badge-chip {
-    font-size: clamp(1rem, 2.2vmin, 1.65rem);
+    font-size: clamp(1rem, 2vmin, 1.55rem);
     margin: 0;
-    padding: 0.35rem 1.1rem;
+    padding: 0.3rem 1.05rem;
   }
 
   .status-badge-text {
-    font-size: clamp(1.25rem, 2.9vmin, 2.2rem);
+    font-size: clamp(1.2rem, 2.7vmin, 2rem);
     line-height: 1.25;
   }
 
@@ -586,30 +625,40 @@
   }
 
   .stop-clock-card {
-    font-size: clamp(1.4rem, 3.6vmin, 3.2rem);
-    font-variant-numeric: tabular-nums;
+    font-size: clamp(1.3rem, 3.2vmin, 2.85rem);
     line-height: 1.15;
   }
 
+  .stop-console-panel {
+    box-sizing: border-box;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: clamp(0.7rem, 1.7vh, 1.35rem);
+    justify-content: space-between;
+    margin: 0;
+    min-block-size: 0;
+    padding: clamp(0.95rem, 2.2vmin, 2rem);
+  }
+
   .stop-count-card {
-    font-size: clamp(1.4rem, 3.2vmin, 2.8rem);
-    font-variant-numeric: tabular-nums;
+    font-size: clamp(1.3rem, 3vmin, 2.55rem);
     line-height: 1.15;
   }
 
   .stop-header-row {
     align-items: stretch;
     display: grid;
-    gap: clamp(0.75rem, 1.8vmin, 1.4rem);
+    gap: clamp(0.65rem, 1.6vmin, 1.25rem);
     grid-template-columns:
-      minmax(7rem, clamp(9rem, 15vw, 15rem))
+      minmax(6.5rem, clamp(8.5rem, 14vw, 14rem))
       minmax(12rem, 1fr)
-      minmax(8rem, clamp(10.5rem, 18vw, 18rem));
+      minmax(8.5rem, clamp(11rem, 18vw, 17rem));
   }
 
   .stop-name-heading {
     align-self: center;
-    font-size: clamp(1.85rem, 5.4vmin, 5.4rem);
+    font-size: clamp(1.85rem, 5.2vmin, 5rem);
     line-height: 1.2;
     margin: 0;
     min-width: 0;
@@ -623,7 +672,7 @@
     justify-content: center;
     margin: 0;
     min-width: 0;
-    padding: clamp(0.65rem, 1.8vmin, 1.35rem);
+    padding: clamp(0.6rem, 1.6vmin, 1.25rem);
     white-space: nowrap;
   }
 
@@ -633,7 +682,7 @@
   }
 
   .trip-static-chip {
-    font-size: clamp(0.95rem, 1.6vmin, 1.18rem);
+    font-size: clamp(0.95rem, 1.6vmin, 1.15rem);
     font-weight: 700;
     margin: 0;
     max-inline-size: 100%;
@@ -643,13 +692,14 @@
   }
 
   @media (max-width: 780px) {
-    .door-btn {
-      flex: 1 1 calc(50% - 0.5rem);
-      min-inline-size: 0;
-    }
-
     .advance-btn {
       flex: 1 1 100%;
+    }
+
+    .door-btn,
+    .prev-stop-btn {
+      flex: 1 1 calc(50% - 0.5rem);
+      min-inline-size: 0;
     }
 
     .stop-header-row {

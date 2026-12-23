@@ -15,6 +15,134 @@ export interface InterruptResolution {
   anyExplicitMute: boolean;
 }
 
+/** 扉開閉トグルボタンの表示・操作仕様 */
+export interface DoorToggleAction {
+  /** 押下時に実行する操作種別 */
+  readonly action: "open" | "close";
+  /** ボタン表示ラベル（"扉を開ける" / "扉を閉める"） */
+  readonly label: string;
+  /** Material Symbols アイコン名（"door_open" / "door_front"） */
+  readonly icon: string;
+  /** ボタン操作可能フラグ */
+  readonly enabled: boolean;
+  /** 現在扉が開いているかどうか（`aria-pressed` 用） */
+  readonly isOpen: boolean;
+}
+
+/** 「前の停留所へ戻る」押下時の遷移先解決結果 */
+export interface PreviousStopTransition {
+  /** 遷移先アクションステップインデックス（始発前待機は -1） */
+  readonly targetActionIdx: number;
+  /** 音声を停止→頭出しで再再生すべきかどうか */
+  readonly shouldPlayAudio: boolean;
+  /** 遷移先の停留所インデックス（始発前待機時は 0） */
+  readonly targetStopIdx: number;
+}
+
+/**
+ * 現在の扉状態から相互排他の単一扉開閉トグルボタン仕様を解決する
+ *
+ * 扉が開いている場合、または開扉不可かつ閉扉のみ可能な停留所では「扉を閉める」を表示し、
+ * それ以外では「扉を開ける」を表示する。
+ */
+export function resolveDoorToggleAction(
+  controlState: Pick<
+    import("./types.ts").DriverControlState,
+    "isDoorOpen" | "canDoorOpen" | "canDoorClose"
+  >,
+): DoorToggleAction {
+  const showClose =
+    controlState.isDoorOpen ||
+    (!controlState.canDoorOpen && controlState.canDoorClose);
+  if (showClose) {
+    return {
+      action: "close",
+      label: "扉を閉める",
+      icon: "door_front",
+      enabled: controlState.canDoorClose,
+      isOpen: controlState.isDoorOpen,
+    };
+  }
+  return {
+    action: "open",
+    label: "扉を開ける",
+    icon: "door_open",
+    enabled: controlState.canDoorOpen,
+    isOpen: false,
+  };
+}
+
+/**
+ * 「前の停留所へ戻る」操作時の遷移先ステップインデックスと音声再再生要否を算出する
+ *
+ * - 始発前（`currentActionIdx < 0`）またはステップ 0 件の場合は `null` を返す。
+ * - `currentStopIdx > 0` の場合は直前停留所の先頭ステップへ完全に戻し、案内音声を再再生する。
+ * - `currentStopIdx === 0` で先頭ステップより後へ進んでいる場合は始発停留所の先頭ステップへ
+ *   戻して音声を再再生し、すでに先頭（または始発前例外）なら待機状態（`-1`）へ戻す。
+ */
+export function resolvePreviousStopTransition(params: {
+  preset: RoutePreset;
+  effectiveActions: ActionStep[];
+  tripStopCount: number;
+  currentActionIdx: number;
+  currentStopIdx: number;
+}): PreviousStopTransition | null {
+  const {
+    preset,
+    effectiveActions,
+    tripStopCount,
+    currentActionIdx,
+    currentStopIdx,
+  } = params;
+  if (effectiveActions.length === 0 || currentActionIdx < 0) {
+    return null;
+  }
+
+  const maxStopIdx = Math.max(0, Math.max(1, tripStopCount) - 1);
+  if (currentStopIdx > 0) {
+    for (let stopIdx = currentStopIdx - 1; stopIdx >= 0; stopIdx -= 1) {
+      const targetIdx = PresetService.findFirstActionIndexForStop(
+        preset,
+        effectiveActions,
+        stopIdx,
+        maxStopIdx,
+      );
+      if (targetIdx >= 0) {
+        return {
+          targetActionIdx: targetIdx,
+          shouldPlayAudio: true,
+          targetStopIdx: stopIdx,
+        };
+      }
+    }
+    return {
+      targetActionIdx: -1,
+      shouldPlayAudio: false,
+      targetStopIdx: 0,
+    };
+  }
+
+  const firstStopIdx = PresetService.findFirstActionIndexForStop(
+    preset,
+    effectiveActions,
+    0,
+    maxStopIdx,
+  );
+  if (firstStopIdx >= 0 && currentActionIdx > firstStopIdx) {
+    return {
+      targetActionIdx: firstStopIdx,
+      shouldPlayAudio: true,
+      targetStopIdx: 0,
+    };
+  }
+
+  return {
+    targetActionIdx: -1,
+    shouldPlayAudio: false,
+    targetStopIdx: 0,
+  };
+}
+
 /**
  * ショートカットキーに対応する全割り込みアクションを評価して音声・LCD 切替指示を返す
  */
@@ -131,6 +259,7 @@ export function resolveStepTransition(params: {
   currentActionIdx: number;
   targetIdx: number;
   activeLcdGroupNo: string;
+  forceResetSlide?: boolean;
 }): {
   actionIdx: number;
   stopIdx: number;
@@ -147,6 +276,7 @@ export function resolveStepTransition(params: {
     currentActionIdx,
     targetIdx,
     activeLcdGroupNo,
+    forceResetSlide = false,
   } = params;
 
   if (effectiveActions.length === 0) {
@@ -199,7 +329,11 @@ export function resolveStepTransition(params: {
     stopIdx: resolved.stopIndex,
     masterStopIdx: resolved.masterStopIndex,
     lcdGroupNo: resolved.lcdGroupNo,
-    resetSlide: wasStandby || groupChanged || step?.setLcdGroupNo !== undefined,
+    resetSlide:
+      forceResetSlide ||
+      wasStandby ||
+      groupChanged ||
+      step?.setLcdGroupNo !== undefined,
     layerIndices: resolved.layerIndices,
     step,
   };
