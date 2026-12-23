@@ -4,11 +4,11 @@ use super::process_path::{resolve_executable_in_path, verify_sidecar_executable}
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
 use std::fs;
-use std::io::{BufRead, BufReader, ErrorKind, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::TcpListener;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -40,9 +40,6 @@ const STDERR_TAIL_LIMIT_BYTES: usize = 4096;
 
 /// デコード済み PCM キャッシュの最大メモリ使用量 (32MB)
 const MAX_DECODED_AUDIO_CACHE_BYTES: usize = 32 * 1024 * 1024;
-
-/// 一時ファイル衝突防止用カウンタ
-static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// `ASSET_REVISION` 連動・最大バイト数制限付き LRU 音声 PCM キャッシュ
 struct DecodedAudioCache {
@@ -344,6 +341,102 @@ fn mask_single_rtmp_url(url: &str) -> String {
     }
 }
 
+/// 音声バイナリを標準入力 (`pipe:0`) 経由で FFmpeg に渡し、48kHz ステレオ PCM (i16) へデコードする
+///
+/// 一時ファイルを作成せず、標準入力への書き込みと stderr 読み取りを別スレッドで並行処理することで
+/// パイプバッファ満杯によるデッドロックを防止し、`BrokenPipe` の吸収および終了ステータス・stderr 回収を行う。
+pub(crate) fn decode_audio_bytes_with_ffmpeg(
+    ffmpeg: &Path,
+    raw_bytes: Vec<u8>,
+) -> Option<Vec<i16>> {
+    if raw_bytes.is_empty() {
+        return None;
+    }
+
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(["-hide_banner", "-loglevel", "error", "-i", "pipe:0"])
+        .args(["-f", "s16le", "-ar", "48000", "-ac", "2", "pipe:1"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    apply_no_window(&mut cmd);
+
+    let mut child = cmd.spawn().ok()?;
+    let (Some(mut stdin), Some(mut stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    };
+    let stderr = child.stderr.take();
+
+    // 不正入力等で FFmpeg が先に閉じた場合の BrokenPipe は正常系として吸収し、必ず drop で EOF を通知する
+    let writer_handle = thread::spawn(move || -> std::io::Result<()> {
+        let result = match stdin.write_all(&raw_bytes) {
+            Ok(()) => Ok(()),
+            Err(err) if err.kind() == ErrorKind::BrokenPipe => Ok(()),
+            Err(err) => Err(err),
+        };
+        drop(stdin);
+        result
+    });
+
+    let stderr_handle = stderr.map(|mut err_pipe| {
+        thread::spawn(move || {
+            let mut tail = Vec::new();
+            let mut buf = [0u8; 1024];
+            while let Ok(n) = err_pipe.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                tail.extend_from_slice(&buf[..n]);
+                if tail.len() > STDERR_TAIL_LIMIT_BYTES {
+                    let cut = tail.len() - STDERR_TAIL_LIMIT_BYTES;
+                    tail.drain(..cut);
+                }
+            }
+            String::from_utf8_lossy(&tail).trim().to_string()
+        })
+    });
+
+    let mut pcm_bytes = Vec::new();
+    let read_result = stdout.read_to_end(&mut pcm_bytes);
+    drop(stdout);
+    if read_result.is_err() {
+        let _ = child.kill();
+    }
+
+    let status = child.wait().ok();
+    let write_result = writer_handle.join();
+    let stderr_msg = stderr_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
+
+    if read_result.is_err() {
+        return None;
+    }
+    let status = status?;
+    if !status.success() {
+        if !stderr_msg.is_empty() {
+            log::warn!("FFmpeg 音声デコードに失敗しました: {stderr_msg}");
+        }
+        return None;
+    }
+    match write_result {
+        Ok(Ok(())) => {}
+        Ok(Err(err)) => {
+            log::warn!("FFmpeg への音声データ送出に失敗しました: {err}");
+            return None;
+        }
+        Err(_) => return None,
+    }
+
+    let mut samples = Vec::with_capacity(pcm_bytes.len() / 2);
+    for chunk in pcm_bytes.as_chunks::<2>().0 {
+        samples.push(i16::from_le_bytes([chunk[0], chunk[1]]));
+    }
+    Some(samples)
+}
+
 /// Ogg OpusバイナリをFFmpegで48kHzステレオPCM(i16)へデコードする（`ASSET_REVISION` 連動キャッシュ付き）
 pub(crate) fn decode_opus_to_pcm(file_name: &str) -> Option<Vec<i16>> {
     let rev = ASSET_REVISION.load(Ordering::SeqCst);
@@ -359,27 +452,7 @@ pub(crate) fn decode_opus_to_pcm(file_name: &str) -> Option<Vec<i16>> {
     };
 
     let ffmpeg = resolve_ffmpeg_path()?;
-    let seq = TEMP_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
-    let temp_path =
-        std::env::temp_dir().join(format!("machirun_aud_{}_{}.opus", std::process::id(), seq));
-    fs::write(&temp_path, &raw_bytes).ok()?;
-
-    let mut cmd = Command::new(ffmpeg);
-    cmd.args(["-hide_banner", "-loglevel", "error", "-i"])
-        .arg(&temp_path)
-        .args(["-f", "s16le", "-ar", "48000", "-ac", "2", "pipe:1"])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    apply_no_window(&mut cmd);
-
-    let output = cmd.output().ok();
-    let _ = fs::remove_file(&temp_path);
-
-    let bytes = output?.stdout;
-    let mut samples = Vec::with_capacity(bytes.len() / 2);
-    for chunk in bytes.as_chunks::<2>().0 {
-        samples.push(i16::from_le_bytes([chunk[0], chunk[1]]));
-    }
+    let samples = decode_audio_bytes_with_ffmpeg(&ffmpeg, raw_bytes)?;
     if !samples.is_empty()
         && let Ok(mut cache) = DECODED_AUDIO_CACHE.lock()
     {
