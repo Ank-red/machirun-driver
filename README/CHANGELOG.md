@@ -2,13 +2,15 @@
 
 ## [2.0.5] - 2026-12-23
 
-### 🛠️ 変更・改善
-
-- 設定とソフトウェア情報を共通画面に統合し、タイトルバー外スクロール・扉単一ボタン・前停留所復帰・路線案内に対応 ([`8582ce9`](https://github.com/Ank-red/machirun-driver/commit/8582ce9))
-
 ### 🐛 修正
 
 - 音声データの変換時の一時ファイル作成を廃止し、他の処理からの干渉や置き残しを防止 ([`ab23209`](https://github.com/Ank-red/machirun-driver/commit/ab23209))
+
+## [2.0.4] - 2026-12-23
+
+### 🛠️ 変更・改善
+
+- 設定とソフトウェア情報を共通画面に統合し、タイトルバー外スクロール・扉単一ボタン・前停留所復帰・路線案内に対応 ([`8582ce9`](https://github.com/Ank-red/machirun-driver/commit/8582ce9))
 
 ## [2.0.3] - 2026-12-23
 
@@ -402,6 +404,11 @@
 ### ✨ 追加
 
 - 自動アップデート機能の追加 ([`8bba7f6`](https://github.com/Ank-red/machirun-driver/commit/8bba7f6))
+- プリセットの新規作成ボタンを追加 ([`09c000b`](https://github.com/Ank-red/machirun-driver/commit/09c000b))
+
+### 🛠️ 変更・改善
+
+- 停留所エディタを全面的に刷新し、大幅に利便性を向上（※従来のmchrnファイルと互換性なし） ([`1d089dc`](https://github.com/Ank-red/machirun-driver/commit/1d089dc))
 
 ### 🐛 修正
 
@@ -410,3 +417,4 @@
 - ソフトウェア情報ページが正常に表示されない不具合の修正 ([`e3c4ab2`](https://github.com/Ank-red/machirun-driver/commit/e3c4ab2))
 - 車載器が正常に動作しない不具合の修正 ([`32def74`](https://github.com/Ank-red/machirun-driver/commit/32def74))
 - 音声追加周りの不具合を修正 ([`d188019`](https://github.com/Ank-red/machirun-driver/commit/d188019))
+- 停留所タブのテーブル幅が狭すぎた問題を修正。横スクロール可能な仕様へ ([`874ad14`](https://github.com/Ank-red/machirun-driver/commit/874ad14))
