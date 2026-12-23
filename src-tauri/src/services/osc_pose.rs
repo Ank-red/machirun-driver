@@ -9,11 +9,11 @@
 
 #[cfg(test)]
 use super::osc_codec::{MAX_APP_ID_LEN, MAX_BUNDLE_DEPTH, push_osc_padded_string};
+pub use super::osc_codec::{OscPosePayload, OscPoseStatus, OscRelayMode};
 use super::osc_codec::{
     RelayControlMessage, encode_ack, encode_sub, encode_unsub, encode_yield,
     is_relay_control_packet, parse_osc_relay_message, parse_osc_usercamera_pose,
 };
-use serde::Serialize;
 use std::io::ErrorKind;
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -54,65 +54,6 @@ const TRANSIENT_ERROR_BACKOFF: Duration = Duration::from_millis(2);
 
 /// ハンドシェイク用 nonce カウンタ
 static NEXT_NONCE: AtomicI32 = AtomicI32::new(1);
-
-/// OSC 受信リレーの動作モード
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum OscRelayMode {
-    /// 停止中
-    Stopped,
-    /// ポートを排他保持して直接受信・他アプリへ中継中
-    Leader,
-    /// 既存 Leader からのループバック共有受信中
-    Follower,
-    /// 外部非 Machirun アプリ占有等で受信不可
-    Conflict,
-}
-
-/// フロントエンドへ返す OSC 受信・リレー状態
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OscPoseStatus {
-    /// 現在のリレー動作モード
-    pub mode: OscRelayMode,
-    /// 対象ループバックポート番号（1〜65535）
-    pub port: u16,
-    /// 共有元または自身が保持中の Leader ポート番号（停止・競合時は `None`）
-    pub leader_port: Option<u16>,
-    /// Leader 稼働時の現在購読者数（0〜16）
-    pub subscriber_count: usize,
-    /// エラーメッセージ（正常時は `None`）
-    pub error: Option<String>,
-}
-
-impl OscPoseStatus {
-    /// 停止状態の初期値を生成する
-    pub const fn stopped(port: u16) -> Self {
-        Self {
-            mode: OscRelayMode::Stopped,
-            port,
-            leader_port: None,
-            subscriber_count: 0,
-            error: None,
-        }
-    }
-}
-
-/// フロントエンドへ送出する座標ペイロード
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OscPosePayload {
-    /// ワールド X 座標（メートル）
-    pub x: f32,
-    /// ワールド Y 座標（メートル）
-    pub y: f32,
-    /// ワールド Z 座標（メートル）
-    pub z: f32,
-    /// ヨー角（度、0〜360）
-    pub yaw_deg: f32,
-    /// 受信時刻（Unix ミリ秒）
-    pub timestamp_ms: u64,
-}
 
 /// リレープロトコルの各種タイミング設定（テスト時は短縮可能）
 #[derive(Debug, Clone, Copy)]
@@ -777,7 +718,7 @@ fn prune_expired_subscribers(subscribers: &mut Vec<SubscriberEntry>, ttl: Durati
 }
 
 fn emit_pose_if_ready(packet: &[u8], on_pose: &PoseCallback, last_emit: &mut Instant) {
-    let Some((x, y, z, yaw_deg)) = parse_osc_usercamera_pose(packet) else {
+    let Some((x, y, z, pitch_deg, yaw_deg, roll_deg)) = parse_osc_usercamera_pose(packet) else {
         return;
     };
     let now = Instant::now();
@@ -795,7 +736,9 @@ fn emit_pose_if_ready(packet: &[u8], on_pose: &PoseCallback, last_emit: &mut Ins
         x,
         y,
         z,
+        pitch_deg,
         yaw_deg,
+        roll_deg,
         timestamp_ms,
     });
 }

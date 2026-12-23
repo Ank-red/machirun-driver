@@ -1,5 +1,6 @@
 /** ルートマッププレビュー・次案内テキスト・Fail-Closed クラウドテレメトリの単体テスト */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { worldToGeo } from "@ankred/toolkit-machirun";
 import {
   decryptTelemetryBatch,
   generateTelemetryKeyPair,
@@ -25,6 +26,7 @@ import type { OscPoseStatus } from "../src/core/telemetry.ts";
 import type {
   EncryptedTelemetryEnvelope,
   PlainTelemetryBatchV1,
+  WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
 
 function clearTelemetryStorage(): void {
@@ -65,6 +67,70 @@ describe("@ankred/toolkit-machirun ルートマッププレビュー & 次案内
     expect(stopPreview.layers[1].collection.features[0]?.properties.name).toBe(
       "M01 駅",
     );
+  });
+
+  test("buildRouteMapPreview が rotationDeg / invertZ を含む座標変換に worldToGeo を適用する", () => {
+    const preset = PresetService.createDefault();
+    preset.directions.outbound.routeMap = {
+      polyline: [
+        [0, 0],
+        [100, 200],
+      ],
+    };
+    preset.directions.outbound.stops = [
+      { id: "s0", name: "始点", location: { x: 0, z: 0 } },
+      { id: "s1", name: "終点", location: { x: 100, z: 200 } },
+    ];
+    const transform: WorldCoordinateTransform = {
+      originX: 10,
+      originZ: 20,
+      originY: 0,
+      originLon: 139.5,
+      originLat: 35.5,
+      metersPerDegreeLon: 91_287,
+      metersPerDegreeLat: 111_000,
+      rotationDeg: 90,
+      invertZ: true,
+    };
+
+    const preview = buildRouteMapPreview(preset, "outbound", {
+      currentPosition: { x: 100, z: 200 },
+      coordinateTransform: transform,
+    });
+    const expected = worldToGeo({ x: 100, y: 0, z: 200 }, transform);
+
+    const lineFeature = preview.layers.find(
+      (l) => l.entry.id === "preview-route-line",
+    )?.collection.features[0];
+    expect(lineFeature?.geometry.type).toBe("LineString");
+    if (lineFeature?.geometry.type === "LineString") {
+      expect(lineFeature.geometry.coordinates[1]?.[0]).toBeCloseTo(
+        expected.lon,
+        10,
+      );
+      expect(lineFeature.geometry.coordinates[1]?.[1]).toBeCloseTo(
+        expected.lat,
+        10,
+      );
+    }
+
+    const stopFeature = preview.layers.find(
+      (l) => l.entry.id === "preview-route-stops",
+    )?.collection.features[1];
+    expect(stopFeature?.geometry.type).toBe("Point");
+    if (stopFeature?.geometry.type === "Point") {
+      expect(stopFeature.geometry.coordinates[0]).toBeCloseTo(expected.lon, 10);
+      expect(stopFeature.geometry.coordinates[1]).toBeCloseTo(expected.lat, 10);
+    }
+
+    const poseFeature = preview.layers.find(
+      (l) => l.entry.id === "preview-current-pose",
+    )?.collection.features[0];
+    expect(poseFeature?.geometry.type).toBe("Point");
+    if (poseFeature?.geometry.type === "Point") {
+      expect(poseFeature.geometry.coordinates[0]).toBeCloseTo(expected.lon, 10);
+      expect(poseFeature.geometry.coordinates[1]).toBeCloseTo(expected.lat, 10);
+    }
   });
 
   test("buildNextGuidanceText が距離の有無に応じて短い 1 行案内文を返す", () => {
@@ -501,6 +567,52 @@ describe("OSC 受信ポート検証・永続化・DriverLocalPoseService 状態�
 
       await poseService.restart();
       expect(poseService.getPort()).toBe(9123);
+    } finally {
+      poseService.dispose();
+    }
+  });
+
+  test("DriverLocalPoseService.pushPayload が 6DoF 姿勢から vehicle / foot の motionHint を推定し stop でリセットする", async () => {
+    const snapshots: Array<{
+      motionHint?: string;
+      pitchDeg?: number;
+      rollDeg?: number;
+    }> = [];
+    const poseService = new DriverLocalPoseService({
+      onSnapshot: (s) => snapshots.push(s),
+    });
+
+    try {
+      // 車両相当: 10 m/s 直進（+Z）、yaw=0°、ロール微振動
+      for (let i = 0; i < 6; i += 1) {
+        poseService.pushPayload({
+          x: 0,
+          y: i % 2 === 0 ? 0 : 0.02,
+          z: i * 2.0,
+          pitchDeg: 0.4,
+          yawDeg: 0,
+          rollDeg: i % 2 === 0 ? -0.3 : 0.3,
+          timestampMs: 1_700_000_000_000 + i * 200,
+        });
+      }
+      expect(snapshots.at(-1)?.motionHint).toBe("vehicle");
+      expect(snapshots.at(-1)?.pitchDeg).toBeCloseTo(0.4, 5);
+      expect(snapshots.at(-1)?.rollDeg).toBeCloseTo(0.3, 5);
+
+      // stop() 後は検出器のヒステリシスがリセットされ、徒歩相当で foot を返す
+      await poseService.stop();
+      for (let i = 0; i < 6; i += 1) {
+        poseService.pushPayload({
+          x: 0,
+          y: 0,
+          z: i * 0.3,
+          pitchDeg: 0,
+          yawDeg: 90,
+          rollDeg: 0,
+          timestampMs: 1_700_000_002_000 + i * 200,
+        });
+      }
+      expect(snapshots.at(-1)?.motionHint).toBe("foot");
     } finally {
       poseService.dispose();
     }

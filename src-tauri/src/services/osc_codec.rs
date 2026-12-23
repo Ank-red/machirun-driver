@@ -1,5 +1,70 @@
 //! OSC `/usercamera/Pose` 解析および Machirun 共有リレー制御メッセージ（`/machirun/osc/*`）コーデック。
 
+use serde::Serialize;
+
+/// OSC 受信リレーの動作モード
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OscRelayMode {
+    /// 停止中
+    Stopped,
+    /// ポートを排他保持して直接受信・他アプリへ中継中
+    Leader,
+    /// 既存 Leader からのループバック共有受信中
+    Follower,
+    /// 外部非 Machirun アプリ占有等で受信不可
+    Conflict,
+}
+
+/// フロントエンドへ返す OSC 受信・リレー状態
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OscPoseStatus {
+    /// 現在のリレー動作モード
+    pub mode: OscRelayMode,
+    /// 対象ループバックポート番号（1〜65535）
+    pub port: u16,
+    /// 共有元または自身が保持中の Leader ポート番号（停止・競合時は `None`）
+    pub leader_port: Option<u16>,
+    /// Leader 稼働時の現在購読者数（0〜16）
+    pub subscriber_count: usize,
+    /// エラーメッセージ（正常時は `None`）
+    pub error: Option<String>,
+}
+
+impl OscPoseStatus {
+    /// 停止状態の初期値を生成する
+    pub const fn stopped(port: u16) -> Self {
+        Self {
+            mode: OscRelayMode::Stopped,
+            port,
+            leader_port: None,
+            subscriber_count: 0,
+            error: None,
+        }
+    }
+}
+
+/// フロントエンドへ送出する座標ペイロード
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OscPosePayload {
+    /// ワールド X 座標（メートル）
+    pub x: f32,
+    /// ワールド Y 座標（メートル）
+    pub y: f32,
+    /// ワールド Z 座標（メートル）
+    pub z: f32,
+    /// ピッチ角（度、X 軸回転）
+    pub pitch_deg: f32,
+    /// ヨー角（度、0〜360）
+    pub yaw_deg: f32,
+    /// ロール角（度、Z 軸回転）
+    pub roll_deg: f32,
+    /// 受信時刻（Unix ミリ秒）
+    pub timestamp_ms: u64,
+}
+
 /// Machirun アプリ間共有リレー制御アドレスの接頭辞
 const OSC_RELAY_PREFIX: &str = "/machirun/osc/";
 const OSC_RELAY_SUB: &str = "/machirun/osc/sub";
@@ -98,8 +163,9 @@ pub(crate) fn parse_osc_relay_message(packet: &[u8]) -> Option<RelayControlMessa
     }
 }
 
-/// OSC パケット（単一メッセージまたは `#bundle`）から `/usercamera/Pose` の座標を抽出する
-pub(crate) fn parse_osc_usercamera_pose(packet: &[u8]) -> Option<(f32, f32, f32, f32)> {
+/// OSC パケット（単一メッセージまたは `#bundle`）から `/usercamera/Pose` の 6DoF 姿勢を抽出する
+/// 戻り値: `(x, y, z, pitch_deg, yaw_deg, roll_deg)`
+pub(crate) fn parse_osc_usercamera_pose(packet: &[u8]) -> Option<(f32, f32, f32, f32, f32, f32)> {
     parse_osc_usercamera_pose_inner(packet, 0)
 }
 
@@ -146,7 +212,10 @@ fn read_osc_i32(input: &[u8]) -> Option<(i32, &[u8])> {
     Some((i32::from_be_bytes(bytes), &input[4..]))
 }
 
-fn parse_osc_usercamera_pose_inner(packet: &[u8], depth: usize) -> Option<(f32, f32, f32, f32)> {
+fn parse_osc_usercamera_pose_inner(
+    packet: &[u8],
+    depth: usize,
+) -> Option<(f32, f32, f32, f32, f32, f32)> {
     if depth > MAX_BUNDLE_DEPTH {
         return None;
     }
@@ -205,7 +274,9 @@ fn parse_osc_usercamera_pose_inner(packet: &[u8], depth: usize) -> Option<(f32, 
     }
 
     let yaw_deg = values[4].rem_euclid(360.0);
-    Some((values[0], values[1], values[2], yaw_deg))
+    Some((
+        values[0], values[1], values[2], values[3], yaw_deg, values[5],
+    ))
 }
 
 fn read_osc_float_or_double(tag: u8, input: &[u8]) -> Option<(f32, &[u8])> {

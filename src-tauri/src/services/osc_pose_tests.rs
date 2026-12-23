@@ -42,28 +42,32 @@ fn fast_timings() -> RelayTimings {
 
 #[test]
 fn parses_single_usercamera_pose_message() {
-    let packet = build_pose_packet(12.5, 3.0, -45.25, 0.0, 450.0, 0.0);
+    let packet = build_pose_packet(12.5, 3.0, -45.25, -4.5, 450.0, 2.25);
     let parsed = parse_osc_usercamera_pose(&packet).expect("valid pose packet");
     assert!((parsed.0 - 12.5).abs() < 1e-5);
     assert!((parsed.1 - 3.0).abs() < 1e-5);
     assert!((parsed.2 - (-45.25)).abs() < 1e-5);
-    assert!((parsed.3 - 90.0).abs() < 1e-5);
+    assert!((parsed.3 - (-4.5)).abs() < 1e-5);
+    assert!((parsed.4 - 90.0).abs() < 1e-5);
+    assert!((parsed.5 - 2.25).abs() < 1e-5);
 }
 
 #[test]
 fn parses_usercamera_pose_inside_bundle() {
-    let msg = build_pose_packet(-10.0, 1.5, 22.0, 0.0, -45.0, 0.0);
+    let msg = build_pose_packet(-10.0, 1.5, 22.0, 1.0, -45.0, -1.5);
     let bundle = build_bundle(&[&msg]);
 
     let parsed = parse_osc_usercamera_pose(&bundle).expect("valid bundle pose");
     assert!((parsed.0 - (-10.0)).abs() < 1e-5);
-    assert!((parsed.3 - 315.0).abs() < 1e-5);
+    assert!((parsed.3 - 1.0).abs() < 1e-5);
+    assert!((parsed.4 - 315.0).abs() < 1e-5);
+    assert!((parsed.5 - (-1.5)).abs() < 1e-5);
 }
 
 #[test]
 fn prefers_latest_valid_pose_inside_bundle_and_nested_bundle() {
     let older = build_pose_packet(1.0, 2.0, 3.0, 0.0, 10.0, 0.0);
-    let newer = build_pose_packet(100.0, 5.0, 200.0, 0.0, 180.0, 0.0);
+    let newer = build_pose_packet(100.0, 5.0, 200.0, 3.0, 180.0, -2.0);
     let invalid_tail = build_pose_packet(f32::NAN, 0.0, 0.0, 0.0, 0.0, 0.0);
     let mut other = Vec::new();
     push_osc_padded_string(&mut other, "/avatar/parameters/Test");
@@ -74,7 +78,9 @@ fn prefers_latest_valid_pose_inside_bundle_and_nested_bundle() {
     let parsed = parse_osc_usercamera_pose(&bundle).expect("latest valid bundle pose");
     assert!((parsed.0 - 100.0).abs() < 1e-5);
     assert!((parsed.2 - 200.0).abs() < 1e-5);
-    assert!((parsed.3 - 180.0).abs() < 1e-5);
+    assert!((parsed.3 - 3.0).abs() < 1e-5);
+    assert!((parsed.4 - 180.0).abs() < 1e-5);
+    assert!((parsed.5 - (-2.0)).abs() < 1e-5);
 
     let inner_bundle = build_bundle(&[&newer]);
     let nested = build_bundle(&[&older, &inner_bundle]);
@@ -103,7 +109,9 @@ fn parses_double_mixed_and_three_or_more_args() {
     assert!((parsed_d.0 - 10.25).abs() < 1e-5);
     assert!((parsed_d.1 - (-2.5)).abs() < 1e-5);
     assert!((parsed_d.2 - 30.75).abs() < 1e-5);
-    assert!((parsed_d.3 - 15.0).abs() < 1e-5);
+    assert!((parsed_d.3 - 0.0).abs() < 1e-5);
+    assert!((parsed_d.4 - 15.0).abs() < 1e-5);
+    assert!((parsed_d.5 - 0.0).abs() < 1e-5);
 
     let mut mixed = Vec::new();
     push_osc_padded_string(&mut mixed, "/usercamera/Pose");
@@ -111,14 +119,16 @@ fn parses_double_mixed_and_three_or_more_args() {
     mixed.extend_from_slice(&1.5f32.to_be_bytes());
     mixed.extend_from_slice(&2.5f64.to_be_bytes());
     mixed.extend_from_slice(&3.5f32.to_be_bytes());
-    mixed.extend_from_slice(&0.0f32.to_be_bytes());
+    mixed.extend_from_slice(&(-1.25f32).to_be_bytes());
     mixed.extend_from_slice(&270.0f64.to_be_bytes());
-    mixed.extend_from_slice(&0.0f32.to_be_bytes());
+    mixed.extend_from_slice(&0.75f32.to_be_bytes());
     let parsed_m = parse_osc_usercamera_pose(&mixed).expect("mixed pose");
     assert!((parsed_m.0 - 1.5).abs() < 1e-5);
     assert!((parsed_m.1 - 2.5).abs() < 1e-5);
     assert!((parsed_m.2 - 3.5).abs() < 1e-5);
-    assert!((parsed_m.3 - 270.0).abs() < 1e-5);
+    assert!((parsed_m.3 - (-1.25)).abs() < 1e-5);
+    assert!((parsed_m.4 - 270.0).abs() < 1e-5);
+    assert!((parsed_m.5 - 0.75).abs() < 1e-5);
 
     let mut pos_only = Vec::new();
     push_osc_padded_string(&mut pos_only, "/usercamera/Pose");
@@ -128,7 +138,7 @@ fn parses_double_mixed_and_three_or_more_args() {
     }
     assert_eq!(
         parse_osc_usercamera_pose(&pos_only),
-        Some((4.0, 5.0, 6.0, 0.0))
+        Some((4.0, 5.0, 6.0, 0.0, 0.0, 0.0))
     );
 }
 
@@ -256,7 +266,10 @@ fn leader_shares_packets_with_follower_and_promotes_on_yield() {
     let sender = UdpSocket::bind("127.0.0.1:0").expect("sender socket");
     let target: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
     sender
-        .send_to(&build_pose_packet(15.0, 2.0, -30.0, 0.0, 90.0, 0.0), target)
+        .send_to(
+            &build_pose_packet(15.0, 2.0, -30.0, -2.5, 90.0, 1.5),
+            target,
+        )
         .unwrap();
 
     let l_pose = leader_pose_rx
@@ -267,7 +280,9 @@ fn leader_shares_packets_with_follower_and_promotes_on_yield() {
         .expect("follower receives relayed pose");
     assert!((l_pose.x - 15.0).abs() < 1e-4);
     assert!((f_pose.x - 15.0).abs() < 1e-4);
+    assert!((f_pose.pitch_deg - (-2.5)).abs() < 1e-4);
     assert!((f_pose.yaw_deg - 90.0).abs() < 1e-4);
+    assert!((f_pose.roll_deg - 1.5).abs() < 1e-4);
 
     // Leader 停止で yield が送出され、Follower が自動昇格すること
     leader.stop();

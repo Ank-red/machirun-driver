@@ -317,7 +317,7 @@
   }
 
   .dropdown-option.selected {
-    background-color: rgba(16, 111, 16, 0.2);
+    background-color: rgba(64, 128, 75, 0.2);
     font-weight: 600;
   }
 

@@ -9,7 +9,7 @@ fn identity_matches_driver_spec() {
     assert_eq!(id.app_id, "machirun-driver");
     assert_eq!(id.display_name, "Machirun Driver");
     assert_eq!(id.short_label, "Driver");
-    assert_eq!(id.accent_hex, "#106f10");
+    assert_eq!(id.accent_hex, "#40804b");
 }
 
 #[test]

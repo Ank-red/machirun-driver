@@ -2,7 +2,10 @@
 
 // --- 外部・標準モジュール import ---
 
-import { PositionTracker } from "@ankred/toolkit-machirun/position";
+import {
+  CameraPoseMotionDetector,
+  PositionTracker,
+} from "@ankred/toolkit-machirun/position";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { IS_TAURI, readStorageString, writeStorageString } from "./platform.ts";
@@ -64,8 +67,12 @@ export interface OscPosePayload {
   y: number;
   /** ワールド Z 座標（メートル） */
   z: number;
+  /** ピッチ角（度、X 軸回転、任意） */
+  pitchDeg?: number;
   /** ヨー角（度、任意、0〜360） */
   yawDeg?: number;
+  /** ロール角（度、Z 軸回転、任意） */
+  rollDeg?: number;
   /** 受信時刻（Unix ミリ秒） */
   timestampMs: number;
 }
@@ -141,6 +148,7 @@ export function normalizeOscPosePort(
  * テレメトリ送信の ON/OFF とは完全に分離されており、アプリ終了または明示停止時のみ解放する。
  */
 export class DriverLocalPoseService {
+  private readonly motionDetector = new CameraPoseMotionDetector();
   private tracker: PositionTracker;
   private coordinateTransform?: WorldCoordinateTransform;
   private onSnapshot?: (snapshot: PositionSnapshot) => void;
@@ -262,9 +270,14 @@ export class DriverLocalPoseService {
         x: latest.x,
         y: latest.y,
         z: latest.z,
+        ...(latest.pitchDeg !== undefined ? { pitchDeg: latest.pitchDeg } : {}),
         yawDeg: latest.rawYawDeg ?? latest.yawDeg,
+        ...(latest.rollDeg !== undefined ? { rollDeg: latest.rollDeg } : {}),
         speedMps: latest.speedMps,
         source: latest.source,
+        ...(latest.motionHint !== undefined
+          ? { motionHint: latest.motionHint }
+          : {}),
       });
     }
   }
@@ -308,15 +321,31 @@ export class DriverLocalPoseService {
     ) {
       return null;
     }
+    const hasPitch =
+      typeof payload.pitchDeg === "number" && Number.isFinite(payload.pitchDeg);
+    const hasYaw =
+      typeof payload.yawDeg === "number" && Number.isFinite(payload.yawDeg);
+    const hasRoll =
+      typeof payload.rollDeg === "number" && Number.isFinite(payload.rollDeg);
+    const assessment = this.motionDetector.pushPose({
+      timestampMs: payload.timestampMs,
+      x: payload.x,
+      y: payload.y,
+      z: payload.z,
+      ...(hasPitch ? { rxDeg: payload.pitchDeg } : {}),
+      ...(hasYaw ? { ryDeg: payload.yawDeg } : {}),
+      ...(hasRoll ? { rzDeg: payload.rollDeg } : {}),
+    });
     const sample: PositionSample = {
       timestampMs: payload.timestampMs,
       x: payload.x,
       y: payload.y,
       z: payload.z,
-      ...(typeof payload.yawDeg === "number" && Number.isFinite(payload.yawDeg)
-        ? { yawDeg: payload.yawDeg }
-        : {}),
+      ...(hasPitch ? { pitchDeg: payload.pitchDeg } : {}),
+      ...(hasYaw ? { yawDeg: payload.yawDeg } : {}),
+      ...(hasRoll ? { rollDeg: payload.rollDeg } : {}),
       source: "osc",
+      ...(assessment.motionHint ? { motionHint: assessment.motionHint } : {}),
     };
     try {
       const snapshot = this.tracker.pushSample(sample);
@@ -429,6 +458,7 @@ export class DriverLocalPoseService {
     this.disposed = true;
     this.trackerUnsubscribe?.();
     this.trackerUnsubscribe = null;
+    this.motionDetector.reset();
     this.tracker.reset();
     this.listeners.clear();
     this.statusListeners.clear();
@@ -492,6 +522,7 @@ export class DriverLocalPoseService {
 
   private async stopInternal(): Promise<void> {
     this.clearEventListeners();
+    this.motionDetector.reset();
     this.listening = false;
     if (!IS_TAURI) return;
     await invoke("stop_osc_pose_listener").catch(() => {});

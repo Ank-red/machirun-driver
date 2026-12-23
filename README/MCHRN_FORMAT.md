@@ -59,7 +59,7 @@ v2.0 で追加された以下フィールドはすべてオプショナルです
 | :------------ | :-------------------------------------------------------- | :------------------------------------------------------ |
 | `name`        | `string`                                                  | プリセット名（ファイル名の既定値にも使用）              |
 | `routeName`   | `string`                                                  | 表示用路線名（未設定時は空文字）                        |
-| `routeColor`  | `string`                                                  | 路線カラー（小文字 `#rrggbb`、既定 `#106f10`）          |
+| `routeColor`  | `string`                                                  | 路線カラー（小文字 `#rrggbb`、既定 `#40804b`）          |
 | `customColor` | `string`                                                  | アプリテーマ／アクセントカラー（小文字 `#rrggbb`）      |
 | `credits`     | `{ label: string; role?: string; url?: string }[]` (任意) | プリセット全体のクレジット表記一覧（URL は `http(s):`） |
 | `agencyName`  | `string` (任意)                                           | 運行事業者名（OptDia `agencies[0].agency_name` 等）     |

@@ -2,6 +2,7 @@
 
 // --- 外部・標準モジュール import ---
 
+import { worldToGeo } from "@ankred/toolkit-machirun";
 import { DEFAULT_ROUTE_COLOR, normalizeHexColor } from "./presetDefaults.ts";
 
 // --- 型インポート ---
@@ -279,10 +280,11 @@ export function buildRouteMapPreview(
   if (polyline.length >= 2) {
     const coords = polyline.map((pt) => {
       const worldX = pt[0];
+      const worldY = pt.length === 3 ? pt[1] : 0;
       const worldZ = pt.length === 3 ? pt[2] : pt[1];
-      const [lon, lat] = projectWorldToLonLat(worldX, worldZ, transform);
-      pointsLonLat.push([lon, lat]);
-      return [lon, lat] as const;
+      const geo = worldToGeo({ x: worldX, y: worldY, z: worldZ }, transform);
+      pointsLonLat.push([geo.lon, geo.lat]);
+      return [geo.lon, geo.lat] as const;
     });
     lineFeatures.push({
       type: "Feature",
@@ -381,9 +383,10 @@ export function buildRouteMapPreview(
     : null;
 
   if (activeGuide && activeGuide.points.length >= 2) {
-    const guideCoords = activeGuide.points.map((pt) =>
-      projectWorldToLonLat(pt.x, pt.z, transform),
-    );
+    const guideCoords = activeGuide.points.map((pt) => {
+      const geo = worldToGeo(pt, transform);
+      return [geo.lon, geo.lat] as const;
+    });
     layers.push({
       entry: {
         id: "preview-active-guide",
@@ -420,11 +423,11 @@ export function buildRouteMapPreview(
   }
 
   if (activeGuide?.nextStopPoint) {
-    const targetCoord = projectWorldToLonLat(
-      activeGuide.nextStopPoint.x,
-      activeGuide.nextStopPoint.z,
-      transform,
-    );
+    const targetGeo = worldToGeo(activeGuide.nextStopPoint, transform);
+    const targetCoord: readonly [number, number] = [
+      targetGeo.lon,
+      targetGeo.lat,
+    ];
     stopFeatures.push({
       type: "Feature",
       id: "preview-target-stop",
@@ -466,11 +469,20 @@ export function buildRouteMapPreview(
     Number.isFinite(options.currentPosition.x) &&
     Number.isFinite(options.currentPosition.z)
   ) {
-    const poseCoord = projectWorldToLonLat(
-      options.currentPosition.x,
-      options.currentPosition.z,
+    const poseY =
+      typeof options.currentPosition.y === "number" &&
+      Number.isFinite(options.currentPosition.y)
+        ? options.currentPosition.y
+        : 0;
+    const poseGeo = worldToGeo(
+      {
+        x: options.currentPosition.x,
+        y: poseY,
+        z: options.currentPosition.z,
+      },
       transform,
     );
+    const poseCoord: readonly [number, number] = [poseGeo.lon, poseGeo.lat];
     layers.push({
       entry: {
         id: "preview-current-pose",
@@ -707,22 +719,8 @@ function computePolylineLength(points: readonly WorldPoint[]): number {
   return sum;
 }
 
-function projectWorldToLonLat(
-  x: number,
-  z: number,
-  transform: WorldCoordinateTransform,
-): readonly [number, number] {
-  const lon =
-    transform.originLon +
-    (x - transform.originX) / transform.metersPerDegreeLon;
-  const lat =
-    transform.originLat +
-    (z - transform.originZ) / transform.metersPerDegreeLat;
-  return [lon, lat];
-}
-
 function resolveStopLonLat(
-  location: { x: number; z: number; lon?: number; lat?: number },
+  location: { x: number; y?: number; z: number; lon?: number; lat?: number },
   transform: WorldCoordinateTransform,
 ): readonly [number, number] {
   if (
@@ -733,7 +731,11 @@ function resolveStopLonLat(
   ) {
     return [location.lon, location.lat];
   }
-  return projectWorldToLonLat(location.x, location.z, transform);
+  const geo = worldToGeo(
+    { x: location.x, y: location.y ?? 0, z: location.z },
+    transform,
+  );
+  return [geo.lon, geo.lat];
 }
 
 function computeCenter(

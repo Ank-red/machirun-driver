@@ -1,5 +1,17 @@
 # 更新履歴
 
+## [2.0.6-pre.3] - 2026-12-24
+
+### ✨ 追加
+
+- OSC 6DoF 姿勢（pitch/roll）中継と移動モード推定（vehicle/foot）を統合 ([`f7b32e4`](https://github.com/Ank-red/machirun-driver/commit/f7b32e4))
+
+### 🐛 修正
+
+- ドロップダウン選択項目の背景色を現行テーマ色に統一 ([`6cdd1c0`](https://github.com/Ank-red/machirun-driver/commit/6cdd1c0))
+- パネルの既定色と仕様書の色例を新しいブランド色へ統一 ([`d083822`](https://github.com/Ank-red/machirun-driver/commit/d083822))
+- ルートプレビュー地図の回転と反転の反映漏れを修正 ([`48a7eaa`](https://github.com/Ank-red/machirun-driver/commit/48a7eaa))
+
 ## [2.0.6-pre.2] - 2026-12-23
 
 ### 🛠️ 変更・改善

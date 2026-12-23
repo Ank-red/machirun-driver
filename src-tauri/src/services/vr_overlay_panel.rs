@@ -154,7 +154,7 @@ pub fn driver_identity() -> AppIdentity {
         app_id: "machirun-driver".to_string(),
         display_name: "Machirun Driver".to_string(),
         short_label: "Driver".to_string(),
-        accent_hex: "#106f10".to_string(),
+        accent_hex: "#40804b".to_string(),
     }
 }
 
@@ -276,7 +276,7 @@ fn build_wrist_core(panel: &DriverVrPanelState, has_image: bool) -> PanelSpec {
     PanelSpec {
         title: "Machirun Driver".to_string(),
         subtitle,
-        accent_hex: "#106f10".to_string(),
+        accent_hex: "#40804b".to_string(),
         badges,
         buttons: driver_buttons(panel),
         footer_note,
@@ -330,7 +330,7 @@ fn build_head_locked_core(panel: &DriverVrPanelState) -> PanelSpec {
     PanelSpec {
         title,
         subtitle,
-        accent_hex: "#106f10".to_string(),
+        accent_hex: "#40804b".to_string(),
         badges: vec![
             StatusBadge {
                 label: scheduled_label.to_string(),

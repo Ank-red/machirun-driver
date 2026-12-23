@@ -3,6 +3,7 @@
 // --- 外部・標準モジュール import ---
 
 import { CloudTelemetrySender } from "@ankred/toolkit-machirun/cloud";
+import { CameraPoseMotionDetector } from "@ankred/toolkit-machirun/position";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -121,6 +122,7 @@ export interface DriverTelemetryDisposeOptions {
  */
 export class DriverTelemetryService {
   private readonly sender: CloudTelemetrySender;
+  private readonly motionDetector = new CameraPoseMotionDetector();
   private readonly onBufferChange?: (count: number) => void;
   private readonly manageOscListener: boolean;
   private unlistenPose: UnlistenFn | null = null;
@@ -237,6 +239,7 @@ export class DriverTelemetryService {
    * 未送信バッファと揮発セッション ID を即時破棄する（同意状態は維持）
    */
   clear(): void {
+    this.motionDetector.reset();
     const wasEnabled = this.sender.enabled;
     this.sender.setEnabled(false);
     if (wasEnabled) {
@@ -255,6 +258,7 @@ export class DriverTelemetryService {
   dispose(options?: DriverTelemetryDisposeOptions): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.motionDetector.reset();
     if (this.manageOscListener) {
       void this.stopOscPoseListener();
     }
@@ -311,13 +315,33 @@ export class DriverTelemetryService {
       EVENT_OSC_POSE,
       (event) => {
         const p = event.payload;
+        const hasPitch =
+          typeof p.pitchDeg === "number" && Number.isFinite(p.pitchDeg);
+        const hasYaw =
+          typeof p.yawDeg === "number" && Number.isFinite(p.yawDeg);
+        const hasRoll =
+          typeof p.rollDeg === "number" && Number.isFinite(p.rollDeg);
+        const assessment = this.motionDetector.pushPose({
+          timestampMs: p.timestampMs,
+          x: p.x,
+          y: p.y,
+          z: p.z,
+          ...(hasPitch ? { rxDeg: p.pitchDeg } : {}),
+          ...(hasYaw ? { ryDeg: p.yawDeg } : {}),
+          ...(hasRoll ? { rzDeg: p.rollDeg } : {}),
+        });
         this.recordSample({
           timestampMs: p.timestampMs,
           x: p.x,
           y: p.y,
           z: p.z,
-          yawDeg: p.yawDeg,
+          ...(hasPitch ? { pitchDeg: p.pitchDeg } : {}),
+          ...(hasYaw ? { yawDeg: p.yawDeg } : {}),
+          ...(hasRoll ? { rollDeg: p.rollDeg } : {}),
           source: "osc",
+          ...(assessment.motionHint
+            ? { motionHint: assessment.motionHint }
+            : {}),
         });
       },
     );
@@ -337,6 +361,7 @@ export class DriverTelemetryService {
   async stopOscPoseListener(): Promise<void> {
     this.unlistenPose?.();
     this.unlistenPose = null;
+    this.motionDetector.reset();
     this.listening = false;
     if (!IS_TAURI || !this.manageOscListener) return;
     await invoke("stop_osc_pose_listener").catch(() => {});
