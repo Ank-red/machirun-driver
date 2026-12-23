@@ -1,5 +1,16 @@
 # 更新履歴
 
+## [2.0.6-pre.2] - 2026-12-23
+
+### 🛠️ 変更・改善
+
+- ロゴとアプリの既定テーマカラーを新しい配色に刷新 ([`f0b2f4e`](https://github.com/Ank-red/machirun-driver/commit/f0b2f4e))
+- 表示メニュー内の重複していたソフトウェア情報項目を整理 ([`5e67fa8`](https://github.com/Ank-red/machirun-driver/commit/5e67fa8))
+
+### 🐛 修正
+
+- 画面の縦スクロールが効かなくなる不具合を修正 ([`0510dd2`](https://github.com/Ank-red/machirun-driver/commit/0510dd2))
+
 ## [2.0.6-pre.1] - 2026-12-23
 
 ### 🛠️ 変更・改善
