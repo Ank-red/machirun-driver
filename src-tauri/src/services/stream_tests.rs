@@ -1,5 +1,52 @@
 //! `stream` モジュールのユニットテスト
 use super::*;
+use std::collections::BTreeSet;
+
+fn generate_test_ogg_opus(ffmpeg: &Path, duration_secs: &str, bitrate: &str) -> Vec<u8> {
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args([
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        &format!("sine=frequency=440:duration={duration_secs}"),
+        "-c:a",
+        "libopus",
+        "-b:a",
+        bitrate,
+        "-f",
+        "ogg",
+        "pipe:1",
+    ])
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
+    apply_no_window(&mut cmd);
+
+    let output = cmd.output().expect("generate test ogg/opus with ffmpeg");
+    assert!(
+        output.status.success(),
+        "test ogg/opus generation failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        output.stdout.starts_with(b"OggS"),
+        "generated data must be an Ogg container"
+    );
+    output.stdout
+}
+
+fn list_machirun_aud_temp_files() -> BTreeSet<String> {
+    let Ok(entries) = fs::read_dir(std::env::temp_dir()) else {
+        return BTreeSet::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.starts_with("machirun_aud"))
+        .collect()
+}
 
 #[test]
 fn update_current_frame_validates_exact_length_and_replaces_buffer() {
@@ -61,4 +108,91 @@ fn masks_rtmp_stream_keys_queries_and_credentials() {
         "[flv @ 0x1] Failed to open 'rtmp://topaz.chat/live/***': I/O error"
     );
     assert_eq!(mask_rtmp_url("plain error message"), "plain error message");
+}
+
+#[test]
+fn decode_audio_bytes_decodes_ogg_opus_via_pipe_without_temp_files() {
+    let ffmpeg = resolve_ffmpeg_path().expect("FFmpeg binary must be available");
+    let before_temp = list_machirun_aud_temp_files();
+
+    // パイプバッファを超える長さ (約12秒 @ 128kbps) で双方向パイプのデッドロック耐性も確認する
+    let opus_bytes = generate_test_ogg_opus(&ffmpeg, "12", "128k");
+    assert!(
+        opus_bytes.len() > 64 * 1024,
+        "test opus payload should exceed 64KiB pipe buffer, got {} bytes",
+        opus_bytes.len()
+    );
+
+    let samples = decode_audio_bytes_with_ffmpeg(&ffmpeg, opus_bytes)
+        .expect("Ogg/Opus should decode via pipe:0");
+    let expected_samples = 12 * AUDIO_SAMPLE_RATE * AUDIO_CHANNELS;
+    assert!(
+        samples.len() > expected_samples - AUDIO_SAMPLE_RATE
+            && samples.len() < expected_samples + AUDIO_SAMPLE_RATE,
+        "unexpected decoded PCM length: {} (expected around {expected_samples})",
+        samples.len()
+    );
+    assert!(
+        samples.iter().any(|&s| s != 0),
+        "decoded PCM should not be silent"
+    );
+
+    let after_temp = list_machirun_aud_temp_files();
+    assert_eq!(after_temp, before_temp);
+}
+
+#[test]
+fn decode_opus_to_pcm_decodes_and_caches_without_temp_files() {
+    let ffmpeg = resolve_ffmpeg_path().expect("FFmpeg binary must be available");
+    let before_temp = list_machirun_aud_temp_files();
+    let key = format!("__test_pipe_opus_{}.opus", std::process::id());
+    let opus_bytes = generate_test_ogg_opus(&ffmpeg, "0.5", "64k");
+
+    {
+        let mut blobs = AUDIO_BLOBS_CACHE.lock().expect("lock audio blobs");
+        blobs.insert(key.clone(), opus_bytes);
+    }
+
+    let first = decode_opus_to_pcm(&key).expect("decode_opus_to_pcm should succeed via pipe:0");
+    assert!(!first.is_empty());
+    assert!(first.iter().any(|&s| s != 0));
+
+    // 元バイナリをキャッシュから除去しても PCM キャッシュヒットで返ることを確認する
+    {
+        let mut blobs = AUDIO_BLOBS_CACHE.lock().expect("lock audio blobs");
+        blobs.remove(&key);
+    }
+    let second = decode_opus_to_pcm(&key).expect("decoded PCM cache hit expected");
+    assert_eq!(first, second);
+
+    if let Ok(mut cache) = DECODED_AUDIO_CACHE.lock() {
+        cache.entries.remove(&key);
+        cache.order.retain(|k| k != &key);
+        cache.total_bytes = cache
+            .total_bytes
+            .saturating_sub(first.len().saturating_mul(std::mem::size_of::<i16>()));
+    }
+
+    let after_temp = list_machirun_aud_temp_files();
+    assert_eq!(after_temp, before_temp);
+}
+
+#[test]
+fn decode_audio_bytes_rejects_empty_and_invalid_bytes_without_deadlock() {
+    let ffmpeg = resolve_ffmpeg_path().expect("FFmpeg binary must be available");
+    let before_temp = list_machirun_aud_temp_files();
+
+    assert_eq!(decode_audio_bytes_with_ffmpeg(&ffmpeg, Vec::new()), None);
+    assert_eq!(
+        decode_audio_bytes_with_ffmpeg(&ffmpeg, b"not an opus stream".to_vec()),
+        None
+    );
+    // パイプバッファ超過の不正データで BrokenPipe を吸収して安全に None を返すこと
+    assert_eq!(
+        decode_audio_bytes_with_ffmpeg(&ffmpeg, vec![0xFFu8; 256 * 1024]),
+        None
+    );
+
+    let after_temp = list_machirun_aud_temp_files();
+    assert_eq!(after_temp, before_temp);
 }
