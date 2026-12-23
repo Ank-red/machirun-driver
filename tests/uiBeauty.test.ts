@@ -194,9 +194,7 @@ describe("CSS アクセシビリティ・ローカルフォント統一", () => 
   test("src/app.css に BeerCSS :has(> main) 回避の縦スクロール復旧ガードが定義されている", () => {
     const appCss = readFileSync(join(SRC_DIR, "app.css"), "utf8");
 
-    expect(appCss).toMatch(
-      /\.ank-app-scroll\s*\{[^}]*display\s*:\s*block\s*;/,
-    );
+    expect(appCss).toMatch(/\.ank-app-scroll\s*\{[^}]*display\s*:\s*block\s*;/);
     expect(appCss).toMatch(
       /\.ank-app-scroll\s*>\s*main\s*\{[^}]*grid-area\s*:\s*auto\s*;/,
     );
