@@ -1,5 +1,6 @@
 /** ルートマッププレビュー・次案内テキスト・Fail-Closed クラウドテレメトリの単体テスト */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { worldToGeo } from "@ankred/toolkit-machirun";
 import {
   decryptTelemetryBatch,
   generateTelemetryKeyPair,
@@ -25,6 +26,7 @@ import type { OscPoseStatus } from "../src/core/telemetry.ts";
 import type {
   EncryptedTelemetryEnvelope,
   PlainTelemetryBatchV1,
+  WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
 
 function clearTelemetryStorage(): void {
@@ -65,6 +67,70 @@ describe("@ankred/toolkit-machirun ルートマッププレビュー & 次案内
     expect(stopPreview.layers[1].collection.features[0]?.properties.name).toBe(
       "M01 駅",
     );
+  });
+
+  test("buildRouteMapPreview が rotationDeg / invertZ を含む座標変換に worldToGeo を適用する", () => {
+    const preset = PresetService.createDefault();
+    preset.directions.outbound.routeMap = {
+      polyline: [
+        [0, 0],
+        [100, 200],
+      ],
+    };
+    preset.directions.outbound.stops = [
+      { id: "s0", name: "始点", location: { x: 0, z: 0 } },
+      { id: "s1", name: "終点", location: { x: 100, z: 200 } },
+    ];
+    const transform: WorldCoordinateTransform = {
+      originX: 10,
+      originZ: 20,
+      originY: 0,
+      originLon: 139.5,
+      originLat: 35.5,
+      metersPerDegreeLon: 91_287,
+      metersPerDegreeLat: 111_000,
+      rotationDeg: 90,
+      invertZ: true,
+    };
+
+    const preview = buildRouteMapPreview(preset, "outbound", {
+      currentPosition: { x: 100, z: 200 },
+      coordinateTransform: transform,
+    });
+    const expected = worldToGeo({ x: 100, y: 0, z: 200 }, transform);
+
+    const lineFeature = preview.layers.find(
+      (l) => l.entry.id === "preview-route-line",
+    )?.collection.features[0];
+    expect(lineFeature?.geometry.type).toBe("LineString");
+    if (lineFeature?.geometry.type === "LineString") {
+      expect(lineFeature.geometry.coordinates[1]?.[0]).toBeCloseTo(
+        expected.lon,
+        10,
+      );
+      expect(lineFeature.geometry.coordinates[1]?.[1]).toBeCloseTo(
+        expected.lat,
+        10,
+      );
+    }
+
+    const stopFeature = preview.layers.find(
+      (l) => l.entry.id === "preview-route-stops",
+    )?.collection.features[1];
+    expect(stopFeature?.geometry.type).toBe("Point");
+    if (stopFeature?.geometry.type === "Point") {
+      expect(stopFeature.geometry.coordinates[0]).toBeCloseTo(expected.lon, 10);
+      expect(stopFeature.geometry.coordinates[1]).toBeCloseTo(expected.lat, 10);
+    }
+
+    const poseFeature = preview.layers.find(
+      (l) => l.entry.id === "preview-current-pose",
+    )?.collection.features[0];
+    expect(poseFeature?.geometry.type).toBe("Point");
+    if (poseFeature?.geometry.type === "Point") {
+      expect(poseFeature.geometry.coordinates[0]).toBeCloseTo(expected.lon, 10);
+      expect(poseFeature.geometry.coordinates[1]).toBeCloseTo(expected.lat, 10);
+    }
   });
 
   test("buildNextGuidanceText が距離の有無に応じて短い 1 行案内文を返す", () => {
