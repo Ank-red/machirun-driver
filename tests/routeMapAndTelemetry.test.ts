@@ -571,4 +571,50 @@ describe("OSC 受信ポート検証・永続化・DriverLocalPoseService 状態�
       poseService.dispose();
     }
   });
+
+  test("DriverLocalPoseService.pushPayload が 6DoF 姿勢から vehicle / foot の motionHint を推定し stop でリセットする", async () => {
+    const snapshots: Array<{
+      motionHint?: string;
+      pitchDeg?: number;
+      rollDeg?: number;
+    }> = [];
+    const poseService = new DriverLocalPoseService({
+      onSnapshot: (s) => snapshots.push(s),
+    });
+
+    try {
+      // 車両相当: 10 m/s 直進（+Z）、yaw=0°、ロール微振動
+      for (let i = 0; i < 6; i += 1) {
+        poseService.pushPayload({
+          x: 0,
+          y: i % 2 === 0 ? 0 : 0.02,
+          z: i * 2.0,
+          pitchDeg: 0.4,
+          yawDeg: 0,
+          rollDeg: i % 2 === 0 ? -0.3 : 0.3,
+          timestampMs: 1_700_000_000_000 + i * 200,
+        });
+      }
+      expect(snapshots.at(-1)?.motionHint).toBe("vehicle");
+      expect(snapshots.at(-1)?.pitchDeg).toBeCloseTo(0.4, 5);
+      expect(snapshots.at(-1)?.rollDeg).toBeCloseTo(0.3, 5);
+
+      // stop() 後は検出器のヒステリシスがリセットされ、徒歩相当で foot を返す
+      await poseService.stop();
+      for (let i = 0; i < 6; i += 1) {
+        poseService.pushPayload({
+          x: 0,
+          y: 0,
+          z: i * 0.3,
+          pitchDeg: 0,
+          yawDeg: 90,
+          rollDeg: 0,
+          timestampMs: 1_700_000_002_000 + i * 200,
+        });
+      }
+      expect(snapshots.at(-1)?.motionHint).toBe("foot");
+    } finally {
+      poseService.dispose();
+    }
+  });
 });
