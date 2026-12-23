@@ -46,7 +46,6 @@
 
 ## 2. プロジェクト固有ルール
 
-- **Bun ランタイム固定（`bun --bun`）**: フロントエンドの `vite`・`svelte-check` 等はすべて `bun --bun` 経由で実行し、Node.js 共存環境での設定読込差異を防ぐ。
 - **Svelte 5 `$state.snapshot()` 徹底**: `$state` Proxy をそのまま `structuredClone()` や Tauri IPC 境界へ渡すと実ブラウザで `DataCloneError` を起こすため、複製・IPC 送信・永続化前に必ず `$state.snapshot()` でプレーン値へ変換する。
 - **WASM 依存の Vite 設定**: `@jsquash/avif` および `wasm-media-encoders` は `vite.config.ts` の `optimizeDeps.exclude` を維持し、バンドル破損を防ぐ。
 - **単一 DOM レスポンシブ・構造美・見出し階層**:
@@ -73,4 +72,3 @@
 - **将来予定定数の明示保持**: 拡張予定として置かれている `BroadcastChannel` 名等の定数は未使用警告対応などで安易に削除しない。
 - **非 Tauri ブラウザ検証の維持**: `window.__TAURI_INTERNALS__` 不在時にも安全なモック／フォールバックで描画できるよう維持し、UI 変更時は `chrome-devtools` MCP で実ブラウザ検収を行う。
 - **ローカル検証用ビルド**: 署名なし・NSIS のみでローカル動作確認を行う場合は `bun run tauri:build:local` を使用する（通常の開発起動は `bun tauri dev`）。
-- **ドキュメントのリンク規約**: 本リポジトリは Public（`GPL-3.0-only`）のため、`../ankred-handler-one/` 等リポジトリ外パスは Markdown リンクにせずインラインコード表記とする。
