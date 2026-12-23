@@ -191,6 +191,20 @@ describe("CSS アクセシビリティ・ローカルフォント統一", () => 
     );
   });
 
+  test("src/app.css に BeerCSS :has(> main) 回避の縦スクロール復旧ガードが定義されている", () => {
+    const appCss = readFileSync(join(SRC_DIR, "app.css"), "utf8");
+
+    expect(appCss).toMatch(
+      /\.ank-app-scroll\s*\{[^}]*display\s*:\s*block\s*;/,
+    );
+    expect(appCss).toMatch(
+      /\.ank-app-scroll\s*>\s*main\s*\{[^}]*grid-area\s*:\s*auto\s*;/,
+    );
+    expect(appCss).toMatch(
+      /\.ank-app-scroll\s*>\s*main\s*\{[^}]*overflow\s*:\s*visible\s*;/,
+    );
+  });
+
   test("Noto Sans JP Variable 単体と Monaspace Neon（calt / tnum）を読み込み、外部フォント CDN 参照がない", () => {
     const mainTs = readFileSync(join(SRC_DIR, "main.ts"), "utf8");
     const appCss = readFileSync(join(SRC_DIR, "app.css"), "utf8");

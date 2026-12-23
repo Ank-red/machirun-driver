@@ -23,6 +23,17 @@ samp,
   font-variant-numeric: tabular-nums;
 }
 
+/* BeerCSS の body:has(> main) / :has(> main) グリッド挙動を回避し、縦スクロールを確実に効かせる */
+.ank-app-scroll {
+  display: block;
+}
+
+.ank-app-scroll > main {
+  grid-area: auto;
+  min-block-size: auto;
+  overflow: visible;
+}
+
 :where(
   a,
   button,
