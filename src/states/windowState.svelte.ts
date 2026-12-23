@@ -121,5 +121,6 @@ export class WindowState {
       this.colorMode = saved;
     }
     applyBeerCssColorMode(this.colorMode);
+    applyBeerCssThemeColor(this.themeColor);
   }
 }

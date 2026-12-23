@@ -216,7 +216,7 @@ export class SettingsState {
   }
 
   /**
-   * アプリ全体の既定テーマカラーを初期色（#106f10）へ戻す
+   * アプリ全体の既定テーマカラーを初期色（#40804b）へ戻す
    */
   resetDefaultThemeColor(): void {
     this.setDefaultThemeColor(DEFAULT_CUSTOM_COLOR);

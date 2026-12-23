@@ -10,10 +10,10 @@ import type {
 } from "./types.ts";
 
 /** 路線カラーの既定値 */
-export const DEFAULT_ROUTE_COLOR = "#106f10";
+export const DEFAULT_ROUTE_COLOR = "#40804b";
 
 /** カスタムテーマ／アクセントカラーの既定値 */
-export const DEFAULT_CUSTOM_COLOR = "#106f10";
+export const DEFAULT_CUSTOM_COLOR = "#40804b";
 
 /** LCD 仮想解像度（幅） */
 export const LCD_VIRTUAL_WIDTH = 1280;
