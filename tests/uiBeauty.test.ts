@@ -397,4 +397,18 @@ describe("キーボードショートカット UX と誤爆防止", () => {
     expect(closed).toBe(true);
     expect(mockDetails.open).toBe(false);
   });
+
+  test("BarTitle.svelte の表示メニューに重複する open-about 項目が無い", () => {
+    const barTitleSvelte = readFileSync(
+      join(SRC_DIR, "components/BarTitle.svelte"),
+      "utf8",
+    );
+    const viewMenuMatch = barTitleSvelte.match(
+      /id:\s*"view"[\s\S]*?id:\s*"help"/,
+    );
+    expect(viewMenuMatch).not.toBeNull();
+    expect(viewMenuMatch?.[0]).not.toContain('id: "open-about"');
+    expect(viewMenuMatch?.[0]).not.toContain("ソフトウェア情報");
+    expect(barTitleSvelte).toContain('id: "about"');
+  });
 });

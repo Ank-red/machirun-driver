@@ -161,12 +161,6 @@
           shortcut: "Ctrl+,",
           onSelect: () => onopensettings("appearance"),
         },
-        {
-          id: "open-about",
-          label: "ソフトウェア情報",
-          icon: "info",
-          onSelect: () => onopensettings("about"),
-        },
         { kind: "separator" },
         {
           id: "toggle-theme",
