@@ -6,7 +6,7 @@ import { VrMiniMapRendererCache } from "./vrMiniMapSync.ts";
 
 // --- 型インポート ---
 
-import type { PositionSnapshot } from "@ankred/toolkit-machirun";
+import type { PositionSnapshot, RoutePlan } from "@ankred/toolkit-machirun";
 import type { DriverRouteGuideSnapshot } from "./driverRouteGuide.ts";
 import type {
   DriverVrPanelState,
@@ -21,6 +21,8 @@ import type { VrMiniMapRgbaFrame } from "./vrMiniMapSync.ts";
 export interface VrPanelSyncOptions {
   /** ルート案内・クラウド地図スナップショット（省略時は地図なし） */
   readonly routeGuide?: DriverRouteGuideSnapshot | null;
+  /** クラウド経路未取得時に用いる路線上フォールバック経路計画（省略可） */
+  readonly fallbackRoutePlan?: RoutePlan | null;
   /** ローカル OSC 追跡の最新位置スナップショット（省略時は null） */
   readonly position?: PositionSnapshot | null;
   /** 設定画面のプレビューを表示中かどうか */
@@ -149,6 +151,7 @@ export class VrPanelSyncController {
     const result = this.miniMapCache.resolve(
       {
         routeGuide,
+        fallbackRoutePlan: options?.fallbackRoutePlan ?? null,
         position: options?.position ?? null,
         placement: this.deps.getPlacement(),
         showMap,
@@ -201,6 +204,7 @@ export class VrPanelSyncController {
         }
         const latest = this.miniMapCache.renderNow({
           routeGuide: this.lastSyncOptions.routeGuide,
+          fallbackRoutePlan: this.lastSyncOptions.fallbackRoutePlan ?? null,
           position: this.lastSyncOptions.position ?? null,
           placement: this.deps.getPlacement(),
           showMap: this.deps.getShowMap(),

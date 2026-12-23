@@ -1,21 +1,17 @@
-/** デスクトップアプリの起動エントリポイント（テーマ・マウント） */
+/** デスクトップアプリの起動エントリポイント（フォント・テーマ・マウント） */
 import "@fontsource-variable/noto-sans-jp";
+import "@fontsource/monaspace-neon/400.css";
+import "@fontsource/monaspace-neon/700.css";
 import "beercss";
 import "material-dynamic-colors";
+import "@ankred/toolkit-ui/styles.css";
 import "./app.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
-import { IS_TAURI } from "./core/platform.ts";
-
-// 非 Tauri（ブラウザ単体）環境ではカスタムタイトルバーが描画されないため余白変数を 0 にする
-document.documentElement.style.setProperty(
-  "--machirun-titlebar-height",
-  IS_TAURI ? "2.25rem" : "0px",
-);
 
 /** 車載器・エディタアプリケーションのマウントインスタンス */
 const app = mount(App, {
-  target: document.getElementById("app")!,
+  target: document.body,
 });
 
 export default app;

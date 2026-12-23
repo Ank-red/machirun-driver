@@ -1,6 +1,9 @@
 //! VR オーバーレイのパネルレイアウト・時刻差分バッジ・Raw RGBA フレーム検証・ボタン定義
 
-use super::{BTN_CYCLE_PRESET, BTN_DOOR_CLOSE, BTN_DOOR_OPEN, BTN_STEP_NEXT, DriverVrPanelState};
+use super::{
+    BTN_CYCLE_PRESET, BTN_DOOR_CLOSE, BTN_DOOR_OPEN, BTN_STEP_NEXT, BTN_STEP_PREV,
+    DriverVrPanelState,
+};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use std::collections::hash_map::DefaultHasher;
@@ -465,7 +468,7 @@ fn schedule_diff_badge(now: i32, scheduled: i32) -> (String, BadgeTone) {
     }
 }
 
-/// 車載器の操作ボタン（ドア開閉あり: 開け・閉め・次 / ドア開閉なし: 次のみ、複数路線時のみ路線切替追加）を構築する
+/// 車載器の操作ボタン（前の停留所・ドア開閉トグル・次停留所・複数路線時のみ路線切替）を構築する
 fn driver_buttons(panel: &DriverVrPanelState) -> Vec<OverlayButton> {
     let has_new_primary =
         !panel.primary_next_label.trim().is_empty() || panel.door_operation_enabled;
@@ -483,23 +486,36 @@ fn driver_buttons(panel: &DriverVrPanelState) -> Vec<OverlayButton> {
     };
 
     let mut buttons = Vec::with_capacity(4);
+    buttons.push(OverlayButton {
+        id: BTN_STEP_PREV.to_string(),
+        label: "前の停留所".to_string(),
+        sub_label: None,
+        style: ButtonStyle::Secondary,
+        active: false,
+        enabled: panel.can_retreat,
+    });
+
     if panel.door_operation_enabled {
-        buttons.push(OverlayButton {
-            id: BTN_DOOR_OPEN.to_string(),
-            label: "開け".to_string(),
-            sub_label: None,
-            style: ButtonStyle::Success,
-            active: panel.is_door_open,
-            enabled: panel.can_door_open,
-        });
-        buttons.push(OverlayButton {
-            id: BTN_DOOR_CLOSE.to_string(),
-            label: "閉め".to_string(),
-            sub_label: None,
-            style: ButtonStyle::Warning,
-            active: false,
-            enabled: panel.can_door_close,
-        });
+        let show_close = panel.is_door_open || (!panel.can_door_open && panel.can_door_close);
+        if show_close {
+            buttons.push(OverlayButton {
+                id: BTN_DOOR_CLOSE.to_string(),
+                label: "扉を閉める".to_string(),
+                sub_label: None,
+                style: ButtonStyle::Warning,
+                active: panel.is_door_open,
+                enabled: panel.can_door_close,
+            });
+        } else {
+            buttons.push(OverlayButton {
+                id: BTN_DOOR_OPEN.to_string(),
+                label: "扉を開ける".to_string(),
+                sub_label: None,
+                style: ButtonStyle::Success,
+                active: false,
+                enabled: panel.can_door_open,
+            });
+        }
     }
 
     buttons.push(OverlayButton {

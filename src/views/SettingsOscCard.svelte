@@ -169,6 +169,7 @@
         id="settings-osc-pose-port"
         name="oscPosePort"
         type="number"
+        class="mono-num"
         min={MIN_OSC_POSE_PORT}
         max={MAX_OSC_POSE_PORT}
         step="1"

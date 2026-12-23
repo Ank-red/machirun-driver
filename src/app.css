@@ -2,33 +2,22 @@
   --font:
     "Noto Sans JP Variable", "Noto Sans JP", "Apple Color Emoji",
     "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-  --machirun-titlebar-height: 2.25rem;
+  --font-mono:
+    "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light dark;
 }
 
-html {
-  scroll-padding-top: 7.5rem;
+code,
+kbd,
+pre,
+samp,
+.mono-num {
+  font-family: var(--font-mono);
+  font-feature-settings:
+    "calt" 1,
+    "tnum" 1;
 }
 
-* {
-  scrollbar-color: rgb(128 128 128 / 35%) transparent;
-  scrollbar-width: thin;
-}
-
-::-webkit-scrollbar {
-  height: 6px;
-  width: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background-color: rgb(128 128 128 / 35%);
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background-color: rgb(128 128 128 / 60%);
+.mono-num {
+  font-variant-numeric: tabular-nums;
 }

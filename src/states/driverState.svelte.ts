@@ -18,8 +18,10 @@ import {
   resolveDriverResetState,
   resolveInterruptExecution,
   resolveNextCyclePreset,
+  resolvePreviousStopTransition,
   resolveStepTransition,
 } from "../core/driverStepOps.ts";
+import type { PreviousStopTransition } from "../core/driverStepOps.ts";
 import {
   buildDirectionOptions,
   buildDriverVrPanelState,
@@ -83,7 +85,7 @@ import { DriverBroadcastState } from "./driverBroadcastState.svelte.ts";
 import { DriverUpdateState } from "./driverUpdateState.svelte.ts";
 
 /** 車載器アプリの表示ビュー種別 */
-export type DriverViewMode = "driver" | "editor" | "settings" | "info";
+export type DriverViewMode = "driver" | "editor";
 
 /** グローバルキー監視の ON/OFF を保存する localStorage キー */
 const GLOBAL_KEYS_STORAGE_KEY = "machirun_driver_global_keys_enabled";
@@ -289,6 +291,9 @@ export class DriverState {
   readonly nextSkipStopIdx: number | null;
   readonly canSkipNextStop: boolean;
   readonly nextSkipStopName: string;
+  readonly prevStopTransition: PreviousStopTransition | null;
+  readonly canRetreatStop: boolean;
+  readonly prevStopLabel: string;
   readonly canCyclePreset: boolean;
   readonly currentClockLabel: string;
   readonly routeGuideDirection: CachedDirectionRouteData;
@@ -453,6 +458,25 @@ export class DriverState {
         ? (this.currentTrip?.stops[this.nextSkipStopIdx]?.name ?? "")
         : "",
     );
+    this.prevStopTransition = $derived(
+      this.currentTrip && this.hasPresetActions
+        ? resolvePreviousStopTransition({
+            preset: this.preset,
+            effectiveActions: this.effectiveActions,
+            tripStopCount: this.currentTrip.stops.length,
+            currentActionIdx: this.currentActionIdx,
+            currentStopIdx: this.currentStopIdx,
+          })
+        : null,
+    );
+    this.canRetreatStop = $derived(this.prevStopTransition !== null);
+    this.prevStopLabel = $derived.by(() => {
+      const tr = this.prevStopTransition;
+      if (!tr) return "前の停留所";
+      if (tr.targetActionIdx < 0) return "待機へ戻る";
+      const stopName = this.currentTrip?.stops[tr.targetStopIdx]?.name?.trim();
+      return stopName ? `前: ${stopName}` : "前の停留所";
+    });
     this.canCyclePreset = $derived(
       this.currentView === "driver" &&
         !this.isDirty &&
@@ -505,7 +529,7 @@ export class DriverState {
           this.currentTrip !== null &&
           this.hasPresetActions &&
           (this.currentActionIdx < totalActions - 1 || canContinueNext),
-        canRetreat: this.hasPresetActions && this.currentActionIdx > -1,
+        canRetreat: this.canRetreatStop,
         canSkipStop: this.canSkipNextStop,
         canCyclePreset: this.canCyclePreset,
         ctrl: this.controlState,
@@ -1131,7 +1155,11 @@ export class DriverState {
     }
   }
 
-  applyStepAt(targetIdx: number, shouldPlayAudio: boolean): void {
+  applyStepAt(
+    targetIdx: number,
+    shouldPlayAudio: boolean,
+    forceResetSlide: boolean = false,
+  ): void {
     const next = resolveStepTransition({
       preset: this.preset,
       effectiveActions: this.effectiveActions,
@@ -1139,6 +1167,7 @@ export class DriverState {
       currentActionIdx: this.currentActionIdx,
       targetIdx,
       activeLcdGroupNo: this.activeLcdGroupNo,
+      forceResetSlide,
     });
     this.currentActionIdx = next.actionIdx;
     this.currentStopIdx = next.stopIdx;
@@ -1176,9 +1205,18 @@ export class DriverState {
       this.applyStepAt(this.currentActionIdx + 1, true);
     else if (this.nextContinuousTrip) this.continueToNextTrip();
   }
+  /** 1 つ前の停留所（または始発停留所先頭）へ完全に巻き戻し、LCD を先頭に戻して案内音声を再再生する */
+  retreatToPreviousStop(): void {
+    const transition = this.prevStopTransition;
+    if (!transition) return;
+    this.applyStepAt(
+      transition.targetActionIdx,
+      transition.shouldPlayAudio,
+      true,
+    );
+  }
   retreatStep(): void {
-    if (this.hasPresetActions && this.currentActionIdx > -1)
-      this.applyStepAt(this.currentActionIdx - 1, false);
+    this.retreatToPreviousStop();
   }
   skipToNextStop(): void {
     if (

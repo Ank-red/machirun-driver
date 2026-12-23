@@ -13,6 +13,7 @@ import {
 import type {
   MapLayerSource,
   PositionSnapshot,
+  RoutePlan,
   WorldPoint,
 } from "@ankred/toolkit-machirun";
 import type {
@@ -69,6 +70,8 @@ export interface VrMiniMapRgbaFrame {
 export interface VrMiniMapInput {
   /** ルート案内・クラウド地図スナップショット */
   readonly routeGuide: DriverRouteGuideSnapshot;
+  /** クラウド経路未取得時に用いる路線上フォールバック経路計画（省略可） */
+  readonly fallbackRoutePlan?: RoutePlan | null;
   /** ローカル OSC 追跡の最新位置スナップショット（未取得時は null） */
   readonly position: PositionSnapshot | null;
   /** パネル置き場所（寸法切替に使用） */
@@ -169,6 +172,10 @@ export function buildVrMiniMapBaseKey(input: VrMiniMapInput): string {
   const fallbackKey = firstStop
     ? `${Math.round(firstStop.x)}:${Math.round(firstStop.z)}`
     : "empty";
+  const fallbackEnd = input.fallbackRoutePlan?.points.at(-1);
+  const fallbackRouteKey = fallbackEnd
+    ? `${input.fallbackRoutePlan?.points.length ?? 0}:${Math.round(fallbackEnd.x)}:${Math.round(fallbackEnd.z)}`
+    : "none";
   return [
     placement,
     showMap ? "1" : "0",
@@ -176,6 +183,7 @@ export function buildVrMiniMapBaseKey(input: VrMiniMapInput): string {
     routeGuide.routeVersion,
     routeGuide.targetStopIndex ?? -1,
     fallbackKey,
+    fallbackRouteKey,
   ].join("|");
 }
 
@@ -366,12 +374,14 @@ export class VrMiniMapRendererCache {
     if (!targetPose) return null;
 
     const size = getVrMiniMapSize(placement);
+    const effectiveRoutePlan =
+      routeGuide.activeRoute ?? input.fallbackRoutePlan ?? null;
     const viewport = computeAutoZoomMiniMapViewport({
       position: targetPose.input,
       widthPx: size.widthPx,
       heightPx: size.heightPx,
       coordinateTransform: bundle.coordinateTransform,
-      routePlan: routeGuide.activeRoute,
+      routePlan: effectiveRoutePlan,
       routeProgress: targetPose.headingUp ? routeGuide.routeProgress : null,
       roadGraph: bundle.roadGraph,
       previousZoom: targetPose.headingUp
@@ -392,7 +402,7 @@ export class VrMiniMapRendererCache {
     return this.renderRgbaFn({
       viewport,
       layers: filteredLayers,
-      routePlan: routeGuide.activeRoute,
+      routePlan: effectiveRoutePlan,
       position: quantizedPosition,
       coordinateTransform: bundle.coordinateTransform,
     });

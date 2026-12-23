@@ -14,7 +14,7 @@
 
   let {
     title = "Machirun Driver",
-    version = "1.4.2",
+    version = "",
     currentView = "driver",
     hasActivePreset = false,
     activeFileName = "",
@@ -32,35 +32,62 @@
     onsave,
     onsaveas,
     onchangeview,
+    onopensettings,
     ontogglecolormode,
     onreload,
     oncheckupdates,
     onopenrepository,
     onopenissues,
   }: {
+    /** タイトルバー表示タイトル */
     title?: string;
+    /** バージョン表記文字列 */
     version?: string;
+    /** 現在表示中のメイン画面 */
     currentView: DriverViewMode;
+    /** アクティブプリセット読込済みフラグ */
     hasActivePreset: boolean;
+    /** アクティブプリセットのファイル名 */
     activeFileName?: string;
+    /** アクティブプリセットの未保存フラグ */
     isDirty?: boolean;
+    /** 他プリセット含む未保存フラグ */
     hasAnyDirty?: boolean;
+    /** 最大化状態フラグ */
     isMaximized: boolean;
+    /** 現在のカラーモード */
     colorMode: "dark" | "light";
+    /** 更新利用可能フラグ */
     hasAvailableUpdate: boolean;
+    /** 利用可能な最新バージョン */
     availableVersion: string | null;
+    /** Tauri ウィンドウ操作アダプタ */
     windowAdapter: TitlebarWindowAdapter;
+    /** 最大化切替コールバック */
     ontogglemaximize: () => void;
+    /** ウィンドウ終了コールバック */
     onclose: () => void;
+    /** 新規プリセット作成コールバック */
     oncreatenew: () => void;
+    /** 追加読込コールバック */
     onopenfiles: () => void;
+    /** 上書き保存コールバック */
     onsave: () => void;
+    /** 名前を付けて保存コールバック */
     onsaveas: () => void;
+    /** メイン画面切替コールバック */
     onchangeview: (view: DriverViewMode) => void;
+    /** 設定ダイアログ表示コールバック（任意カテゴリ ID 指定） */
+    onopensettings: (categoryId?: string) => void;
+    /** テーマ切替コールバック */
     ontogglecolormode: () => void;
+    /** アプリ再読込コールバック */
     onreload: () => void;
+    /** アップデート確認コールバック */
     oncheckupdates: () => void;
+    /** リポジトリ URL 起動コールバック */
     onopenrepository: () => void;
+    /** Issues URL 起動コールバック */
     onopenissues: () => void;
   } = $props();
 
@@ -126,19 +153,18 @@
           selected: currentView === "editor",
           onSelect: () => onchangeview("editor"),
         },
+        { kind: "separator" },
         {
-          id: "view-settings",
-          label: "設定",
+          id: "open-settings",
+          label: "設定...",
           icon: "settings",
-          selected: currentView === "settings",
-          onSelect: () => onchangeview("settings"),
+          onSelect: () => onopensettings("appearance"),
         },
         {
-          id: "view-info",
+          id: "open-about",
           label: "ソフトウェア情報",
           icon: "info",
-          selected: currentView === "info",
-          onSelect: () => onchangeview("info"),
+          onSelect: () => onopensettings("about"),
         },
         { kind: "separator" },
         {
@@ -183,7 +209,7 @@
           id: "about",
           label: "Machirun Driver について",
           icon: "info",
-          onSelect: () => onchangeview("info"),
+          onSelect: () => onopensettings("about"),
         },
         { kind: "separator" },
         {
@@ -228,7 +254,7 @@
             tone: "primary",
             variant: "chip",
             title: `新しいバージョン v${availableVersion} が利用可能です`,
-            onClick: () => onchangeview("info"),
+            onClick: () => onopensettings("about"),
           },
         ]
       : [],
@@ -240,6 +266,7 @@
   {version}
   subtitle={hasActivePreset && activeFileName ? activeFileName : ""}
   icon="directions_bus"
+  position="flow"
   visibility="auto"
   {menus}
   {badges}

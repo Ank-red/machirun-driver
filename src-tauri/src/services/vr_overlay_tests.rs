@@ -13,7 +13,7 @@ fn identity_matches_driver_spec() {
 }
 
 #[test]
-fn builds_door_and_next_buttons_and_disables_cycle_preset_when_dirty() {
+fn builds_door_toggle_prev_next_and_disables_cycle_preset_when_dirty() {
     let mut state = DriverVrPanelState {
         preset_name: "町林循環線".to_string(),
         stop_name: "市役所前".to_string(),
@@ -22,6 +22,7 @@ fn builds_door_and_next_buttons_and_disables_cycle_preset_when_dirty() {
         action_index: 3,
         total_actions: 12,
         door_operation_enabled: true,
+        can_retreat: true,
         can_door_open: false,
         can_door_close: true,
         is_door_open: true,
@@ -40,18 +41,29 @@ fn builds_door_and_next_buttons_and_disables_cycle_preset_when_dirty() {
 
     let panel = build_driver_panel(&state);
     assert_eq!(panel.buttons.len(), 4);
-    assert_eq!(panel.buttons[0].id, BTN_DOOR_OPEN);
-    assert_eq!(panel.buttons[0].label, "開け");
-    assert!(!panel.buttons[0].enabled);
+    assert_eq!(panel.buttons[0].id, BTN_STEP_PREV);
+    assert_eq!(panel.buttons[0].label, "前の停留所");
+    assert!(panel.buttons[0].enabled);
     assert_eq!(panel.buttons[1].id, BTN_DOOR_CLOSE);
-    assert_eq!(panel.buttons[1].label, "閉め");
+    assert_eq!(panel.buttons[1].label, "扉を閉める");
     assert!(panel.buttons[1].enabled);
+    assert!(panel.buttons[1].active);
     assert_eq!(panel.buttons[2].id, BTN_STEP_NEXT);
     assert_eq!(panel.buttons[2].label, "中央公園 ▶");
     assert!(panel.buttons[2].enabled);
     assert_eq!(panel.buttons[3].id, BTN_CYCLE_PRESET);
     assert!(panel.buttons[3].enabled);
     assert!(panel.buttons.iter().all(|b| b.sub_label.is_none()));
+
+    // 閉扉状態では相互排他の単一ボタンが「扉を開ける」に切り替わる
+    state.is_door_open = false;
+    state.can_door_open = true;
+    state.can_door_close = false;
+    let closed_panel = build_driver_panel(&state);
+    assert_eq!(closed_panel.buttons[1].id, BTN_DOOR_OPEN);
+    assert_eq!(closed_panel.buttons[1].label, "扉を開ける");
+    assert!(closed_panel.buttons[1].enabled);
+    assert!(!closed_panel.buttons[1].active);
 
     // 未保存変更時は路線切替ボタンを必ず無効化する
     state.is_dirty = true;
@@ -63,12 +75,13 @@ fn builds_door_and_next_buttons_and_disables_cycle_preset_when_dirty() {
     let single_panel = build_driver_panel(&state);
     assert_eq!(single_panel.buttons.len(), 3);
 
-    // ドア開閉なし＋単一プリセット時は次ボタン 1 つのみ
+    // ドア開閉なし＋単一プリセット時は「前の停留所」「次」の 2 ボタン構成
     state.door_operation_enabled = false;
     let simple_panel = build_driver_panel(&state);
-    assert_eq!(simple_panel.buttons.len(), 1);
-    assert_eq!(simple_panel.buttons[0].id, BTN_STEP_NEXT);
-    assert_eq!(simple_panel.buttons[0].label, "中央公園 ▶");
+    assert_eq!(simple_panel.buttons.len(), 2);
+    assert_eq!(simple_panel.buttons[0].id, BTN_STEP_PREV);
+    assert_eq!(simple_panel.buttons[1].id, BTN_STEP_NEXT);
+    assert_eq!(simple_panel.buttons[1].label, "中央公園 ▶");
 }
 
 #[test]

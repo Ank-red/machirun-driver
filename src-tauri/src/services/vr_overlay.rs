@@ -144,6 +144,9 @@ pub const BTN_DOOR_CLOSE: &str = "door_close";
 /// VR パネルボタン ID：次へ進む
 pub const BTN_STEP_NEXT: &str = "step_next";
 
+/// VR パネルボタン ID：前の停留所へ戻る
+pub const BTN_STEP_PREV: &str = "step_prev";
+
 /// VR パネルボタン ID：プリセット切替
 pub const BTN_CYCLE_PRESET: &str = "cycle_preset";
 

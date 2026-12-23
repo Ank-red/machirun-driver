@@ -186,3 +186,62 @@ export function buildReleaseSections(
     categories: groupCommitsByCategory(section.commits),
   }));
 }
+
+/**
+ * `@ankred/toolkit-ui` の `SettingsAboutPanel` 互換の変更履歴リリース配列を生成する
+ */
+export function buildAboutChangelogReleases(rawCommits: CommitEntry[]): {
+  version: string;
+  date?: string;
+  commits: { message: string }[];
+}[] {
+  const releases: {
+    version: string;
+    date?: string;
+    commits: { message: string }[];
+  }[] = [];
+  let current: {
+    version: string;
+    date?: string;
+    commits: { message: string }[];
+  } = {
+    version: "最新 / 未リリース",
+    date: rawCommits[0]?.date || undefined,
+    commits: [],
+  };
+
+  const seenHashes = new Set<string>();
+  for (const commit of rawCommits) {
+    const hash = commit.hash.trim();
+    if (hash && seenHashes.has(hash)) continue;
+    if (hash) seenHashes.add(hash);
+
+    const trimmed = commit.subject.trim();
+    const isVersionOnly =
+      /^v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/i.test(trimmed);
+    const isInternalCommit =
+      /^(?:dev|chore|ci|test|build)(?:\([^)]*\))?!?\s*[:：]/i.test(trimmed) ||
+      /^temp$/i.test(trimmed);
+
+    if (commit.versionTag) {
+      if (current.commits.length > 0) {
+        releases.push(current);
+      }
+      current = {
+        version: `v${commit.versionTag}`,
+        date: commit.date || undefined,
+        commits: [],
+      };
+      if (!isVersionOnly && !isInternalCommit) {
+        current.commits.push({ message: trimmed });
+      }
+    } else if (!isVersionOnly && !isInternalCommit) {
+      current.commits.push({ message: trimmed });
+    }
+  }
+
+  if (current.commits.length > 0) {
+    releases.push(current);
+  }
+  return releases;
+}
