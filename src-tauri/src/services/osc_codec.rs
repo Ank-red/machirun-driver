@@ -106,6 +106,8 @@ pub(crate) enum DecodedOscDatagram {
     Control(RelayControlMessage),
     UserCamera {
         latest_pose: Option<(f32, f32, f32, f32, f32, f32)>,
+        /// 混在 `#bundle` から `/usercamera/*` 要素のみ抽出した再符号化バイト列（純粋時は `None` でゼロコピー中継）
+        sanitized_payload: Option<Vec<u8>>,
     },
 }
 
@@ -154,9 +156,95 @@ pub(crate) fn decode_incoming_datagram(packet: &[u8]) -> Option<DecodedOscDatagr
     if !packet_has_usercamera_prefix(packet, 0) {
         return None;
     }
+    let sanitized_payload = if packet_is_pure_usercamera(packet, 0) {
+        None
+    } else {
+        Some(sanitize_usercamera_packet(packet, 0)?)
+    };
     Some(DecodedOscDatagram::UserCamera {
         latest_pose: parse_osc_usercamera_pose(packet),
+        sanitized_payload,
     })
+}
+
+fn packet_is_pure_usercamera(packet: &[u8], depth: usize) -> bool {
+    if depth > MAX_BUNDLE_DEPTH {
+        return false;
+    }
+    if packet.starts_with(b"#bundle\0") {
+        if packet.len() < 16 {
+            return false;
+        }
+        let mut cursor = 16usize;
+        let mut count = 0usize;
+        while cursor + 4 <= packet.len() {
+            let elem_len = u32::from_be_bytes([
+                packet[cursor],
+                packet[cursor + 1],
+                packet[cursor + 2],
+                packet[cursor + 3],
+            ]) as usize;
+            cursor += 4;
+            let Some(end) = cursor.checked_add(elem_len) else {
+                return false;
+            };
+            if elem_len == 0 || end > packet.len() {
+                return false;
+            }
+            if !packet_is_pure_usercamera(&packet[cursor..end], depth + 1) {
+                return false;
+            }
+            count += 1;
+            cursor = end;
+        }
+        return count > 0 && cursor == packet.len();
+    }
+    read_osc_padded_string(packet).is_some_and(|(addr, _)| addr.starts_with("/usercamera/"))
+}
+
+fn sanitize_usercamera_packet(packet: &[u8], depth: usize) -> Option<Vec<u8>> {
+    if depth > MAX_BUNDLE_DEPTH {
+        return None;
+    }
+    if packet.starts_with(b"#bundle\0") {
+        if packet.len() < 16 {
+            return None;
+        }
+        let mut kept: Vec<Vec<u8>> = Vec::new();
+        let mut cursor = 16usize;
+        while cursor + 4 <= packet.len() {
+            let elem_len = u32::from_be_bytes([
+                packet[cursor],
+                packet[cursor + 1],
+                packet[cursor + 2],
+                packet[cursor + 3],
+            ]) as usize;
+            cursor += 4;
+            let end = cursor.checked_add(elem_len)?;
+            if elem_len == 0 || end > packet.len() {
+                break;
+            }
+            if let Some(filtered) = sanitize_usercamera_packet(&packet[cursor..end], depth + 1) {
+                kept.push(filtered);
+            }
+            cursor = end;
+        }
+        if kept.is_empty() {
+            return None;
+        }
+        let mut out = Vec::with_capacity(packet.len());
+        out.extend_from_slice(&packet[..16]);
+        for elem in kept {
+            out.extend_from_slice(&(elem.len() as u32).to_be_bytes());
+            out.extend_from_slice(&elem);
+        }
+        return Some(out);
+    }
+    if read_osc_padded_string(packet).is_some_and(|(addr, _)| addr.starts_with("/usercamera/")) {
+        Some(packet.to_vec())
+    } else {
+        None
+    }
 }
 
 fn packet_has_usercamera_prefix(packet: &[u8], depth: usize) -> bool {
