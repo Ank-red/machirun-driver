@@ -1,0 +1,388 @@
+/** DriverState のマウント・ルート案内・OSC ポート・通知・VR パネル生成ランタイム補助 */
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { isShortcutBlockedByUi } from "../core/driverFileOps.ts";
+import { loadDriverCloudMapBundle } from "../core/driverRouteGuide.ts";
+import type {
+  CachedDirectionRouteData,
+  DriverRouteGuide,
+  DriverRouteGuideSnapshot,
+} from "../core/driverRouteGuide.ts";
+import { buildDriverVrPanelState } from "../core/driverViewModels.ts";
+import { resolvePreferredDirectionForTrips } from "../core/editorRouteOps.ts";
+import { IS_TAURI, writeStorageBoolean } from "../core/platform.ts";
+import { buildNextGuidanceText } from "../core/routeMapPreview.ts";
+import type { DriverLocalPoseService } from "../core/telemetry.ts";
+import type { PositionSnapshot, WorldBounds3D } from "@ankred/toolkit-machirun";
+import type {
+  ActionStep,
+  BusTrip,
+  DirectionId,
+  DriverControlState,
+  DriverVrPanelState,
+  LoadedPresetItem,
+  RoutePreset,
+} from "../core/types.ts";
+import type { DriverBroadcastState } from "./driverBroadcastState.svelte.ts";
+import { buildDriverTelemetryValidBounds } from "./driverPresetActions.ts";
+import type { DriverUpdateState } from "./driverUpdateState.svelte.ts";
+
+/** グローバルキー監視の ON/OFF を保存する localStorage キー */
+export const GLOBAL_KEYS_STORAGE_KEY = "machirun_driver_global_keys_enabled";
+
+/** ランタイム補助が参照・更新する DriverState ホスト境界 */
+export interface DriverRuntimeHost {
+  readonly localPose: DriverLocalPoseService;
+  readonly routeGuide: DriverRouteGuide;
+  readonly update: DriverUpdateState;
+  readonly broadcast: DriverBroadcastState;
+  readonly onTelemetryValidBounds?:
+    ((bounds: WorldBounds3D | null) => void) | null;
+  readonly activeItem: LoadedPresetItem | null;
+  readonly preset: RoutePreset;
+  readonly activePatternId: string;
+  readonly currentTrip: BusTrip | null;
+  readonly currentStop: {
+    name: string;
+    arrival: string | null;
+    departure: string | null;
+  } | null;
+  readonly currentStopIdx: number;
+  readonly currentActionIdx: number;
+  readonly effectiveActions: ActionStep[];
+  readonly hasPresetActions: boolean;
+  readonly isAtTerminalComplete: boolean;
+  readonly nextContinuousTrip: BusTrip | null;
+  readonly nextContinuousTripLabel: string;
+  readonly nextContinuousTripShortLabel: string;
+  readonly nextSkipStopIdx: number | null;
+  readonly nextSkipStopName: string;
+  readonly canRetreatStop: boolean;
+  readonly canSkipNextStop: boolean;
+  readonly canCyclePreset: boolean;
+  readonly controlState: DriverControlState;
+  readonly isDirty: boolean;
+  readonly hasAnyDirtyPreset: boolean;
+  readonly loadedPresets: LoadedPresetItem[];
+  readonly currentClockLabel: string;
+  readonly routeGuideDirection: CachedDirectionRouteData;
+  readonly routeGuideTrip: Pick<BusTrip, "id" | "stops"> | null;
+  currentView: "driver" | "editor";
+  isReloading: boolean;
+  patternSelectionMode: "auto" | "manual";
+  manualPatternId: string;
+  selectedDirection: DirectionId;
+  selectedTripIdx: number;
+  missingFilesNotice: string;
+  noticeTone: "info" | "error";
+  globalKeysEnabled: boolean;
+  now: Date;
+  currentPose: PositionSnapshot | null;
+  oscPosePort: number;
+  isApplyingOscPort: boolean;
+  localPoseError: string;
+  routeGuideSnapshot: DriverRouteGuideSnapshot;
+  disposeMedia(): void;
+  restoreRecentPresets(): void;
+  applyStepAt(
+    targetIdx: number,
+    shouldPlayAudio: boolean,
+    forceResetSlide?: boolean,
+  ): void;
+  triggerPrimaryNext(): void;
+  advanceStep(): void;
+  retreatStep(): void;
+  triggerInterruptByKey(keyCode: string): void;
+}
+
+/** 運行状態から VR オーバーレイパネル表示用データを組み立てる */
+export function buildDriverVrPanelStateFromHost(
+  host: DriverRuntimeHost,
+): DriverVrPanelState {
+  const totalActions = host.effectiveActions.length;
+  const currentStep =
+    host.currentActionIdx >= 0
+      ? (host.effectiveActions[host.currentActionIdx] ?? null)
+      : null;
+  const nextStep = host.effectiveActions[host.currentActionIdx + 1] ?? null;
+  const canContinueNext =
+    host.isAtTerminalComplete && host.nextContinuousTrip !== null;
+  return buildDriverVrPanelState({
+    presetName: host.activeItem
+      ? host.preset.meta.name || host.activeItem.fileName
+      : "",
+    stopName: host.currentStop?.name ?? "",
+    stopIndex: host.currentStopIdx,
+    totalStops: host.currentTrip?.stops.length ?? 0,
+    actionIndex: host.currentActionIdx,
+    totalActions,
+    currentStepLabel: currentStep?.label ?? "",
+    nextStepLabel: canContinueNext
+      ? `次便 ${host.nextContinuousTripShortLabel}`
+      : (nextStep?.label ?? ""),
+    nextSkipStopName: host.nextSkipStopName,
+    canAdvance:
+      host.currentTrip !== null &&
+      host.hasPresetActions &&
+      (host.currentActionIdx < totalActions - 1 || canContinueNext),
+    canRetreat: host.canRetreatStop,
+    canSkipStop: host.canSkipNextStop,
+    canCyclePreset: host.canCyclePreset,
+    ctrl: host.controlState,
+    isDirty: host.isDirty,
+    isStreaming: host.broadcast.streamStatus.isStreaming,
+    isMicActive: host.broadcast.micInjectStatus.isActive,
+    isMicConnected: host.broadcast.micInjectStatus.isConnected,
+    loadedPresetCount: host.loadedPresets.length,
+    inDriverView: host.currentView === "driver",
+    scheduledArrival: host.currentStop?.arrival ?? "",
+    scheduledDeparture: host.currentStop?.departure ?? "",
+    currentTime: host.currentClockLabel,
+    nextGuidanceText:
+      host.routeGuideSnapshot.nextGuidanceText ||
+      buildNextGuidanceText({ nextStopName: host.nextSkipStopName }),
+    mapCaption: host.routeGuideSnapshot.mapCaption || null,
+  });
+}
+
+/** 運行進行状態・クラウド地図・現在位置をもとに自動ルート案内を更新する */
+export function syncDriverRouteGuide(host: DriverRuntimeHost): void {
+  const currentStep =
+    host.currentActionIdx >= 0
+      ? (host.effectiveActions[host.currentActionIdx] ?? null)
+      : null;
+  const pose = host.currentPose;
+  const dir = host.routeGuideDirection;
+  host.routeGuideSnapshot = host.routeGuide.updateContext({
+    presetId: dir.presetId,
+    directionConfig: dir.directionConfig,
+    direction: dir.direction,
+    trip: host.routeGuideTrip,
+    currentActionIdx: host.currentActionIdx,
+    currentStopIdx: host.currentStopIdx,
+    nextSkipStopIdx: host.nextSkipStopIdx,
+    isAtTerminalComplete: host.isAtTerminalComplete,
+    currentStepPhaseId: currentStep?.phaseId,
+    doorOperationEnabled: dir.doorOperationEnabled,
+    position: pose
+      ? {
+          timestampMs: pose.timestampMs,
+          x: pose.x,
+          y: pose.y,
+          z: pose.z,
+          ...(pose.yawDeg !== undefined ? { yawDeg: pose.yawDeg } : {}),
+          speedMps: pose.speedMps,
+          source: pose.source,
+          sampleCount: pose.sampleCount,
+        }
+      : null,
+  });
+}
+
+/** 一時通知メッセージを表示する */
+export function showDriverNotice(
+  host: DriverRuntimeHost,
+  message: string,
+  tone: "info" | "error" = "info",
+): void {
+  host.noticeTone = tone;
+  host.missingFilesNotice = message;
+  setTimeout(
+    () => {
+      if (host.missingFilesNotice === message) {
+        host.missingFilesNotice = "";
+        host.noticeTone = "info";
+      }
+    },
+    tone === "error" ? 8000 : 5000,
+  );
+}
+
+/** 運行パターン切替を適用する */
+export function selectDriverServicePattern(
+  host: DriverRuntimeHost,
+  value: string,
+): void {
+  if (value === "__AUTO__") host.patternSelectionMode = "auto";
+  else {
+    host.patternSelectionMode = "manual";
+    host.manualPatternId = value;
+  }
+  host.selectedDirection = resolvePreferredDirectionForTrips(
+    host.preset.trips,
+    host.selectedDirection,
+    host.activePatternId,
+  );
+  host.selectedTripIdx = 0;
+  host.applyStepAt(-1, false);
+}
+
+/** 終着完了後に次の連続便へ継続する */
+export function continueDriverToNextTrip(host: DriverRuntimeHost): void {
+  const next = host.nextContinuousTrip;
+  if (!next) return;
+  const nextLabel = host.nextContinuousTripLabel;
+  host.selectedDirection = next.direction;
+  const list = host.preset.trips.filter(
+    (t) =>
+      t.patternId === host.activePatternId && t.direction === next.direction,
+  );
+  const idx = list.findIndex((t) => t.id === next.id);
+  host.selectedTripIdx = idx >= 0 ? idx : 0;
+  host.applyStepAt(-1, false);
+  showDriverNotice(host, `次便へ継続しました: ${nextLabel}`);
+}
+
+/** OSC 受信ポートを保存し、ローカル受信・共有リレーへ再接続する */
+export async function applyDriverOscPosePort(
+  host: DriverRuntimeHost,
+  port: number,
+): Promise<boolean> {
+  if (host.isApplyingOscPort) return false;
+  host.isApplyingOscPort = true;
+  try {
+    const saved = await host.localPose.setPort(port);
+    host.oscPosePort = saved;
+    host.localPoseError = "";
+    showDriverNotice(
+      host,
+      IS_TAURI
+        ? `OSC 受信ポートを ${saved} に変更して再接続しました`
+        : `OSC 受信ポート ${saved} を保存しました（デスクトップ版起動時に反映されます）`,
+    );
+    return true;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    host.localPoseError = msg;
+    showDriverNotice(host, `OSC 受信エラー: ${msg}`, "error");
+    return false;
+  } finally {
+    host.isApplyingOscPort = false;
+  }
+}
+
+/** グローバルキー監視状態を Rust 側へ同期する */
+export async function syncDriverGlobalKeysToRust(
+  enabled: boolean,
+): Promise<void> {
+  if (!IS_TAURI) return;
+  try {
+    await invoke("set_global_keys_enabled", { enabled });
+  } catch (err) {
+    console.error("Failed to sync global keys state:", err);
+  }
+}
+
+/** グローバルキー監視の ON/OFF を切り替える */
+export function toggleDriverGlobalKeys(host: DriverRuntimeHost): void {
+  if (!IS_TAURI) {
+    showDriverNotice(
+      host,
+      "ブラウザ版ではウィンドウにフォーカスがある間のみキーボード操作が有効です",
+    );
+    return;
+  }
+  const next = !host.globalKeysEnabled;
+  host.globalKeysEnabled = next;
+  writeStorageBoolean(GLOBAL_KEYS_STORAGE_KEY, next);
+  void syncDriverGlobalKeysToRust(next);
+  showDriverNotice(
+    host,
+    next
+      ? "グローバルキー監視を再開しました（他アプリ操作中も矢印・割り込みキーが反応します）"
+      : "グローバルキー監視を一時停止しました（車載器ウィンドウが前面のときのみ反応します）",
+  );
+}
+
+/** 運転画面のキーボード操作コードを振り分ける */
+export function dispatchDriverShortcutKey(
+  host: DriverRuntimeHost,
+  code: string,
+): void {
+  if (host.currentView !== "driver" || isShortcutBlockedByUi()) return;
+  if (code === "Shift+ArrowRight") host.triggerPrimaryNext();
+  else if (code === "ArrowRight") {
+    host.preset.doorOperationEnabled
+      ? host.advanceStep()
+      : host.triggerPrimaryNext();
+  } else if (code === "ArrowLeft") host.retreatStep();
+  else host.triggerInterruptByKey(code);
+}
+
+/** アプリ起動時のリスナー・タイマー・OSC・クラウド地図読込をマウントする */
+export function mountDriverRuntime(host: DriverRuntimeHost): () => void {
+  const handleKeyDown = (e: KeyboardEvent): void => {
+    if (host.currentView !== "driver" || isShortcutBlockedByUi()) return;
+    if (e.code === "ArrowRight" && e.shiftKey) {
+      e.preventDefault();
+      if (!e.repeat) host.triggerPrimaryNext();
+      return;
+    }
+    if (e.code === "ArrowRight" || e.code === "ArrowLeft") e.preventDefault();
+    if ((!IS_TAURI || !host.globalKeysEnabled) && !e.repeat) {
+      dispatchDriverShortcutKey(host, e.code);
+    }
+  };
+  const handleBeforeUnload = (e: BeforeUnloadEvent): void => {
+    if (host.hasAnyDirtyPreset && !host.isReloading) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  };
+
+  window.addEventListener("keydown", handleKeyDown);
+  if (!IS_TAURI) window.addEventListener("beforeunload", handleBeforeUnload);
+  else void syncDriverGlobalKeysToRust(host.globalKeysEnabled);
+
+  host.update.checkOnStartup();
+  host.restoreRecentPresets();
+  const timer = setInterval(() => {
+    host.now = new Date();
+  }, 1000);
+
+  let disposed = false;
+  let unlistenKey: (() => void) | null = null;
+  const unsubscribePose = host.localPose.subscribe((snapshot) => {
+    host.currentPose = snapshot;
+  }, true);
+  if (IS_TAURI) {
+    listen<string>("global-key", (ev) => {
+      if (host.globalKeysEnabled) dispatchDriverShortcutKey(host, ev.payload);
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlistenKey = fn;
+      })
+      .catch(() => {});
+    void host.localPose
+      .start(host.oscPosePort)
+      .then(() => {
+        host.localPoseError = "";
+      })
+      .catch((err) => {
+        host.localPoseError = err instanceof Error ? err.message : String(err);
+      });
+  }
+  void loadDriverCloudMapBundle().then((bundle) => {
+    if (disposed || !bundle) return;
+    host.localPose.setCoordinateTransform(bundle.coordinateTransform);
+    host.onTelemetryValidBounds?.(buildDriverTelemetryValidBounds(bundle));
+    host.routeGuide.setCloudMapBundle(bundle);
+    syncDriverRouteGuide(host);
+  });
+
+  const stopBroadcastPolling = host.broadcast.startPolling();
+  return () => {
+    disposed = true;
+    window.removeEventListener("keydown", handleKeyDown);
+    if (!IS_TAURI) {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    }
+    clearInterval(timer);
+    stopBroadcastPolling();
+    unlistenKey?.();
+    unsubscribePose();
+    host.localPose.dispose();
+    host.disposeMedia();
+  };
+}

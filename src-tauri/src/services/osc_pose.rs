@@ -3,20 +3,22 @@
 //! - 外部ネットワークへは絶対にバインドせず、`127.0.0.1` 固定で待ち受ける。
 //! - `SO_REUSEADDR` を使用しない排他バインドで Leader を決定し、ポート競合時は
 //!   `/machirun/osc/*` 制御メッセージで既存 Leader への Follower 購読を試みる。
-//! - Leader は別エフェメラルソケット（`127.0.0.1:0`）から送信することで、
-//!   Windows の `WSAECONNRESET` (10054) による受信停滞・スリープを回避する。
+//! - Leader はバインドソケットから直接送信し（Windows では `SIO_UDP_CONNRESET` 無効化で
+//!   `WSAECONNRESET` による受信停滞を回避）、Follower 側で `peer == leader_addr` と `nonce` を厳格検証する。
 //! - 停止要求またはアプリ終了時に `yield` / `unsub` を送出し、スレッドとソケットを確実に解放する。
 
+use super::osc_codec::{
+    DecodedOscDatagram, RelayControlMessage, decode_incoming_datagram, disable_udp_connreset,
+    encode_ack, encode_sub, encode_unsub, encode_yield,
+};
 #[cfg(test)]
 use super::osc_codec::{MAX_APP_ID_LEN, MAX_BUNDLE_DEPTH, push_osc_padded_string};
 pub use super::osc_codec::{OscPosePayload, OscPoseStatus, OscRelayMode};
-use super::osc_codec::{
-    RelayControlMessage, encode_ack, encode_sub, encode_unsub, encode_yield,
-    is_relay_control_packet, parse_osc_relay_message, parse_osc_usercamera_pose,
-};
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
 use std::io::ErrorKind;
 use std::net::{SocketAddr, UdpSocket};
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -37,8 +39,8 @@ const DEFAULT_APP_ID: &str = "machirun-driver";
 /// 同時に中継するループバック購読者の上限数
 const MAX_SUBSCRIBERS: usize = 16;
 
-/// 座標通知の最小送信間隔（10Hz 上限）
-const MIN_EMIT_INTERVAL: Duration = Duration::from_millis(100);
+/// 座標通知の最小送信間隔（約 30Hz — 6DoF 運動学検知のナイキスト周波数を保全）
+const MIN_EMIT_INTERVAL: Duration = Duration::from_millis(33);
 
 /// UDP 受信バッファサイズ（転送対象パケットの切り詰めを防ぐ余裕サイズ）
 const MAX_UDP_PACKET_BYTES: usize = 8192;
@@ -51,9 +53,6 @@ const YIELD_REBIND_DELAY: Duration = Duration::from_millis(20);
 
 /// 非一時エラー連続時の極短ウェイト（50ms スリープを発生させない）
 const TRANSIENT_ERROR_BACKOFF: Duration = Duration::from_millis(2);
-
-/// ハンドシェイク用 nonce カウンタ
-static NEXT_NONCE: AtomicI32 = AtomicI32::new(1);
 
 /// リレープロトコルの各種タイミング設定（テスト時は短縮可能）
 #[derive(Debug, Clone, Copy)]
@@ -83,18 +82,19 @@ impl Default for RelayTimings {
 struct SubscriberEntry {
     addr: SocketAddr,
     app_id: String,
+    nonce: i32,
     last_seen: Instant,
 }
 
-/// 役割交渉で確立したソケット組
+/// 役割交渉で確立したソケット組（Leader はバインドソケットから直接送信し送信元ポート検証を成立させる）
 enum NegotiatedRole {
     Leader {
         rx_socket: UdpSocket,
-        tx_socket: UdpSocket,
     },
     Follower {
         rx_socket: UdpSocket,
         leader_port: u16,
+        session_nonce: i32,
     },
 }
 
@@ -273,14 +273,10 @@ pub(crate) fn spawn_relay(
     let join_handle = thread::spawn(move || {
         let mut last_emit = Instant::now() - MIN_EMIT_INTERVAL;
         match negotiated {
-            NegotiatedRole::Leader {
-                rx_socket,
-                tx_socket,
-            } => {
+            NegotiatedRole::Leader { rx_socket } => {
                 run_leader_loop(
                     target_port,
                     rx_socket,
-                    tx_socket,
                     timings,
                     &thread_running,
                     &on_pose,
@@ -291,12 +287,14 @@ pub(crate) fn spawn_relay(
             NegotiatedRole::Follower {
                 rx_socket,
                 leader_port,
+                session_nonce,
             } => {
                 run_follower_loop(
                     target_port,
                     app_id,
                     rx_socket,
                     leader_port,
+                    session_nonce,
                     timings,
                     &thread_running,
                     &on_pose,
@@ -323,15 +321,11 @@ fn negotiate_role(
     let bind_addr = format!("127.0.0.1:{target_port}");
     match UdpSocket::bind(&bind_addr) {
         Ok(rx_socket) => {
+            disable_udp_connreset(&rx_socket);
             rx_socket
                 .set_read_timeout(Some(timings.socket_read_timeout))
                 .map_err(|e| format!("OSC ソケットタイムアウト設定に失敗しました: {e}"))?;
-            let tx_socket = UdpSocket::bind("127.0.0.1:0")
-                .map_err(|e| format!("OSC 転送用ソケットの作成に失敗しました: {e}"))?;
-            Ok(NegotiatedRole::Leader {
-                rx_socket,
-                tx_socket,
-            })
+            Ok(NegotiatedRole::Leader { rx_socket })
         }
         Err(err) if err.kind() == ErrorKind::AddrInUse => {
             handshake_follower(target_port, app_id, timings)
@@ -350,6 +344,7 @@ fn handshake_follower(
 ) -> Result<NegotiatedRole, String> {
     let rx_socket = UdpSocket::bind("127.0.0.1:0")
         .map_err(|e| format!("OSC 共有受信ソケットの作成に失敗しました: {e}"))?;
+    disable_udp_connreset(&rx_socket);
     let leader_addr: SocketAddr = format!("127.0.0.1:{target_port}")
         .parse()
         .map_err(|e| format!("OSC 宛先アドレスの解析に失敗しました: {e}"))?;
@@ -376,17 +371,19 @@ fn handshake_follower(
         let _ = rx_socket.set_read_timeout(Some(slice));
 
         match rx_socket.recv_from(&mut buf) {
-            Ok((len, peer)) if peer.ip().is_loopback() => {
-                if let Some(RelayControlMessage::Ack {
+            Ok((len, peer)) if peer == leader_addr => {
+                if let Some(DecodedOscDatagram::Control(RelayControlMessage::Ack {
                     nonce: ack_nonce,
                     leader_port,
-                }) = parse_osc_relay_message(&buf[..len])
+                })) = decode_incoming_datagram(&buf[..len])
                     && ack_nonce == nonce
+                    && leader_port == target_port
                 {
                     let _ = rx_socket.set_read_timeout(Some(timings.socket_read_timeout));
                     return Ok(NegotiatedRole::Follower {
                         rx_socket,
                         leader_port,
+                        session_nonce: nonce,
                     });
                 }
             }
@@ -408,12 +405,11 @@ fn handshake_follower(
     ))
 }
 
-/// Leader ループ: `/machirun/osc/*` 制御を処理しつつ、その他全 UDP パケットを購読者へ即転送する
+/// Leader ループ: `/machirun/osc/*` 制御を処理しつつ、`/usercamera/*` のみを購読者へ直接転送する
 #[allow(clippy::too_many_arguments)]
 fn run_leader_loop(
     target_port: u16,
     rx_socket: UdpSocket,
-    tx_socket: UdpSocket,
     timings: RelayTimings,
     running: &AtomicBool,
     on_pose: &PoseCallback,
@@ -443,34 +439,39 @@ fn run_leader_loop(
                     continue;
                 }
                 let packet = &buf[..len];
-                if is_relay_control_packet(packet) {
-                    handle_leader_control_packet(
-                        packet,
-                        peer,
-                        target_port,
-                        &tx_socket,
-                        &mut subscribers,
-                        timings.subscriber_ttl,
-                    );
-                    if subscribers.len() != last_reported_count {
-                        last_reported_count = subscribers.len();
-                        on_status(OscPoseStatus {
-                            mode: OscRelayMode::Leader,
-                            port: target_port,
-                            leader_port: Some(target_port),
-                            subscriber_count: last_reported_count,
-                            error: None,
-                        });
-                    }
+                let Some(decoded) = decode_incoming_datagram(packet) else {
                     continue;
+                };
+                match decoded {
+                    DecodedOscDatagram::Control(ctrl) => {
+                        handle_leader_control_packet(
+                            ctrl,
+                            peer,
+                            target_port,
+                            &rx_socket,
+                            &mut subscribers,
+                            timings.subscriber_ttl,
+                        );
+                        if subscribers.len() != last_reported_count {
+                            last_reported_count = subscribers.len();
+                            on_status(OscPoseStatus {
+                                mode: OscRelayMode::Leader,
+                                port: target_port,
+                                leader_port: Some(target_port),
+                                subscriber_count: last_reported_count,
+                                error: None,
+                            });
+                        }
+                    }
+                    DecodedOscDatagram::UserCamera { latest_pose } => {
+                        for sub in &subscribers {
+                            let _ = rx_socket.send_to(packet, sub.addr);
+                        }
+                        if let Some(pose) = latest_pose {
+                            emit_pose_if_ready(pose, on_pose, last_emit);
+                        }
+                    }
                 }
-
-                // 制御パケット以外は全生存購読者へ即転送する（送信エラーで待機・停止しない）
-                for sub in &subscribers {
-                    let _ = tx_socket.send_to(packet, sub.addr);
-                }
-
-                emit_pose_if_ready(packet, on_pose, last_emit);
             }
             Err(err)
                 if matches!(
@@ -486,11 +487,11 @@ fn run_leader_loop(
         }
     }
 
-    // 停止時に生存購読者へ yield を通知して自動昇格・再購読を即座に促す
-    let yield_packet = encode_yield(target_port);
+    // 停止時に生存購読者へ各自の nonce 付き yield を直接送信する
     prune_expired_subscribers(&mut subscribers, timings.subscriber_ttl);
     for sub in &subscribers {
-        let _ = tx_socket.send_to(&yield_packet, sub.addr);
+        let yield_packet = encode_yield(target_port, sub.nonce);
+        let _ = rx_socket.send_to(&yield_packet, sub.addr);
     }
 }
 
@@ -501,6 +502,7 @@ fn run_follower_loop(
     app_id: String,
     rx_socket: UdpSocket,
     leader_port: u16,
+    session_nonce: i32,
     timings: RelayTimings,
     running: &AtomicBool,
     on_pose: &PoseCallback,
@@ -518,8 +520,7 @@ fn run_follower_loop(
 
     while running.load(Ordering::SeqCst) {
         if last_heartbeat.elapsed() >= timings.heartbeat_interval {
-            let nonce = next_nonce();
-            let sub_packet = encode_sub(nonce, &app_id);
+            let sub_packet = encode_sub(session_nonce, &app_id);
             let _ = rx_socket.send_to(&sub_packet, leader_addr);
             last_heartbeat = Instant::now();
         }
@@ -540,38 +541,47 @@ fn run_follower_loop(
 
         match rx_socket.recv_from(&mut buf) {
             Ok((len, peer)) => {
-                if !peer.ip().is_loopback() {
+                // Leader バインドソケット以外からの偽装制御・偽座標を厳格に拒否する
+                if peer != leader_addr {
                     continue;
                 }
-                let packet = &buf[..len];
-                if is_relay_control_packet(packet) {
-                    match parse_osc_relay_message(packet) {
-                        Some(RelayControlMessage::Ack { leader_port, .. }) => {
-                            current_leader_port = leader_port;
-                            last_leader_activity = Instant::now();
-                        }
-                        Some(RelayControlMessage::Yield { leader_port })
-                            if leader_port == current_leader_port || leader_port == target_port =>
-                        {
-                            drop(rx_socket);
-                            let _ = promote_or_resubscribe(
-                                target_port,
-                                app_id,
-                                timings,
-                                running,
-                                on_pose,
-                                on_status,
-                                last_emit,
-                            );
-                            return;
-                        }
-                        _ => {}
+                let Some(decoded) = decode_incoming_datagram(&buf[..len]) else {
+                    continue;
+                };
+                match decoded {
+                    DecodedOscDatagram::Control(RelayControlMessage::Ack {
+                        nonce,
+                        leader_port: ack_port,
+                    }) if nonce == session_nonce && ack_port == target_port => {
+                        current_leader_port = ack_port;
+                        last_leader_activity = Instant::now();
                     }
-                    continue;
+                    DecodedOscDatagram::Control(RelayControlMessage::Yield {
+                        leader_port: y_port,
+                        nonce,
+                    }) if (y_port == current_leader_port || y_port == target_port)
+                        && nonce.is_none_or(|n| n == session_nonce) =>
+                    {
+                        drop(rx_socket);
+                        let _ = promote_or_resubscribe(
+                            target_port,
+                            app_id,
+                            timings,
+                            running,
+                            on_pose,
+                            on_status,
+                            last_emit,
+                        );
+                        return;
+                    }
+                    DecodedOscDatagram::Control(_) => {}
+                    DecodedOscDatagram::UserCamera { latest_pose } => {
+                        last_leader_activity = Instant::now();
+                        if let Some(pose) = latest_pose {
+                            emit_pose_if_ready(pose, on_pose, last_emit);
+                        }
+                    }
                 }
-
-                last_leader_activity = Instant::now();
-                emit_pose_if_ready(packet, on_pose, last_emit);
             }
             Err(err)
                 if matches!(
@@ -587,7 +597,7 @@ fn run_follower_loop(
         }
     }
 
-    let unsub_packet = encode_unsub(&app_id);
+    let unsub_packet = encode_unsub(session_nonce, &app_id);
     let _ = rx_socket.send_to(&unsub_packet, leader_addr);
 }
 
@@ -605,17 +615,13 @@ fn promote_or_resubscribe(
         return false;
     }
 
-    // 旧 Leader のソケット解放と競合しないよう極短待機してから再交渉する
     thread::sleep(YIELD_REBIND_DELAY);
     if !running.load(Ordering::SeqCst) {
         return false;
     }
 
     match negotiate_role(target_port, &app_id, timings) {
-        Ok(NegotiatedRole::Leader {
-            rx_socket,
-            tx_socket,
-        }) => {
+        Ok(NegotiatedRole::Leader { rx_socket }) => {
             on_status(OscPoseStatus {
                 mode: OscRelayMode::Leader,
                 port: target_port,
@@ -626,7 +632,6 @@ fn promote_or_resubscribe(
             run_leader_loop(
                 target_port,
                 rx_socket,
-                tx_socket,
                 timings,
                 running,
                 on_pose,
@@ -638,6 +643,7 @@ fn promote_or_resubscribe(
         Ok(NegotiatedRole::Follower {
             rx_socket,
             leader_port,
+            session_nonce,
         }) => {
             on_status(OscPoseStatus {
                 mode: OscRelayMode::Follower,
@@ -651,6 +657,7 @@ fn promote_or_resubscribe(
                 app_id,
                 rx_socket,
                 leader_port,
+                session_nonce,
                 timings,
                 running,
                 on_pose,
@@ -673,41 +680,39 @@ fn promote_or_resubscribe(
 }
 
 fn handle_leader_control_packet(
-    packet: &[u8],
+    ctrl: RelayControlMessage,
     peer: SocketAddr,
     target_port: u16,
-    tx_socket: &UdpSocket,
+    leader_socket: &UdpSocket,
     subscribers: &mut Vec<SubscriberEntry>,
     subscriber_ttl: Duration,
 ) {
-    match parse_osc_relay_message(packet) {
-        Some(RelayControlMessage::Sub { nonce, app_id }) => {
+    match ctrl {
+        RelayControlMessage::Sub { nonce, app_id } => {
             prune_expired_subscribers(subscribers, subscriber_ttl);
             let now = Instant::now();
             if let Some(existing) = subscribers.iter_mut().find(|s| s.addr == peer) {
                 existing.last_seen = now;
                 existing.app_id = app_id;
+                existing.nonce = nonce;
             } else if subscribers.len() < MAX_SUBSCRIBERS {
                 subscribers.push(SubscriberEntry {
                     addr: peer,
                     app_id,
+                    nonce,
                     last_seen: now,
                 });
-            } else if let Some(same_app) = subscribers.iter_mut().find(|s| s.app_id == app_id) {
-                same_app.addr = peer;
-                same_app.last_seen = now;
             } else {
                 return;
             }
             let ack = encode_ack(nonce, target_port);
-            let _ = tx_socket.send_to(&ack, peer);
+            let _ = leader_socket.send_to(&ack, peer);
         }
-        Some(RelayControlMessage::Unsub { app_id }) => {
-            if let Some(pos) = subscribers.iter().position(|s| s.addr == peer) {
-                subscribers.swap_remove(pos);
-            } else {
-                subscribers.retain(|s| s.app_id != app_id);
-            }
+        RelayControlMessage::Unsub { nonce, app_id } => {
+            subscribers.retain(|s| match nonce {
+                Some(n) => !(s.addr == peer && s.nonce == n && s.app_id == app_id),
+                None => !(s.addr == peer && s.app_id == app_id),
+            });
         }
         _ => {}
     }
@@ -717,10 +722,12 @@ fn prune_expired_subscribers(subscribers: &mut Vec<SubscriberEntry>, ttl: Durati
     subscribers.retain(|s| s.last_seen.elapsed() < ttl);
 }
 
-fn emit_pose_if_ready(packet: &[u8], on_pose: &PoseCallback, last_emit: &mut Instant) {
-    let Some((x, y, z, pitch_deg, yaw_deg, roll_deg)) = parse_osc_usercamera_pose(packet) else {
-        return;
-    };
+fn emit_pose_if_ready(
+    pose: (f32, f32, f32, f32, f32, f32),
+    on_pose: &PoseCallback,
+    last_emit: &mut Instant,
+) {
+    let (x, y, z, pitch_deg, yaw_deg, roll_deg) = pose;
     let now = Instant::now();
     if now.duration_since(*last_emit) < MIN_EMIT_INTERVAL {
         return;
@@ -744,12 +751,9 @@ fn emit_pose_if_ready(packet: &[u8], on_pose: &PoseCallback, last_emit: &mut Ins
 }
 
 fn next_nonce() -> i32 {
-    let seq = NEXT_NONCE.fetch_add(1, Ordering::Relaxed);
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| (d.subsec_nanos() & 0x3FFF_FFFF) as i32)
-        .unwrap_or(0);
-    (seq.wrapping_mul(16_645).wrapping_add(nanos)) & 0x7FFF_FFFF
+    let raw = RandomState::new().hash_one(Instant::now());
+    let masked = (raw as u32) & 0x7FFF_FFFF;
+    if masked == 0 { 1 } else { masked as i32 }
 }
 
 #[cfg(test)]

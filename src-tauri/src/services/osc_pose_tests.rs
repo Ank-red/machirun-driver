@@ -1,6 +1,9 @@
 //! `osc_pose` サービスのパーサーおよびループバック Leader/Follower リレー単体テスト。
 
 use super::*;
+use crate::services::osc_codec::{
+    is_relay_control_packet, parse_osc_relay_message, parse_osc_usercamera_pose,
+};
 use std::sync::mpsc;
 
 fn build_pose_packet(x: f32, y: f32, z: f32, rx: f32, ry: f32, rz: f32) -> Vec<u8> {
@@ -190,23 +193,27 @@ fn roundtrips_relay_control_messages_and_rejects_invalid_payloads() {
         })
     );
 
-    let unsub = encode_unsub("machirun-driver");
+    let unsub = encode_unsub(77, "machirun-driver");
     assert_eq!(
         parse_osc_relay_message(&unsub),
         Some(RelayControlMessage::Unsub {
+            nonce: Some(77),
             app_id: "machirun-driver".to_string()
         })
     );
 
-    let yield_msg = encode_yield(9001);
+    let yield_msg = encode_yield(9001, 55);
     assert_eq!(
         parse_osc_relay_message(&yield_msg),
-        Some(RelayControlMessage::Yield { leader_port: 9001 })
+        Some(RelayControlMessage::Yield {
+            leader_port: 9001,
+            nonce: Some(55)
+        })
     );
 
     // ポート 0 や不正 app_id、制御空間外のアドレスを拒否
     assert!(parse_osc_relay_message(&encode_ack(1, 0)).is_none());
-    assert!(parse_osc_relay_message(&encode_yield(0)).is_none());
+    assert!(parse_osc_relay_message(&encode_yield(0, 1)).is_none());
     assert!(parse_osc_relay_message(&encode_sub(1, "")).is_none());
     assert!(parse_osc_relay_message(&encode_sub(1, "bad id with space")).is_none());
     assert!(parse_osc_relay_message(&encode_sub(1, &"a".repeat(MAX_APP_ID_LEN + 1))).is_none());
@@ -306,7 +313,7 @@ fn leader_shares_packets_with_follower_and_promotes_on_yield() {
 }
 
 #[test]
-fn leader_forwards_non_pose_packets_and_drops_control_packets() {
+fn leader_forwards_usercamera_only_drops_avatar_and_isolates_unsub() {
     let port = reserve_free_port();
     let leader = spawn_relay(
         port,
@@ -321,7 +328,7 @@ fn leader_forwards_non_pose_packets_and_drops_control_packets() {
     let target: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
     let sub_sock = UdpSocket::bind("127.0.0.1:0").unwrap();
     sub_sock
-        .set_read_timeout(Some(Duration::from_millis(400)))
+        .set_read_timeout(Some(Duration::from_millis(250)))
         .unwrap();
     sub_sock
         .send_to(&encode_sub(77, "explorer"), target)
@@ -337,28 +344,84 @@ fn leader_forwards_non_pose_packets_and_drops_control_packets() {
         })
     );
 
-    // 制御パケットは他購読者へ再転送されないこと
+    // 同一 app_id を名乗る別ポート・別 nonce の Unsub では購読解除されないこと
+    let other_sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+    other_sock
+        .send_to(&encode_unsub(999, "explorer"), target)
+        .unwrap();
+    sub_sock
+        .send_to(&encode_unsub(999, "explorer"), target)
+        .unwrap();
+
+    // 制御パケットおよび /avatar/parameters/* は購読者へ転送されないこと
     let external_sender = UdpSocket::bind("127.0.0.1:0").unwrap();
     external_sender
-        .send_to(&encode_yield(port), target)
+        .send_to(&encode_yield(port, 77), target)
         .unwrap();
-    let mut non_pose = Vec::new();
-    push_osc_padded_string(&mut non_pose, "/avatar/parameters/DoorOpen");
-    push_osc_padded_string(&mut non_pose, ",i");
-    non_pose.extend_from_slice(&1i32.to_be_bytes());
-    external_sender.send_to(&non_pose, target).unwrap();
+    let mut avatar_pkt = Vec::new();
+    push_osc_padded_string(&mut avatar_pkt, "/avatar/parameters/DoorOpen");
+    push_osc_padded_string(&mut avatar_pkt, ",i");
+    avatar_pkt.extend_from_slice(&1i32.to_be_bytes());
+    external_sender.send_to(&avatar_pkt, target).unwrap();
 
-    let (fwd_len, _) = sub_sock
+    // /usercamera/* パケットのみが転送されること
+    let mut cam_pkt = Vec::new();
+    push_osc_padded_string(&mut cam_pkt, "/usercamera/Zoom");
+    push_osc_padded_string(&mut cam_pkt, ",f");
+    cam_pkt.extend_from_slice(&45.0f32.to_be_bytes());
+    external_sender.send_to(&cam_pkt, target).unwrap();
+
+    let (fwd_len, peer) = sub_sock
         .recv_from(&mut buf)
-        .expect("forwarded non-pose packet");
-    assert_eq!(&buf[..fwd_len], non_pose.as_slice());
+        .expect("forwarded /usercamera/* packet");
+    assert_eq!(peer, target);
+    assert_eq!(&buf[..fwd_len], cam_pkt.as_slice());
 
-    // 購読解除後は届かないこと
-    sub_sock.send_to(&encode_unsub("explorer"), target).unwrap();
+    // 正規 nonce + 送信元ソケットの購読解除後は届かないこと
+    sub_sock
+        .send_to(&encode_unsub(77, "explorer"), target)
+        .unwrap();
     thread::sleep(Duration::from_millis(60));
-    external_sender.send_to(&non_pose, target).unwrap();
+    external_sender.send_to(&cam_pkt, target).unwrap();
     assert!(sub_sock.recv_from(&mut buf).is_err());
 
+    leader.stop();
+}
+
+#[test]
+fn follower_ignores_spoofed_yield_from_non_leader_port() {
+    let port = reserve_free_port();
+    let (status_tx, status_rx) = mpsc::channel();
+    let leader = spawn_relay(
+        port,
+        "machirun-driver".to_string(),
+        fast_timings(),
+        Arc::new(AtomicBool::new(true)),
+        Arc::new(|_| {}),
+        Arc::new(|_| {}),
+    )
+    .expect("leader should start");
+
+    let follower = spawn_relay(
+        port,
+        "machirun-navigator".to_string(),
+        fast_timings(),
+        Arc::new(AtomicBool::new(true)),
+        Arc::new(|_| {}),
+        Arc::new(move |s| {
+            let _ = status_tx.send(s);
+        }),
+    )
+    .expect("follower should subscribe");
+    assert_eq!(follower.initial_status.mode, OscRelayMode::Follower);
+
+    // 送信元ポートが Leader ではない偽装 Yield は Leader 側を通らず無視され、Follower が維持されること
+    let spoofer = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let target: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
+    spoofer.send_to(&encode_yield(port, 1), target).unwrap();
+    assert!(status_rx.recv_timeout(Duration::from_millis(180)).is_err());
+
+    follower.stop();
     leader.stop();
 }
 

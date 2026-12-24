@@ -29,6 +29,7 @@ import type {
   CloudTelemetryPublicKeyResponse,
   PositionSample,
   TelemetryCollectorOptions,
+  WorldBounds3D,
 } from "@ankred/toolkit-machirun";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import type {
@@ -82,6 +83,8 @@ export interface DriverTelemetryServiceOptions {
   readonly publicKeyUrl?: string;
   /** 定期フラッシュ間隔（ミリ秒、1,000 以上、既定 `60_000`） */
   readonly flushIntervalMs?: number;
+  /** 公開鍵未取得時に平文送信を拒否するか（既定 `true`） */
+  readonly requireEncryption?: boolean;
   /** 内部 `TelemetryCollector` 設定（`optedIn` / `onFlush` は送信器が管理） */
   readonly collectorOptions?: Omit<
     TelemetryCollectorOptions,
@@ -142,6 +145,7 @@ export class DriverTelemetryService {
       publicKeyUrl: options?.publicKeyUrl ?? CLOUD_TELEMETRY_PUBKEY_URL,
       flushIntervalMs:
         options?.flushIntervalMs ?? DEFAULT_TELEMETRY_FLUSH_INTERVAL_MS,
+      requireEncryption: options?.requireEncryption ?? true,
       collectorOptions: options?.collectorOptions,
       fetchPubKeyFn: options?.fetchPubKeyFn,
       postBatchFn: options?.postBatchFn,
@@ -210,6 +214,13 @@ export class DriverTelemetryService {
     } else {
       await this.stopOscPoseListener();
     }
+  }
+
+  /**
+   * 記録許可 3D ワールド空間境界を動的に設定する
+   */
+  setValidBounds(bounds: WorldBounds3D | null): void {
+    this.sender.setValidBounds(bounds);
   }
 
   /**

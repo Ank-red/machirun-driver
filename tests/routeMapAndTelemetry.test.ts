@@ -239,6 +239,7 @@ describe("DriverTelemetryService (CloudTelemetrySender 統合・Fail-Closed)", (
     let serverEnabled = true;
 
     const service = new DriverTelemetryService({
+      requireEncryption: false,
       fetchPubKeyFn: async () => ({
         enabled: serverEnabled,
         recipientKey: null,
@@ -379,6 +380,7 @@ describe("DriverTelemetryService (CloudTelemetrySender 統合・Fail-Closed)", (
 
     const service = new DriverTelemetryService({
       manageOscListener: false,
+      requireEncryption: false,
       fetchPubKeyFn: async () => ({ enabled: true, recipientKey: null }),
       postBatchFn: async (_url, bodyJson) => {
         posted.push(bodyJson);
@@ -436,6 +438,7 @@ describe("DriverTelemetryService (CloudTelemetrySender 統合・Fail-Closed)", (
     const posted: string[] = [];
     const service = new DriverTelemetryService({
       manageOscListener: false,
+      requireEncryption: false,
       fetchPubKeyFn: async () => ({ enabled: true, recipientKey: null }),
       postBatchFn: async (_url, bodyJson) => {
         posted.push(bodyJson);

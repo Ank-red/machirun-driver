@@ -24,6 +24,7 @@ const COMPONENT_PARENT_HEADING_LEVEL: Record<string, number> = {
   "src/views/EditorRouteWorkspace.svelte": 1,
   "src/views/EditorRouteTimetableCard.svelte": 1,
   "src/views/EditorRouteMapCard.svelte": 1,
+  "src/views/EditorRouteStopsSection.svelte": 1,
   "src/views/EditorRouteInterruptsCard.svelte": 1,
   "src/views/EditorLcdWorkspace.svelte": 1,
   "src/views/EditorLcdCanvas.svelte": 1,

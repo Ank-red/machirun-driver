@@ -1,18 +1,12 @@
 /** 3 ワークスペース構成エディタの状態管理・アセット変換・Canvas 編集・プレビュー検証 */
 import { AudioPlayerService } from "../core/audioPlayer.ts";
 import {
-  addAudioGroupToPreset,
-  appendAudiosToGroupInPreset,
   applyImageHashToElement,
   buildAudioTargetOptions,
   buildImageOptions,
   buildLayerSlotOptions,
   buildLcdGroupOptions,
   buildSingleAudioOptions,
-  remapPendingGroupAudioMap,
-  removeAudioGroupItemAt,
-  removeUnusedAudioAsset,
-  setAudioGroupItemDirection,
 } from "../core/editorAudioOps.ts";
 import type { SelectOption } from "../core/editorAudioOps.ts";
 import {
@@ -26,16 +20,12 @@ import {
   addLcdGroupToPreset,
   duplicateElementInSlide,
   duplicateSlideInGroup,
-  moveAudioGroupItem,
   moveElementOrderInSlide,
   updateSlideDurationValue,
 } from "../core/editorLcdOps.ts";
 import {
   applyStopPhaseOverride,
   createNewLcdElement,
-  pruneUnusedAssets,
-  readScopedCommonField,
-  writeScopedCommonField,
 } from "../core/editorPresetOps.ts";
 import type {
   CommonAudioSlotKey,
@@ -69,6 +59,26 @@ import type {
   StandardPhaseId,
   StopExceptionStep,
 } from "../core/types.ts";
+import {
+  addEditorAudioGroup,
+  appendExistingEditorAudioToGroup,
+  appendFileEditorAudioToGroup,
+  assignEditorCommonAudioFile,
+  getEditorScopedCommonAudio,
+  getEditorScopedCommonLcd,
+  hasEditorDirectionalCommonOverride,
+  importEditorAudioFilesBatch,
+  moveEditorAudioGroup,
+  moveEditorGroupAudio,
+  pruneEditorUnusedAudios,
+  pruneEditorUnusedImages,
+  removeEditorAudioAsset,
+  removeEditorAudioGroup,
+  removeEditorGroupAudioAt,
+  setEditorGroupAudioDirection,
+  setEditorScopedCommonAudio,
+  setEditorScopedCommonLcd,
+} from "./editorAudioActions.ts";
 import { EditorPreviewState } from "./editorPreviewState.svelte.ts";
 import type { LcdMobilePane } from "./editorPreviewState.svelte.ts";
 
@@ -89,7 +99,7 @@ export class EditorState {
   private readonly previewAudio = new AudioPlayerService();
 
   /** 親から受け取るリアクティブ依存 */
-  private readonly deps: EditorDeps;
+  readonly deps: EditorDeps;
 
   /** LCD Studio 選択・プレビュー検証バー状態スライス */
   readonly preview: EditorPreviewState;
@@ -685,181 +695,72 @@ export class EditorState {
 
   // --- Workspace 3: Audio Library & Audio Groups ---
 
-  async importAudioFilesBatch(files: FileList | null): Promise<void> {
-    if (!files || files.length === 0) return;
-    let success = 0;
-    for (const file of Array.from(files)) {
-      if (await this.registerAudioFile(file)) success += 1;
-    }
-    if (success > 0) {
-      this.deps.onNotice?.(
-        `${success} 件の音声を 48kHz Opus へ変換登録しました`,
-      );
-    }
+  importAudioFilesBatch(files: FileList | null): Promise<void> {
+    return importEditorAudioFilesBatch(this, files);
   }
-
   getScopedCommonAudio(slot: CommonAudioSlotKey): string {
-    return (
-      readScopedCommonField(
-        this.deps.getPreset(),
-        this.commonAudioScope,
-        slot,
-      ) ?? ""
-    );
+    return getEditorScopedCommonAudio(this, slot);
   }
-
   setScopedCommonAudio(slot: CommonAudioSlotKey, value: string): void {
-    writeScopedCommonField(
-      this.deps.getPreset(),
-      this.commonAudioScope,
-      slot,
-      value,
-    );
+    setEditorScopedCommonAudio(this, slot, value);
   }
-
   getScopedCommonLcd(slot: CommonLcdSlotKey): string {
-    const num = readScopedCommonField(
-      this.deps.getPreset(),
-      this.commonAudioScope,
-      slot,
-    );
-    return num !== undefined ? String(num) : "";
+    return getEditorScopedCommonLcd(this, slot);
   }
-
   setScopedCommonLcd(slot: CommonLcdSlotKey, rawValue: string): void {
-    const parsed = rawValue ? Number(rawValue) : undefined;
-    writeScopedCommonField(
-      this.deps.getPreset(),
-      this.commonAudioScope,
-      slot,
-      parsed,
-    );
+    setEditorScopedCommonLcd(this, slot, rawValue);
   }
-
   hasDirectionalCommonOverride(dir: DirectionId): boolean {
-    const ov = this.deps.getPreset().commonAudio.byDirection?.[dir];
-    return Boolean(ov && Object.keys(ov).length > 0);
+    return hasEditorDirectionalCommonOverride(this, dir);
   }
-
-  async assignCommonAudioFile(
+  assignCommonAudioFile(
     slot: CommonAudioSlotKey,
     files: FileList | null,
   ): Promise<void> {
-    const file = files?.[0];
-    if (!file) return;
-    const id = await this.registerAudioFile(file);
-    if (id) this.setScopedCommonAudio(slot, id);
+    return assignEditorCommonAudioFile(this, slot, files);
   }
-
   removeAudioAsset(hashId: string): void {
-    const res = removeUnusedAudioAsset(
-      this.deps.getPreset(),
-      hashId,
-      this.deps.getAudioBlobs(),
-      this.deps.getAudioUrls(),
-    );
-    if (res.notice) this.deps.onNotice?.(res.notice);
-    if (res.deleted && res.nextBlobs && res.nextUrls) {
-      this.deps.setAudioBlobs(res.nextBlobs);
-      this.deps.setAudioUrls(res.nextUrls);
-    }
+    removeEditorAudioAsset(this, hashId);
   }
-
   addAudioGroup(): void {
-    addAudioGroupToPreset(this.deps.getPreset());
+    addEditorAudioGroup(this);
   }
-
   moveAudioGroup(groupNo: string, delta: -1 | 1): void {
-    const remap = PresetService.moveAudioGroup(
-      this.deps.getPreset(),
-      groupNo,
-      delta,
-    );
-    if (remap) {
-      this.pendingGroupAudioId = remapPendingGroupAudioMap(
-        this.pendingGroupAudioId,
-        remap,
-      );
-    }
+    moveEditorAudioGroup(this, groupNo, delta);
   }
-
   removeAudioGroup(groupNo: string): void {
-    PresetService.removeAudioGroup(this.deps.getPreset(), groupNo);
+    removeEditorAudioGroup(this, groupNo);
   }
-
   appendExistingAudioToGroup(groupNo: string): void {
-    const audioId = this.pendingGroupAudioId[groupNo];
-    if (!audioId) return;
-    appendAudiosToGroupInPreset(this.deps.getPreset(), groupNo, [audioId]);
-    this.pendingGroupAudioId[groupNo] = "";
+    appendExistingEditorAudioToGroup(this, groupNo);
   }
-
-  async appendFileAudioToGroup(
+  appendFileAudioToGroup(
     groupNo: string,
     files: FileList | null,
   ): Promise<void> {
-    if (!files) return;
-    const addedIds: string[] = [];
-    for (const file of Array.from(files)) {
-      const hashId = await this.registerAudioFile(file);
-      if (hashId) addedIds.push(hashId);
-    }
-    appendAudiosToGroupInPreset(this.deps.getPreset(), groupNo, addedIds);
+    return appendFileEditorAudioToGroup(this, groupNo, files);
   }
-
   setGroupAudioDirection(
     groupNo: string,
     idx: number,
     direction: AudioDirectionFilter,
   ): void {
-    setAudioGroupItemDirection(this.deps.getPreset(), groupNo, idx, direction);
+    setEditorGroupAudioDirection(this, groupNo, idx, direction);
   }
-
   moveGroupAudio(groupNo: string, idx: number, delta: -1 | 1): void {
-    moveAudioGroupItem(this.deps.getPreset(), groupNo, idx, delta);
+    moveEditorGroupAudio(this, groupNo, idx, delta);
   }
-
   removeGroupAudioAt(groupNo: string, idx: number): void {
-    removeAudioGroupItemAt(this.deps.getPreset(), groupNo, idx);
+    removeEditorGroupAudioAt(this, groupNo, idx);
   }
 
   // --- Shared Asset Management ---
 
   pruneUnusedImages(): number {
-    const preset = this.deps.getPreset();
-    const res = pruneUnusedAssets(
-      preset.images,
-      PresetService.collectUsedImageIds(preset),
-      this.deps.getImageBlobs(),
-      this.deps.getImageUrls(),
-    );
-    if (res.removed > 0) {
-      this.deps.setImageBlobs(res.nextBlobs);
-      this.deps.setImageUrls(res.nextUrls);
-    }
-    return res.removed;
+    return pruneEditorUnusedImages(this);
   }
-
   pruneUnusedAudios(notify: boolean = false): number {
-    const preset = this.deps.getPreset();
-    const res = pruneUnusedAssets(
-      preset.audios,
-      PresetService.collectUsedAudioIds(preset),
-      this.deps.getAudioBlobs(),
-      this.deps.getAudioUrls(),
-    );
-    if (res.removed > 0) {
-      this.deps.setAudioBlobs(res.nextBlobs);
-      this.deps.setAudioUrls(res.nextUrls);
-    }
-    if (notify) {
-      this.deps.onNotice?.(
-        res.removed > 0
-          ? `未使用の音声 ${res.removed} 件を整理しました`
-          : "未使用の音声はありませんでした",
-      );
-    }
-    return res.removed;
+    return pruneEditorUnusedAudios(this, notify);
   }
 
   private async registerMediaFile(
