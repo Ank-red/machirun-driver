@@ -1,5 +1,11 @@
 # 更新履歴
 
+## [2.0.6-pre.5] - 2026-12-24
+
+### 🐛 修正
+
+- 高頻度の位置入力時の速度更新と混在バンドル中継時の不要データ除去を修正 ([`250ad08`](https://github.com/Ank-red/machirun-driver/commit/250ad08))
+
 ## [2.0.6-pre.4] - 2026-12-24
 
 ### 🐛 修正
@@ -428,11 +434,28 @@
 
 ## [1.0.1] - 2026-11-18
 
-### 🛠️ 変更・改善
-
-- Web版のdriverページを削除。代わりにdownloadページを設置し、mchrnファイルの仕様書を公開 ([`c7a162f`](https://github.com/Ank-red/machirun-driver/commit/c7a162f))
-
 ### 🐛 修正
 
 - DriverApp.svelteにWeb版の名残として残っていたコードがあったのを修正 ([`3cf8e0d`](https://github.com/Ank-red/machirun-driver/commit/3cf8e0d))
 - LCDグループおよび音声グループ削除時に残存する参照をクリーンアップするよう修正 ([`69135c4`](https://github.com/Ank-red/machirun-driver/commit/69135c4))
+- 起動時にアップデートを確認するよう修正 ([`bd71ed3`](https://github.com/Ank-red/machirun-driver/commit/bd71ed3))
+
+## [1.0.0] - 2026-11-17
+
+### ✨ 追加
+
+- 自動アップデート機能の追加 ([`8bba7f6`](https://github.com/Ank-red/machirun-driver/commit/8bba7f6))
+- プリセットの新規作成ボタンを追加 ([`09c000b`](https://github.com/Ank-red/machirun-driver/commit/09c000b))
+
+### 🛠️ 変更・改善
+
+- 停留所エディタを全面的に刷新し、大幅に利便性を向上（※従来のmchrnファイルと互換性なし） ([`1d089dc`](https://github.com/Ank-red/machirun-driver/commit/1d089dc))
+
+### 🐛 修正
+
+- サービスワーカーが登録されている場合は解除する処理を追加 ([`714f8d1`](https://github.com/Ank-red/machirun-driver/commit/714f8d1))
+- LCDへの表示が正常に動作していない不具合の修正 ([`b385a8e`](https://github.com/Ank-red/machirun-driver/commit/b385a8e))
+- ソフトウェア情報ページが正常に表示されない不具合の修正 ([`e3c4ab2`](https://github.com/Ank-red/machirun-driver/commit/e3c4ab2))
+- 車載器が正常に動作しない不具合の修正 ([`32def74`](https://github.com/Ank-red/machirun-driver/commit/32def74))
+- 音声追加周りの不具合を修正 ([`d188019`](https://github.com/Ank-red/machirun-driver/commit/d188019))
+- 停留所タブのテーブル幅が狭すぎた問題を修正。横スクロール可能な仕様へ ([`874ad14`](https://github.com/Ank-red/machirun-driver/commit/874ad14))
