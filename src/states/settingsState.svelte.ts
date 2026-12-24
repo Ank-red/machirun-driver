@@ -8,7 +8,7 @@ import {
 import { DEFAULT_CUSTOM_COLOR, PresetService } from "../core/preset.ts";
 import { StreamService } from "../core/stream.ts";
 import { DriverTelemetryService } from "../core/telemetry.ts";
-import type { PositionSample } from "@ankred/toolkit-machirun";
+import type { PositionSample, WorldBounds3D } from "@ankred/toolkit-machirun";
 import type { StreamSettings } from "../core/types.ts";
 
 /** アプリ既定テーマカラーを永続化する localStorage キー */
@@ -100,6 +100,13 @@ export class SettingsState {
    */
   recordTelemetrySample(sample: PositionSample): boolean {
     return this.telemetry.recordSample(sample);
+  }
+
+  /**
+   * 記録許可 3D ワールド空間境界を設定する
+   */
+  setTelemetryValidBounds(bounds: WorldBounds3D | null): void {
+    this.telemetry.setValidBounds(bounds);
   }
 
   /**

@@ -176,6 +176,9 @@
     driver.setTelemetrySampleSink((snapshot) => {
       settings.recordTelemetrySample(snapshot);
     });
+    driver.setTelemetryBoundsSink((bounds) => {
+      settings.setTelemetryValidBounds(bounds);
+    });
     const handleGlobalUiKeyDown = (e: KeyboardEvent): void => {
       const action = resolveGlobalUiShortcutAction(e);
       if (action === "toggle-settings") {
@@ -198,6 +201,7 @@
     return () => {
       window.removeEventListener("keydown", handleGlobalUiKeyDown);
       driver.setTelemetrySampleSink(null);
+      driver.setTelemetryBoundsSink(null);
       cleanupWin();
       cleanupDriver();
       cleanupVrOverlay();

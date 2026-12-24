@@ -1,6 +1,7 @@
 //! OSC `/usercamera/Pose` 解析および Machirun 共有リレー制御メッセージ（`/machirun/osc/*`）コーデック。
 
 use serde::Serialize;
+use std::net::UdpSocket;
 
 /// OSC 受信リレーの動作モード
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -81,10 +82,31 @@ pub(crate) const MAX_BUNDLE_DEPTH: usize = 8;
 /// `/machirun/osc/*` 制御メッセージ種別
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RelayControlMessage {
-    Sub { nonce: i32, app_id: String },
-    Ack { nonce: i32, leader_port: u16 },
-    Unsub { app_id: String },
-    Yield { leader_port: u16 },
+    Sub {
+        nonce: i32,
+        app_id: String,
+    },
+    Ack {
+        nonce: i32,
+        leader_port: u16,
+    },
+    Unsub {
+        nonce: Option<i32>,
+        app_id: String,
+    },
+    Yield {
+        leader_port: u16,
+        nonce: Option<i32>,
+    },
+}
+
+/// 単一パスデコード後の受信データグラム分類結果（`/avatar/parameters/*` 等は即破棄）
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum DecodedOscDatagram {
+    Control(RelayControlMessage),
+    UserCamera {
+        latest_pose: Option<(f32, f32, f32, f32, f32, f32)>,
+    },
 }
 
 /// OSC 制御メッセージ送信用引数
@@ -111,14 +133,60 @@ pub(crate) fn encode_ack(nonce: i32, leader_port: u16) -> Vec<u8> {
     )
 }
 
-/// `/machirun/osc/unsub` メッセージをエンコードする (`[String(app_id)]`)
-pub(crate) fn encode_unsub(app_id: &str) -> Vec<u8> {
-    encode_osc_message(OSC_RELAY_UNSUB, &[OscArg::Str(app_id)])
+/// `/machirun/osc/unsub` メッセージをエンコードする (`[Int(nonce), String(app_id)]`)
+pub(crate) fn encode_unsub(nonce: i32, app_id: &str) -> Vec<u8> {
+    encode_osc_message(OSC_RELAY_UNSUB, &[OscArg::Int(nonce), OscArg::Str(app_id)])
 }
 
-/// `/machirun/osc/yield` メッセージをエンコードする (`[Int(leader_port)]`)
-pub(crate) fn encode_yield(leader_port: u16) -> Vec<u8> {
-    encode_osc_message(OSC_RELAY_YIELD, &[OscArg::Int(i32::from(leader_port))])
+/// `/machirun/osc/yield` メッセージをエンコードする (`[Int(leader_port), Int(nonce)]`)
+pub(crate) fn encode_yield(leader_port: u16, nonce: i32) -> Vec<u8> {
+    encode_osc_message(
+        OSC_RELAY_YIELD,
+        &[OscArg::Int(i32::from(leader_port)), OscArg::Int(nonce)],
+    )
+}
+
+/// 受信 UDP データグラムを 1 回だけ分類し、制御メッセージまたは `/usercamera/*` のみに絞る
+pub(crate) fn decode_incoming_datagram(packet: &[u8]) -> Option<DecodedOscDatagram> {
+    if is_relay_control_packet(packet) {
+        return parse_osc_relay_message(packet).map(DecodedOscDatagram::Control);
+    }
+    if !packet_has_usercamera_prefix(packet, 0) {
+        return None;
+    }
+    Some(DecodedOscDatagram::UserCamera {
+        latest_pose: parse_osc_usercamera_pose(packet),
+    })
+}
+
+fn packet_has_usercamera_prefix(packet: &[u8], depth: usize) -> bool {
+    if depth > MAX_BUNDLE_DEPTH {
+        return false;
+    }
+    if packet.starts_with(b"#bundle\0") {
+        let mut cursor = 16usize;
+        while cursor + 4 <= packet.len() {
+            let elem_len = u32::from_be_bytes([
+                packet[cursor],
+                packet[cursor + 1],
+                packet[cursor + 2],
+                packet[cursor + 3],
+            ]) as usize;
+            cursor += 4;
+            let Some(end) = cursor.checked_add(elem_len) else {
+                break;
+            };
+            if elem_len == 0 || end > packet.len() {
+                break;
+            }
+            if packet_has_usercamera_prefix(&packet[cursor..end], depth + 1) {
+                return true;
+            }
+            cursor = end;
+        }
+        return false;
+    }
+    read_osc_padded_string(packet).is_some_and(|(addr, _)| addr.starts_with("/usercamera/"))
 }
 
 /// `/machirun/osc/*` 制御パケットを厳格検証してデコードする
@@ -145,19 +213,43 @@ pub(crate) fn parse_osc_relay_message(packet: &[u8]) -> Option<RelayControlMessa
             let leader_port = u16::try_from(leader_port_raw).ok().filter(|&p| p > 0)?;
             Some(RelayControlMessage::Ack { nonce, leader_port })
         }
+        (OSC_RELAY_UNSUB, "is") => {
+            let (nonce, rest) = read_osc_i32(cursor)?;
+            let (app_id, _) = read_osc_padded_string(rest)?;
+            if !is_valid_app_id(app_id) {
+                return None;
+            }
+            Some(RelayControlMessage::Unsub {
+                nonce: Some(nonce),
+                app_id: app_id.to_string(),
+            })
+        }
         (OSC_RELAY_UNSUB, "s") => {
             let (app_id, _) = read_osc_padded_string(cursor)?;
             if !is_valid_app_id(app_id) {
                 return None;
             }
             Some(RelayControlMessage::Unsub {
+                nonce: None,
                 app_id: app_id.to_string(),
+            })
+        }
+        (OSC_RELAY_YIELD, "ii") => {
+            let (leader_port_raw, rest) = read_osc_i32(cursor)?;
+            let (nonce, _) = read_osc_i32(rest)?;
+            let leader_port = u16::try_from(leader_port_raw).ok().filter(|&p| p > 0)?;
+            Some(RelayControlMessage::Yield {
+                leader_port,
+                nonce: Some(nonce),
             })
         }
         (OSC_RELAY_YIELD, "i") => {
             let (leader_port_raw, _) = read_osc_i32(cursor)?;
             let leader_port = u16::try_from(leader_port_raw).ok().filter(|&p| p > 0)?;
-            Some(RelayControlMessage::Yield { leader_port })
+            Some(RelayControlMessage::Yield {
+                leader_port,
+                nonce: None,
+            })
         }
         _ => None,
     }
@@ -302,3 +394,46 @@ fn read_osc_padded_string(input: &[u8]) -> Option<(&str, &[u8])> {
     }
     Some((text, &input[padded_len..]))
 }
+
+/// Windows で UDP 送信先停止による ICMP Port Unreachable (`WSAECONNRESET`) で受信ループが阻害されないよう無効化する
+#[cfg(windows)]
+pub(crate) fn disable_udp_connreset(socket: &UdpSocket) {
+    use std::os::windows::io::AsRawSocket;
+
+    const SIO_UDP_CONNRESET: u32 = 0x9800_000C;
+
+    #[link(name = "ws2_32")]
+    unsafe extern "system" {
+        fn WSAIoctl(
+            s: usize,
+            dw_io_control_code: u32,
+            lpv_in_buffer: *const u32,
+            cb_in_buffer: u32,
+            lpv_out_buffer: *mut std::ffi::c_void,
+            cb_out_buffer: u32,
+            lpcb_bytes_returned: *mut u32,
+            lp_overlapped: *mut std::ffi::c_void,
+            lp_completion_routine: *mut std::ffi::c_void,
+        ) -> i32;
+    }
+
+    let raw = socket.as_raw_socket() as usize;
+    let flag: u32 = 0;
+    let mut returned: u32 = 0;
+    unsafe {
+        let _ = WSAIoctl(
+            raw,
+            SIO_UDP_CONNRESET,
+            &flag,
+            std::mem::size_of::<u32>() as u32,
+            std::ptr::null_mut(),
+            0,
+            &mut returned,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        );
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn disable_udp_connreset(_socket: &UdpSocket) {}

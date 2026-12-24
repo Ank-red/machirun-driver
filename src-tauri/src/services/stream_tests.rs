@@ -1,6 +1,10 @@
 //! `stream` モジュールのユニットテスト
+use super::audio::{DECODED_AUDIO_CACHE, DecodedAudioCache};
 use super::*;
+use crate::services::lcd_sync::AUDIO_BLOBS_CACHE;
 use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
 
 fn generate_test_ogg_opus(ffmpeg: &Path, duration_secs: &str, bitrate: &str) -> Vec<u8> {
     let mut cmd = Command::new(ffmpeg);

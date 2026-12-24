@@ -59,21 +59,21 @@ const LICENSE_ATTRIBUTIONS: LicenseAttribution[] = [
   },
   {
     name: "toolkit-vr",
-    license: "MPL-2.0 OR GPL-3.0-only",
+    license: "MPL-2.0",
     description:
       "SteamVR / OpenVR 向け手首・視界固定オーバーレイおよび入力・描画基盤クレート。",
     url: "https://github.com/Ank-red/toolkit-vr",
   },
   {
     name: "@ankred/toolkit-machirun",
-    license: "MPL-2.0 OR GPL-3.0-only",
+    license: "MPL-2.0",
     description:
       "ルートマップ表示・経路探索・位置追跡・テレメトリ送信の共通基盤ライブラリ。",
     url: "https://github.com/Ank-red/toolkit-machirun",
   },
   {
     name: "@ankred/toolkit-ui",
-    license: "MPL-2.0 OR GPL-3.0-only",
+    license: "MPL-2.0",
     description:
       "カスタムタイトルバー・テーマ制御などの共通 BeerCSS UI コンポーネント基盤。",
     url: "https://github.com/Ank-red/toolkit-ui",
