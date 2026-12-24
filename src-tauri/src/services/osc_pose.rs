@@ -463,9 +463,13 @@ fn run_leader_loop(
                             });
                         }
                     }
-                    DecodedOscDatagram::UserCamera { latest_pose } => {
+                    DecodedOscDatagram::UserCamera {
+                        latest_pose,
+                        sanitized_payload,
+                    } => {
+                        let forward = sanitized_payload.as_deref().unwrap_or(packet);
                         for sub in &subscribers {
-                            let _ = rx_socket.send_to(packet, sub.addr);
+                            let _ = rx_socket.send_to(forward, sub.addr);
                         }
                         if let Some(pose) = latest_pose {
                             emit_pose_if_ready(pose, on_pose, last_emit);
@@ -575,7 +579,7 @@ fn run_follower_loop(
                         return;
                     }
                     DecodedOscDatagram::Control(_) => {}
-                    DecodedOscDatagram::UserCamera { latest_pose } => {
+                    DecodedOscDatagram::UserCamera { latest_pose, .. } => {
                         last_leader_activity = Instant::now();
                         if let Some(pose) = latest_pose {
                             emit_pose_if_ready(pose, on_pose, last_emit);

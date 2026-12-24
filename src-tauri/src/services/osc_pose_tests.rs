@@ -618,3 +618,40 @@ fn follower_reports_conflict_or_promotes_after_leader_timeout() {
     fake_leader_thread.join().unwrap();
     follower.stop();
 }
+
+#[test]
+fn decode_incoming_datagram_sanitizes_mixed_bundle() {
+    let mut avatar = Vec::new();
+    push_osc_padded_string(&mut avatar, "/avatar/parameters/VelocityZ");
+    push_osc_padded_string(&mut avatar, ",f");
+    avatar.extend_from_slice(&9.5f32.to_be_bytes());
+    let pose = build_pose_packet(3.0, 4.0, 5.0, 0.0, 120.0, 0.0);
+    let mixed = build_bundle(&[&avatar, &pose]);
+
+    match decode_incoming_datagram(&mixed) {
+        Some(DecodedOscDatagram::UserCamera {
+            latest_pose: Some(p),
+            sanitized_payload: Some(bytes),
+        }) => {
+            assert!((p.0 - 3.0).abs() < 1e-5);
+            assert!(bytes.starts_with(b"#bundle\0"));
+            assert!(
+                !bytes
+                    .windows(b"/avatar/parameters/".len())
+                    .any(|w| w == b"/avatar/parameters/")
+            );
+            let reparsed = parse_osc_usercamera_pose(&bytes).expect("pose preserved");
+            assert!((reparsed.2 - 5.0).abs() < 1e-5);
+        }
+        other => panic!("expected sanitized UserCamera, got {other:?}"),
+    }
+
+    // 純粋な単一 /usercamera/Pose メッセージはゼロコピー（sanitized_payload = None）
+    match decode_incoming_datagram(&pose) {
+        Some(DecodedOscDatagram::UserCamera {
+            latest_pose: Some(_),
+            sanitized_payload: None,
+        }) => {}
+        other => panic!("expected pure zero-copy UserCamera, got {other:?}"),
+    }
+}
