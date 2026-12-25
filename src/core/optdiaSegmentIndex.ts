@@ -190,20 +190,15 @@ export function buildStopIndexMaps(
 /**
  * 単調進行カーソル以降で一致する最小のマスター停留所インデックスを 3 段優先順で解決する
  * 環状線の同一停留所再訪およびセグメント分割による `segment_id` 不整合を吸収する
- * @param maps 方向別の 3 系統インデックスマップ
- * @param segmentId 列車停留所のセグメント ID
- * @param entryId 列車停留所の駅エントリ ID
- * @param stationId 列車停留所の駅 ID
- * @param cursor 現在の単調進行カーソル（次候補の最小インデックス）
- * @returns 解決されたマスター停留所インデックス（一致なしは undefined）
  */
-export function resolveNextStopMasterIndex(
-  maps: StopIndexMaps,
-  segmentId: string,
-  entryId: string,
-  stationId: string,
-  cursor: number,
-): number | undefined {
+export function resolveNextStopMasterIndex(params: {
+  maps: StopIndexMaps;
+  segmentId: string;
+  entryId: string;
+  stationId: string;
+  cursor: number;
+}): number | undefined {
+  const { maps, segmentId, entryId, stationId, cursor } = params;
   const candidateLists: (number[] | undefined)[] = [
     segmentId && entryId
       ? maps.bySegEntry.get(`${segmentId}::${entryId}`)

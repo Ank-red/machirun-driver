@@ -11,6 +11,9 @@
   import type { OscPoseStatus } from "../core/telemetry.ts";
   import type {
     AvailableUpdateInfo,
+    UpdateProgressEvent,
+  } from "../core/types.ts";
+  import type {
     CoexistenceMode,
     MicInjectDeviceOption,
     MicInjectSettings,
@@ -19,10 +22,9 @@
     PanelPlacement,
     StreamSettings,
     StreamStatus,
-    UpdateProgressEvent,
     VrOverlayConfig,
     VrOverlayStatus,
-  } from "../core/types";
+  } from "../core/typesRuntime.ts";
   import { VrOverlayService } from "../core/vrOverlay";
   import type { InfoState } from "../states/infoState.svelte.ts";
   import type { SettingsState } from "../states/settingsState.svelte";

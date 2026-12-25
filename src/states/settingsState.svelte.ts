@@ -9,7 +9,7 @@ import { DEFAULT_CUSTOM_COLOR, PresetService } from "../core/preset.ts";
 import { StreamService } from "../core/stream.ts";
 import { DriverTelemetryService } from "../core/telemetry.ts";
 import type { PositionSample, WorldBounds3D } from "@ankred/toolkit-machirun";
-import type { StreamSettings } from "../core/types.ts";
+import type { StreamSettings } from "../core/typesRuntime.ts";
 
 /** アプリ既定テーマカラーを永続化する localStorage キー */
 const DEFAULT_THEME_COLOR_STORAGE_KEY = "machirun_driver_default_theme_color";

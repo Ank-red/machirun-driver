@@ -80,6 +80,25 @@ function reorderNumberedRecord<T>(
   return { nextRecord, remap };
 }
 
+function remapStopPhaseOverrides<
+  T extends {
+    override?: {
+      phases?: Record<
+        string,
+        { lcdGroupNo?: number; audioTargetId?: string } | undefined
+      >;
+    };
+  },
+>(
+  stop: T,
+  updater: (phase: { lcdGroupNo?: number; audioTargetId?: string }) => void,
+): void {
+  if (!stop.override?.phases) return;
+  for (const ph of Object.values(stop.override.phases)) {
+    if (ph) updater(ph);
+  }
+}
+
 /**
  * プリセット内の全 LCD グループ番号参照を一括変換する共通ヘルパー
  */
@@ -114,11 +133,9 @@ function remapAllLcdGroupNoRefs(
       step.setLcdGroupNo = transform(step.setLcdGroupNo);
     }
     for (const stop of dir.stops) {
-      if (stop.override?.phases) {
-        for (const ph of Object.values(stop.override.phases)) {
-          if (ph) ph.lcdGroupNo = transform(ph.lcdGroupNo);
-        }
-      }
+      remapStopPhaseOverrides(stop, (ph) => {
+        ph.lcdGroupNo = transform(ph.lcdGroupNo);
+      });
       for (const ex of stop.override?.afterSteps ?? []) {
         ex.setLcdGroupNo = transform(ex.setLcdGroupNo);
       }
@@ -133,7 +150,7 @@ function remapAllLcdGroupNoRefs(
 /**
  * プリセット内の全音声ターゲットID参照を一括変換する共通ヘルパー
  */
-export function remapAllAudioTargetRefs(
+function remapAllAudioTargetRefs(
   preset: RoutePreset,
   transform: (oldVal: string | undefined) => string | undefined,
   options?: { clearToEmptyString?: boolean },
@@ -170,11 +187,9 @@ export function remapAllAudioTargetRefs(
     }
     for (const stop of dir.stops) {
       stop.announceAudioId = applyStr(stop.announceAudioId);
-      if (stop.override?.phases) {
-        for (const ph of Object.values(stop.override.phases)) {
-          if (ph) ph.audioTargetId = applyStr(ph.audioTargetId);
-        }
-      }
+      remapStopPhaseOverrides(stop, (ph) => {
+        ph.audioTargetId = applyStr(ph.audioTargetId);
+      });
       for (const ex of stop.override?.afterSteps ?? []) {
         ex.playAudioId = transform(ex.playAudioId);
       }

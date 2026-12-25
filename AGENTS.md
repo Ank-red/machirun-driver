@@ -5,11 +5,11 @@
 本リポジトリでは、ワークスペース先頭の共通フォルダ `ankred-handler-one`（ローカル並列配置時のみ参照）の以下ルールを適用する。
 ※個別ルールと競合する場合は、本ファイルおよび本リポジトリ内の仕様書を優先する。
 
-- 行動・運用ルール: `../ankred-handler-one/COMMON_AGENTS.md`（ローカル並列配置時のみ参照）
-- 共通コーディング規約: `../ankred-handler-one/standards/common.md`（ローカル並列配置時のみ参照）
+- 行動・運用ルール: `../ankred-handler-one/README/agents.md`（ローカル並列配置時のみ参照）
+- 共通コーディング規約: `../ankred-handler-one/README/common.md`（ローカル並列配置時のみ参照）
 - 適用スタック規約:
-  - `../ankred-handler-one/standards/stack-svelte-ts.md`（ローカル並列配置時のみ参照）
-  - `../ankred-handler-one/standards/stack-rust-tauri.md`（ローカル並列配置時のみ参照）
+  - `../ankred-handler-one/README/web-svelte.md`（ローカル並列配置時のみ参照）
+  - `../ankred-handler-one/README/rust-tauri.md`（ローカル並列配置時のみ参照）
 
 ※単体リポジトリのみを開いており `../ankred-handler-one/` が存在しない場合は、本ファイル・[`README/DEVELOPMENT.md`](./README/DEVELOPMENT.md)・[`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md) に従って作業すること。
 

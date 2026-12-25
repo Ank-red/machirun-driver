@@ -29,7 +29,7 @@ export const OSC_POSE_PORT_STORAGE_KEY = "machirun_driver_osc_pose_port";
 export const EVENT_OSC_POSE = "machirun://osc-pose";
 
 /** Rust 側 OSC 受信リレー稼働状態変化イベント名 */
-export const EVENT_OSC_POSE_STATUS = "machirun://osc-pose-status";
+const EVENT_OSC_POSE_STATUS = "machirun://osc-pose-status";
 
 /** ループバック限定 OSC 受信の最小有効ポート番号 */
 export const MIN_OSC_POSE_PORT = 1;

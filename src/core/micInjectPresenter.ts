@@ -5,7 +5,7 @@ import type {
   MicInjectDeviceOption,
   MicInjectSettings,
   MicInjectStatus,
-} from "./types.ts";
+} from "./typesRuntime.ts";
 
 /** ドロップダウン表示用の選択肢型 */
 export interface MicInjectSelectOption {

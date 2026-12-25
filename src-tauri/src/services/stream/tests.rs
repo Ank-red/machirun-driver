@@ -1,4 +1,5 @@
 //! `stream` モジュールのユニットテスト
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::audio::{DECODED_AUDIO_CACHE, DecodedAudioCache};
 use super::*;
 use crate::services::lcd_sync::AUDIO_BLOBS_CACHE;

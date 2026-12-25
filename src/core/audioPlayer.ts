@@ -353,34 +353,20 @@ export class AudioPlayerService {
 
   /**
    * ステップや割り込みの音声スロット配列（および直接指定ID）を解決して連続再生する
-   * @param preset 対象のプリセット
-   * @param audioUrls 音声ハッシュIDからObject URLへのマップ
-   * @param stopIndex 現在の停留所インデックス
-   * @param playAudioSlots チェックされた音声スロットキーの配列
-   * @param directAudioId 直接指定の音声IDまたは "group:番号"
-   * @param direction 現在の運行方向（方向別音声グループのフィルタに使用）
-   * @param prependAudioId 先頭へ前置する共通チャイム音声IDまたは "group:番号"
+   * @param params 音声解決コンテキスト
    * @returns 解決された音声ファイル名配列（配信・マイク割り込みの同期トリガー用）
    */
-  playStepAudios(
-    preset: RoutePreset,
-    audioUrls: Record<string, string>,
-    stopIndex: number,
-    playAudioSlots?: string[],
-    directAudioId?: string,
-    direction?: DirectionId,
-    prependAudioId?: string,
-  ): string[] {
+  playStepAudios(params: {
+    preset: RoutePreset;
+    audioUrls: Record<string, string>;
+    stopIndex: number;
+    playAudioSlots?: string[];
+    directAudioId?: string;
+    direction?: DirectionId;
+    prependAudioId?: string;
+  }): string[] {
     this.stop();
-    const { urls, fileNames } = PresetService.resolveStepAudios(
-      preset,
-      audioUrls,
-      stopIndex,
-      playAudioSlots,
-      directAudioId,
-      direction,
-      prependAudioId,
-    );
+    const { urls, fileNames } = PresetService.resolveStepAudios(params);
     this.playUrls(urls);
     return fileNames;
   }

@@ -73,6 +73,11 @@ jobs:
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
 
+      - name: Fetch FFmpeg sidecar (SHA-256 verified)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun run fetch:ffmpeg
+
       - name: Frontend type, Svelte & format check
         run: bun run check
 
@@ -81,11 +86,6 @@ jobs:
 
       - name: Build desktop frontend
         run: bun run build
-
-      - name: Fetch FFmpeg sidecar (SHA-256 verified)
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: bun run fetch:ffmpeg
 
       - name: Rust format check
         run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check

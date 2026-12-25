@@ -8,7 +8,7 @@ import type {
   MicInjectStatus,
   StreamSettings,
   StreamStatus,
-} from "../core/types.ts";
+} from "../core/typesRuntime.ts";
 
 /** DriverBroadcastState が親状態と連携するためのコールバック群 */
 export interface DriverBroadcastDeps {

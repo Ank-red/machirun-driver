@@ -6,6 +6,7 @@ import type {
   LoadedPresetItem,
   RoutePreset,
 } from "./types.ts";
+import type { DriverControlState } from "./typesRuntime.ts";
 
 /** 割り込みショートカット実行結果 */
 export interface InterruptResolution {
@@ -47,7 +48,7 @@ export interface PreviousStopTransition {
  */
 export function resolveDoorToggleAction(
   controlState: Pick<
-    import("./types.ts").DriverControlState,
+    DriverControlState,
     "isDoorOpen" | "canDoorOpen" | "canDoorClose"
   >,
 ): DoorToggleAction {
@@ -178,14 +179,14 @@ export function resolveInterruptExecution(params: {
     if (intr.lcdGroupNo !== undefined) {
       nextLcdGroupNo = String(intr.lcdGroupNo);
     }
-    const resolved = PresetService.resolveStepAudios(
+    const resolved = PresetService.resolveStepAudios({
       preset,
       audioUrls,
-      currentMasterStopIdx,
-      intr.playAudioSlots,
-      intr.playAudioId,
-      selectedDirection,
-    );
+      stopIndex: currentMasterStopIdx,
+      playAudioSlots: intr.playAudioSlots,
+      directAudioId: intr.playAudioId,
+      direction: selectedDirection,
+    });
     urls.push(...resolved.urls);
     fileNames.push(...resolved.fileNames);
     if (

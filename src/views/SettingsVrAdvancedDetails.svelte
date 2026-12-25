@@ -1,7 +1,7 @@
 <script lang="ts">
   // --- Imports ---
 
-  import type { VrOverlayConfig } from "../core/types.ts";
+  import type { VrOverlayConfig } from "../core/typesRuntime.ts";
 
   // --- Props ---
 

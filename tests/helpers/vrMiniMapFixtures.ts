@@ -8,7 +8,7 @@ import type {
 import type { CloudMapBundle } from "@ankred/toolkit-machirun/cloud";
 import type { DriverVrPanelState } from "../../src/core/types.ts";
 
-export const TRANSFORM: WorldCoordinateTransform = {
+const TRANSFORM: WorldCoordinateTransform = {
   originX: 0,
   originZ: 0,
   originLon: 139.0,
@@ -132,16 +132,15 @@ export function makePose(
   x: number,
   z: number,
   timestampMs: number,
-  yawDeg = 0,
-  speedMps = 0,
+  options?: { yawDeg?: number; speedMps?: number },
 ): PositionSnapshot {
   return {
     timestampMs,
     x,
     y: 0,
     z,
-    yawDeg,
-    speedMps,
+    yawDeg: options?.yawDeg ?? 0,
+    speedMps: options?.speedMps ?? 0,
     source: "osc",
     sampleCount: 1,
   };

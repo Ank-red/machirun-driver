@@ -39,7 +39,7 @@ import type {
 export const SUPPORTED_OPTDIA_SCHEMA_VERSION = "2026.11.001";
 
 /** gzip 展開時の既定上限バイト数（64 MiB、gzip bomb 対策） */
-export const MAX_OPTDIA_DECOMPRESSED_BYTES = 64 * 1024 * 1024;
+const MAX_OPTDIA_DECOMPRESSED_BYTES = 64 * 1024 * 1024;
 
 const WEEKDAY_KEYS = [
   "sunday",
@@ -352,6 +352,293 @@ function buildStopMeta(
   };
 }
 
+function buildOptDiaTripStops(params: {
+  rawStops: unknown[];
+  indexMaps: ReturnType<typeof buildStopIndexMaps>;
+  masterNames: string[];
+}): StopSchedule[] {
+  const { rawStops, indexMaps, masterNames } = params;
+  const stops: StopSchedule[] = [];
+  let cursor = 0;
+
+  for (const rawStop of rawStops) {
+    if (!isRecord(rawStop)) continue;
+    const st = rawStop as RawOptDiaStop;
+    const stopType =
+      st.stop_type === undefined || st.stop_type === null
+        ? 1
+        : Number(st.stop_type);
+    if (stopType !== 1) continue;
+
+    const segmentId = asTrimmedString(st.segment_id);
+    const entryId = asTrimmedString(st.station_entry_id);
+    const stationId = asTrimmedString(st.station_id);
+    const masterIndex = resolveNextStopMasterIndex({
+      maps: indexMaps,
+      segmentId,
+      entryId,
+      stationId,
+      cursor,
+    });
+    if (masterIndex === undefined) continue;
+    cursor = Math.max(cursor, masterIndex + 1);
+
+    const rawArr = asTrimmedString(st.arrival_time);
+    const rawDep = asTrimmedString(st.departure_time);
+    const arrival = rawArr ? normalizeOuDiaClock(rawArr) : null;
+    const departure = rawDep ? normalizeOuDiaClock(rawDep) : null;
+    if (!arrival && !departure) continue;
+
+    stops.push({
+      name: masterNames[masterIndex] ?? (entryId || stationId),
+      arrival,
+      departure,
+      masterIndex,
+    });
+  }
+  return stops;
+}
+
+function collectOperationNumbers(
+  rawOperations: unknown,
+  operationNumberById: Map<string, string>,
+): string[] {
+  const opNumbers: string[] = [];
+  if (!Array.isArray(rawOperations)) return opNumbers;
+  for (const rawOpRef of rawOperations) {
+    if (!isRecord(rawOpRef)) continue;
+    const opId = asTrimmedString(rawOpRef.operation_id);
+    const opNum = operationNumberById.get(opId);
+    if (opNum && !opNumbers.includes(opNum)) {
+      opNumbers.push(opNum);
+    }
+  }
+  return opNumbers;
+}
+
+function collectDiagramDirectionTrips(params: {
+  diagId: string;
+  direction: DirectionId;
+  diagEntry: Record<string, unknown>;
+  operationNumberById: Map<string, string>;
+  trainDict: Record<string, unknown>;
+  indexMaps: ReturnType<typeof buildStopIndexMaps>;
+  masterNames: string[];
+  routeTrainNumberById: Map<string, string>;
+  globalTrainNumberById: Map<string, string>;
+}): { trips: BusTrip[]; droppedCount: number } {
+  const {
+    diagId,
+    direction,
+    diagEntry,
+    operationNumberById,
+    trainDict,
+    indexMaps,
+    masterNames,
+    routeTrainNumberById,
+    globalTrainNumberById,
+  } = params;
+  const items = extractDiagramTrainEntries(diagEntry, direction);
+  const trips: BusTrip[] = [];
+  let droppedCount = 0;
+
+  items.forEach((item, itemIdx) => {
+    const trainId = asTrimmedString(item.train_id);
+    if (!trainId || !isRecord(trainDict[trainId])) return;
+
+    const train = trainDict[trainId] as RawOptDiaTrain;
+    const rawStops = Array.isArray(train.stops) ? train.stops : [];
+    if (rawStops.length === 0) return;
+
+    const stops = buildOptDiaTripStops({ rawStops, indexMaps, masterNames });
+    if (stops.length === 0) {
+      droppedCount += 1;
+      return;
+    }
+
+    const opNumbers = collectOperationNumbers(
+      item.operations,
+      operationNumberById,
+    );
+    const remarks = asTrimmedString(train.note);
+    const explicitDest = asTrimmedString(item.destination);
+    const remarkDest = extractDestinationFromRemarks(remarks);
+    const destination =
+      explicitDest || remarkDest || stops[stops.length - 1]?.name || "";
+    const tripNumber =
+      asTrimmedString(train.train_number) || String(itemIdx + 1);
+    const subTrainId = extractFirstSubsequentTrainId(item.subsequent_trains);
+    const nextTripNumber = subTrainId
+      ? (routeTrainNumberById.get(subTrainId) ??
+        globalTrainNumberById.get(subTrainId))
+      : undefined;
+
+    trips.push({
+      id: `${diagId}_${direction}_${trainId}`,
+      patternId: diagId,
+      direction,
+      tripNumber,
+      operationNumber: opNumbers.join("/"),
+      destination,
+      nextTripNumber,
+      remarks: remarks || undefined,
+      stops,
+    });
+  });
+
+  return { trips, droppedCount };
+}
+
+function buildOptDiaRouteOption(params: {
+  route: RawOptDiaRoute;
+  lineById: Map<string, RawOptDiaLine>;
+  stationById: Map<string, RawOptDiaStation>;
+  rawDiagrams: RawOptDiaDiagram[];
+  calendarDaysByDiagram: Map<string, Set<number>>;
+  globalTrainNumberById: Map<string, string>;
+  defaultAgencyName?: string;
+  defaultAgencyUrl?: string;
+}): OptDiaRouteOption | null {
+  const {
+    route,
+    lineById,
+    stationById,
+    rawDiagrams,
+    calendarDaysByDiagram,
+    globalTrainNumberById,
+    defaultAgencyName,
+    defaultAgencyUrl,
+  } = params;
+  const routeId = asTrimmedString(route.route_id);
+  const routeName = asTrimmedString(route.route_name) || routeId;
+  if (!routeId && !routeName) return null;
+
+  const segments: RawOptDiaLineSegment[] = Array.isArray(route.line_segments)
+    ? (route.line_segments.filter(isRecord) as RawOptDiaLineSegment[])
+    : [];
+  const firstLine = segments[0]
+    ? lineById.get(asTrimmedString(segments[0].line_id))
+    : undefined;
+  const rawColor = asTrimmedString(firstLine?.line_color);
+  const routeColor = /^#[0-9a-fA-F]{6}$/.test(rawColor)
+    ? rawColor.toLowerCase()
+    : undefined;
+  const clockwise =
+    typeof firstLine?.clockwise_is_inbound === "boolean"
+      ? firstLine.clockwise_is_inbound
+      : undefined;
+
+  const forwardEntries = buildForwardSegmentEntries(segments, lineById);
+  const reverseEntries = [...forwardEntries].reverse();
+  const outboundStopsMeta = forwardEntries.map((entry) =>
+    buildStopMeta(entry, stationById),
+  );
+  const inboundStopsMeta = reverseEntries.map((entry) =>
+    buildStopMeta(entry, stationById),
+  );
+  const outboundStopNames = outboundStopsMeta.map((m) => m.name);
+  const inboundStopNames = inboundStopsMeta.map((m) => m.name);
+  const outboundIndexMaps = buildStopIndexMaps(forwardEntries);
+  const inboundIndexMaps = buildStopIndexMaps(reverseEntries);
+
+  const outboundTrainsDict = isRecord(route.outbound_trains)
+    ? route.outbound_trains
+    : {};
+  const inboundTrainsDict = isRecord(route.inbound_trains)
+    ? route.inbound_trains
+    : {};
+  const routeTrainNumberById = collectTrainNumberMap([
+    outboundTrainsDict,
+    inboundTrainsDict,
+  ]);
+  const trainsByDiagram = isRecord(route.trains_by_diagram)
+    ? route.trains_by_diagram
+    : {};
+
+  const servicePatterns: ServicePattern[] = [];
+  const trips: BusTrip[] = [];
+  let outboundTripCount = 0;
+  let inboundTripCount = 0;
+  let droppedTrainCount = 0;
+
+  for (let dIdx = 0; dIdx < rawDiagrams.length; dIdx++) {
+    const diag = rawDiagrams[dIdx];
+    const diagId = asTrimmedString(diag.diagram_id) || `diag_${dIdx + 1}`;
+    const diagName = asTrimmedString(diag.diagram_name) || diagId;
+    const explicitDays = calendarDaysByDiagram.get(diagId);
+    const autoMatchDays =
+      explicitDays && explicitDays.size > 0
+        ? Array.from(explicitDays).sort((a, b) => a - b)
+        : inferAutoMatchDays(diagName, rawDiagrams.length);
+
+    servicePatterns.push({ id: diagId, name: diagName, autoMatchDays });
+
+    const operationNumberById = new Map<string, string>();
+    if (isRecord(diag.operations)) {
+      for (const [opId, rawOp] of Object.entries(diag.operations)) {
+        if (!isRecord(rawOp)) continue;
+        const opNum = asTrimmedString(
+          (rawOp as RawOptDiaOperation).operation_number,
+        );
+        if (opNum) operationNumberById.set(opId, opNum);
+      }
+    }
+
+    const diagEntry = isRecord(trainsByDiagram[diagId])
+      ? trainsByDiagram[diagId]
+      : null;
+    if (!diagEntry) continue;
+
+    const outResult = collectDiagramDirectionTrips({
+      diagId,
+      direction: "outbound",
+      diagEntry,
+      operationNumberById,
+      trainDict: outboundTrainsDict,
+      indexMaps: outboundIndexMaps,
+      masterNames: outboundStopNames,
+      routeTrainNumberById,
+      globalTrainNumberById,
+    });
+    trips.push(...outResult.trips);
+    outboundTripCount += outResult.trips.length;
+    droppedTrainCount += outResult.droppedCount;
+
+    const inResult = collectDiagramDirectionTrips({
+      diagId,
+      direction: "inbound",
+      diagEntry,
+      operationNumberById,
+      trainDict: inboundTrainsDict,
+      indexMaps: inboundIndexMaps,
+      masterNames: inboundStopNames,
+      routeTrainNumberById,
+      globalTrainNumberById,
+    });
+    trips.push(...inResult.trips);
+    inboundTripCount += inResult.trips.length;
+    droppedTrainCount += inResult.droppedCount;
+  }
+
+  return {
+    routeId: routeId || routeName,
+    routeName,
+    routeColor,
+    ...(clockwise !== undefined ? { clockwise } : {}),
+    ...(defaultAgencyName ? { agencyName: defaultAgencyName } : {}),
+    ...(defaultAgencyUrl ? { agencyUrl: defaultAgencyUrl } : {}),
+    outboundStopNames,
+    inboundStopNames,
+    outboundStopsMeta,
+    inboundStopsMeta,
+    servicePatterns,
+    trips,
+    outboundTripCount,
+    inboundTripCount,
+    ...(droppedTrainCount > 0 ? { droppedTrainCount } : {}),
+  };
+}
+
 function parseOptDiaV202611001(
   root: Record<string, unknown>,
 ): ParsedOptDiaProject {
@@ -397,228 +684,18 @@ function parseOptDiaV202611001(
   );
 
   const routes: OptDiaRouteOption[] = [];
-
   for (const route of rawRoutes) {
-    const routeId = asTrimmedString(route.route_id);
-    const routeName = asTrimmedString(route.route_name) || routeId;
-    if (!routeId && !routeName) continue;
-
-    const segments: RawOptDiaLineSegment[] = Array.isArray(route.line_segments)
-      ? (route.line_segments.filter(isRecord) as RawOptDiaLineSegment[])
-      : [];
-    const firstLine = segments[0]
-      ? lineById.get(asTrimmedString(segments[0].line_id))
-      : undefined;
-    const rawColor = asTrimmedString(firstLine?.line_color);
-    const routeColor = /^#[0-9a-fA-F]{6}$/.test(rawColor)
-      ? rawColor.toLowerCase()
-      : undefined;
-    const clockwise =
-      typeof firstLine?.clockwise_is_inbound === "boolean"
-        ? firstLine.clockwise_is_inbound
-        : undefined;
-
-    const forwardEntries = buildForwardSegmentEntries(segments, lineById);
-    const reverseEntries = [...forwardEntries].reverse();
-
-    const outboundStopsMeta = forwardEntries.map((entry) =>
-      buildStopMeta(entry, stationById),
-    );
-    const inboundStopsMeta = reverseEntries.map((entry) =>
-      buildStopMeta(entry, stationById),
-    );
-    const outboundStopNames = outboundStopsMeta.map((m) => m.name);
-    const inboundStopNames = inboundStopsMeta.map((m) => m.name);
-
-    const outboundIndexMaps = buildStopIndexMaps(forwardEntries);
-    const inboundIndexMaps = buildStopIndexMaps(reverseEntries);
-
-    const outboundTrainsDict = isRecord(route.outbound_trains)
-      ? route.outbound_trains
-      : {};
-    const inboundTrainsDict = isRecord(route.inbound_trains)
-      ? route.inbound_trains
-      : {};
-    const routeTrainNumberById = collectTrainNumberMap([
-      outboundTrainsDict,
-      inboundTrainsDict,
-    ]);
-    const trainsByDiagram = isRecord(route.trains_by_diagram)
-      ? route.trains_by_diagram
-      : {};
-
-    const servicePatterns: ServicePattern[] = [];
-    const trips: BusTrip[] = [];
-    let outboundTripCount = 0;
-    let inboundTripCount = 0;
-    let droppedTrainCount = 0;
-
-    for (let dIdx = 0; dIdx < rawDiagrams.length; dIdx++) {
-      const diag = rawDiagrams[dIdx];
-      const diagId = asTrimmedString(diag.diagram_id) || `diag_${dIdx + 1}`;
-      const diagName = asTrimmedString(diag.diagram_name) || diagId;
-      const explicitDays = calendarDaysByDiagram.get(diagId);
-      const autoMatchDays =
-        explicitDays && explicitDays.size > 0
-          ? Array.from(explicitDays).sort((a, b) => a - b)
-          : inferAutoMatchDays(diagName, rawDiagrams.length);
-
-      servicePatterns.push({
-        id: diagId,
-        name: diagName,
-        autoMatchDays,
-      });
-
-      const operationNumberById = new Map<string, string>();
-      if (isRecord(diag.operations)) {
-        for (const [opId, rawOp] of Object.entries(diag.operations)) {
-          if (!isRecord(rawOp)) continue;
-          const opNum = asTrimmedString(
-            (rawOp as RawOptDiaOperation).operation_number,
-          );
-          if (opNum) operationNumberById.set(opId, opNum);
-        }
-      }
-
-      const diagEntry = isRecord(trainsByDiagram[diagId])
-        ? trainsByDiagram[diagId]
-        : null;
-      if (!diagEntry) continue;
-
-      const processDirection = (direction: DirectionId): void => {
-        const items = extractDiagramTrainEntries(diagEntry, direction);
-        if (items.length === 0) return;
-
-        const trainDict =
-          direction === "outbound" ? outboundTrainsDict : inboundTrainsDict;
-        const indexMaps =
-          direction === "outbound" ? outboundIndexMaps : inboundIndexMaps;
-        const masterNames =
-          direction === "outbound" ? outboundStopNames : inboundStopNames;
-
-        items.forEach((item, itemIdx) => {
-          const trainId = asTrimmedString(item.train_id);
-          if (!trainId || !isRecord(trainDict[trainId])) return;
-
-          const train = trainDict[trainId] as RawOptDiaTrain;
-          const rawStops = Array.isArray(train.stops) ? train.stops : [];
-          // 空スタブ列車は除外する
-          if (rawStops.length === 0) return;
-
-          const stops: StopSchedule[] = [];
-          let cursor = 0;
-
-          for (const rawStop of rawStops) {
-            if (!isRecord(rawStop)) continue;
-            const st = rawStop as RawOptDiaStop;
-            // stop_type: 1=停車, 0=通過, -1=運転停車（未指定は 1 扱い、旅客停車 1 のみ採用）
-            const stopType =
-              st.stop_type === undefined || st.stop_type === null
-                ? 1
-                : Number(st.stop_type);
-            if (stopType !== 1) continue;
-
-            const segId = asTrimmedString(st.segment_id);
-            const entryId = asTrimmedString(st.station_entry_id);
-            const stationId = asTrimmedString(st.station_id);
-            const masterIndex = resolveNextStopMasterIndex(
-              indexMaps,
-              segId,
-              entryId,
-              stationId,
-              cursor,
-            );
-            if (masterIndex === undefined) continue;
-            cursor = Math.max(cursor, masterIndex + 1);
-
-            const rawArr = asTrimmedString(st.arrival_time);
-            const rawDep = asTrimmedString(st.departure_time);
-            // 生文字列混入を廃止し、厳格に "HH:MM" | null へ正規化する
-            const arrival = rawArr ? normalizeOuDiaClock(rawArr) : null;
-            const departure = rawDep ? normalizeOuDiaClock(rawDep) : null;
-            if (!arrival && !departure) continue;
-
-            stops.push({
-              name: masterNames[masterIndex] ?? (entryId || stationId),
-              arrival,
-              departure,
-              masterIndex,
-            });
-          }
-
-          if (stops.length === 0) {
-            droppedTrainCount += 1;
-            return;
-          }
-
-          const opNumbers: string[] = [];
-          if (Array.isArray(item.operations)) {
-            for (const rawOpRef of item.operations) {
-              if (!isRecord(rawOpRef)) continue;
-              const opId = asTrimmedString(rawOpRef.operation_id);
-              const opNum = operationNumberById.get(opId);
-              if (opNum && !opNumbers.includes(opNum)) {
-                opNumbers.push(opNum);
-              }
-            }
-          }
-
-          const remarks = asTrimmedString(train.note);
-          const explicitDest = asTrimmedString(item.destination);
-          const remarkDest = extractDestinationFromRemarks(remarks);
-          const destination =
-            explicitDest || remarkDest || stops[stops.length - 1]?.name || "";
-          const tripNumber =
-            asTrimmedString(train.train_number) || String(itemIdx + 1);
-          const subTrainId = extractFirstSubsequentTrainId(
-            item.subsequent_trains,
-          );
-          const nextTripNumber = subTrainId
-            ? (routeTrainNumberById.get(subTrainId) ??
-              globalTrainNumberById.get(subTrainId))
-            : undefined;
-
-          trips.push({
-            id: `${diagId}_${direction}_${trainId}`,
-            patternId: diagId,
-            direction,
-            tripNumber,
-            operationNumber: opNumbers.join("/"),
-            destination,
-            nextTripNumber,
-            remarks: remarks || undefined,
-            stops,
-          });
-
-          if (direction === "outbound") {
-            outboundTripCount += 1;
-          } else {
-            inboundTripCount += 1;
-          }
-        });
-      };
-
-      processDirection("outbound");
-      processDirection("inbound");
-    }
-
-    routes.push({
-      routeId: routeId || routeName,
-      routeName,
-      routeColor,
-      ...(clockwise !== undefined ? { clockwise } : {}),
-      ...(defaultAgencyName ? { agencyName: defaultAgencyName } : {}),
-      ...(defaultAgencyUrl ? { agencyUrl: defaultAgencyUrl } : {}),
-      outboundStopNames,
-      inboundStopNames,
-      outboundStopsMeta,
-      inboundStopsMeta,
-      servicePatterns,
-      trips,
-      outboundTripCount,
-      inboundTripCount,
-      ...(droppedTrainCount > 0 ? { droppedTrainCount } : {}),
+    const built = buildOptDiaRouteOption({
+      route,
+      lineById,
+      stationById,
+      rawDiagrams,
+      calendarDaysByDiagram,
+      globalTrainNumberById,
+      defaultAgencyName,
+      defaultAgencyUrl,
     });
+    if (built) routes.push(built);
   }
 
   return {

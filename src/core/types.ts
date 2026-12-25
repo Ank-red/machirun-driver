@@ -361,7 +361,7 @@ export interface ActionStep {
   /** 車載器上に表示するステップラベル */
   label: string;
   /** 自動生成元の進行フェーズID */
-  phaseId?: StandardPhaseId | string;
+  phaseId?: StandardPhaseId | (string & {});
   /** 対象マスター停留所のID */
   stopId?: string;
   /** 例外アクションの差し込み位置（-1: 始発の前, 0〜N: 指定停留所インデックスの直後） */
@@ -531,14 +531,6 @@ export interface AudioDispatchPayload {
 
 // --- Changelog & Release Types ---
 
-/** Gitコミット履歴の1エントリ */
-export interface CommitEntry {
-  hash: string;
-  date: string;
-  subject: string;
-  versionTag?: string;
-}
-
 /** 利用可能なアプリケーション更新情報 */
 export interface AvailableUpdateInfo {
   /** 新しいバージョン番号 */
@@ -584,32 +576,6 @@ export interface LicenseAttribution {
 
 /** アプリケーションのアップデート・配布チャンネル */
 export type UpdateChannel = "stable" | "pre-release";
-
-export type {
-  CoexistenceMode,
-  DriverControlState,
-  HandSide,
-  HudInfoPosition,
-  MicDuckingMode,
-  MicInjectDeviceOption,
-  MicInjectPlatform,
-  MicInjectSettings,
-  MicInjectStatus,
-  MountPreset,
-  PanelPlacement,
-  PointerHand,
-  ScreenSide,
-  StreamSettings,
-  StreamStatus,
-  VrCustomOffset,
-  VrHeadLockedConfig,
-  VrOverlayActionId,
-  VrOverlayConfig,
-  VrOverlayPeerInfo,
-  VrOverlayStatus,
-  VrTouchConfig,
-  VrWatchGestureConfig,
-} from "./typesRuntime.ts";
 
 /** フロントエンドから Rust 側の VR パネル描画へ同期する車載器状態 */
 export interface DriverVrPanelState {

@@ -88,24 +88,258 @@ interface LegacyRoutePresetLike {
   interrupts?: RoutePreset["interrupts"];
 }
 
-/**
- * 旧 v1 プリセットまたは部分的な v2 プリセットを、非破壊で完全な v2 メモリ構造へ自動マイグレーションする
- * @param raw 読み込まれたプリセットオブジェクト
- * @param legacyTimetableCsv 旧 v1 アーカイブ同梱の `timetable.csv` テキスト（任意）
- * @returns v2 準拠の RoutePreset
- */
-export function ensureMigratedPreset(
-  raw: unknown,
-  legacyTimetableCsv: string = "",
-): RoutePreset {
-  const defaults = createDefaultPreset();
-  const src = (
-    typeof raw === "object" && raw !== null ? raw : {}
-  ) as LegacyRoutePresetLike;
-  const isV2 = src.schemaVersion === 2;
+function migrateAudioGroupsMap(
+  rawGroups: LegacyRoutePresetLike["audioGroups"],
+): Record<string, AudioGroup> {
+  const audioGroups: Record<string, AudioGroup> = {};
+  for (const [groupNo, rawGrp] of Object.entries(rawGroups ?? {})) {
+    if (!rawGrp) continue;
+    const cloned = clonePlainObject(rawGrp);
+    const grp: AudioGroup = {
+      name:
+        typeof cloned.name === "string" && cloned.name.length > 0
+          ? cloned.name
+          : `音声グループ ${groupNo}`,
+      audioIds: Array.isArray(cloned.audioIds) ? cloned.audioIds : [],
+      items: Array.isArray(cloned.items) ? cloned.items : undefined,
+    };
+    syncAudioGroupItems(grp, getAudioGroupItems(grp));
+    audioGroups[groupNo] = grp;
+  }
+  return audioGroups;
+}
 
-  const rawMeta = src.meta;
-  const meta: RoutePreset["meta"] = {
+function migrateLegacySlideElements(
+  rawSlide: {
+    baseImageId?: string;
+    visibleLayers?: string[];
+    layerOverrides?: Record<string, number>;
+  },
+  layerSlots: Record<string, LayerSlot>,
+): LcdElement[] {
+  const elements: LcdElement[] = [];
+  if (
+    typeof rawSlide.baseImageId === "string" &&
+    rawSlide.baseImageId.length > 0
+  ) {
+    elements.push({
+      id: createShortId("img_base"),
+      name: "ベース画像",
+      type: "image",
+      sourceMode: "static",
+      imageId: rawSlide.baseImageId,
+      fit: "contain",
+      x: 0,
+      y: 0,
+      width: LCD_VIRTUAL_WIDTH,
+      height: LCD_VIRTUAL_HEIGHT,
+      opacity: 1,
+      visible: true,
+      locked: false,
+    });
+  }
+  const visibleLayers = Array.isArray(rawSlide.visibleLayers)
+    ? rawSlide.visibleLayers
+    : [];
+  for (const slotKey of visibleLayers) {
+    const slotName = layerSlots[slotKey]?.name ?? slotKey;
+    const fixedIdx = rawSlide.layerOverrides?.[slotKey];
+    elements.push({
+      id: createShortId(`img_${slotKey}`),
+      name: slotName,
+      type: "image",
+      sourceMode: "slot",
+      layerSlotKey: slotKey,
+      slotFixedIndex:
+        typeof fixedIdx === "number" && Number.isFinite(fixedIdx)
+          ? fixedIdx
+          : null,
+      fit: "contain",
+      x: 0,
+      y: 0,
+      width: LCD_VIRTUAL_WIDTH,
+      height: LCD_VIRTUAL_HEIGHT,
+      opacity: 1,
+      visible: true,
+      locked: false,
+    });
+  }
+  return elements;
+}
+
+function migrateLcdGroupsMap(
+  src: LegacyRoutePresetLike,
+  layerSlots: Record<string, LayerSlot>,
+  defaults: RoutePreset,
+): Record<string, LcdGroup> {
+  const lcdGroups: Record<string, LcdGroup> = {};
+  const rawGroups = src.lcdGroups;
+  if (!rawGroups || Object.keys(rawGroups).length === 0) {
+    lcdGroups["1"] = clonePlainObject(defaults.lcdGroups["1"]);
+    return lcdGroups;
+  }
+  for (const [groupNo, rawGrp] of Object.entries(rawGroups)) {
+    const slides: LcdSlide[] = [];
+    const rawSlides = Array.isArray(rawGrp?.slides) ? rawGrp.slides : [];
+    for (const rawSlide of rawSlides) {
+      const durationSec = normalizeSlideDurationSec(rawSlide?.durationSec);
+      const backgroundColor =
+        typeof rawSlide?.backgroundColor === "string" &&
+        rawSlide.backgroundColor.trim().length > 0
+          ? rawSlide.backgroundColor.trim()
+          : "#000000";
+      const elements = Array.isArray(rawSlide?.elements)
+        ? rawSlide.elements
+            .map((el, idx) => normalizeLcdElement(el, idx))
+            .filter((el): el is LcdElement => el !== null)
+        : migrateLegacySlideElements(rawSlide ?? {}, layerSlots);
+      slides.push({ durationSec, backgroundColor, elements });
+    }
+    lcdGroups[groupNo] = {
+      name:
+        typeof rawGrp?.name === "string" && rawGrp.name.length > 0
+          ? rawGrp.name
+          : `LCDグループ ${groupNo}`,
+      loop: typeof rawGrp?.loop === "boolean" ? rawGrp.loop : true,
+      slides,
+    };
+  }
+  return lcdGroups;
+}
+
+function migrateCommonAudioConfig(params: {
+  src: LegacyRoutePresetLike;
+  audioSlots: Record<string, { defaultItemId?: string } | undefined>;
+  lcdGroups: Record<string, LcdGroup>;
+  legacyPhases: { id: string; lcdGroupNo?: number }[];
+  doorOperationEnabled: boolean;
+}): CommonAudioConfig {
+  const { src, audioSlots, lcdGroups, legacyPhases, doorOperationEnabled } =
+    params;
+  const firstGroupNo = Number(Object.keys(lcdGroups)[0] ?? 1);
+  const commonAudio: CommonAudioConfig = {
+    arriveOpenAudioId:
+      src.commonAudio?.arriveOpenAudioId ??
+      audioSlots.arrive?.defaultItemId ??
+      "",
+    departCloseAudioId:
+      src.commonAudio?.departCloseAudioId ??
+      audioSlots.depart?.defaultItemId ??
+      "",
+    chimeAudioId: src.commonAudio?.chimeAudioId ?? "",
+    defaultAnnounceLcdGroupNo:
+      src.commonAudio?.defaultAnnounceLcdGroupNo ??
+      legacyPhases.find((p) => mapLegacyPhaseId(p.id) === "announce")
+        ?.lcdGroupNo ??
+      firstGroupNo,
+    defaultArriveLcdGroupNo:
+      src.commonAudio?.defaultArriveLcdGroupNo ??
+      legacyPhases.find((p) => mapLegacyPhaseId(p.id) === "arrive_open")
+        ?.lcdGroupNo,
+    defaultDepartLcdGroupNo:
+      src.commonAudio?.defaultDepartLcdGroupNo ??
+      legacyPhases.find((p) => mapLegacyPhaseId(p.id) === "depart_close")
+        ?.lcdGroupNo ??
+      (doorOperationEnabled ? firstGroupNo : undefined),
+  };
+
+  if (!src.commonAudio?.byDirection) return commonAudio;
+
+  const normalizedByDir: Partial<
+    Record<DirectionId, DirectionalCommonAudioOverride>
+  > = {};
+  for (const dir of ["outbound", "inbound"] as const) {
+    const rawDirOv = src.commonAudio.byDirection[dir];
+    if (!rawDirOv || typeof rawDirOv !== "object") continue;
+    const ov: DirectionalCommonAudioOverride = {};
+    if (
+      typeof rawDirOv.arriveOpenAudioId === "string" &&
+      rawDirOv.arriveOpenAudioId.length > 0
+    ) {
+      ov.arriveOpenAudioId = rawDirOv.arriveOpenAudioId;
+    }
+    if (
+      typeof rawDirOv.departCloseAudioId === "string" &&
+      rawDirOv.departCloseAudioId.length > 0
+    ) {
+      ov.departCloseAudioId = rawDirOv.departCloseAudioId;
+    }
+    if (
+      typeof rawDirOv.chimeAudioId === "string" &&
+      rawDirOv.chimeAudioId.length > 0
+    ) {
+      ov.chimeAudioId = rawDirOv.chimeAudioId;
+    }
+    if (typeof rawDirOv.defaultAnnounceLcdGroupNo === "number") {
+      ov.defaultAnnounceLcdGroupNo = rawDirOv.defaultAnnounceLcdGroupNo;
+    }
+    if (typeof rawDirOv.defaultArriveLcdGroupNo === "number") {
+      ov.defaultArriveLcdGroupNo = rawDirOv.defaultArriveLcdGroupNo;
+    }
+    if (typeof rawDirOv.defaultDepartLcdGroupNo === "number") {
+      ov.defaultDepartLcdGroupNo = rawDirOv.defaultDepartLcdGroupNo;
+    }
+    if (Object.keys(ov).length > 0) {
+      normalizedByDir[dir] = ov;
+    }
+  }
+  if (Object.keys(normalizedByDir).length > 0) {
+    commonAudio.byDirection = normalizedByDir;
+  }
+  return commonAudio;
+}
+
+function normalizeMasterStopEntry(
+  s: Partial<MasterStop>,
+  idx: number,
+): MasterStop {
+  const location = normalizeStopLocation(s.location);
+  return {
+    id:
+      typeof s.id === "string" && s.id.trim().length > 0
+        ? s.id
+        : createShortId(`stop_${idx}`),
+    name: typeof s.name === "string" ? s.name : `停留所 ${idx + 1}`,
+    ...(typeof s.reading === "string" && s.reading.trim().length > 0
+      ? { reading: s.reading.trim() }
+      : {}),
+    ...(location ? { location } : {}),
+    ...(typeof s.stationNumber === "string" && s.stationNumber.trim().length > 0
+      ? { stationNumber: s.stationNumber.trim() }
+      : {}),
+    announceAudioId:
+      typeof s.announceAudioId === "string" ? s.announceAudioId : undefined,
+    override: s.override ? clonePlainObject(s.override) : undefined,
+  };
+}
+
+function normalizeDirectionEntry(
+  id: DirectionId,
+  fallbackLabel: string,
+  rawDir?: Partial<DirectionConfig>,
+): DirectionConfig {
+  const routeMap = normalizeRouteMap(rawDir?.routeMap);
+  return {
+    id,
+    label:
+      typeof rawDir?.label === "string" && rawDir.label.trim().length > 0
+        ? rawDir.label.trim()
+        : fallbackLabel,
+    stops: Array.isArray(rawDir?.stops)
+      ? rawDir.stops.map((s, idx) => normalizeMasterStopEntry(s, idx))
+      : [],
+    preStartSteps: Array.isArray(rawDir?.preStartSteps)
+      ? clonePlainObject(rawDir.preStartSteps)
+      : [],
+    ...(routeMap ? { routeMap } : {}),
+  };
+}
+
+function migrateMetaConfig(
+  rawMeta: LegacyRoutePresetLike["meta"],
+  defaults: RoutePreset,
+): RoutePreset["meta"] {
+  return {
     name:
       typeof rawMeta?.name === "string" && rawMeta.name.length > 0
         ? rawMeta.name
@@ -125,7 +359,157 @@ export function ensureMigratedPreset(
       ? { agencyUrl: rawMeta.agencyUrl.trim() }
       : {}),
   };
+}
 
+function migrateServicePatterns(rawPatterns: unknown): ServicePattern[] {
+  if (!Array.isArray(rawPatterns)) return [];
+  return rawPatterns
+    .filter(
+      (p): p is ServicePattern =>
+        typeof p === "object" &&
+        p !== null &&
+        typeof (p as ServicePattern).id === "string" &&
+        typeof (p as ServicePattern).name === "string",
+    )
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      autoMatchDays: Array.isArray(p.autoMatchDays)
+        ? p.autoMatchDays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+        : [],
+    }));
+}
+
+function migrateTrips(
+  rawTrips: unknown,
+  servicePatterns: ServicePattern[],
+): BusTrip[] {
+  if (!Array.isArray(rawTrips)) return [];
+  return clonePlainObject(rawTrips as BusTrip[]).map((t, idx) => {
+    const legacyRec = t as BusTrip & { trainNumber?: string };
+    const stops: StopSchedule[] = Array.isArray(t.stops)
+      ? t.stops.map((st, sIdx) => ({
+          name: st.name ?? "",
+          arrival: st.arrival ?? null,
+          departure: st.departure ?? null,
+          masterIndex:
+            typeof st.masterIndex === "number" && st.masterIndex >= 0
+              ? st.masterIndex
+              : sIdx,
+        }))
+      : [];
+    return {
+      id: t.id || createShortId(`trip_${idx}`),
+      patternId: t.patternId || servicePatterns[0]?.id || "daily",
+      direction: t.direction === "inbound" ? "inbound" : "outbound",
+      tripNumber: t.tripNumber || legacyRec.trainNumber || String(idx + 1),
+      operationNumber: t.operationNumber ?? "",
+      destination: t.destination || stops[stops.length - 1]?.name || "",
+      nextTripNumber: t.nextTripNumber || undefined,
+      remarks: t.remarks || undefined,
+      stops,
+    };
+  });
+}
+
+function applyLegacyV1Overrides(params: {
+  src: LegacyRoutePresetLike;
+  directions: Record<DirectionId, DirectionConfig>;
+  audioSlots: RoutePreset["audioSlots"];
+}): void {
+  const { src, directions, audioSlots } = params;
+  const announceSlot = audioSlots.announce;
+  const arriveSlot = audioSlots.arrive;
+  const departSlot = audioSlots.depart;
+
+  directions.outbound.stops.forEach((stop, idx) => {
+    const key = String(idx);
+    const announceVal = announceSlot?.items?.[key];
+    if (announceVal && !stop.announceAudioId) {
+      stop.announceAudioId = announceVal;
+    }
+
+    const override: StopBehaviorOverride = stop.override ?? {};
+    const phases: Partial<Record<StandardPhaseId, StopPhaseOverride>> =
+      override.phases ?? {};
+
+    const arriveVal = arriveSlot?.items?.[key];
+    if (arriveVal) {
+      phases.arrive_open = {
+        ...phases.arrive_open,
+        audioTargetId: arriveVal,
+      };
+    }
+    const departVal = departSlot?.items?.[key];
+    if (departVal) {
+      phases.depart_close = {
+        ...phases.depart_close,
+        audioTargetId: departVal,
+      };
+    }
+
+    const legacyLcdMap = src.stopLcdOverrides?.[key];
+    if (legacyLcdMap) {
+      for (const [legacyPhaseId, groupNo] of Object.entries(legacyLcdMap)) {
+        const stdId = mapLegacyPhaseId(legacyPhaseId);
+        phases[stdId] = {
+          ...phases[stdId],
+          lcdGroupNo: groupNo,
+        };
+      }
+    }
+
+    if (Object.keys(phases).length > 0) {
+      override.phases = phases;
+      stop.override = override;
+    }
+  });
+
+  if (!Array.isArray(src.actions) || src.actions.length === 0) return;
+
+  for (const step of src.actions) {
+    const exStep: StopExceptionStep = {
+      id: createShortId("ex"),
+      label: step.label || "特別案内",
+      playAudioId: step.playAudioId,
+      setLcdGroupNo: step.setLcdGroupNo,
+      setLayers: step.setLayers ? clonePlainObject(step.setLayers) : undefined,
+    };
+    if (step.insertAfterStopIdx === -1) {
+      directions.outbound.preStartSteps = [
+        ...(directions.outbound.preStartSteps ?? []),
+        exStep,
+      ];
+    } else if (
+      typeof step.insertAfterStopIdx === "number" &&
+      step.insertAfterStopIdx >= 0 &&
+      step.insertAfterStopIdx < directions.outbound.stops.length
+    ) {
+      const targetStop = directions.outbound.stops[step.insertAfterStopIdx];
+      const ov = targetStop.override ?? {};
+      ov.afterSteps = [...(ov.afterSteps ?? []), exStep];
+      targetStop.override = ov;
+    }
+  }
+}
+
+/**
+ * 旧 v1 プリセットまたは部分的な v2 プリセットを、非破壊で完全な v2 メモリ構造へ自動マイグレーションする
+ * @param raw 読み込まれたプリセットオブジェクト
+ * @param legacyTimetableCsv 旧 v1 アーカイブ同梱の `timetable.csv` テキスト（任意）
+ * @returns v2 準拠の RoutePreset
+ */
+export function ensureMigratedPreset(
+  raw: unknown,
+  legacyTimetableCsv: string = "",
+): RoutePreset {
+  const defaults = createDefaultPreset();
+  const src = (
+    typeof raw === "object" && raw !== null ? raw : {}
+  ) as LegacyRoutePresetLike;
+  const isV2 = src.schemaVersion === 2;
+
+  const meta = migrateMetaConfig(src.meta, defaults);
   const images = normalizeAssetMap(src.images);
   const layerSlots: Record<string, LayerSlot> = src.layerSlots
     ? clonePlainObject(src.layerSlots)
@@ -133,21 +517,7 @@ export function ensureMigratedPreset(
       ? {}
       : clonePlainObject(defaults.layerSlots);
   const audios = normalizeAssetMap(src.audios);
-  const audioGroups: Record<string, AudioGroup> = {};
-  for (const [groupNo, rawGrp] of Object.entries(src.audioGroups ?? {})) {
-    if (!rawGrp) continue;
-    const cloned = clonePlainObject(rawGrp);
-    const grp: AudioGroup = {
-      name:
-        typeof cloned.name === "string" && cloned.name.length > 0
-          ? cloned.name
-          : `音声グループ ${groupNo}`,
-      audioIds: Array.isArray(cloned.audioIds) ? cloned.audioIds : [],
-      items: Array.isArray(cloned.items) ? cloned.items : undefined,
-    };
-    syncAudioGroupItems(grp, getAudioGroupItems(grp));
-    audioGroups[groupNo] = grp;
-  }
+  const audioGroups = migrateAudioGroupsMap(src.audioGroups);
   const audioSlots = src.audioSlots ? clonePlainObject(src.audioSlots) : {};
   const interrupts = Array.isArray(src.interrupts)
     ? clonePlainObject(src.interrupts).map((intr) => ({
@@ -162,267 +532,38 @@ export function ensureMigratedPreset(
       }))
     : [];
 
-  const lcdGroups: Record<string, LcdGroup> = {};
-  const rawGroups = src.lcdGroups;
-  if (rawGroups && Object.keys(rawGroups).length > 0) {
-    for (const [groupNo, rawGrp] of Object.entries(rawGroups)) {
-      const slides: LcdSlide[] = [];
-      const rawSlides = Array.isArray(rawGrp?.slides) ? rawGrp.slides : [];
-      for (const rawSlide of rawSlides) {
-        const durationSec = normalizeSlideDurationSec(rawSlide?.durationSec);
-        const backgroundColor =
-          typeof rawSlide?.backgroundColor === "string" &&
-          rawSlide.backgroundColor.trim().length > 0
-            ? rawSlide.backgroundColor.trim()
-            : "#000000";
-
-        if (Array.isArray(rawSlide?.elements)) {
-          const elements = rawSlide.elements
-            .map((el, idx) => normalizeLcdElement(el, idx))
-            .filter((el): el is LcdElement => el !== null);
-          slides.push({ durationSec, backgroundColor, elements });
-        } else {
-          const elements: LcdElement[] = [];
-          if (
-            typeof rawSlide?.baseImageId === "string" &&
-            rawSlide.baseImageId.length > 0
-          ) {
-            elements.push({
-              id: createShortId("img_base"),
-              name: "ベース画像",
-              type: "image",
-              sourceMode: "static",
-              imageId: rawSlide.baseImageId,
-              fit: "contain",
-              x: 0,
-              y: 0,
-              width: LCD_VIRTUAL_WIDTH,
-              height: LCD_VIRTUAL_HEIGHT,
-              opacity: 1,
-              visible: true,
-              locked: false,
-            });
-          }
-          const visibleLayers = Array.isArray(rawSlide?.visibleLayers)
-            ? rawSlide.visibleLayers
-            : [];
-          for (const slotKey of visibleLayers) {
-            const slotName = layerSlots[slotKey]?.name ?? slotKey;
-            const fixedIdx = rawSlide?.layerOverrides?.[slotKey];
-            elements.push({
-              id: createShortId(`img_${slotKey}`),
-              name: slotName,
-              type: "image",
-              sourceMode: "slot",
-              layerSlotKey: slotKey,
-              slotFixedIndex:
-                typeof fixedIdx === "number" && Number.isFinite(fixedIdx)
-                  ? fixedIdx
-                  : null,
-              fit: "contain",
-              x: 0,
-              y: 0,
-              width: LCD_VIRTUAL_WIDTH,
-              height: LCD_VIRTUAL_HEIGHT,
-              opacity: 1,
-              visible: true,
-              locked: false,
-            });
-          }
-          slides.push({ durationSec, backgroundColor, elements });
-        }
-      }
-      lcdGroups[groupNo] = {
-        name:
-          typeof rawGrp?.name === "string" && rawGrp.name.length > 0
-            ? rawGrp.name
-            : `LCDグループ ${groupNo}`,
-        loop: typeof rawGrp?.loop === "boolean" ? rawGrp.loop : true,
-        slides,
-      };
-    }
-  } else {
-    lcdGroups["1"] = clonePlainObject(defaults.lcdGroups["1"]);
-  }
-
+  const lcdGroups = migrateLcdGroupsMap(src, layerSlots, defaults);
   const legacyPhases = Array.isArray(src.progressionPhases)
     ? src.progressionPhases
     : [];
   const doorOperationEnabled =
     typeof src.doorOperationEnabled === "boolean"
       ? src.doorOperationEnabled
-      : legacyPhases.length === 1
-        ? false
-        : true;
+      : legacyPhases.length !== 1;
 
-  const commonAudio: CommonAudioConfig = {
-    arriveOpenAudioId:
-      src.commonAudio?.arriveOpenAudioId ??
-      audioSlots.arrive?.defaultItemId ??
-      "",
-    departCloseAudioId:
-      src.commonAudio?.departCloseAudioId ??
-      audioSlots.depart?.defaultItemId ??
-      "",
-    chimeAudioId: src.commonAudio?.chimeAudioId ?? "",
-    defaultAnnounceLcdGroupNo:
-      src.commonAudio?.defaultAnnounceLcdGroupNo ??
-      legacyPhases.find((p) => mapLegacyPhaseId(p.id) === "announce")
-        ?.lcdGroupNo ??
-      Number(Object.keys(lcdGroups)[0] ?? 1),
-    defaultArriveLcdGroupNo:
-      src.commonAudio?.defaultArriveLcdGroupNo ??
-      legacyPhases.find((p) => mapLegacyPhaseId(p.id) === "arrive_open")
-        ?.lcdGroupNo,
-    defaultDepartLcdGroupNo:
-      src.commonAudio?.defaultDepartLcdGroupNo ??
-      legacyPhases.find((p) => mapLegacyPhaseId(p.id) === "depart_close")
-        ?.lcdGroupNo ??
-      (doorOperationEnabled
-        ? Number(Object.keys(lcdGroups)[0] ?? 1)
-        : undefined),
-  };
-
-  if (src.commonAudio?.byDirection) {
-    const normalizedByDir: Partial<
-      Record<DirectionId, DirectionalCommonAudioOverride>
-    > = {};
-    for (const dir of ["outbound", "inbound"] as const) {
-      const rawDirOv = src.commonAudio.byDirection[dir];
-      if (!rawDirOv || typeof rawDirOv !== "object") continue;
-      const ov: DirectionalCommonAudioOverride = {};
-      if (
-        typeof rawDirOv.arriveOpenAudioId === "string" &&
-        rawDirOv.arriveOpenAudioId.length > 0
-      ) {
-        ov.arriveOpenAudioId = rawDirOv.arriveOpenAudioId;
-      }
-      if (
-        typeof rawDirOv.departCloseAudioId === "string" &&
-        rawDirOv.departCloseAudioId.length > 0
-      ) {
-        ov.departCloseAudioId = rawDirOv.departCloseAudioId;
-      }
-      if (
-        typeof rawDirOv.chimeAudioId === "string" &&
-        rawDirOv.chimeAudioId.length > 0
-      ) {
-        ov.chimeAudioId = rawDirOv.chimeAudioId;
-      }
-      if (typeof rawDirOv.defaultAnnounceLcdGroupNo === "number") {
-        ov.defaultAnnounceLcdGroupNo = rawDirOv.defaultAnnounceLcdGroupNo;
-      }
-      if (typeof rawDirOv.defaultArriveLcdGroupNo === "number") {
-        ov.defaultArriveLcdGroupNo = rawDirOv.defaultArriveLcdGroupNo;
-      }
-      if (typeof rawDirOv.defaultDepartLcdGroupNo === "number") {
-        ov.defaultDepartLcdGroupNo = rawDirOv.defaultDepartLcdGroupNo;
-      }
-      if (Object.keys(ov).length > 0) {
-        normalizedByDir[dir] = ov;
-      }
-    }
-    if (Object.keys(normalizedByDir).length > 0) {
-      commonAudio.byDirection = normalizedByDir;
-    }
-  }
-
-  const normalizeStop = (s: Partial<MasterStop>, idx: number): MasterStop => {
-    const location = normalizeStopLocation(s.location);
-    return {
-      id:
-        typeof s.id === "string" && s.id.trim().length > 0
-          ? s.id
-          : createShortId(`stop_${idx}`),
-      name: typeof s.name === "string" ? s.name : `停留所 ${idx + 1}`,
-      ...(typeof s.reading === "string" && s.reading.trim().length > 0
-        ? { reading: s.reading.trim() }
-        : {}),
-      ...(location ? { location } : {}),
-      ...(typeof s.stationNumber === "string" &&
-      s.stationNumber.trim().length > 0
-        ? { stationNumber: s.stationNumber.trim() }
-        : {}),
-      announceAudioId:
-        typeof s.announceAudioId === "string" ? s.announceAudioId : undefined,
-      override: s.override ? clonePlainObject(s.override) : undefined,
-    };
-  };
-
-  const normalizeDir = (
-    id: DirectionId,
-    fallbackLabel: string,
-    rawDir?: Partial<DirectionConfig>,
-  ): DirectionConfig => {
-    const routeMap = normalizeRouteMap(rawDir?.routeMap);
-    return {
-      id,
-      label:
-        typeof rawDir?.label === "string" && rawDir.label.trim().length > 0
-          ? rawDir.label.trim()
-          : fallbackLabel,
-      stops: Array.isArray(rawDir?.stops)
-        ? rawDir.stops.map((s, idx) => normalizeStop(s, idx))
-        : [],
-      preStartSteps: Array.isArray(rawDir?.preStartSteps)
-        ? clonePlainObject(rawDir.preStartSteps)
-        : [],
-      ...(routeMap ? { routeMap } : {}),
-    };
-  };
+  const commonAudio = migrateCommonAudioConfig({
+    src,
+    audioSlots,
+    lcdGroups,
+    legacyPhases,
+    doorOperationEnabled,
+  });
 
   const directions: Record<DirectionId, DirectionConfig> = {
-    outbound: normalizeDir("outbound", "下り", src.directions?.outbound),
-    inbound: normalizeDir("inbound", "上り", src.directions?.inbound),
+    outbound: normalizeDirectionEntry(
+      "outbound",
+      "下り",
+      src.directions?.outbound,
+    ),
+    inbound: normalizeDirectionEntry(
+      "inbound",
+      "上り",
+      src.directions?.inbound,
+    ),
   };
 
-  let servicePatterns: ServicePattern[] = Array.isArray(src.servicePatterns)
-    ? src.servicePatterns
-        .filter(
-          (p): p is ServicePattern =>
-            typeof p === "object" &&
-            p !== null &&
-            typeof p.id === "string" &&
-            typeof p.name === "string",
-        )
-        .map((p) => ({
-          id: p.id,
-          name: p.name,
-          autoMatchDays: Array.isArray(p.autoMatchDays)
-            ? p.autoMatchDays.filter(
-                (d) => Number.isInteger(d) && d >= 0 && d <= 6,
-              )
-            : [],
-        }))
-    : [];
-
-  let trips: BusTrip[] = Array.isArray(src.trips)
-    ? clonePlainObject(src.trips).map((t, idx) => {
-        const legacyRec = t as BusTrip & { trainNumber?: string };
-        const stops: StopSchedule[] = Array.isArray(t.stops)
-          ? t.stops.map((st, sIdx) => ({
-              name: st.name ?? "",
-              arrival: st.arrival ?? null,
-              departure: st.departure ?? null,
-              masterIndex:
-                typeof st.masterIndex === "number" && st.masterIndex >= 0
-                  ? st.masterIndex
-                  : sIdx,
-            }))
-          : [];
-        return {
-          id: t.id || createShortId(`trip_${idx}`),
-          patternId: t.patternId || servicePatterns[0]?.id || "daily",
-          direction: t.direction === "inbound" ? "inbound" : "outbound",
-          tripNumber: t.tripNumber || legacyRec.trainNumber || String(idx + 1),
-          operationNumber: t.operationNumber ?? "",
-          destination: t.destination || stops[stops.length - 1]?.name || "",
-          nextTripNumber: t.nextTripNumber || undefined,
-          remarks: t.remarks || undefined,
-          stops,
-        };
-      })
-    : [];
+  let servicePatterns = migrateServicePatterns(src.servicePatterns);
+  let trips = migrateTrips(src.trips, servicePatterns);
 
   if (!isV2 && legacyTimetableCsv.trim().length > 0) {
     const importedCsv = convertLegacyV1TimetableCsv(legacyTimetableCsv);
@@ -447,81 +588,7 @@ export function ensureMigratedPreset(
   }
 
   if (!isV2) {
-    const announceSlot = audioSlots.announce;
-    const arriveSlot = audioSlots.arrive;
-    const departSlot = audioSlots.depart;
-
-    directions.outbound.stops.forEach((stop, idx) => {
-      const key = String(idx);
-      const announceVal = announceSlot?.items?.[key];
-      if (announceVal && !stop.announceAudioId) {
-        stop.announceAudioId = announceVal;
-      }
-
-      const override: StopBehaviorOverride = stop.override ?? {};
-      const phases: Partial<Record<StandardPhaseId, StopPhaseOverride>> =
-        override.phases ?? {};
-
-      const arriveVal = arriveSlot?.items?.[key];
-      if (arriveVal) {
-        phases.arrive_open = {
-          ...(phases.arrive_open ?? {}),
-          audioTargetId: arriveVal,
-        };
-      }
-      const departVal = departSlot?.items?.[key];
-      if (departVal) {
-        phases.depart_close = {
-          ...(phases.depart_close ?? {}),
-          audioTargetId: departVal,
-        };
-      }
-
-      const legacyLcdMap = src.stopLcdOverrides?.[key];
-      if (legacyLcdMap) {
-        for (const [legacyPhaseId, groupNo] of Object.entries(legacyLcdMap)) {
-          const stdId = mapLegacyPhaseId(legacyPhaseId);
-          phases[stdId] = {
-            ...(phases[stdId] ?? {}),
-            lcdGroupNo: groupNo,
-          };
-        }
-      }
-
-      if (Object.keys(phases).length > 0) {
-        override.phases = phases;
-        stop.override = override;
-      }
-    });
-
-    if (Array.isArray(src.actions) && src.actions.length > 0) {
-      for (const step of src.actions) {
-        const exStep: StopExceptionStep = {
-          id: createShortId("ex"),
-          label: step.label || "特別案内",
-          playAudioId: step.playAudioId,
-          setLcdGroupNo: step.setLcdGroupNo,
-          setLayers: step.setLayers
-            ? clonePlainObject(step.setLayers)
-            : undefined,
-        };
-        if (step.insertAfterStopIdx === -1) {
-          directions.outbound.preStartSteps = [
-            ...(directions.outbound.preStartSteps ?? []),
-            exStep,
-          ];
-        } else if (
-          typeof step.insertAfterStopIdx === "number" &&
-          step.insertAfterStopIdx >= 0 &&
-          step.insertAfterStopIdx < directions.outbound.stops.length
-        ) {
-          const targetStop = directions.outbound.stops[step.insertAfterStopIdx];
-          const ov = targetStop.override ?? {};
-          ov.afterSteps = [...(ov.afterSteps ?? []), exStep];
-          targetStop.override = ov;
-        }
-      }
-    }
+    applyLegacyV1Overrides({ src, directions, audioSlots });
   }
 
   if (servicePatterns.length === 0) {
@@ -648,11 +715,11 @@ export function applyImportedTimetableToPreset(
 
   if (imported.clockwise !== undefined) {
     preset.directions.outbound.routeMap = {
-      ...(preset.directions.outbound.routeMap ?? {}),
+      ...preset.directions.outbound.routeMap,
       clockwise: !imported.clockwise,
     };
     preset.directions.inbound.routeMap = {
-      ...(preset.directions.inbound.routeMap ?? {}),
+      ...preset.directions.inbound.routeMap,
       clockwise: imported.clockwise,
     };
   }

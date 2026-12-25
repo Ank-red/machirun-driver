@@ -10,7 +10,7 @@
   import {
     closeTopmostSubPanel,
     resolveGlobalUiShortcutAction,
-  } from "./core/driverFileOps.ts";
+  } from "./core/driverFiles.ts";
   import { ArchiveService } from "./core/archive.ts";
   import { LcdSyncService } from "./core/lcdSync.ts";
   import { IS_TAURI } from "./core/platform.ts";
@@ -18,11 +18,13 @@
     buildRouteMapPreview,
     buildRoutePlanFromGuideGeometry,
   } from "./core/routeMapPreview.ts";
-  import { UpdaterService } from "./core/updater.ts";
   import {
-    DriverState,
-    type DriverViewMode,
-  } from "./states/driverState.svelte";
+    checkAllUpdates,
+    getLastUpdateCheckNotice,
+    getUpdateChannel,
+  } from "./core/updater.ts";
+  import { DriverState } from "./states/driverState.svelte";
+  import type { DriverViewMode } from "./states/driverState.svelte";
   import { InfoState } from "./states/infoState.svelte.ts";
   import { SettingsState } from "./states/settingsState.svelte";
   import { VrOverlayState } from "./states/vrOverlayState.svelte";
@@ -228,10 +230,9 @@
   async function handleCheckUpdatesFromMenu(): Promise<void> {
     openSettings("about");
     try {
-      const summary = await UpdaterService.checkAllUpdates(
-        UpdaterService.getChannel(),
-        true,
-      );
+      const outcome = await checkAllUpdates(getUpdateChannel(), true);
+      if (outcome.stale) return;
+      const { summary } = outcome;
       driver.availableUpdate = summary.sameMajor;
       driver.availableMajorUpdate = summary.majorUpgrade;
       if (summary.sameMajor) {
@@ -243,7 +244,7 @@
           `大型アップデート v${summary.majorUpgrade.version} が公開されています（ソフトウェア情報から確認して適用できます）`,
         );
       } else {
-        const notice = UpdaterService.getLastCheckNotice();
+        const notice = outcome.notice || getLastUpdateCheckNotice();
         driver.showNotice(notice || "現在お使いのバージョンは最新です");
       }
     } catch (err) {

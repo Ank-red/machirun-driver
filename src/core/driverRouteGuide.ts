@@ -38,14 +38,14 @@ import type {
 // --- 定数 ---
 
 /** 町林市クラウドベクター地図カタログ URL（HTTPS 固定） */
-export const DEFAULT_CLOUD_MAP_CATALOG_URL =
+const DEFAULT_CLOUD_MAP_CATALOG_URL =
   "https://maps.machirun.ank.red/catalog.json";
 
 /** ルート逸脱判定の水平距離閾値（メートル、既定 35m） */
-export const DRIVER_OFF_ROUTE_THRESHOLD_M = 35;
+const DRIVER_OFF_ROUTE_THRESHOLD_M = 35;
 
 /** 連続逸脱による第 1 区間再計算の発動回数（既定 3 回） */
-export const DRIVER_REROUTE_CONSECUTIVE_COUNT = 3;
+const DRIVER_REROUTE_CONSECUTIVE_COUNT = 3;
 
 /** 右左折系マヌーバの日本語短縮ラベルレジストリ */
 const TURN_MANEUVER_LABELS: Partial<Record<RouteGuidanceManeuver, string>> = {
@@ -81,7 +81,7 @@ export interface DriverRouteGuideContext {
   /** 終着完了済みかどうか */
   readonly isAtTerminalComplete: boolean;
   /** 現在ステップのフェーズ ID（`announce` 走行中判定用、省略可） */
-  readonly currentStepPhaseId?: StandardPhaseId | string;
+  readonly currentStepPhaseId?: StandardPhaseId | (string & {});
   /** ドア開閉サイクルが有効かどうか（省略時は `preset.doorOperationEnabled`） */
   readonly doorOperationEnabled?: boolean;
   /** ローカル OSC 追跡の最新位置スナップショット（未取得時は null） */
@@ -221,7 +221,7 @@ export function resolveTargetStopIndex(params: {
   readonly currentStopIdx: number;
   readonly nextSkipStopIdx: number | null;
   readonly isAtTerminalComplete: boolean;
-  readonly currentStepPhaseId?: StandardPhaseId | string;
+  readonly currentStepPhaseId?: StandardPhaseId | (string & {});
   readonly doorOperationEnabled?: boolean;
 }): number | null {
   const { stopCount, currentActionIdx, isAtTerminalComplete } = params;
@@ -452,74 +452,18 @@ export class DriverRouteGuide {
         } satisfies WorldPoint)
       : null;
 
-    // クラウド地図未取得時は routeMap / 停留所座標で簡易案内へフォールバック
     if (!this.cloudMapBundle || tripStops.length === 0) {
-      const fallbackDist = computeFallbackDistanceMeters(
+      return this.buildFallbackSnapshot({
+        ctx,
         dirConfig,
-        ctx.trip,
         targetStopIndex,
+        targetStopName,
         currentPos,
-      );
-      const texts = buildDriverGuidanceTexts({
-        targetStopName,
-        isAtTerminalComplete: ctx.isAtTerminalComplete,
-        activeRoute: null,
-        routeProgress: null,
-        fallbackDistanceM: fallbackDist,
       });
-      this.snapshot = {
-        cloudMapBundle: this.cloudMapBundle,
-        resolvedStops: [],
-        targetStopIndex,
-        targetStopName,
-        activeRoute: null,
-        routeProgress: null,
-        ...texts,
-        isFallback: true,
-        rerouteCount: this.rerouteCount,
-        routeVersion: this.routeVersion,
-      };
-      return this.snapshot;
     }
 
     const bundle = this.cloudMapBundle;
-    const sameInputsRef =
-      this.cacheKey !== "" &&
-      ctx.directionConfig !== undefined &&
-      this.lastDirRef === ctx.directionConfig &&
-      this.lastTripRef === ctx.trip;
-    if (!sameInputsRef) {
-      const stopInputs = buildStopSequenceInputs(dirConfig, ctx.trip);
-      const nextCacheKey = buildRouteCacheKey(
-        ctx.presetId,
-        ctx.direction,
-        ctx.trip?.id ?? "",
-        stopInputs,
-      );
-      if (nextCacheKey !== this.cacheKey) {
-        this.cacheKey = nextCacheKey;
-        this.resolvedStops = resolveStopSequenceWorldPoints(
-          stopInputs,
-          bundle.layers,
-          bundle.coordinateTransform,
-          { direction: ctx.direction },
-        );
-        this.sequentialRoute = buildSequentialStopsRoute(
-          bundle.roadGraph,
-          this.resolvedStops,
-          { mode: "driving" },
-        );
-        this.activeTargetStopIndex = null;
-        this.activeRoute = null;
-        this.routeProgress = null;
-        this.consecutiveOffRouteCount = 0;
-        this.lastEvaluatedPoseKey = "";
-        this.lastRouteHadPosition = false;
-        this.routeVersion += 1;
-      }
-      this.lastDirRef = ctx.directionConfig;
-      this.lastTripRef = ctx.trip;
-    }
+    this.ensureRouteCache(bundle, ctx, dirConfig);
 
     if (targetStopIndex === null || !this.sequentialRoute) {
       this.activeTargetStopIndex = null;
@@ -547,73 +491,8 @@ export class DriverRouteGuide {
       return this.snapshot;
     }
 
-    const needInitialCompose =
-      this.activeTargetStopIndex !== targetStopIndex ||
-      this.activeRoute === null ||
-      (currentPos !== null && !this.lastRouteHadPosition);
-
-    if (needInitialCompose) {
-      this.activeTargetStopIndex = targetStopIndex;
-      this.consecutiveOffRouteCount = 0;
-      this.lastEvaluatedPoseKey = "";
-      this.lastRouteHadPosition = currentPos !== null;
-      this.activeRoute = composeActiveMultiStopRoute(
-        bundle.roadGraph,
-        this.sequentialRoute,
-        {
-          currentPosition: currentPos,
-          ...(ctx.position?.yawDeg !== undefined
-            ? { currentYawDeg: ctx.position.yawDeg }
-            : {}),
-          targetStopIndex,
-          mode: "driving",
-        },
-      );
-      this.routeVersion += 1;
-    }
-
-    if (this.activeRoute && currentPos) {
-      const poseKey = `${ctx.position?.timestampMs ?? 0}:${Math.round(currentPos.x * 10)}:${Math.round(currentPos.z * 10)}`;
-      if (poseKey !== this.lastEvaluatedPoseKey || !this.routeProgress) {
-        this.lastEvaluatedPoseKey = poseKey;
-        let progress = evaluateRouteProgress(currentPos, this.activeRoute, {
-          offRouteThresholdM: DRIVER_OFF_ROUTE_THRESHOLD_M,
-        });
-        if (progress.isOffRoute) {
-          this.consecutiveOffRouteCount += 1;
-          if (
-            this.consecutiveOffRouteCount >= DRIVER_REROUTE_CONSECUTIVE_COUNT
-          ) {
-            this.consecutiveOffRouteCount = 0;
-            this.rerouteCount += 1;
-            const recomputed = composeActiveMultiStopRoute(
-              bundle.roadGraph,
-              this.sequentialRoute,
-              {
-                currentPosition: currentPos,
-                ...(ctx.position?.yawDeg !== undefined
-                  ? { currentYawDeg: ctx.position.yawDeg }
-                  : {}),
-                targetStopIndex,
-                mode: "driving",
-              },
-            );
-            if (recomputed) {
-              this.activeRoute = recomputed;
-              this.routeVersion += 1;
-              progress = evaluateRouteProgress(currentPos, recomputed, {
-                offRouteThresholdM: DRIVER_OFF_ROUTE_THRESHOLD_M,
-              });
-            }
-          }
-        } else {
-          this.consecutiveOffRouteCount = 0;
-        }
-        this.routeProgress = progress;
-      }
-    } else {
-      this.routeProgress = null;
-    }
+    this.ensureActiveRoute(bundle, ctx, targetStopIndex, currentPos);
+    this.evaluatePoseAndReroute(bundle, ctx, targetStopIndex, currentPos);
 
     const fallbackDist =
       this.activeRoute === null
@@ -645,6 +524,169 @@ export class DriverRouteGuide {
       routeVersion: this.routeVersion,
     };
     return this.snapshot;
+  }
+
+  private buildFallbackSnapshot(params: {
+    ctx: DriverRouteGuideContext;
+    dirConfig: DirectionConfig | undefined;
+    targetStopIndex: number | null;
+    targetStopName: string;
+    currentPos: WorldPoint | null;
+  }): DriverRouteGuideSnapshot {
+    const fallbackDist = computeFallbackDistanceMeters(
+      params.dirConfig,
+      params.ctx.trip,
+      params.targetStopIndex,
+      params.currentPos,
+    );
+    const texts = buildDriverGuidanceTexts({
+      targetStopName: params.targetStopName,
+      isAtTerminalComplete: params.ctx.isAtTerminalComplete,
+      activeRoute: null,
+      routeProgress: null,
+      fallbackDistanceM: fallbackDist,
+    });
+    this.snapshot = {
+      cloudMapBundle: this.cloudMapBundle,
+      resolvedStops: [],
+      targetStopIndex: params.targetStopIndex,
+      targetStopName: params.targetStopName,
+      activeRoute: null,
+      routeProgress: null,
+      ...texts,
+      isFallback: true,
+      rerouteCount: this.rerouteCount,
+      routeVersion: this.routeVersion,
+    };
+    return this.snapshot;
+  }
+
+  private ensureRouteCache(
+    bundle: CloudMapBundle,
+    ctx: DriverRouteGuideContext,
+    dirConfig: DirectionConfig | undefined,
+  ): void {
+    const sameInputsRef =
+      this.cacheKey !== "" &&
+      ctx.directionConfig !== undefined &&
+      this.lastDirRef === ctx.directionConfig &&
+      this.lastTripRef === ctx.trip;
+    if (sameInputsRef) return;
+
+    const stopInputs = buildStopSequenceInputs(dirConfig, ctx.trip);
+    const nextCacheKey = buildRouteCacheKey(
+      ctx.presetId,
+      ctx.direction,
+      ctx.trip?.id ?? "",
+      stopInputs,
+    );
+    if (nextCacheKey !== this.cacheKey) {
+      this.cacheKey = nextCacheKey;
+      this.resolvedStops = resolveStopSequenceWorldPoints(
+        stopInputs,
+        bundle.layers,
+        bundle.coordinateTransform,
+        { direction: ctx.direction },
+      );
+      this.sequentialRoute = buildSequentialStopsRoute(
+        bundle.roadGraph,
+        this.resolvedStops,
+        { mode: "driving" },
+      );
+      this.activeTargetStopIndex = null;
+      this.activeRoute = null;
+      this.routeProgress = null;
+      this.consecutiveOffRouteCount = 0;
+      this.lastEvaluatedPoseKey = "";
+      this.lastRouteHadPosition = false;
+      this.routeVersion += 1;
+    }
+    this.lastDirRef = ctx.directionConfig;
+    this.lastTripRef = ctx.trip;
+  }
+
+  private ensureActiveRoute(
+    bundle: CloudMapBundle,
+    ctx: DriverRouteGuideContext,
+    targetStopIndex: number,
+    currentPos: WorldPoint | null,
+  ): void {
+    const needInitialCompose =
+      this.activeTargetStopIndex !== targetStopIndex ||
+      this.activeRoute === null ||
+      (currentPos !== null && !this.lastRouteHadPosition);
+    if (!needInitialCompose || !this.sequentialRoute) return;
+
+    this.activeTargetStopIndex = targetStopIndex;
+    this.consecutiveOffRouteCount = 0;
+    this.lastEvaluatedPoseKey = "";
+    this.lastRouteHadPosition = currentPos !== null;
+    this.activeRoute = composeActiveMultiStopRoute(
+      bundle.roadGraph,
+      this.sequentialRoute,
+      {
+        currentPosition: currentPos,
+        ...(ctx.position?.yawDeg !== undefined
+          ? { currentYawDeg: ctx.position.yawDeg }
+          : {}),
+        targetStopIndex,
+        mode: "driving",
+      },
+    );
+    this.routeVersion += 1;
+  }
+
+  private evaluatePoseAndReroute(
+    bundle: CloudMapBundle,
+    ctx: DriverRouteGuideContext,
+    targetStopIndex: number,
+    currentPos: WorldPoint | null,
+  ): void {
+    if (!this.activeRoute || !currentPos) {
+      this.routeProgress = null;
+      return;
+    }
+    const poseKey = `${ctx.position?.timestampMs ?? 0}:${Math.round(currentPos.x * 10)}:${Math.round(currentPos.z * 10)}`;
+    if (poseKey === this.lastEvaluatedPoseKey && this.routeProgress) return;
+
+    this.lastEvaluatedPoseKey = poseKey;
+    let progress = evaluateRouteProgress(currentPos, this.activeRoute, {
+      offRouteThresholdM: DRIVER_OFF_ROUTE_THRESHOLD_M,
+    });
+    if (!progress.isOffRoute) {
+      this.consecutiveOffRouteCount = 0;
+      this.routeProgress = progress;
+      return;
+    }
+
+    this.consecutiveOffRouteCount += 1;
+    if (
+      this.consecutiveOffRouteCount >= DRIVER_REROUTE_CONSECUTIVE_COUNT &&
+      this.sequentialRoute
+    ) {
+      this.consecutiveOffRouteCount = 0;
+      this.rerouteCount += 1;
+      const recomputed = composeActiveMultiStopRoute(
+        bundle.roadGraph,
+        this.sequentialRoute,
+        {
+          currentPosition: currentPos,
+          ...(ctx.position?.yawDeg !== undefined
+            ? { currentYawDeg: ctx.position.yawDeg }
+            : {}),
+          targetStopIndex,
+          mode: "driving",
+        },
+      );
+      if (recomputed) {
+        this.activeRoute = recomputed;
+        this.routeVersion += 1;
+        progress = evaluateRouteProgress(currentPos, recomputed, {
+          offRouteThresholdM: DRIVER_OFF_ROUTE_THRESHOLD_M,
+        });
+      }
+    }
+    this.routeProgress = progress;
   }
 
   private resetRouteCache(): void {

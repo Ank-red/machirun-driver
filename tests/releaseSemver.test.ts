@@ -1,18 +1,16 @@
 /** リリース URL 検証・SemVer 比較・更新エンドポイント選択・README リンク変換の単体テスト */
 import { describe, expect, test } from "bun:test";
-import { rewriteReadmeHtmlLinks } from "../scripts/viteReadmeAssets.ts";
-import {
-  compareReleaseSemver,
-  parseSemverTag,
-  validateReleaseDownloadUrl,
-} from "../src/core/releaseSemver.ts";
+import { renderSafeReadmeMarkdown } from "@ankred/toolkit-dev/readme";
 import {
   classifyVersionUpgrade,
-  selectUpdateEndpointFromReleases,
+  compareReleaseSemver,
+  formatByteSize,
+  parseSemverTag,
   selectUpdateEndpointsFromReleases,
+  validateReleaseDownloadUrl,
 } from "../src/core/updater.ts";
 
-describe("releaseSemver URL 厳格検証・SemVer 解析・比較", () => {
+describe("updater (@ankred/toolkit-ui/updater) URL 厳格検証・SemVer 解析・比較", () => {
   test("validateReleaseDownloadUrl が許可ホストの HTTPS のみ許可し危険 URL を拒否する", () => {
     expect(
       validateReleaseDownloadUrl(
@@ -54,7 +52,7 @@ describe("releaseSemver URL 厳格検証・SemVer 解析・比較", () => {
     ).toBeNull();
   });
 
-  test("parseSemverTag と compareReleaseSemver が SemVer 2.0 優先で比較する", () => {
+  test("parseSemverTag・compareReleaseSemver・formatByteSize が期待どおり動作する", () => {
     expect(parseSemverTag("v2.0.1")).toEqual({
       major: 2,
       minor: 0,
@@ -74,9 +72,13 @@ describe("releaseSemver URL 厳格検証・SemVer 解析・比較", () => {
     ).toBeGreaterThan(0);
     expect(compareReleaseSemver("v1.4.0", "v1.4.0-pre.10")).toBeGreaterThan(0);
     expect(compareReleaseSemver("v1.4.0", "v1.3.9")).toBeGreaterThan(0);
+
+    expect(formatByteSize(512)).toBe("512 B");
+    expect(formatByteSize(2048)).toBe("2.0 KB");
+    expect(formatByteSize(5 * 1024 * 1024)).toBe("5.0 MB");
   });
 
-  test("selectUpdateEndpointFromReleases が安定版未公開時は null を返し、プレリリースチャンネルは最高 SemVer を返す", () => {
+  test("selectUpdateEndpointsFromReleases が安定版未公開時は空を返し、プレリリースチャンネルは最高 SemVer を返す", () => {
     const preOnlyReleases = [
       {
         tag_name: "v1.4.0-pre.2",
@@ -107,10 +109,18 @@ describe("releaseSemver URL 厳格検証・SemVer 解析・比較", () => {
     ];
 
     expect(
-      selectUpdateEndpointFromReleases(preOnlyReleases, "stable"),
+      selectUpdateEndpointsFromReleases(
+        preOnlyReleases,
+        "stable",
+        "1.4.0-pre.1",
+      ).sameMajorEndpoint,
     ).toBeNull();
     expect(
-      selectUpdateEndpointFromReleases(preOnlyReleases, "pre-release"),
+      selectUpdateEndpointsFromReleases(
+        preOnlyReleases,
+        "pre-release",
+        "1.4.0-pre.1",
+      ).sameMajorEndpoint,
     ).toBe(
       "https://github.com/Ank-red/machirun-driver/releases/download/v1.4.0-pre.10/latest.json",
     );
@@ -198,11 +208,6 @@ describe("releaseSemver URL 厳格検証・SemVer 解析・比較", () => {
     expect(from142Stable.majorUpgradeEndpoint).toBe(
       "https://github.com/Ank-red/machirun-driver/releases/download/v2.0.0/latest.json",
     );
-    expect(
-      selectUpdateEndpointFromReleases(mixedReleases, "stable", "1.4.2"),
-    ).toBe(
-      "https://github.com/Ank-red/machirun-driver/releases/download/v1.5.0/latest.json",
-    );
 
     const from150Stable = selectUpdateEndpointsFromReleases(
       mixedReleases,
@@ -231,28 +236,27 @@ describe("releaseSemver URL 厳格検証・SemVer 解析・比較", () => {
     expect(stableNoPreMajor.hasAnyChannelRelease).toBe(false);
   });
 
-  test("rewriteReadmeHtmlLinks が相対ドキュメントリンクを GitHub URL へ解決し、アンカー・外部URL・画像は維持する", () => {
-    const input = [
-      '<img src="./README/img/overview.svg" alt="構成図" />',
-      '<a href="./README/DEVELOPMENT.md">開発ガイド</a>',
-      '<a href="./LICENSE">ライセンス</a>',
-      '<a href="#section-1">目次</a>',
-      '<a href="https://machirun.ank.red">外部</a>',
-    ].join("\n");
+  test("renderSafeReadmeMarkdown (linkBaseUrl) が相対ドキュメントリンクを GitHub URL へ解決し、アンカー・外部URL・画像は維持する", () => {
+    const markdown = [
+      "![構成図](./README/img/overview.svg)",
+      "[開発ガイド](./README/DEVELOPMENT.md)",
+      "[ライセンス](./LICENSE)",
+      "[目次](#section-1)",
+      "[外部](https://machirun.ank.red)",
+    ].join("\n\n");
 
-    const rewritten = rewriteReadmeHtmlLinks(
-      input,
-      "https://github.com/Ank-red/machirun-driver.git",
-    );
+    const rendered = renderSafeReadmeMarkdown(markdown, {
+      linkBaseUrl: "https://github.com/Ank-red/machirun-driver/blob/prime",
+    });
 
-    expect(rewritten).toContain('<img src="./README/img/overview.svg"');
-    expect(rewritten).toContain(
+    expect(rendered.html).toContain('src="./README/img/overview.svg"');
+    expect(rendered.html).toContain(
       'href="https://github.com/Ank-red/machirun-driver/blob/prime/README/DEVELOPMENT.md"',
     );
-    expect(rewritten).toContain(
+    expect(rendered.html).toContain(
       'href="https://github.com/Ank-red/machirun-driver/blob/prime/LICENSE"',
     );
-    expect(rewritten).toContain('href="#section-1"');
-    expect(rewritten).toContain('href="https://machirun.ank.red"');
+    expect(rendered.html).toContain('href="#section-1"');
+    expect(rendered.html).toContain('href="https://machirun.ank.red"');
   });
 });

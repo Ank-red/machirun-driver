@@ -9,7 +9,7 @@
     MicInjectDeviceOption,
     MicInjectSettings,
     MicInjectStatus,
-  } from "../core/types";
+  } from "../core/typesRuntime.ts";
 
   // --- Props ---
 

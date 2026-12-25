@@ -485,6 +485,7 @@ fn read_osc_padded_string(input: &[u8]) -> Option<(&str, &[u8])> {
 
 /// Windows で UDP 送信先停止による ICMP Port Unreachable (`WSAECONNRESET`) で受信ループが阻害されないよう無効化する
 #[cfg(windows)]
+#[allow(unsafe_code)]
 pub(crate) fn disable_udp_connreset(socket: &UdpSocket) {
     use std::os::windows::io::AsRawSocket;
 

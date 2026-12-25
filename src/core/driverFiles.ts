@@ -10,7 +10,7 @@ export type UiShortcutAction = "toggle-settings" | "close-overlay" | null;
  * 対象要素または現在フォーカス中の要素がテキスト入力・選択欄か判定する
  * @param target キーイベントの発生元要素（省略時は `document.activeElement` のみ参照）
  */
-export function isEditableElementFocused(target?: EventTarget | null): boolean {
+function isEditableElementFocused(target?: EventTarget | null): boolean {
   const candidates: Element[] = [];
   if (typeof Element !== "undefined" && target instanceof Element) {
     candidates.push(target);
@@ -39,7 +39,7 @@ export function isEditableElementFocused(target?: EventTarget | null): boolean {
 /**
  * カスタムドロップダウンまたはタイトルバーメニューが展開中か判定する
  */
-export function isUiDropdownOpen(): boolean {
+function isUiDropdownOpen(): boolean {
   if (typeof document === "undefined") return false;
   return Boolean(
     document.querySelector(
@@ -129,7 +129,7 @@ export function closeTopmostSubPanel(
 /**
  * プリセットが保持する画像・音声 Object URL をすべて解放する
  */
-export function revokePresetObjectUrls(
+function revokePresetObjectUrls(
   item: Pick<LoadedPresetItem, "imageUrls" | "audioUrls">,
 ): void {
   for (const url of Object.values(item.imageUrls)) {

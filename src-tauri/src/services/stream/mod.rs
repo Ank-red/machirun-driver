@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
-#[path = "stream_audio.rs"]
 mod audio;
 pub use audio::*;
 
@@ -466,5 +465,4 @@ pub fn get_stream_status_internal() -> StreamStatus {
 }
 
 #[cfg(test)]
-#[path = "stream_tests.rs"]
 mod tests;

@@ -55,6 +55,61 @@ const RECENT_PATHS_STORAGE_KEY = "machirun_recent_mchrn_paths";
 const LAST_DIR_STORAGE_KEY = "machirun_last_directory";
 
 /**
+ * 非 Tauri ブラウザ環境向けに `<dialog>` 要素を用いた未保存破棄確認ダイアログを表示する
+ */
+function confirmWithDialogElement(message: string): Promise<boolean> {
+  if (typeof document === "undefined") {
+    return Promise.resolve(false);
+  }
+  return new Promise<boolean>((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.style.maxWidth = "420px";
+    dialog.style.padding = "20px";
+    dialog.style.borderRadius = "12px";
+    dialog.style.border = "1px solid var(--border-color, #475569)";
+    dialog.style.background = "var(--surface-elevated, #1e293b)";
+    dialog.style.color = "var(--text-primary, #f8fafc)";
+
+    const text = document.createElement("p");
+    text.textContent = message;
+    text.style.margin = "0 0 16px";
+    text.style.lineHeight = "1.5";
+    dialog.appendChild(text);
+
+    const actions = document.createElement("div");
+    actions.style.display = "flex";
+    actions.style.justifyContent = "flex-end";
+    actions.style.gap = "8px";
+
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.textContent = "キャンセル";
+    const okBtn = document.createElement("button");
+    okBtn.type = "button";
+    okBtn.textContent = "破棄して続行";
+
+    let settled = false;
+    const finish = (confirmed: boolean): void => {
+      if (settled) return;
+      settled = true;
+      if (dialog.open) dialog.close();
+      dialog.remove();
+      resolve(confirmed);
+    };
+
+    cancelBtn.addEventListener("click", () => finish(false));
+    okBtn.addEventListener("click", () => finish(true));
+    dialog.addEventListener("cancel", () => finish(false));
+
+    actions.appendChild(cancelBtn);
+    actions.appendChild(okBtn);
+    dialog.appendChild(actions);
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  });
+}
+
+/**
  * アセットのAVIF/Opus変換および `.mchrn` アーカイブの入出力を担うサービスクラス
  */
 export class ArchiveService {
@@ -279,7 +334,7 @@ export class ArchiveService {
     message: string = "保存されていない変更があります。破棄して移動しますか？",
   ): Promise<boolean> {
     if (!IS_TAURI) {
-      return window.confirm(message);
+      return confirmWithDialogElement(message);
     }
     return invoke<boolean>("confirm_unsaved_dialog", { message });
   }

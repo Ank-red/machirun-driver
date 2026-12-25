@@ -1,31 +1,44 @@
 /** DriverState のマウント・ルート案内・OSC ポート・通知・VR パネル生成ランタイム補助 */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { isShortcutBlockedByUi } from "../core/driverFileOps.ts";
-import { loadDriverCloudMapBundle } from "../core/driverRouteGuide.ts";
+import { isShortcutBlockedByUi } from "./driverFiles.ts";
+import { loadDriverCloudMapBundle } from "./driverRouteGuide.ts";
 import type {
   CachedDirectionRouteData,
   DriverRouteGuide,
   DriverRouteGuideSnapshot,
-} from "../core/driverRouteGuide.ts";
-import { buildDriverVrPanelState } from "../core/driverViewModels.ts";
-import { resolvePreferredDirectionForTrips } from "../core/editorRouteOps.ts";
-import { IS_TAURI, writeStorageBoolean } from "../core/platform.ts";
-import { buildNextGuidanceText } from "../core/routeMapPreview.ts";
-import type { DriverLocalPoseService } from "../core/telemetry.ts";
+} from "./driverRouteGuide.ts";
+import { buildDriverVrPanelState } from "./driverViewModels.ts";
+import { resolvePreferredDirectionForTrips } from "./editorRouteModel.ts";
+import { IS_TAURI, writeStorageBoolean } from "./platform.ts";
+import { buildNextGuidanceText } from "./routeMapPreview.ts";
+import type { DriverLocalPoseService } from "./telemetry.ts";
 import type { PositionSnapshot, WorldBounds3D } from "@ankred/toolkit-machirun";
 import type {
   ActionStep,
   BusTrip,
   DirectionId,
-  DriverControlState,
   DriverVrPanelState,
   LoadedPresetItem,
   RoutePreset,
-} from "../core/types.ts";
-import type { DriverBroadcastState } from "./driverBroadcastState.svelte.ts";
+} from "./types.ts";
+import type { DriverControlState } from "./typesRuntime.ts";
 import { buildDriverTelemetryValidBounds } from "./driverPresetActions.ts";
-import type { DriverUpdateState } from "./driverUpdateState.svelte.ts";
+
+/** ランタイム補助が参照する配信・マイク割り込み状態の最小契約 */
+export interface DriverRuntimeBroadcastLike {
+  readonly streamStatus: { readonly isStreaming: boolean };
+  readonly micInjectStatus: {
+    readonly isActive: boolean;
+    readonly isConnected: boolean;
+  };
+  startPolling(): () => void;
+}
+
+/** ランタイム補助が参照するアップデート状態の最小契約 */
+export interface DriverRuntimeUpdateLike {
+  checkOnStartup(): void;
+}
 
 /** グローバルキー監視の ON/OFF を保存する localStorage キー */
 export const GLOBAL_KEYS_STORAGE_KEY = "machirun_driver_global_keys_enabled";
@@ -34,8 +47,8 @@ export const GLOBAL_KEYS_STORAGE_KEY = "machirun_driver_global_keys_enabled";
 export interface DriverRuntimeHost {
   readonly localPose: DriverLocalPoseService;
   readonly routeGuide: DriverRouteGuide;
-  readonly update: DriverUpdateState;
-  readonly broadcast: DriverBroadcastState;
+  readonly update: DriverRuntimeUpdateLike;
+  readonly broadcast: DriverRuntimeBroadcastLike;
   readonly onTelemetryValidBounds?:
     ((bounds: WorldBounds3D | null) => void) | null;
   readonly activeItem: LoadedPresetItem | null;
@@ -295,16 +308,18 @@ export function toggleDriverGlobalKeys(host: DriverRuntimeHost): void {
 }
 
 /** 運転画面のキーボード操作コードを振り分ける */
-export function dispatchDriverShortcutKey(
+function dispatchDriverShortcutKey(
   host: DriverRuntimeHost,
   code: string,
 ): void {
   if (host.currentView !== "driver" || isShortcutBlockedByUi()) return;
   if (code === "Shift+ArrowRight") host.triggerPrimaryNext();
   else if (code === "ArrowRight") {
-    host.preset.doorOperationEnabled
-      ? host.advanceStep()
-      : host.triggerPrimaryNext();
+    if (host.preset.doorOperationEnabled) {
+      host.advanceStep();
+    } else {
+      host.triggerPrimaryNext();
+    }
   } else if (code === "ArrowLeft") host.retreatStep();
   else host.triggerInterruptByKey(code);
 }

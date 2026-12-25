@@ -1,4 +1,5 @@
 //! `osc_pose` サービスのパーサーおよびループバック Leader/Follower リレー単体テスト。
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::*;
 use crate::services::osc_codec::{

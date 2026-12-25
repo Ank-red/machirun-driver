@@ -12,10 +12,10 @@ import type {
 // --- 定数 ---
 
 /** 受理する FileType 接頭辞（OuDiaSecond 系のみ） */
-export const SUPPORTED_OUDIA_SECOND_PREFIX = "OuDiaSecond.";
+const SUPPORTED_OUDIA_SECOND_PREFIX = "OuDiaSecond.";
 
 /** KitenJikoku 未指定時の既定起点時刻（HH:MM 形式） */
-export const DEFAULT_KITEN_JIKOKU = "04:00";
+const DEFAULT_KITEN_JIKOKU = "04:00";
 
 /** 旧 OuDia（.oud）形式が指定された際の非対応エラーメッセージ */
 export const LEGACY_OUDIA_UNSUPPORTED_MESSAGE =
@@ -316,26 +316,26 @@ export function parseOuDiaText(text: string): ParsedOuDiaResult {
     const kudari = dia.children.find((c) => c.name === "Kudari");
     if (kudari) {
       trips.push(
-        ...parseDirectionRessyas(
-          kudari,
-          "outbound",
+        ...parseDirectionRessyas({
+          dirBlock: kudari,
+          direction: "outbound",
           patternId,
-          outboundEkis,
+          ekis: outboundEkis,
           kitenMinutes,
-        ),
+        }),
       );
     }
 
     const nobori = dia.children.find((c) => c.name === "Nobori");
     if (nobori) {
       trips.push(
-        ...parseDirectionRessyas(
-          nobori,
-          "inbound",
+        ...parseDirectionRessyas({
+          dirBlock: nobori,
+          direction: "inbound",
           patternId,
-          inboundEkis,
+          ekis: inboundEkis,
           kitenMinutes,
-        ),
+        }),
       );
     }
   });
@@ -600,13 +600,14 @@ function validateServiceDayOrder(
   }
 }
 
-function parseDirectionRessyas(
-  dirBlock: OuDiaBlock,
-  direction: DirectionId,
-  patternId: string,
-  ekis: ParsedEkiInfo[],
-  kitenMinutes: number,
-): BusTrip[] {
+function parseDirectionRessyas(params: {
+  dirBlock: OuDiaBlock;
+  direction: DirectionId;
+  patternId: string;
+  ekis: ParsedEkiInfo[];
+  kitenMinutes: number;
+}): BusTrip[] {
+  const { dirBlock, direction, patternId, ekis, kitenMinutes } = params;
   const trips: BusTrip[] = [];
   let seq = 0;
 

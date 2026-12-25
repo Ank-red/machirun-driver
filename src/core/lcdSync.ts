@@ -4,15 +4,6 @@ import { LCD_FRAME_BYTE_LEN } from "./lcdRenderer.ts";
 import { IS_TAURI } from "./platform.ts";
 import type { AudioDispatchPayload } from "./types.ts";
 
-/** ブラウザ間・PassengerApp連携用のBroadcastChannel名（将来拡張用） */
-export const LCD_BROADCAST_CHANNEL_NAME = "machirun_lcd_sync";
-
-/** ブラウザ間同期用のBroadcastChannelインスタンス */
-export const lcdChannel =
-  typeof BroadcastChannel !== "undefined"
-    ? new BroadcastChannel(LCD_BROADCAST_CHANNEL_NAME)
-    : null;
-
 const UTF8_ENCODER = new TextEncoder();
 
 /**

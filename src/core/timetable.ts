@@ -78,55 +78,107 @@ export interface ImportedTimetableData {
   trips: BusTrip[];
 }
 
-// --- 公開クラス ---
+// --- 内部ヘルパー関数 ---
+
+function inspectOptDiaProject(
+  bytes: Uint8Array,
+  fileName: string = "",
+): ParsedOptDiaProject | null {
+  if (!isOptDiaProjectBytes(bytes, fileName)) {
+    return null;
+  }
+  return parseOptDiaProjectBytes(bytes);
+}
+
+function toImportedTimetableFromOptDiaRoute(
+  route: OptDiaRouteOption,
+): ImportedTimetableData {
+  return {
+    format: "optdia_project",
+    routeName: route.routeName,
+    routeColor: route.routeColor,
+    clockwise: route.clockwise,
+    agencyName: route.agencyName,
+    agencyUrl: route.agencyUrl,
+    directions: ["outbound", "inbound"],
+    stopNamesByDirection: {
+      outbound: route.outboundStopNames,
+      inbound: route.inboundStopNames,
+    },
+    stopMetaByDirection: {
+      outbound: route.outboundStopsMeta,
+      inbound: route.inboundStopsMeta,
+    },
+    servicePatterns: route.servicePatterns,
+    trips: route.trips,
+  };
+}
+
+function parseClockMinutes(raw: string | null | undefined): number | null {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return null;
+
+  let hours: number;
+  let minutes: number;
+  if (trimmed.includes(":")) {
+    const parts = trimmed.split(":");
+    if (parts.length < 2) return null;
+    const hStr = parts[0].trim();
+    const mStr = parts[1].trim();
+    if (!/^\d+$/.test(hStr) || !/^\d+$/.test(mStr)) return null;
+    hours = Number.parseInt(hStr, 10);
+    minutes = Number.parseInt(mStr, 10);
+  } else {
+    if (!/^\d+$/.test(trimmed)) return null;
+    let digits: string;
+    if (trimmed.length === 3 || trimmed.length === 4) {
+      digits = trimmed;
+    } else if (trimmed.length === 5 || trimmed.length === 6) {
+      digits = trimmed.slice(0, trimmed.length - 2);
+    } else {
+      return null;
+    }
+    const split = digits.length - 2;
+    hours = Number.parseInt(digits.slice(0, split), 10);
+    minutes = Number.parseInt(digits.slice(split), 10);
+  }
+
+  if (hours < 0 || hours > 99 || minutes < 0 || minutes >= 60) {
+    return null;
+  }
+  return (
+    (((hours * 60 + minutes) % MINUTES_PER_DAY) + MINUTES_PER_DAY) %
+    MINUTES_PER_DAY
+  );
+}
+
+function parseServiceDayMinutes(raw: string | null | undefined): number | null {
+  const clock = parseClockMinutes(raw);
+  if (clock === null) return null;
+  return clock < SERVICE_DAY_BOUNDARY_MINUTES
+    ? clock + MINUTES_PER_DAY - SERVICE_DAY_BOUNDARY_MINUTES
+    : clock - SERVICE_DAY_BOUNDARY_MINUTES;
+}
+
+// --- 公開サービス ---
 
 /**
- * 運行ダイヤ（OptDia `.optd` / OuDiaSecond `.oud2`）の解析・営業日パターン解決・連続次便検索を行うサービスクラス
+ * 運行ダイヤ（OptDia `.optd` / OuDiaSecond `.oud2`）の解析・営業日パターン解決・連続次便検索を行うサービス
  */
-export class TimetableService {
+export const TimetableService = {
   /**
    * バイト列が OptDia プロジェクト形式（`.optd` gzip または未圧縮 JSON）であれば
    * スキーマバージョン検証のうえ全路線候補を返す。他形式の場合は null を返す。
    * @param bytes ファイル生バイト列
    * @param fileName ファイル名（任意）
    */
-  static inspectOptDiaProject(
-    bytes: Uint8Array,
-    fileName: string = "",
-  ): ParsedOptDiaProject | null {
-    if (!isOptDiaProjectBytes(bytes, fileName)) {
-      return null;
-    }
-    return parseOptDiaProjectBytes(bytes);
-  }
+  inspectOptDiaProject,
 
   /**
    * OptDia プロジェクト内の選択済み 1 路線を統一取り込みデータへ変換する
    * @param route 選択された路線データ
    */
-  static toImportedTimetableFromOptDiaRoute(
-    route: OptDiaRouteOption,
-  ): ImportedTimetableData {
-    return {
-      format: "optdia_project",
-      routeName: route.routeName,
-      routeColor: route.routeColor,
-      clockwise: route.clockwise,
-      agencyName: route.agencyName,
-      agencyUrl: route.agencyUrl,
-      directions: ["outbound", "inbound"],
-      stopNamesByDirection: {
-        outbound: route.outboundStopNames,
-        inbound: route.inboundStopNames,
-      },
-      stopMetaByDirection: {
-        outbound: route.outboundStopsMeta,
-        inbound: route.inboundStopsMeta,
-      },
-      servicePatterns: route.servicePatterns,
-      trips: route.trips,
-    };
-  }
+  toImportedTimetableFromOptDiaRoute,
 
   /**
    * ダイヤファイル生バイト列（`.optd` / `.oud2`）を自動判別のうえ統一構造へパースする
@@ -136,7 +188,7 @@ export class TimetableService {
    * @param options OptDia の対象路線 ID 指定（任意）
    * @returns 統一取り込みデータ
    */
-  static importTimetableBytes(
+  importTimetableBytes(
     bytes: Uint8Array,
     fileName: string = "",
     options: {
@@ -148,7 +200,7 @@ export class TimetableService {
       throw new Error(LEGACY_CSV_UNSUPPORTED_MESSAGE);
     }
 
-    const optdia = TimetableService.inspectOptDiaProject(bytes, fileName);
+    const optdia = inspectOptDiaProject(bytes, fileName);
     if (optdia) {
       const selectedRoute =
         (options.routeId
@@ -164,7 +216,7 @@ export class TimetableService {
           trips: [],
         };
       }
-      return TimetableService.toImportedTimetableFromOptDiaRoute(selectedRoute);
+      return toImportedTimetableFromOptDiaRoute(selectedRoute);
     }
 
     const text = decodeTimetableBytes(bytes);
@@ -189,7 +241,7 @@ export class TimetableService {
     throw new Error(
       `未対応のダイヤファイル形式です (${fileName || "名称不明"})。OptDia（.optd）または OuDiaSecond（.oud2）形式を使用してください。`,
     );
-  }
+  },
 
   /**
    * 営業日ルール（午前4時未満は前日扱い）に基づき、指定日時に自動選択すべき運行パターンIDを返す
@@ -197,7 +249,7 @@ export class TimetableService {
    * @param now 判定基準日時（省略時は現在時刻）
    * @returns 選択された運行パターンID（パターンが空の場合は空文字）
    */
-  static resolveAutoServicePatternId(
+  resolveAutoServicePatternId(
     patterns: ServicePattern[],
     now: Date = new Date(),
   ): string {
@@ -209,61 +261,19 @@ export class TimetableService {
     const dayOfWeek = serviceDate.getDay();
     const matched = patterns.find((p) => p.autoMatchDays.includes(dayOfWeek));
     return matched?.id ?? patterns[0].id;
-  }
+  },
 
   /**
    * ダイヤの時刻文字列（`H:MM` / `HH:MM` / `HH:MM:SS` / `HMM` / `HHMM` / `HHMMSS`）を
    * 0 時からの分数（0〜1439）へ変換する。24 時以降の表記は翌日として丸める。
    */
-  static parseClockMinutes(raw: string | null | undefined): number | null {
-    const trimmed = raw?.trim() ?? "";
-    if (!trimmed) return null;
-
-    let hours: number;
-    let minutes: number;
-    if (trimmed.includes(":")) {
-      const parts = trimmed.split(":");
-      if (parts.length < 2) return null;
-      const hStr = parts[0].trim();
-      const mStr = parts[1].trim();
-      if (!/^\d+$/.test(hStr) || !/^\d+$/.test(mStr)) return null;
-      hours = Number.parseInt(hStr, 10);
-      minutes = Number.parseInt(mStr, 10);
-    } else {
-      if (!/^\d+$/.test(trimmed)) return null;
-      let digits: string;
-      if (trimmed.length === 3 || trimmed.length === 4) {
-        digits = trimmed;
-      } else if (trimmed.length === 5 || trimmed.length === 6) {
-        digits = trimmed.slice(0, trimmed.length - 2);
-      } else {
-        return null;
-      }
-      const split = digits.length - 2;
-      hours = Number.parseInt(digits.slice(0, split), 10);
-      minutes = Number.parseInt(digits.slice(split), 10);
-    }
-
-    if (hours < 0 || hours > 99 || minutes < 0 || minutes >= 60) {
-      return null;
-    }
-    return (
-      (((hours * 60 + minutes) % MINUTES_PER_DAY) + MINUTES_PER_DAY) %
-      MINUTES_PER_DAY
-    );
-  }
+  parseClockMinutes,
 
   /**
    * 時刻文字列を営業日（午前 4:00 = 0 分、翌日 03:59 = 1439 分）基準の分数へ変換する
    * 深夜 00:00〜03:59 や 24:00〜27:59 の折り返し時刻比較で日付またぎ逆転を防ぐ
    */
-  static parseServiceDayMinutes(raw: string | null | undefined): number | null {
-    const clock = TimetableService.parseClockMinutes(raw);
-    if (clock === null) return null;
-    return clock < SERVICE_DAY_BOUNDARY_MINUTES
-      ? clock + MINUTES_PER_DAY - SERVICE_DAY_BOUNDARY_MINUTES
-      : clock - SERVICE_DAY_BOUNDARY_MINUTES;
-  }
+  parseServiceDayMinutes,
 
   /**
    * 終点到達時に同一運行パターン内（逆方向を含む）から次に担当する連続便を自動検索する
@@ -275,7 +285,7 @@ export class TimetableService {
    * @param currentTrip 現在運行完了した便
    * @returns 該当する次便（見つからない場合は null）
    */
-  static findNextContinuousTrip(
+  findNextContinuousTrip(
     trips: BusTrip[],
     currentTrip: BusTrip | null | undefined,
   ): BusTrip | null {
@@ -306,7 +316,7 @@ export class TimetableService {
     if (!opNum) return null;
 
     const lastStop = currentTrip.stops[currentTrip.stops.length - 1];
-    const currentEndMin = TimetableService.parseServiceDayMinutes(
+    const currentEndMin = parseServiceDayMinutes(
       lastStop?.arrival ?? lastStop?.departure,
     );
     if (currentEndMin === null) return null;
@@ -317,7 +327,7 @@ export class TimetableService {
     for (const candidate of samePatternOthers) {
       if (candidate.operationNumber.trim() !== opNum) continue;
       const firstStop = candidate.stops[0];
-      const startMin = TimetableService.parseServiceDayMinutes(
+      const startMin = parseServiceDayMinutes(
         firstStop?.departure ?? firstStop?.arrival,
       );
       if (startMin === null || startMin < currentEndMin) continue;
@@ -335,20 +345,19 @@ export class TimetableService {
     }
 
     return bestTrip;
-  }
+  },
 
   /**
    * 現在時刻と停留所の予定時刻（発車優先、無ければ到着）の差を算出する。
    * VR オーバーレイ（`vr_overlay_panel.rs`）と同一基準で日付またぎも処理する。
    */
-  static computeScheduleDiff(
+  computeScheduleDiff(
     now: Date,
     arrival: string | null | undefined,
     departure: string | null | undefined,
   ): ScheduleDiffInfo {
     const scheduled =
-      TimetableService.parseClockMinutes(departure) ??
-      TimetableService.parseClockMinutes(arrival);
+      parseClockMinutes(departure) ?? parseClockMinutes(arrival);
     if (scheduled === null) {
       return { label: "--", tone: "neutral", diffMinutes: null };
     }
@@ -383,5 +392,5 @@ export class TimetableService {
       tone: "danger",
       diffMinutes: diff,
     };
-  }
-}
+  },
+} as const;
