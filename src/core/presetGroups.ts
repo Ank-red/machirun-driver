@@ -133,7 +133,7 @@ function remapAllLcdGroupNoRefs(
 /**
  * プリセット内の全音声ターゲットID参照を一括変換する共通ヘルパー
  */
-export function remapAllAudioTargetRefs(
+function remapAllAudioTargetRefs(
   preset: RoutePreset,
   transform: (oldVal: string | undefined) => string | undefined,
   options?: { clearToEmptyString?: boolean },

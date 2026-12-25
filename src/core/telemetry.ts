@@ -10,7 +10,6 @@ import {
   DEFAULT_OSC_POSE_PORT,
   DriverLocalPoseService,
   EVENT_OSC_POSE,
-  EVENT_OSC_POSE_STATUS,
   MAX_OSC_POSE_PORT,
   MIN_OSC_POSE_PORT,
   normalizeOscPosePort,
@@ -32,30 +31,18 @@ import type {
   WorldBounds3D,
 } from "@ankred/toolkit-machirun";
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import type {
-  DriverLocalPoseServiceOptions,
-  OscPosePayload,
-  OscPoseStatus,
-  OscRelayMode,
-} from "./oscPose.ts";
+import type { OscPosePayload, OscPoseStatus, OscRelayMode } from "./oscPose.ts";
 
 export {
   DEFAULT_OSC_POSE_PORT,
   DriverLocalPoseService,
-  EVENT_OSC_POSE,
-  EVENT_OSC_POSE_STATUS,
   MAX_OSC_POSE_PORT,
   MIN_OSC_POSE_PORT,
   normalizeOscPosePort,
   OSC_POSE_PORT_STORAGE_KEY,
   parseOscPosePortInput,
 };
-export type {
-  DriverLocalPoseServiceOptions,
-  OscPosePayload,
-  OscPoseStatus,
-  OscRelayMode,
-};
+export type { OscPoseStatus, OscRelayMode };
 
 // --- 定数 ---
 
@@ -71,7 +58,7 @@ export const CLOUD_TELEMETRY_PUBKEY_URL =
   "https://maps.machirun.ank.red/v1/telemetry/public-key";
 
 /** クラウド匿名テレメトリの定期送信間隔（ミリ秒、1,000 以上、既定 60 秒） */
-export const DEFAULT_TELEMETRY_FLUSH_INTERVAL_MS = 60_000;
+const DEFAULT_TELEMETRY_FLUSH_INTERVAL_MS = 60_000;
 
 // --- 型・インターフェース定義 ---
 

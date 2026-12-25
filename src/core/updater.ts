@@ -1,7 +1,6 @@
 /** デスクトップアプリ向けソフトウェア自動更新アダプタ（@ankred/toolkit-ui/updater 利用） */
 
 import {
-  ALLOWED_RELEASE_DOWNLOAD_HOSTS,
   classifyVersionUpgrade,
   compareReleaseSemver,
   createUpdateController,
@@ -24,7 +23,6 @@ import type {
 } from "./types.ts";
 
 export {
-  ALLOWED_RELEASE_DOWNLOAD_HOSTS,
   classifyVersionUpgrade,
   compareReleaseSemver,
   formatByteSize,
@@ -50,7 +48,7 @@ const EVENT_UPDATE_PROGRESS = "machirun://update-progress";
 /**
  * 共通ヘッドレス更新コントローラ（`@ankred/toolkit-ui/updater`）のアプリインスタンス
  */
-export const updaterController: UpdateController = createUpdateController({
+const updaterController: UpdateController = createUpdateController({
   appVersion:
     typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0-test",
   channelStorageKey: CHANNEL_STORAGE_KEY,

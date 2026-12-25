@@ -8,7 +8,7 @@ import type {
 import type { CloudMapBundle } from "@ankred/toolkit-machirun/cloud";
 import type { DriverVrPanelState } from "../../src/core/types.ts";
 
-export const TRANSFORM: WorldCoordinateTransform = {
+const TRANSFORM: WorldCoordinateTransform = {
   originX: 0,
   originZ: 0,
   originLon: 139.0,

@@ -1,24 +1,8 @@
 /** Svelte 5 Proxy 境界における structuredClone / DataCloneError 耐性の検証テスト */
 import { describe, expect, test } from "bun:test";
+import { createProxyTrapMock } from "@ankred/toolkit-dev/testing";
 import { clonePlainObject, PresetService } from "../src/core/preset.ts";
 import { VrOverlayService } from "../src/core/vrOverlay.ts";
-
-/**
- * Svelte 5 `$state` Proxy を模した再帰的 Proxy ラッパーを生成する
- * （`structuredClone()` にそのまま渡すとブラウザと同様に DataCloneError を再現できる）
- */
-function createProxyTrapMock<T>(value: T): T {
-  if (typeof value !== "object" || value === null) return value;
-  return new Proxy(value as object, {
-    get(target, prop, receiver) {
-      const raw = Reflect.get(target, prop, receiver);
-      if (typeof raw === "object" && raw !== null) {
-        return createProxyTrapMock(raw);
-      }
-      return raw;
-    },
-  }) as T;
-}
 
 /**
  * 値をプレーンなスナップショットへ変換する（`$state.snapshot()` 相当）

@@ -1,4 +1,5 @@
 //! `vr_overlay` モジュールのユニットテスト
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::*;
 use toolkit_vr::{BadgeTone, PanelPlacement};

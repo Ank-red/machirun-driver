@@ -29,8 +29,18 @@ log = "0.4"
 device_query = "2.1"
 rfd = "0.15"
 base64 = "0.22"
-toolkit-vr = { git = "https://github.com/Ank-red/toolkit-vr.git", branch = "prime" }
+toolkit-vr = { version = "2.2.1", features = ["osc-relay"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 cpal = "0.18"
 ringbuf = "0.4"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"

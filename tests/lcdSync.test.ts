@@ -26,7 +26,7 @@ describe("LcdSyncService / StreamService 音声クリア直列化", () => {
         },
       };
 
-      const { LcdSyncService, lcdChannel } = await import("./src/core/lcdSync.ts");
+      const { LcdSyncService } = await import("./src/core/lcdSync.ts");
       const { StreamService } = await import("./src/core/stream.ts");
 
       const origError = console.error;
@@ -45,7 +45,6 @@ describe("LcdSyncService / StreamService 音声クリア直列化", () => {
         console.log(JSON.stringify({ beforeRelease, events }));
       } finally {
         console.error = origError;
-        lcdChannel?.close();
       }
     `;
 

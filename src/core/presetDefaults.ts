@@ -22,7 +22,7 @@ export const LCD_VIRTUAL_WIDTH = 1280;
 export const LCD_VIRTUAL_HEIGHT = 720;
 
 /** スライド表示秒数の既定値（秒） */
-export const DEFAULT_SLIDE_DURATION_SEC = 8;
+const DEFAULT_SLIDE_DURATION_SEC = 8;
 
 /** 日本語＋数値自然順ソート用の Collator */
 export const NATURAL_NAME_COLLATOR = new Intl.Collator("ja", {
@@ -138,7 +138,7 @@ export function normalizeHexColor(raw: unknown, fallback: string): string {
 /**
  * 数値を安全な範囲に丸める
  */
-export function clampNumber(
+function clampNumber(
   raw: unknown,
   min: number,
   max: number,

@@ -20,7 +20,6 @@ import {
   resolveLcdVariables,
   resolveStepAudios,
 } from "./presetAudioAndVars.ts";
-import type { LcdVariableContext } from "./presetAudioAndVars.ts";
 import {
   cleanupOutOfRangeStopData,
   collectUsedAudioIds,
@@ -38,7 +37,6 @@ import {
   createShortId,
   DEFAULT_CUSTOM_COLOR,
   DEFAULT_ROUTE_COLOR,
-  DEFAULT_SLIDE_DURATION_SEC,
   LCD_VARIABLE_DEFINITIONS,
   LCD_VIRTUAL_HEIGHT,
   LCD_VIRTUAL_WIDTH,
@@ -71,12 +69,11 @@ export {
   createShortId,
   DEFAULT_CUSTOM_COLOR,
   DEFAULT_ROUTE_COLOR,
-  DEFAULT_SLIDE_DURATION_SEC,
   LCD_VARIABLE_DEFINITIONS,
   LCD_VIRTUAL_HEIGHT,
   LCD_VIRTUAL_WIDTH,
 };
-export type { LcdVariableContext, OutOfRangeStopDataSummary };
+export type { OutOfRangeStopDataSummary };
 
 /**
  * プリセットの生成・v1→v2 非破壊マイグレーション・動的変数解決・ステップ構築・編集操作を一元管理するファサードクラス

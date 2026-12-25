@@ -375,6 +375,7 @@ pub(crate) fn write_direct(path: String, data: Vec<u8>, state: &AppState) -> App
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};

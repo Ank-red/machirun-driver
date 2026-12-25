@@ -1,14 +1,14 @@
 /** DriverState のプリセット読込・保存・画面切替・テレメトリ 3D 境界算出・状態クランプ群 */
 import { geoToWorld } from "@ankred/toolkit-machirun/geo";
 import { invoke } from "@tauri-apps/api/core";
-import { ArchiveService } from "../core/archive.ts";
+import { ArchiveService } from "./archive.ts";
 import {
   createEmptyLoadedPresetItem,
   mergeRawFilesIntoPresets,
-} from "../core/driverFileOps.ts";
-import { resolveDriverResetState } from "../core/driverStepOps.ts";
-import { IS_TAURI } from "../core/platform.ts";
-import { PresetService } from "../core/preset.ts";
+} from "./driverFileOps.ts";
+import { resolveDriverResetState } from "./driverStepOps.ts";
+import { IS_TAURI } from "./platform.ts";
+import { PresetService } from "./preset.ts";
 import type { GeoBounds, WorldBounds3D } from "@ankred/toolkit-machirun";
 import type { CloudMapBundle } from "@ankred/toolkit-machirun/cloud";
 import type {
@@ -18,7 +18,7 @@ import type {
   LayerOperationValue,
   LoadedPresetItem,
   RoutePreset,
-} from "../core/types.ts";
+} from "./types.ts";
 
 const TELEMETRY_BOUNDS_MARGIN_M = 50;
 const TELEMETRY_MIN_Y_M = -60;

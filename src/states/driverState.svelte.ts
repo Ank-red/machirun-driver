@@ -68,7 +68,7 @@ import {
   stopDriverBroadcastAudio,
   triggerDriverInterruptByKey,
   triggerDriverPrimaryNext,
-} from "./driverPlaybackActions.ts";
+} from "../core/driverPlaybackActions.ts";
 import {
   changeDriverPreset,
   changeDriverView,
@@ -82,7 +82,7 @@ import {
   resetDriverOperationState,
   restoreDriverRecentPresets,
   saveDriverActivePreset,
-} from "./driverPresetActions.ts";
+} from "../core/driverPresetActions.ts";
 import {
   applyDriverOscPosePort,
   buildDriverVrPanelStateFromHost,
@@ -94,7 +94,7 @@ import {
   syncDriverGlobalKeysToRust,
   syncDriverRouteGuide,
   toggleDriverGlobalKeys,
-} from "./driverRuntimeActions.ts";
+} from "../core/driverRuntimeActions.ts";
 import { DriverUpdateState } from "./driverUpdateState.svelte.ts";
 
 /** 車載器アプリの表示ビュー種別 */

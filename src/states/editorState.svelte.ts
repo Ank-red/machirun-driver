@@ -78,7 +78,7 @@ import {
   setEditorGroupAudioDirection,
   setEditorScopedCommonAudio,
   setEditorScopedCommonLcd,
-} from "./editorAudioActions.ts";
+} from "../core/editorAudioActions.ts";
 import { EditorPreviewState } from "./editorPreviewState.svelte.ts";
 import type { LcdMobilePane } from "./editorPreviewState.svelte.ts";
 

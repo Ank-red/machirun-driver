@@ -1,13 +1,13 @@
 /** DriverState の音声再生・ステップ進行・割り込み実行アクション群 */
-import { PresetService } from "../core/preset.ts";
+import { PresetService } from "./preset.ts";
 import {
   resolveInterruptExecution,
   resolveNextCyclePreset,
   resolveStepTransition,
-} from "../core/driverStepOps.ts";
-import { StreamService } from "../core/stream.ts";
-import type { AudioPlayerService } from "../core/audioPlayer.ts";
-import type { PreviousStopTransition } from "../core/driverStepOps.ts";
+} from "./driverStepOps.ts";
+import { StreamService } from "./stream.ts";
+import type { AudioPlayerService } from "./audioPlayer.ts";
+import type { PreviousStopTransition } from "./driverStepOps.ts";
 import type {
   ActionStep,
   BusTrip,
@@ -16,13 +16,18 @@ import type {
   LayerOperationValue,
   LoadedPresetItem,
   RoutePreset,
-} from "../core/types.ts";
-import type { DriverBroadcastState } from "./driverBroadcastState.svelte.ts";
+} from "./types.ts";
+
+/** 音声再生アクションが参照する配信・マイク割り込み状態の最小契約 */
+export interface DriverPlaybackBroadcastLike {
+  readonly streamStatus: { readonly isStreaming: boolean };
+  readonly micInjectStatus: { readonly isActive: boolean };
+}
 
 /** 音声再生・ステップ遷移アクションが参照・更新する DriverState ホスト境界 */
 export interface DriverPlaybackHost {
   readonly driverAudioPlayer: AudioPlayerService;
-  readonly broadcast: DriverBroadcastState;
+  readonly broadcast: DriverPlaybackBroadcastLike;
   readonly preset: RoutePreset;
   readonly audioUrls: Record<string, string>;
   readonly effectiveActions: ActionStep[];

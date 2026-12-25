@@ -38,14 +38,14 @@ import type {
 // --- 定数 ---
 
 /** 町林市クラウドベクター地図カタログ URL（HTTPS 固定） */
-export const DEFAULT_CLOUD_MAP_CATALOG_URL =
+const DEFAULT_CLOUD_MAP_CATALOG_URL =
   "https://maps.machirun.ank.red/catalog.json";
 
 /** ルート逸脱判定の水平距離閾値（メートル、既定 35m） */
-export const DRIVER_OFF_ROUTE_THRESHOLD_M = 35;
+const DRIVER_OFF_ROUTE_THRESHOLD_M = 35;
 
 /** 連続逸脱による第 1 区間再計算の発動回数（既定 3 回） */
-export const DRIVER_REROUTE_CONSECUTIVE_COUNT = 3;
+const DRIVER_REROUTE_CONSECUTIVE_COUNT = 3;
 
 /** 右左折系マヌーバの日本語短縮ラベルレジストリ */
 const TURN_MANEUVER_LABELS: Partial<Record<RouteGuidanceManeuver, string>> = {

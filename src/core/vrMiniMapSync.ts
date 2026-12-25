@@ -29,10 +29,10 @@ import type { PanelPlacement } from "./types.ts";
 export const MINIMAP_THROTTLE_MS = 450;
 
 /** 再描画を発動する水平移動距離の閾値（メートル） */
-export const MINIMAP_MOVE_THRESHOLD_M = 1.5;
+const MINIMAP_MOVE_THRESHOLD_M = 1.5;
 
 /** 再描画を発動する進行方位変化の閾値（度） */
-export const MINIMAP_YAW_THRESHOLD_DEG = 4.0;
+const MINIMAP_YAW_THRESHOLD_DEG = 4.0;
 
 /** 速度バケット値（m/s） */
 export const MINIMAP_SPEED_BUCKETS = [0, 6, 13, 22] as const;
@@ -41,10 +41,10 @@ export const MINIMAP_SPEED_BUCKETS = [0, 6, 13, 22] as const;
 export const MINIMAP_RAW_HEADER_BYTES = 8;
 
 /** 手首パネル埋め込みミニマップの解像度 [px]（toolkit-vr v2.1.0 仕様準拠） */
-export const WRIST_MINIMAP_SIZE = { widthPx: 464, heightPx: 164 } as const;
+const WRIST_MINIMAP_SIZE = { widthPx: 464, heightPx: 164 } as const;
 
 /** 視界固定パネル埋め込みミニマップの解像度 [px]（toolkit-vr v2.1.0 仕様準拠） */
-export const HEAD_LOCKED_MINIMAP_SIZE = {
+const HEAD_LOCKED_MINIMAP_SIZE = {
   widthPx: 472,
   heightPx: 280,
 } as const;
@@ -164,7 +164,7 @@ export function angularDiffDeg(aDeg: number, bDeg: number): number {
  * @param input 描画入力
  * @returns ベース変化検知キー文字列
  */
-export function buildVrMiniMapBaseKey(input: VrMiniMapInput): string {
+function buildVrMiniMapBaseKey(input: VrMiniMapInput): string {
   const { routeGuide, placement, showMap } = input;
   const firstStop = routeGuide.resolvedStops.find(
     (s) => s.point !== null,

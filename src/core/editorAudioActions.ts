@@ -6,20 +6,20 @@ import {
   removeAudioGroupItemAt,
   removeUnusedAudioAsset,
   setAudioGroupItemDirection,
-} from "../core/editorAudioOps.ts";
-import type { MediaRegisterDeps } from "../core/editorControllerOps.ts";
-import { moveAudioGroupItem } from "../core/editorLcdOps.ts";
+} from "./editorAudioOps.ts";
+import type { MediaRegisterDeps } from "./editorControllerOps.ts";
+import { moveAudioGroupItem } from "./editorLcdOps.ts";
 import {
   pruneUnusedAssets,
   readScopedCommonField,
   writeScopedCommonField,
-} from "../core/editorPresetOps.ts";
+} from "./editorPresetOps.ts";
 import type {
   CommonAudioSlotKey,
   CommonLcdSlotKey,
-} from "../core/editorPresetOps.ts";
-import { PresetService } from "../core/preset.ts";
-import type { AudioDirectionFilter, DirectionId } from "../core/types.ts";
+} from "./editorPresetOps.ts";
+import { PresetService } from "./preset.ts";
+import type { AudioDirectionFilter, DirectionId } from "./types.ts";
 
 /** 音声・アセット整理アクションが参照・更新する EditorState ホスト境界 */
 export interface EditorAudioActionsHost {

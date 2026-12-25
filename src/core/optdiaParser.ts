@@ -39,7 +39,7 @@ import type {
 export const SUPPORTED_OPTDIA_SCHEMA_VERSION = "2026.11.001";
 
 /** gzip 展開時の既定上限バイト数（64 MiB、gzip bomb 対策） */
-export const MAX_OPTDIA_DECOMPRESSED_BYTES = 64 * 1024 * 1024;
+const MAX_OPTDIA_DECOMPRESSED_BYTES = 64 * 1024 * 1024;
 
 const WEEKDAY_KEYS = [
   "sunday",

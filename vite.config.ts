@@ -1,6 +1,7 @@
 /** デスクトップアプリ本体向け Vite ビルド設定 */
 import { resolve } from "node:path";
 import {
+  appHtmlPlaceholdersPlugin,
   createAppDefines,
   extractAppMeta,
   readmeAssetsPlugin,
@@ -9,16 +10,6 @@ import { beerCssFontSanitizerPlugin } from "@ankred/toolkit-ui/vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
 import packageJson from "./package.json" with { type: "json" };
-
-/** HTML 属性・テキスト埋め込み用に特殊文字をエスケープする */
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 export default defineConfig(() => {
   const appMeta = extractAppMeta(packageJson, {
@@ -45,20 +36,7 @@ export default defineConfig(() => {
     plugins: [
       beerCssFontSanitizerPlugin(),
       readmeAssetsPlugin({ rootDir: import.meta.dirname }),
-      {
-        name: "html-transform",
-        transformIndexHtml: {
-          order: "pre",
-          handler: (html: string): string =>
-            html.replace(/\{(.*?)\}/g, (match: string, key: string) =>
-              key in appMeta
-                ? escapeHtml(
-                    String(appMeta[key as keyof typeof appMeta] ?? match),
-                  )
-                : match,
-            ),
-        },
-      },
+      appHtmlPlaceholdersPlugin({ meta: appMeta }),
       svelte(),
     ],
     clearScreen: false,

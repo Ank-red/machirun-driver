@@ -17,7 +17,7 @@ use tauri::WindowEvent;
 /// Tauriアプリケーションを初期化して実行するエントリーポイント
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    if let Err(err) = tauri::Builder::default()
         .manage(state::AppState::default())
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -100,5 +100,7 @@ pub fn run() {
             commands::telemetry::get_osc_pose_status
         ])
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+    {
+        log::error!("error while running tauri application: {err}");
+    }
 }

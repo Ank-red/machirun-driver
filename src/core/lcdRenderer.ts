@@ -56,7 +56,7 @@ export function createBlackLcdFrameBytes(): Uint8Array {
  * ウィンドウ背面化・最小化時でも動作するオフスクリーン描画サーフェスを生成する
  * (`requestAnimationFrame` を使用せず、`OffscreenCanvas` 優先・非対応環境では DOM 非接続 `<canvas>` にフォールバック)
  */
-export function createOffscreenLcdSurface(): {
+function createOffscreenLcdSurface(): {
   canvas: OffscreenCanvas | HTMLCanvasElement;
   ctx: LcdCanvas2DContext | null;
 } {
@@ -75,7 +75,7 @@ export function createOffscreenLcdSurface(): {
 /**
  * 画像要素が現在表示すべき画像ハッシュIDを解決する
  */
-export function resolveImageElementHash(
+function resolveImageElementHash(
   element: LcdImageElement,
   layerSlots: Record<string, LayerSlot>,
   activeLayerIndices: Record<string, LayerOperationValue>,
@@ -116,7 +116,7 @@ export function isLcdElementRenderable(
  * スライド内で参照されている動的変数キー集合を収集する
  * （未使用変数 — 特に `{current_time}` 等 — の変化による不要なフレーム再送出を抑制する）
  */
-export function collectSlideReferencedVariables(
+function collectSlideReferencedVariables(
   slide: LcdSlide | undefined,
 ): Set<LcdVariableKey> {
   const keys = new Set<LcdVariableKey>();

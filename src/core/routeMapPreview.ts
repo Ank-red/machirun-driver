@@ -20,7 +20,7 @@ import type { DirectionConfig, DirectionId, RoutePreset } from "./types.ts";
 // --- 定数 ---
 
 /** ワールド座標（メートル）→ 擬似 CRS84 座標の簡易投影変換パラメータ（プレビュー表示用） */
-export const DEFAULT_PREVIEW_WORLD_TRANSFORM: WorldCoordinateTransform = {
+const DEFAULT_PREVIEW_WORLD_TRANSFORM: WorldCoordinateTransform = {
   originX: 0,
   originZ: 0,
   originLon: 139.0,
@@ -33,10 +33,10 @@ export const DEFAULT_PREVIEW_WORLD_TRANSFORM: WorldCoordinateTransform = {
 };
 
 /** 現在地が運行路線上または近傍にあるとみなす水平距離閾値（メートル） */
-export const ROUTE_GUIDE_SNAP_THRESHOLD_M = 80;
+const ROUTE_GUIDE_SNAP_THRESHOLD_M = 80;
 
 /** 路線上ルート案内ハイライトの標準色 */
-export const ROUTE_GUIDE_HIGHLIGHT_COLOR = "#00bcd4";
+const ROUTE_GUIDE_HIGHLIGHT_COLOR = "#00bcd4";
 
 // --- 型・インターフェース定義 ---
 

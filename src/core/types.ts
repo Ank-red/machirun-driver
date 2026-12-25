@@ -531,14 +531,6 @@ export interface AudioDispatchPayload {
 
 // --- Changelog & Release Types ---
 
-/** Gitコミット履歴の1エントリ */
-export interface CommitEntry {
-  hash: string;
-  date: string;
-  subject: string;
-  versionTag?: string;
-}
-
 /** 利用可能なアプリケーション更新情報 */
 export interface AvailableUpdateInfo {
   /** 新しいバージョン番号 */
@@ -588,11 +580,9 @@ export type UpdateChannel = "stable" | "pre-release";
 export type {
   CoexistenceMode,
   DriverControlState,
-  HandSide,
   HudInfoPosition,
   MicDuckingMode,
   MicInjectDeviceOption,
-  MicInjectPlatform,
   MicInjectSettings,
   MicInjectStatus,
   MountPreset,
@@ -601,14 +591,11 @@ export type {
   ScreenSide,
   StreamSettings,
   StreamStatus,
-  VrCustomOffset,
   VrHeadLockedConfig,
   VrOverlayActionId,
   VrOverlayConfig,
-  VrOverlayPeerInfo,
   VrOverlayStatus,
   VrTouchConfig,
-  VrWatchGestureConfig,
 } from "./typesRuntime.ts";
 
 /** フロントエンドから Rust 側の VR パネル描画へ同期する車載器状態 */
