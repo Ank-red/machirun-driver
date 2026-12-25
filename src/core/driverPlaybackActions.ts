@@ -4,19 +4,19 @@ import {
   resolveInterruptExecution,
   resolveNextCyclePreset,
   resolveStepTransition,
-} from "./driverStepOps.ts";
+} from "./driverStepEngine.ts";
 import { StreamService } from "./stream.ts";
 import type { AudioPlayerService } from "./audioPlayer.ts";
-import type { PreviousStopTransition } from "./driverStepOps.ts";
+import type { PreviousStopTransition } from "./driverStepEngine.ts";
 import type {
   ActionStep,
   BusTrip,
   DirectionId,
-  DriverControlState,
   LayerOperationValue,
   LoadedPresetItem,
   RoutePreset,
 } from "./types.ts";
+import type { DriverControlState } from "./typesRuntime.ts";
 
 /** 音声再生アクションが参照する配信・マイク割り込み状態の最小契約 */
 export interface DriverPlaybackBroadcastLike {

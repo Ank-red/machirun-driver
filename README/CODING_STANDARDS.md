@@ -6,10 +6,10 @@
 
 共通の運用ルールおよび各技術スタックの基本原則は、ワークスペース並列配置の共通規約ファイルを参照してください（リポジトリルート基準・ローカル並列配置時のみ参照）：
 
-- 行動・運用ルール: `../ankred-handler-one/COMMON_AGENTS.md`（ローカル並列配置時のみ参照）
-- 全プロジェクト共通規約: `../ankred-handler-one/standards/common.md`（ローカル並列配置時のみ参照）
-- Svelte 5 / TypeScript / BeerCSS 規約: `../ankred-handler-one/standards/stack-svelte-ts.md`（ローカル並列配置時のみ参照）
-- Rust / Tauri v2 規約: `../ankred-handler-one/standards/stack-rust-tauri.md`（ローカル並列配置時のみ参照）
+- 行動・運用ルール: `../ankred-handler-one/README/agents.md`（ローカル並列配置時のみ参照）
+- 全プロジェクト共通規約: `../ankred-handler-one/README/common.md`（ローカル並列配置時のみ参照）
+- Svelte 5 / TypeScript / BeerCSS 規約: `../ankred-handler-one/README/web-svelte.md`（ローカル並列配置時のみ参照）
+- Rust / Tauri v2 規約: `../ankred-handler-one/README/rust-tauri.md`（ローカル並列配置時のみ参照）
 
 ※開発手順・コマンド・リリースフローの詳細は [開発ガイド (`DEVELOPMENT.md`)](./DEVELOPMENT.md) を参照してください。
 
@@ -23,7 +23,7 @@
 - `src/views/`: 画面層（親画面は `View` 接尾辞なしの `Starf.svelte` / `Editor.svelte` / `Settings.svelte`、1 画面専用サブ部品は `EditorRouteWorkspace.svelte` / `EditorRouteTimetableCard.svelte` / `EditorRouteMapCard.svelte` / `EditorRouteInterruptsCard.svelte` / `EditorLcdWorkspace.svelte` / `EditorLcdCanvas.svelte` / `EditorLcdInspector.svelte` / `EditorAudioWorkspace.svelte` / `SettingsAboutContent.svelte` / `SettingsMicInjectCard.svelte` / `SettingsOscCard.svelte` / `SettingsVrOverlayCard.svelte` / `SettingsVrAdvancedDetails.svelte` として直下にフラット配置）。
 - `src/components/`: 2 画面以上（または `App.svelte` シェル）で再利用する汎用 UI 部品（`BarHeader.svelte`, `BarTitle.svelte`, `BrandWordmark.svelte`, `FieldDropdown.svelte`, `FieldFileButton.svelte`）。
 - `src/states/`: Svelte 5 Runes を用いた画面・機能別状態管理（`editorState.svelte.ts`, `editorPreviewState.svelte.ts`, `driverState.svelte.ts`, `driverBroadcastState.svelte.ts`, `driverUpdateState.svelte.ts`, `windowState.svelte.ts`, `settingsState.svelte.ts`, `infoState.svelte.ts`, `vrOverlayState.svelte.ts`）。
-- `src/core/`: ドメイン型定義（`types.ts` / `typesRuntime.ts`）、環境判定・永続化基盤（`platform.ts`）、変更履歴整形（`changelog.ts`）、および UI 非依存の純粋ロジック・サービス群（`preset.ts` と `preset*.ts` 群、`timetable.ts`, `oudiaParser.ts`, `optdiaParser.ts`, `lcdRenderer.ts`, `archive.ts` / `archiveValidation.ts`, `audioPlayer.ts`, `lcdSync.ts`, `stream.ts`, `micInject.ts`, `micInjectPresenter.ts`, `oscPose.ts`, `telemetry.ts`, `routeMapPreview.ts`, `vrOverlay.ts`, `updater.ts`, `driverViewModels.ts`, `driverFileOps.ts`, `driverRouteGuide.ts`, `driverStepOps.ts`, `editor*Ops.ts` 等）。
+- `src/core/`: ドメイン型定義（`types.ts` / `typesRuntime.ts`）、環境判定・永続化基盤（`platform.ts`）、変更履歴整形（`changelog.ts`）、および UI 非依存の純粋ロジック・サービス群（`preset.ts` と `preset*.ts` 群、`timetable.ts`, `oudiaParser.ts`, `optdiaParser.ts`, `lcdRenderer.ts`, `archive.ts` / `archiveValidation.ts`, `audioPlayer.ts`, `lcdSync.ts`, `stream.ts`, `micInject.ts`, `micInjectPresenter.ts`, `oscPose.ts`, `telemetry.ts`, `routeMapPreview.ts`, `vrOverlay.ts`, `updater.ts`, `driverViewModels.ts`, `driverFiles.ts`, `driverRouteGuide.ts`, `driverStepEngine.ts`, `editorAudioCatalog.ts`, `editorSlideBounds.ts`, `editorLcdStudio.ts`, `editorPresetModel.ts`, `editorRouteModel.ts` 等）。
 - `README/ARCHITECTURE.md`: `ank-architecture` による自動生成構成・公開 API 仕様書（固有データフローは `<!-- manual:start -->` 〜 `<!-- manual:end -->` に保持）。
 - `scripts/`:
   - `fetchFfmpeg.ts`: 定期安定版自動解決・SHA-256 検証付きで OS 別 FFmpeg 静的ビルドを取得し `src-tauri/binaries/` へ配置

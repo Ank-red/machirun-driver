@@ -1,15 +1,15 @@
 /** VR オーバーレイ（手首・視界固定パネル）の状態管理 */
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { IS_TAURI } from "../core/platform.ts";
+import type { DriverVrPanelState } from "../core/types.ts";
 import type {
   CoexistenceMode,
-  DriverVrPanelState,
   MountPreset,
   PanelPlacement,
   VrOverlayActionId,
   VrOverlayConfig,
   VrOverlayStatus,
-} from "../core/types.ts";
+} from "../core/typesRuntime.ts";
 import { clampVrOverlayNumber, VrOverlayService } from "../core/vrOverlay.ts";
 import { VrPanelSyncController } from "../core/vrPanelSync.ts";
 import type { VrPanelSyncOptions } from "../core/vrPanelSync.ts";

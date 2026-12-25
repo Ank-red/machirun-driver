@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { LcdSyncService } from "./lcdSync.ts";
 import { IS_TAURI, readStorageJson, writeStorageJson } from "./platform.ts";
-import type { StreamSettings, StreamStatus } from "./types.ts";
+import type { StreamSettings, StreamStatus } from "./typesRuntime.ts";
 
 /** 配信設定を永続化する localStorage キー */
 const STREAM_SETTINGS_STORAGE_KEY = "machirun_stream_settings";

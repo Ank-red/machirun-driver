@@ -1,8 +1,8 @@
-/** 第 24 次作戦回帰テスト: DriverTelemetryService 暗号強制（Fail-Closed）と 3D 境界フィルタ */
+/** DriverTelemetryService 暗号強制（Fail-Closed）と 3D 境界フィルタの回帰テスト */
 import { describe, expect, test } from "bun:test";
 import { DriverTelemetryService } from "../src/core/telemetry.ts";
 
-describe("op24 Driver telemetry hardening", () => {
+describe("DriverTelemetryService Fail-Closed 暗号強制と 3D 境界検証", () => {
   test("[A-5] requireEncryption 既定 true 時は公開鍵未取得で平文送信を拒否し未送信バッファを保持する", async () => {
     let posted = 0;
     const errors: unknown[] = [];

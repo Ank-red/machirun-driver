@@ -13,9 +13,9 @@ import {
   writeStorageBoolean,
   writeStorageJson,
 } from "./platform.ts";
+import type { DriverVrPanelState } from "./types.ts";
 import type {
   CoexistenceMode,
-  DriverVrPanelState,
   HudInfoPosition,
   MountPreset,
   PanelPlacement,
@@ -26,7 +26,7 @@ import type {
   VrOverlayConfig,
   VrOverlayStatus,
   VrTouchConfig,
-} from "./types.ts";
+} from "./typesRuntime.ts";
 
 /** VR オーバーレイ設定を永続化する localStorage キー */
 const OVERLAY_CONFIG_STORAGE_KEY = "machirun_driver_vr_overlay_config";

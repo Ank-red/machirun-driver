@@ -1,6 +1,6 @@
 /** VrOverlayService 設定正規化および永続化の単体テスト */
 import { describe, expect, test } from "bun:test";
-import type { VrOverlayConfig } from "../src/core/types.ts";
+import type { VrOverlayConfig } from "../src/core/typesRuntime.ts";
 import {
   clampVrOverlayNumber,
   VrOverlayService,

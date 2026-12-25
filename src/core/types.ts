@@ -577,27 +577,6 @@ export interface LicenseAttribution {
 /** アプリケーションのアップデート・配布チャンネル */
 export type UpdateChannel = "stable" | "pre-release";
 
-export type {
-  CoexistenceMode,
-  DriverControlState,
-  HudInfoPosition,
-  MicDuckingMode,
-  MicInjectDeviceOption,
-  MicInjectSettings,
-  MicInjectStatus,
-  MountPreset,
-  PanelPlacement,
-  PointerHand,
-  ScreenSide,
-  StreamSettings,
-  StreamStatus,
-  VrHeadLockedConfig,
-  VrOverlayActionId,
-  VrOverlayConfig,
-  VrOverlayStatus,
-  VrTouchConfig,
-} from "./typesRuntime.ts";
-
 /** フロントエンドから Rust 側の VR パネル描画へ同期する車載器状態 */
 export interface DriverVrPanelState {
   presetName: string;

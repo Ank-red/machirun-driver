@@ -2,7 +2,7 @@
   // --- Imports ---
 
   import { onDestroy, onMount } from "svelte";
-  import { resolveGlobalUiShortcutAction } from "../core/driverFileOps.ts";
+  import { resolveGlobalUiShortcutAction } from "../core/driverFiles.ts";
   import type { RoutePreset } from "../core/types";
   import {
     EditorState,

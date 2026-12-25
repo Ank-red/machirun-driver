@@ -6,18 +6,18 @@ import {
   removeAudioGroupItemAt,
   removeUnusedAudioAsset,
   setAudioGroupItemDirection,
-} from "./editorAudioOps.ts";
-import type { MediaRegisterDeps } from "./editorControllerOps.ts";
-import { moveAudioGroupItem } from "./editorLcdOps.ts";
+} from "./editorAudioCatalog.ts";
+import type { MediaRegisterDeps } from "./editorSlideBounds.ts";
+import { moveAudioGroupItem } from "./editorLcdStudio.ts";
 import {
   pruneUnusedAssets,
   readScopedCommonField,
   writeScopedCommonField,
-} from "./editorPresetOps.ts";
+} from "./editorPresetModel.ts";
 import type {
   CommonAudioSlotKey,
   CommonLcdSlotKey,
-} from "./editorPresetOps.ts";
+} from "./editorPresetModel.ts";
 import { PresetService } from "./preset.ts";
 import type { AudioDirectionFilter, DirectionId } from "./types.ts";
 

@@ -7,30 +7,30 @@ import {
   buildLayerSlotOptions,
   buildLcdGroupOptions,
   buildSingleAudioOptions,
-} from "../core/editorAudioOps.ts";
-import type { SelectOption } from "../core/editorAudioOps.ts";
+} from "../core/editorAudioCatalog.ts";
+import type { SelectOption } from "../core/editorAudioCatalog.ts";
 import {
   addLayerSlotToPreset,
   convertAndRegisterMedia,
   EDITOR_SHORTCUT_KEY_OPTIONS,
   updateElementBoundsInSlide,
-} from "../core/editorControllerOps.ts";
-import type { MediaRegisterDeps } from "../core/editorControllerOps.ts";
+} from "../core/editorSlideBounds.ts";
+import type { MediaRegisterDeps } from "../core/editorSlideBounds.ts";
 import {
   addLcdGroupToPreset,
   duplicateElementInSlide,
   duplicateSlideInGroup,
   moveElementOrderInSlide,
   updateSlideDurationValue,
-} from "../core/editorLcdOps.ts";
+} from "../core/editorLcdStudio.ts";
 import {
   applyStopPhaseOverride,
   createNewLcdElement,
-} from "../core/editorPresetOps.ts";
+} from "../core/editorPresetModel.ts";
 import type {
   CommonAudioSlotKey,
   CommonLcdSlotKey,
-} from "../core/editorPresetOps.ts";
+} from "../core/editorPresetModel.ts";
 import {
   addInterruptToPreset,
   addMasterStopToPreset,
@@ -40,7 +40,7 @@ import {
   removeServicePatternFromPreset,
   resolvePreferredDirectionForTrips,
   togglePatternDayInPreset,
-} from "../core/editorRouteOps.ts";
+} from "../core/editorRouteModel.ts";
 import type { OptDiaRouteOption } from "../core/optdiaParser.ts";
 import { createShortId, PresetService } from "../core/preset.ts";
 import type { OutOfRangeStopDataSummary } from "../core/preset.ts";

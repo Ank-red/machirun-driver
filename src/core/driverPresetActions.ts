@@ -5,8 +5,8 @@ import { ArchiveService } from "./archive.ts";
 import {
   createEmptyLoadedPresetItem,
   mergeRawFilesIntoPresets,
-} from "./driverFileOps.ts";
-import { resolveDriverResetState } from "./driverStepOps.ts";
+} from "./driverFiles.ts";
+import { resolveDriverResetState } from "./driverStepEngine.ts";
 import { IS_TAURI } from "./platform.ts";
 import { PresetService } from "./preset.ts";
 import type { GeoBounds, WorldBounds3D } from "@ankred/toolkit-machirun";

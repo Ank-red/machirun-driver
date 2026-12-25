@@ -6,7 +6,7 @@ import type {
   MicInjectDeviceOption,
   MicInjectSettings,
   MicInjectStatus,
-} from "./types.ts";
+} from "./typesRuntime.ts";
 
 /** マイク割り込み設定を永続化する localStorage キー */
 const MIC_INJECT_SETTINGS_STORAGE_KEY = "machirun_mic_inject_settings";

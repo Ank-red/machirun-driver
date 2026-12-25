@@ -4,7 +4,7 @@ import { gzipSync, strToU8 } from "fflate";
 import {
   applyOptDiaRouteIntoPreset,
   resolvePreferredDirectionForTrips,
-} from "../src/core/editorRouteOps.ts";
+} from "../src/core/editorRouteModel.ts";
 import {
   gunzipWithLimit,
   isOptDiaProjectBytes,

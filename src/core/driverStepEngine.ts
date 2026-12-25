@@ -6,6 +6,7 @@ import type {
   LoadedPresetItem,
   RoutePreset,
 } from "./types.ts";
+import type { DriverControlState } from "./typesRuntime.ts";
 
 /** 割り込みショートカット実行結果 */
 export interface InterruptResolution {
@@ -47,7 +48,7 @@ export interface PreviousStopTransition {
  */
 export function resolveDoorToggleAction(
   controlState: Pick<
-    import("./types.ts").DriverControlState,
+    DriverControlState,
     "isDoorOpen" | "canDoorOpen" | "canDoorClose"
   >,
 ): DoorToggleAction {

@@ -8,11 +8,8 @@ import { VrMiniMapRendererCache } from "./vrMiniMapSync.ts";
 
 import type { PositionSnapshot, RoutePlan } from "@ankred/toolkit-machirun";
 import type { DriverRouteGuideSnapshot } from "./driverRouteGuide.ts";
-import type {
-  DriverVrPanelState,
-  PanelPlacement,
-  VrOverlayStatus,
-} from "./types.ts";
+import type { DriverVrPanelState } from "./types.ts";
+import type { PanelPlacement, VrOverlayStatus } from "./typesRuntime.ts";
 import type { VrMiniMapRgbaFrame } from "./vrMiniMapSync.ts";
 
 // --- 型・インターフェース定義 ---

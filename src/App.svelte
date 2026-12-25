@@ -10,7 +10,7 @@
   import {
     closeTopmostSubPanel,
     resolveGlobalUiShortcutAction,
-  } from "./core/driverFileOps.ts";
+  } from "./core/driverFiles.ts";
   import { ArchiveService } from "./core/archive.ts";
   import { LcdSyncService } from "./core/lcdSync.ts";
   import { IS_TAURI } from "./core/platform.ts";

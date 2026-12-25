@@ -5,7 +5,6 @@ import type {
   ActionStep,
   AudioSlot,
   DirectionId,
-  DriverControlState,
   LayerOperationValue,
   LayerSlot,
   MasterStop,
@@ -15,6 +14,7 @@ import type {
   StopExceptionStep,
   StopSchedule,
 } from "./types.ts";
+import type { DriverControlState } from "./typesRuntime.ts";
 
 /**
  * 全画像レイヤースロットを初期番号 0 で埋めたマップを生成する

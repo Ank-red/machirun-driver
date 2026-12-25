@@ -11,7 +11,7 @@
     ScreenSide,
     VrOverlayConfig,
     VrOverlayStatus,
-  } from "../core/types";
+  } from "../core/typesRuntime.ts";
   import { VrOverlayService } from "../core/vrOverlay.ts";
   import SettingsVrAdvancedDetails from "./SettingsVrAdvancedDetails.svelte";
 

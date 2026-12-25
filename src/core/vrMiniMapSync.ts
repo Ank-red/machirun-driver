@@ -21,7 +21,7 @@ import type {
   RenderNavigationMiniMapOptions,
 } from "@ankred/toolkit-machirun/vr-minimap";
 import type { DriverRouteGuideSnapshot } from "./driverRouteGuide.ts";
-import type { PanelPlacement } from "./types.ts";
+import type { PanelPlacement } from "./typesRuntime.ts";
 
 // --- 定数 ---
 

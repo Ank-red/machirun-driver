@@ -3,13 +3,12 @@ import { IS_TAURI } from "./platform.ts";
 import type {
   BusTrip,
   DirectionId,
-  DriverControlState,
   DriverVrPanelState,
   LoadedPresetItem,
-  MicInjectStatus,
   RoutePreset,
   ServicePattern,
 } from "./types.ts";
+import type { DriverControlState, MicInjectStatus } from "./typesRuntime.ts";
 
 /** ヘッダーのステータスボタン表示情報 */
 export interface HeaderBadgeModel {

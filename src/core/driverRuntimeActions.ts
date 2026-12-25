@@ -1,7 +1,7 @@
 /** DriverState のマウント・ルート案内・OSC ポート・通知・VR パネル生成ランタイム補助 */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { isShortcutBlockedByUi } from "./driverFileOps.ts";
+import { isShortcutBlockedByUi } from "./driverFiles.ts";
 import { loadDriverCloudMapBundle } from "./driverRouteGuide.ts";
 import type {
   CachedDirectionRouteData,
@@ -9,7 +9,7 @@ import type {
   DriverRouteGuideSnapshot,
 } from "./driverRouteGuide.ts";
 import { buildDriverVrPanelState } from "./driverViewModels.ts";
-import { resolvePreferredDirectionForTrips } from "./editorRouteOps.ts";
+import { resolvePreferredDirectionForTrips } from "./editorRouteModel.ts";
 import { IS_TAURI, writeStorageBoolean } from "./platform.ts";
 import { buildNextGuidanceText } from "./routeMapPreview.ts";
 import type { DriverLocalPoseService } from "./telemetry.ts";
@@ -18,11 +18,11 @@ import type {
   ActionStep,
   BusTrip,
   DirectionId,
-  DriverControlState,
   DriverVrPanelState,
   LoadedPresetItem,
   RoutePreset,
 } from "./types.ts";
+import type { DriverControlState } from "./typesRuntime.ts";
 import { buildDriverTelemetryValidBounds } from "./driverPresetActions.ts";
 
 /** ランタイム補助が参照する配信・マイク割り込み状態の最小契約 */

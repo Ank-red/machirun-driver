@@ -10,7 +10,7 @@ import {
   resolveDoorToggleAction,
   resolvePreviousStopTransition,
   resolveStepTransition,
-} from "../src/core/driverStepOps.ts";
+} from "../src/core/driverStepEngine.ts";
 import { PresetService } from "../src/core/preset.ts";
 import {
   buildActiveRouteGuideGeometry,
