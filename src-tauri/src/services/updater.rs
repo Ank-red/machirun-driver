@@ -1,13 +1,14 @@
 //! ソフトウェア自動更新（`tauri-plugin-updater`）モジュール。
 //!
-//! 許可された GitHub Releases 配下の `latest.json` エンドポイントのみを厳格検証し、
-//! 更新確認および構造化進捗イベント付きのダウンロード・インストールを提供する。
+//! 公式 GitHub Releases 配下の `latest.json` エンドポイントのみをパーセントデコード込みで厳格検証し、
+//! 新共通鍵・旧専用鍵のデュアルキー署名検証、`expected_version` 照合、二重実行防止ロック、
+//! および `download()` 完了後のバックグラウンド出力停止順序による安全な更新適用を提供する。
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri::{AppHandle, Emitter, Url};
 use tauri_plugin_updater::UpdaterExt;
 
@@ -20,6 +21,9 @@ const ALLOWED_GITHUB_HOST: &str = "github.com";
 /// 更新取得先として許可するパス接頭辞（小文字比較）
 const ALLOWED_RELEASES_PATH_PREFIX: &str = "/ank-red/machirun-driver/releases/";
 
+/// 全体サイズ不明時に進捗イベントを送出する最小バイト間隔（256 KiB）
+const UNKNOWN_TOTAL_PROGRESS_INTERVAL_BYTES: u64 = 256 * 1024;
+
 /// 新共通署名鍵（`ankred-tauri-updater.key.pub` / Key ID `FA5C594C87CC6045`）
 const PRIMARY_COMMON_PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZBNUM1OTRDODdDQzYwNDUKUldSRllNeUhURmxjK3RFbHlRN1N6aitPZE5nR3YrQkpNZkptNjh4QnpDYmRjS291TTJvNzJkbnQK";
 
@@ -29,14 +33,41 @@ const LEGACY_DRIVER_PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1Ymxp
 /// 更新検証で信頼する公開鍵一覧（新共通鍵・旧専用鍵）
 const TRUSTED_UPDATER_PUBKEYS: [&str; 2] = [PRIMARY_COMMON_PUBKEY, LEGACY_DRIVER_PUBKEY];
 
+static INSTALL_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
+
+struct InstallLockGuard;
+
+impl InstallLockGuard {
+    fn acquire() -> Result<Self, String> {
+        if INSTALL_IN_PROGRESS
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return Err("現在アップデートのダウンロード・適用を実行中です".to_string());
+        }
+        Ok(Self)
+    }
+}
+
+impl Drop for InstallLockGuard {
+    fn drop(&mut self) {
+        INSTALL_IN_PROGRESS.store(false, Ordering::SeqCst);
+    }
+}
+
 /// 自動更新チェックの結果情報
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateCheckInfo {
+    /// 更新が利用可能かどうか
     pub available: bool,
+    /// 現在のアプリバージョン
     pub current_version: String,
+    /// 検出された新バージョン文字列
     pub version: Option<String>,
+    /// リリースノート本文
     pub body: Option<String>,
+    /// リリース公開日時
     pub date: Option<String>,
 }
 
@@ -44,8 +75,11 @@ pub struct UpdateCheckInfo {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateProgressEvent {
+    /// ダウンロード済みバイト数
     pub downloaded_bytes: u64,
+    /// 全体バイト数（不明時は `None`）
     pub total_bytes: Option<u64>,
+    /// 進捗率（0〜100）
     pub percent: u8,
 }
 
@@ -63,9 +97,76 @@ pub const fn should_relaunch_after_install() -> bool {
     !cfg!(target_os = "windows")
 }
 
-/// 指定エンドポイント URL をパースし、公式リポジトリの `latest.json` であることを厳格検証する
+/// バージョン比較用に前後の空白および先頭 `v` / `V` を除去する
+pub fn normalize_version_str(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    trimmed
+        .strip_prefix('v')
+        .or_else(|| trimmed.strip_prefix('V'))
+        .unwrap_or(trimmed)
+}
+
+/// 承認済みバージョンと取得した更新バージョンが一致するか照合する
+pub fn verify_expected_version(expected: &str, actual: &str) -> Result<(), String> {
+    let norm_expected = normalize_version_str(expected);
+    let norm_actual = normalize_version_str(actual);
+    if norm_expected.is_empty() {
+        return Err("適用対象バージョンの指定が空です".to_string());
+    }
+    if norm_expected != norm_actual {
+        return Err(format!(
+            "確認済みのバージョン (v{norm_expected}) と取得した更新バージョン (v{norm_actual}) が一致しません。再度更新を確認してください"
+        ));
+    }
+    Ok(())
+}
+
+/// 不正な `%` エスケープを拒否しながら 1 パスのパーセントデコードを行う
+fn decode_percent_strict(input: &str) -> Result<String, String> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return Err("更新エンドポイント URL のエスケープが不正です".to_string());
+            }
+            let hi = (bytes[i + 1] as char)
+                .to_digit(16)
+                .ok_or_else(|| "更新エンドポイント URL のエスケープが不正です".to_string())?;
+            let lo = (bytes[i + 2] as char)
+                .to_digit(16)
+                .ok_or_else(|| "更新エンドポイント URL のエスケープが不正です".to_string())?;
+            out.push(((hi << 4) | lo) as u8);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out)
+        .map_err(|_| "更新エンドポイント URL に不正な文字エンコーディングが含まれます".to_string())
+}
+
+fn contains_forbidden_path_tokens(raw: &str) -> bool {
+    raw.contains("..") || raw.contains('\\') || raw.bytes().any(|b| b < 0x20 || b == 0x7f)
+}
+
+/// 指定エンドポイント URL をパース前に厳格検査し、公式リポジトリの `latest.json` であることを検証する
 pub fn parse_allowed_update_url(endpoint: &str) -> Result<Url, String> {
     let trimmed = endpoint.trim();
+    if contains_forbidden_path_tokens(trimmed) {
+        return Err(
+            "更新エンドポイント URL に禁止された文字または相対参照が含まれています".to_string(),
+        );
+    }
+    let decoded = decode_percent_strict(trimmed)?;
+    if contains_forbidden_path_tokens(&decoded) {
+        return Err(
+            "更新エンドポイント URL に禁止されたエスケープ参照が含まれています".to_string(),
+        );
+    }
+
     let url = Url::parse(trimmed).map_err(|e| format!("更新エンドポイント URL が不正です: {e}"))?;
 
     if url.scheme() != "https" {
@@ -86,12 +187,9 @@ pub fn parse_allowed_update_url(endpoint: &str) -> Result<Url, String> {
         );
     }
 
-    let normalized_path = url.path();
-    let lower_path = normalized_path.to_ascii_lowercase();
+    let lower_path = url.path().to_ascii_lowercase();
     if !lower_path.starts_with(ALLOWED_RELEASES_PATH_PREFIX)
         || !lower_path.ends_with("/latest.json")
-        || normalized_path.contains("..")
-        || normalized_path.contains('\\')
     {
         return Err(
             "公式リポジトリの latest.json 以外のエンドポイントは許可されていません".to_string(),
@@ -189,11 +287,13 @@ pub async fn check_update_with_endpoint(
     }
 }
 
-/// 指定したエンドポイントのアップデートをダウンロード・インストールし進捗イベントを送出する
+/// 指定エンドポイントの更新を照合・署名検証・ダウンロード完了後にバックグラウンド出力を停止して適用する
 pub async fn install_update_with_endpoint(
     app: AppHandle,
     endpoint: String,
+    expected_version: String,
 ) -> Result<UpdateInstallResult, String> {
+    let _guard = InstallLockGuard::acquire()?;
     let url = parse_allowed_update_url(&endpoint)?;
     let initial_updater = app
         .updater_builder()
@@ -210,6 +310,8 @@ pub async fn install_update_with_endpoint(
     else {
         return Err("適用可能な更新が見つかりませんでした".to_string());
     };
+
+    verify_expected_version(&expected_version, &initial_update.version)?;
 
     let trusted_pubkey = select_trusted_pubkey_for_signature(&initial_update.signature)?;
     let verified_updater = app
@@ -229,9 +331,11 @@ pub async fn install_update_with_endpoint(
 
     let downloaded = Arc::new(AtomicU64::new(0));
     let total_seen = Arc::new(AtomicU64::new(0));
+    let last_emitted_bytes = Arc::new(AtomicU64::new(0));
 
     let dl_progress = Arc::clone(&downloaded);
     let total_progress = Arc::clone(&total_seen);
+    let emitted_progress = Arc::clone(&last_emitted_bytes);
     let progress_app = app.clone();
 
     let dl_finish = Arc::clone(&downloaded);
@@ -240,31 +344,44 @@ pub async fn install_update_with_endpoint(
 
     let mut last_percent: Option<u8> = None;
 
-    // アップデート適用前にバックグラウンド配信・マイク割り込み・VR オーバーレイを停止しリソースロックを解放する
-    super::stop_background_outputs();
-
-    update
-        .download_and_install(
+    // ダウンロード失敗時に配信・マイク割り込み・VR・OSC 出力が停止したままにならないよう、先に全バイトを取得する
+    let bytes = update
+        .download(
             move |chunk_len, content_len| {
                 let current = dl_progress
                     .fetch_add(chunk_len as u64, Ordering::SeqCst)
                     .saturating_add(chunk_len as u64);
-                if let Some(total) = content_len.filter(|&t| t > 0) {
+                let valid_total = content_len.filter(|&t| t > 0);
+                if let Some(total) = valid_total {
                     total_progress.store(total, Ordering::SeqCst);
                 }
 
-                let percent = content_len
-                    .filter(|&total| total > 0)
-                    .map(|total| (current.saturating_mul(100) / total).min(100) as u8)
-                    .unwrap_or(0);
+                let should_emit = if let Some(total) = valid_total {
+                    let percent = (current.saturating_mul(100) / total).min(100) as u8;
+                    if last_percent != Some(percent) {
+                        last_percent = Some(percent);
+                        Some(percent)
+                    } else {
+                        None
+                    }
+                } else {
+                    let prev = emitted_progress.load(Ordering::SeqCst);
+                    if prev == 0
+                        || current.saturating_sub(prev) >= UNKNOWN_TOTAL_PROGRESS_INTERVAL_BYTES
+                    {
+                        emitted_progress.store(current, Ordering::SeqCst);
+                        Some(0)
+                    } else {
+                        None
+                    }
+                };
 
-                if last_percent != Some(percent) {
-                    last_percent = Some(percent);
+                if let Some(percent) = should_emit {
                     let _ = progress_app.emit(
                         EVENT_UPDATE_PROGRESS,
                         UpdateProgressEvent {
                             downloaded_bytes: current,
-                            total_bytes: content_len,
+                            total_bytes: valid_total,
                             percent,
                         },
                     );
@@ -284,9 +401,16 @@ pub async fn install_update_with_endpoint(
             },
         )
         .await
-        .map_err(|e| format!("アップデートのダウンロードまたは適用に失敗しました: {e}"))?;
+        .map_err(|e| format!("アップデートのダウンロードに失敗しました: {e}"))?;
 
-    // Windows NSIS (passive) で download_and_install が自動終了せず戻った場合も、
+    // ダウンロード完了後にバックグラウンド出力を停止し、デバイス・プロセスのロックを解放する
+    let _ = tauri::async_runtime::spawn_blocking(super::stop_background_outputs).await;
+
+    update
+        .install(bytes)
+        .map_err(|e| format!("アップデートの適用に失敗しました: {e}"))?;
+
+    // Windows NSIS (passive) で install が自動終了せず戻った場合も、
     // 本体プロセスを確実に終了させて上書き・再起動を阻害しないようにする
     #[cfg(target_os = "windows")]
     {
@@ -305,9 +429,9 @@ pub async fn install_update_with_endpoint(
 #[cfg(test)]
 mod tests {
     use super::{
-        LEGACY_DRIVER_PUBKEY, PRIMARY_COMMON_PUBKEY, extract_minisign_key_id,
+        InstallLockGuard, LEGACY_DRIVER_PUBKEY, PRIMARY_COMMON_PUBKEY, extract_minisign_key_id,
         parse_allowed_update_url, select_trusted_pubkey_for_signature,
-        should_relaunch_after_install,
+        should_relaunch_after_install, verify_expected_version,
     };
     use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD;
@@ -349,10 +473,28 @@ mod tests {
     }
 
     #[test]
-    fn rejects_path_traversal_and_foreign_hosts() {
+    fn rejects_path_traversal_encoded_chars_and_foreign_hosts() {
         assert!(
             parse_allowed_update_url(
                 "https://github.com/Ank-red/machirun-driver/releases/../../../evil/repo/releases/latest/download/latest.json"
+            )
+            .is_err()
+        );
+        assert!(
+            parse_allowed_update_url(
+                "https://github.com/Ank-red/machirun-driver/releases/%2e%2e/evil/latest.json"
+            )
+            .is_err()
+        );
+        assert!(
+            parse_allowed_update_url(
+                "https://github.com/Ank-red/machirun-driver/releases/download/v1.0.0%5cfoo/latest.json"
+            )
+            .is_err()
+        );
+        assert!(
+            parse_allowed_update_url(
+                "https://github.com/Ank-red/machirun-driver/releases/download/v1%ZZ/latest.json"
             )
             .is_err()
         );
@@ -370,10 +512,29 @@ mod tests {
         );
         assert!(
             parse_allowed_update_url(
+                "https://github.com/Ank-red/machirun-navigator/releases/latest/download/latest.json"
+            )
+            .is_err()
+        );
+        assert!(
+            parse_allowed_update_url(
                 "https://github.com/Ank-red/machirun-driver/releases/latest/download/evil.exe"
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn verifies_expected_version_and_prevents_concurrent_install() {
+        assert!(verify_expected_version("v2.0.6", "2.0.6").is_ok());
+        assert!(verify_expected_version("2.0.6-pre.1", "v2.0.6-pre.1").is_ok());
+        assert!(verify_expected_version("2.0.6", "3.0.0").is_err());
+        assert!(verify_expected_version("", "2.0.6").is_err());
+
+        let guard = InstallLockGuard::acquire().expect("初回のロック取得は成功すること");
+        assert!(InstallLockGuard::acquire().is_err());
+        drop(guard);
+        assert!(InstallLockGuard::acquire().is_ok());
     }
 
     #[test]
