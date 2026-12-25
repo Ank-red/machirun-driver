@@ -254,6 +254,172 @@ export function buildRoutePlanFromGuideGeometry(
   };
 }
 
+function buildBaseRouteFeatures(params: {
+  preset: RoutePreset;
+  dirConfig: DirectionConfig | undefined;
+  direction: DirectionId;
+  color: string;
+  transform: WorldCoordinateTransform;
+}): {
+  pointsLonLat: [number, number][];
+  lineFeatures: MapFeature[];
+  stopFeatures: MapFeature[];
+} {
+  const { preset, dirConfig, direction, color, transform } = params;
+  const pointsLonLat: [number, number][] = [];
+  const lineFeatures: MapFeature[] = [];
+  const stopFeatures: MapFeature[] = [];
+
+  const polyline = dirConfig?.routeMap?.polyline ?? [];
+  if (polyline.length >= 2) {
+    const coords = polyline.map((pt) => {
+      const worldX = pt[0];
+      const worldY = pt.length === 3 ? pt[1] : 0;
+      const worldZ = pt.length === 3 ? pt[2] : pt[1];
+      const geo = worldToGeo({ x: worldX, y: worldY, z: worldZ }, transform);
+      pointsLonLat.push([geo.lon, geo.lat]);
+      return [geo.lon, geo.lat] as const;
+    });
+    lineFeatures.push({
+      type: "Feature",
+      id: `route_${direction}`,
+      geometry: { type: "LineString", coordinates: coords },
+      properties: {
+        id: `route_${direction}`,
+        name: `${preset.meta.routeName || preset.meta.name} (${dirConfig?.label ?? direction})`,
+        category: "bus-route",
+        color,
+        strokeWidth: 4,
+      },
+    });
+  }
+
+  for (const stop of dirConfig?.stops ?? []) {
+    if (!stop.location) continue;
+    const coord = resolveStopLonLat(stop.location, transform);
+    pointsLonLat.push([coord[0], coord[1]]);
+    stopFeatures.push({
+      type: "Feature",
+      id: stop.id,
+      geometry: { type: "Point", coordinates: coord },
+      properties: {
+        id: stop.id,
+        name: stop.stationNumber
+          ? `${stop.stationNumber} ${stop.name}`
+          : stop.name,
+        category: "bus-stop",
+        color,
+      },
+    });
+  }
+
+  if (lineFeatures.length === 0 && stopFeatures.length >= 2) {
+    const stopCoords = stopFeatures
+      .map((f) =>
+        f.geometry.type === "Point"
+          ? ([f.geometry.coordinates[0], f.geometry.coordinates[1]] as const)
+          : null,
+      )
+      .filter((c): c is readonly [number, number] => c !== null);
+    lineFeatures.push({
+      type: "Feature",
+      id: `route_stops_${direction}`,
+      geometry: { type: "LineString", coordinates: stopCoords },
+      properties: {
+        id: `route_stops_${direction}`,
+        name: `${preset.meta.routeName || preset.meta.name} (${dirConfig?.label ?? direction})`,
+        category: "bus-route",
+        color,
+        strokeWidth: 3,
+      },
+    });
+  }
+
+  return { pointsLonLat, lineFeatures, stopFeatures };
+}
+
+function buildActiveGuideLayer(
+  activeGuide: ActiveRouteGuideGeometry,
+  transform: WorldCoordinateTransform,
+): MapLayerSource {
+  const guideCoords = activeGuide.points.map((pt) => {
+    const geo = worldToGeo(pt, transform);
+    return [geo.lon, geo.lat] as const;
+  });
+  return {
+    entry: {
+      id: "preview-active-guide",
+      name: "ルート案内",
+      category: "bus-route",
+      url: "about:blank",
+      color: ROUTE_GUIDE_HIGHLIGHT_COLOR,
+      zIndex: 15,
+    },
+    collection: {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          id: "active-guide-polyline",
+          geometry: { type: "LineString", coordinates: guideCoords },
+          properties: {
+            id: "active-guide-polyline",
+            name: activeGuide.nextStopName
+              ? `案内: ${activeGuide.nextStopName}`
+              : "案内ルート",
+            category: "bus-route",
+            color: ROUTE_GUIDE_HIGHLIGHT_COLOR,
+            strokeWidth: 6,
+          },
+        },
+      ],
+    },
+    visible: true,
+  };
+}
+
+function buildCurrentPoseLayer(
+  currentPosition: NonNullable<RouteMapPreviewOptions["currentPosition"]>,
+  transform: WorldCoordinateTransform,
+): MapLayerSource {
+  const poseY =
+    typeof currentPosition.y === "number" && Number.isFinite(currentPosition.y)
+      ? currentPosition.y
+      : 0;
+  const poseGeo = worldToGeo(
+    { x: currentPosition.x, y: poseY, z: currentPosition.z },
+    transform,
+  );
+  const poseCoord: readonly [number, number] = [poseGeo.lon, poseGeo.lat];
+  return {
+    entry: {
+      id: "preview-current-pose",
+      name: "現在地",
+      category: "bus-stop",
+      url: "about:blank",
+      color: "#ff5722",
+      zIndex: 30,
+    },
+    collection: {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          id: "current-pose-marker",
+          geometry: { type: "Point", coordinates: poseCoord },
+          properties: {
+            id: "current-pose-marker",
+            name: "現在地",
+            category: "bus-stop",
+            color: "#ff5722",
+          },
+        },
+      ],
+    },
+    visible: true,
+  };
+}
+
 /**
  * プリセットの指定方向データ（`routeMap.polyline`・`stops[].location`）と任意の現在地情報から
  * `@ankred/toolkit-machirun/svelte` の `MapCanvas` 用プレビューデータを生成する
@@ -272,84 +438,13 @@ export function buildRouteMapPreview(
   const transform =
     options?.coordinateTransform ?? DEFAULT_PREVIEW_WORLD_TRANSFORM;
 
-  const pointsLonLat: [number, number][] = [];
-  const lineFeatures: MapFeature[] = [];
-  const stopFeatures: MapFeature[] = [];
-
-  const polyline = dirConfig?.routeMap?.polyline ?? [];
-  if (polyline.length >= 2) {
-    const coords = polyline.map((pt) => {
-      const worldX = pt[0];
-      const worldY = pt.length === 3 ? pt[1] : 0;
-      const worldZ = pt.length === 3 ? pt[2] : pt[1];
-      const geo = worldToGeo({ x: worldX, y: worldY, z: worldZ }, transform);
-      pointsLonLat.push([geo.lon, geo.lat]);
-      return [geo.lon, geo.lat] as const;
-    });
-    lineFeatures.push({
-      type: "Feature",
-      id: `route_${direction}`,
-      geometry: {
-        type: "LineString",
-        coordinates: coords,
-      },
-      properties: {
-        id: `route_${direction}`,
-        name: `${preset.meta.routeName || preset.meta.name} (${dirConfig?.label ?? direction})`,
-        category: "bus-route",
-        color,
-        strokeWidth: 4,
-      },
-    });
-  }
-
-  for (const stop of dirConfig?.stops ?? []) {
-    if (!stop.location) continue;
-    const coord = resolveStopLonLat(stop.location, transform);
-    pointsLonLat.push([coord[0], coord[1]]);
-    stopFeatures.push({
-      type: "Feature",
-      id: stop.id,
-      geometry: {
-        type: "Point",
-        coordinates: coord,
-      },
-      properties: {
-        id: stop.id,
-        name: stop.stationNumber
-          ? `${stop.stationNumber} ${stop.name}`
-          : stop.name,
-        category: "bus-stop",
-        color,
-      },
-    });
-  }
-
-  // polyline 未登録でも停留所座標が 2 点以上あれば順路を補助線として表示する
-  if (lineFeatures.length === 0 && stopFeatures.length >= 2) {
-    const stopCoords = stopFeatures
-      .map((f) =>
-        f.geometry.type === "Point"
-          ? ([f.geometry.coordinates[0], f.geometry.coordinates[1]] as const)
-          : null,
-      )
-      .filter((c): c is readonly [number, number] => c !== null);
-    lineFeatures.push({
-      type: "Feature",
-      id: `route_stops_${direction}`,
-      geometry: {
-        type: "LineString",
-        coordinates: stopCoords,
-      },
-      properties: {
-        id: `route_stops_${direction}`,
-        name: `${preset.meta.routeName || preset.meta.name} (${dirConfig?.label ?? direction})`,
-        category: "bus-route",
-        color,
-        strokeWidth: 3,
-      },
-    });
-  }
+  const { pointsLonLat, lineFeatures, stopFeatures } = buildBaseRouteFeatures({
+    preset,
+    dirConfig,
+    direction,
+    color,
+    transform,
+  });
 
   const layers: MapLayerSource[] = [];
   if (lineFeatures.length > 0) {
@@ -362,15 +457,11 @@ export function buildRouteMapPreview(
         color,
         zIndex: 10,
       },
-      collection: {
-        type: "FeatureCollection",
-        features: lineFeatures,
-      },
+      collection: { type: "FeatureCollection", features: lineFeatures },
       visible: true,
     });
   }
 
-  // 現在地が路線上または近傍にある場合、現在地→次停留所→終点の案内ハイライトを重ねる
   const activeGuide = options?.currentPosition
     ? buildActiveRouteGuideGeometry({
         preset,
@@ -383,57 +474,17 @@ export function buildRouteMapPreview(
     : null;
 
   if (activeGuide && activeGuide.points.length >= 2) {
-    const guideCoords = activeGuide.points.map((pt) => {
-      const geo = worldToGeo(pt, transform);
-      return [geo.lon, geo.lat] as const;
-    });
-    layers.push({
-      entry: {
-        id: "preview-active-guide",
-        name: "ルート案内",
-        category: "bus-route",
-        url: "about:blank",
-        color: ROUTE_GUIDE_HIGHLIGHT_COLOR,
-        zIndex: 15,
-      },
-      collection: {
-        type: "FeatureCollection",
-        features: [
-          {
-            type: "Feature",
-            id: "active-guide-polyline",
-            geometry: {
-              type: "LineString",
-              coordinates: guideCoords,
-            },
-            properties: {
-              id: "active-guide-polyline",
-              name: activeGuide.nextStopName
-                ? `案内: ${activeGuide.nextStopName}`
-                : "案内ルート",
-              category: "bus-route",
-              color: ROUTE_GUIDE_HIGHLIGHT_COLOR,
-              strokeWidth: 6,
-            },
-          },
-        ],
-      },
-      visible: true,
-    });
+    layers.push(buildActiveGuideLayer(activeGuide, transform));
   }
 
   if (activeGuide?.nextStopPoint) {
     const targetGeo = worldToGeo(activeGuide.nextStopPoint, transform);
-    const targetCoord: readonly [number, number] = [
-      targetGeo.lon,
-      targetGeo.lat,
-    ];
     stopFeatures.push({
       type: "Feature",
       id: "preview-target-stop",
       geometry: {
         type: "Point",
-        coordinates: targetCoord,
+        coordinates: [targetGeo.lon, targetGeo.lat] as const,
       },
       properties: {
         id: "preview-target-stop",
@@ -456,10 +507,7 @@ export function buildRouteMapPreview(
         color,
         zIndex: 20,
       },
-      collection: {
-        type: "FeatureCollection",
-        features: stopFeatures,
-      },
+      collection: { type: "FeatureCollection", features: stopFeatures },
       visible: true,
     });
   }
@@ -469,50 +517,7 @@ export function buildRouteMapPreview(
     Number.isFinite(options.currentPosition.x) &&
     Number.isFinite(options.currentPosition.z)
   ) {
-    const poseY =
-      typeof options.currentPosition.y === "number" &&
-      Number.isFinite(options.currentPosition.y)
-        ? options.currentPosition.y
-        : 0;
-    const poseGeo = worldToGeo(
-      {
-        x: options.currentPosition.x,
-        y: poseY,
-        z: options.currentPosition.z,
-      },
-      transform,
-    );
-    const poseCoord: readonly [number, number] = [poseGeo.lon, poseGeo.lat];
-    layers.push({
-      entry: {
-        id: "preview-current-pose",
-        name: "現在地",
-        category: "bus-stop",
-        url: "about:blank",
-        color: "#ff5722",
-        zIndex: 30,
-      },
-      collection: {
-        type: "FeatureCollection",
-        features: [
-          {
-            type: "Feature",
-            id: "current-pose-marker",
-            geometry: {
-              type: "Point",
-              coordinates: poseCoord,
-            },
-            properties: {
-              id: "current-pose-marker",
-              name: "現在地",
-              category: "bus-stop",
-              color: "#ff5722",
-            },
-          },
-        ],
-      },
-      visible: true,
-    });
+    layers.push(buildCurrentPoseLayer(options.currentPosition, transform));
   }
 
   const guidanceText = activeGuide
@@ -523,11 +528,10 @@ export function buildRouteMapPreview(
       (options?.nextGuidanceText?.trim() ?? "")
     : (options?.nextGuidanceText?.trim() ?? "");
 
-  const center = computeCenter(pointsLonLat, transform);
   return {
     hasGeometry: pointsLonLat.length > 0,
     layers,
-    center,
+    center: computeCenter(pointsLonLat, transform),
     zoom: pointsLonLat.length > 0 ? 15 : 14,
     coordinateTransform: transform,
     activeGuide,

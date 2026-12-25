@@ -38,7 +38,7 @@ describe("VrPanelSyncController 可視ゲート・順序保証", () => {
       nextSkipStopIdx: null,
       isAtTerminalComplete: false,
       doorOperationEnabled: false,
-      position: makePose(0, 0, 1000, 0, 0),
+      position: makePose(0, 0, 1000),
     });
 
     const events: string[] = [];
@@ -158,7 +158,7 @@ describe("VrPanelSyncController 可視ゲート・順序保証", () => {
       nextSkipStopIdx: null,
       isAtTerminalComplete: false,
       doorOperationEnabled: false,
-      position: makePose(0, 0, 1000, 0, 0),
+      position: makePose(0, 0, 1000),
     });
 
     let renderCount = 0;
@@ -265,7 +265,7 @@ describe("VrPanelSyncController 可視ゲート・順序保証", () => {
       nextSkipStopIdx: null,
       isAtTerminalComplete: false,
       doorOperationEnabled: false,
-      position: makePose(0, 0, 1000, 0, 0),
+      position: makePose(0, 0, 1000),
     });
 
     let failPanel = true;

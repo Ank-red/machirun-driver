@@ -336,28 +336,28 @@ export class EditorState {
       this.previewAudio.stop();
       return;
     }
-    this.previewAudio.playStepAudios(
-      this.deps.getPreset(),
-      this.deps.getAudioUrls(),
-      0,
-      [],
-      targetId,
+    this.previewAudio.playStepAudios({
+      preset: this.deps.getPreset(),
+      audioUrls: this.deps.getAudioUrls(),
+      stopIndex: 0,
+      playAudioSlots: [],
+      directAudioId: targetId,
       direction,
-    );
+    });
   }
 
   playPreviewActionAudio(): void {
     const step = this.preview.previewActions[this.preview.previewActionIdx];
     if (!step) return;
-    this.previewAudio.playStepAudios(
-      this.deps.getPreset(),
-      this.deps.getAudioUrls(),
-      this.preview.previewResolvedState.masterStopIndex,
-      step.playAudioSlots,
-      step.playAudioId,
-      this.preview.previewDirection,
-      step.prependAudioId,
-    );
+    this.previewAudio.playStepAudios({
+      preset: this.deps.getPreset(),
+      audioUrls: this.deps.getAudioUrls(),
+      stopIndex: this.preview.previewResolvedState.masterStopIndex,
+      playAudioSlots: step.playAudioSlots,
+      directAudioId: step.playAudioId,
+      direction: this.preview.previewDirection,
+      prependAudioId: step.prependAudioId,
+    });
   }
 
   stopPreviewAudio(): void {
@@ -672,13 +672,13 @@ export class EditorState {
     if (!file || !el || el.type !== "image") return;
     const hashId = await this.registerImageFile(file);
     if (!hashId) return;
-    applyImageHashToElement(
-      this.deps.getPreset(),
+    applyImageHashToElement({
+      preset: this.deps.getPreset(),
       el,
       hashId,
-      this.preview.previewDirection,
-      this.preview.previewResolvedState.masterStopIndex,
-    );
+      previewDirection: this.preview.previewDirection,
+      previewMasterStopIndex: this.preview.previewResolvedState.masterStopIndex,
+    });
     this.pruneUnusedImages();
   }
   addLayerSlot(): void {

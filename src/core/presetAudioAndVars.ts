@@ -8,7 +8,6 @@ import {
 import { getAudioGroupItems } from "./presetGroups.ts";
 import type {
   BusTrip,
-  DirectionalCommonAudioOverride,
   DirectionId,
   LcdVariableKey,
   LcdVariableMap,
@@ -30,37 +29,6 @@ export interface LcdVariableContext {
   now?: Date;
   /** 分単位に整形済みの現在時刻文字列（HH:MM、指定時は毎秒の Date 再評価を回避） */
   currentTime?: string;
-}
-
-/**
- * 指定方向に対する実効的な共通音声・既定 LCD 設定を解決する（未指定項目は共通設定を継承）
- */
-export function resolveEffectiveCommonAudio(
-  preset: RoutePreset,
-  direction: DirectionId,
-): DirectionalCommonAudioOverride {
-  const base = preset.commonAudio;
-  const ov = base.byDirection?.[direction];
-  return {
-    arriveOpenAudioId:
-      ov?.arriveOpenAudioId && ov.arriveOpenAudioId.length > 0
-        ? ov.arriveOpenAudioId
-        : base.arriveOpenAudioId,
-    departCloseAudioId:
-      ov?.departCloseAudioId && ov.departCloseAudioId.length > 0
-        ? ov.departCloseAudioId
-        : base.departCloseAudioId,
-    chimeAudioId:
-      ov?.chimeAudioId && ov.chimeAudioId.length > 0
-        ? ov.chimeAudioId
-        : base.chimeAudioId,
-    defaultAnnounceLcdGroupNo:
-      ov?.defaultAnnounceLcdGroupNo ?? base.defaultAnnounceLcdGroupNo,
-    defaultArriveLcdGroupNo:
-      ov?.defaultArriveLcdGroupNo ?? base.defaultArriveLcdGroupNo,
-    defaultDepartLcdGroupNo:
-      ov?.defaultDepartLcdGroupNo ?? base.defaultDepartLcdGroupNo,
-  };
 }
 
 /**
@@ -110,19 +78,34 @@ export function resolveAudioSequence(
   };
 }
 
+/** ステップまたは割り込みの音声解決パラメータ */
+export interface ResolveStepAudiosParams {
+  preset: RoutePreset;
+  audioUrls: Record<string, string>;
+  stopIndex: number;
+  playAudioSlots?: string[];
+  directAudioId?: string;
+  direction?: DirectionId;
+  prependAudioId?: string;
+}
+
 /**
  * ステップまたは割り込みで指定された音声スロット配列および直接指定IDから、
  * 再生URL配列とファイル名配列を解決する
  */
-export function resolveStepAudios(
-  preset: RoutePreset,
-  audioUrls: Record<string, string>,
-  stopIndex: number,
-  playAudioSlots?: string[],
-  directAudioId?: string,
-  direction?: DirectionId,
-  prependAudioId?: string,
-): { urls: string[]; fileNames: string[] } {
+export function resolveStepAudios(params: ResolveStepAudiosParams): {
+  urls: string[];
+  fileNames: string[];
+} {
+  const {
+    preset,
+    audioUrls,
+    stopIndex,
+    playAudioSlots,
+    directAudioId,
+    direction,
+    prependAudioId,
+  } = params;
   const bodyUrls: string[] = [];
   const bodyFileNames: string[] = [];
 
@@ -181,6 +164,24 @@ export function resolveStepAudios(
   };
 }
 
+function resolveOffsetStopName(
+  list: { name: string }[],
+  baseIdx: number,
+  offset: number,
+): string {
+  const target = baseIdx + offset;
+  if (target < 0 || target >= list.length) return "";
+  return list[target]?.name ?? "";
+}
+
+function formatCurrentClockHHMM(ctx: LcdVariableContext): string {
+  if (ctx.currentTime) return ctx.currentTime;
+  const now = ctx.now ?? new Date();
+  return `${String(now.getHours()).padStart(2, "0")}:${String(
+    now.getMinutes(),
+  ).padStart(2, "0")}`;
+}
+
 /**
  * 現在の運行コンテキストから LCD キャンバス用の全動的変数を解決する
  */
@@ -191,11 +192,11 @@ export function resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
   const tripStops = trip?.stops ?? [];
 
   const hasTrip = tripStops.length > 0;
+  const activeStops = hasTrip ? tripStops : masterStops;
   const clampedStopIdx = hasTrip
     ? Math.max(0, Math.min(stopIndex, tripStops.length - 1))
     : 0;
   const currentTripStop = hasTrip ? tripStops[clampedStopIdx] : undefined;
-
   const effectiveMasterIdx =
     currentTripStop !== undefined
       ? currentTripStop.masterIndex
@@ -203,57 +204,8 @@ export function resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
           0,
           Math.min(masterStopIndex, Math.max(0, masterStops.length - 1)),
         );
-
-  const stopName =
-    currentTripStop?.name ?? masterStops[effectiveMasterIdx]?.name ?? "";
-  const prevStop =
-    hasTrip && clampedStopIdx > 0
-      ? (tripStops[clampedStopIdx - 1]?.name ?? "")
-      : !hasTrip && effectiveMasterIdx > 0
-        ? (masterStops[effectiveMasterIdx - 1]?.name ?? "")
-        : "";
-  const nextStop =
-    hasTrip && clampedStopIdx + 1 < tripStops.length
-      ? (tripStops[clampedStopIdx + 1]?.name ?? "")
-      : !hasTrip && effectiveMasterIdx + 1 < masterStops.length
-        ? (masterStops[effectiveMasterIdx + 1]?.name ?? "")
-        : "";
-  const afterNextStop =
-    hasTrip && clampedStopIdx + 2 < tripStops.length
-      ? (tripStops[clampedStopIdx + 2]?.name ?? "")
-      : !hasTrip && effectiveMasterIdx + 2 < masterStops.length
-        ? (masterStops[effectiveMasterIdx + 2]?.name ?? "")
-        : "";
-
-  const prevMasterStop =
-    effectiveMasterIdx > 0
-      ? (masterStops[effectiveMasterIdx - 1]?.name ?? "")
-      : "";
-  const nextMasterStop =
-    effectiveMasterIdx + 1 < masterStops.length
-      ? (masterStops[effectiveMasterIdx + 1]?.name ?? "")
-      : "";
-
-  const totalStops = hasTrip ? tripStops.length : masterStops.length;
-  const stopNumber =
-    totalStops > 0
-      ? String((hasTrip ? clampedStopIdx : effectiveMasterIdx) + 1)
-      : "0";
-
-  const destination =
-    trip?.destination?.trim() ||
-    tripStops[tripStops.length - 1]?.name ||
-    masterStops[masterStops.length - 1]?.name ||
-    "";
-
-  const currentTime =
-    ctx.currentTime ??
-    (() => {
-      const now = ctx.now ?? new Date();
-      return `${String(now.getHours()).padStart(2, "0")}:${String(
-        now.getMinutes(),
-      ).padStart(2, "0")}`;
-    })();
+  const activeIdx = hasTrip ? clampedStopIdx : effectiveMasterIdx;
+  const totalStops = activeStops.length;
 
   return {
     route_name: preset.meta.routeName.trim() || preset.meta.name.trim(),
@@ -267,18 +219,26 @@ export function resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
     pattern_name: pattern?.name ?? "",
     trip_number: trip?.tripNumber ?? "",
     operation_number: trip?.operationNumber ?? "",
-    destination,
-    stop_name: stopName,
-    prev_stop: prevStop,
-    next_stop: nextStop,
-    after_next_stop: afterNextStop,
-    prev_master_stop: prevMasterStop,
-    next_master_stop: nextMasterStop,
-    stop_number: stopNumber,
+    destination:
+      trip?.destination?.trim() ||
+      activeStops[activeStops.length - 1]?.name ||
+      "",
+    stop_name:
+      currentTripStop?.name ?? masterStops[effectiveMasterIdx]?.name ?? "",
+    prev_stop: resolveOffsetStopName(activeStops, activeIdx, -1),
+    next_stop: resolveOffsetStopName(activeStops, activeIdx, 1),
+    after_next_stop: resolveOffsetStopName(activeStops, activeIdx, 2),
+    prev_master_stop: resolveOffsetStopName(
+      masterStops,
+      effectiveMasterIdx,
+      -1,
+    ),
+    next_master_stop: resolveOffsetStopName(masterStops, effectiveMasterIdx, 1),
+    stop_number: totalStops > 0 ? String(activeIdx + 1) : "0",
     total_stops: String(totalStops),
     arrival_time: currentTripStop?.arrival ?? "",
     departure_time: currentTripStop?.departure ?? "",
-    current_time: currentTime,
+    current_time: formatCurrentClockHHMM(ctx),
   };
 }
 

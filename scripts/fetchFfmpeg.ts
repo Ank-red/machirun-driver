@@ -348,40 +348,58 @@ export async function resolveStableFfmpegTarget(
     reasons.push(`tags/latest の取得例外: ${formatErrorMessage(err)}`);
   }
 
+  const listResolved = await resolveFromReleaseList(
+    platform,
+    fetchFn,
+    headers,
+    reasons,
+  );
+  if (listResolved) {
+    return listResolved;
+  }
+
+  throw new Error(
+    `SHA-256 検証済みの定期安定版 FFmpeg を解決できませんでした: ${reasons.join(" / ")}`,
+  );
+}
+
+/**
+ * releases 一覧 API から SHA-256 検証可能な定期安定版 GPL アセットを探索する
+ */
+async function resolveFromReleaseList(
+  platform: NodeJS.Platform,
+  fetchFn: typeof fetch,
+  headers: Record<string, string>,
+  reasons: string[],
+): Promise<FfmpegTargetInfo | null> {
   try {
     const listRes = await fetchFn(FFMPEG_RELEASES_FALLBACK_API_URL, {
       headers,
     });
     if (!listRes.ok) {
       reasons.push(`releases 一覧の取得失敗: HTTP ${listRes.status}`);
-    } else {
-      const listJson: unknown = await listRes.json();
-      if (!Array.isArray(listJson)) {
-        reasons.push("releases 一覧レスポンスが配列ではありません");
-      } else {
-        for (const release of listJson) {
-          if (isRecord(release) && release.draft === true) continue;
-          const resolved = await finalizeReleaseTarget(
-            release,
-            platform,
-            fetchFn,
-          );
-          if (resolved) {
-            return resolved;
-          }
-        }
-        reasons.push(
-          "直近 20 件のリリース内に SHA-256 検証可能な定期安定版 GPL アセットがありませんでした",
-        );
+      return null;
+    }
+    const listJson: unknown = await listRes.json();
+    if (!Array.isArray(listJson)) {
+      reasons.push("releases 一覧レスポンスが配列ではありません");
+      return null;
+    }
+    for (const release of listJson) {
+      if (isRecord(release) && release.draft === true) continue;
+      const resolved = await finalizeReleaseTarget(release, platform, fetchFn);
+      if (resolved) {
+        return resolved;
       }
     }
+    reasons.push(
+      "直近 20 件のリリース内に SHA-256 検証可能な定期安定版 GPL アセットがありませんでした",
+    );
+    return null;
   } catch (err) {
     reasons.push(`releases 一覧の取得例外: ${formatErrorMessage(err)}`);
+    return null;
   }
-
-  throw new Error(
-    `SHA-256 検証済みの定期安定版 FFmpeg を解決できませんでした: ${reasons.join(" / ")}`,
-  );
 }
 
 /**

@@ -96,13 +96,15 @@ export function buildLcdGroupOptions(
 /**
  * 選択中の画像要素（固定画像またはスロット連動画像）へ新しい画像ハッシュを割り当てる
  */
-export function applyImageHashToElement(
-  preset: RoutePreset,
-  el: LcdElement,
-  hashId: string,
-  previewDirection: DirectionId,
-  previewMasterStopIndex: number,
-): void {
+export function applyImageHashToElement(params: {
+  preset: RoutePreset;
+  el: LcdElement;
+  hashId: string;
+  previewDirection: DirectionId;
+  previewMasterStopIndex: number;
+}): void {
+  const { preset, el, hashId, previewDirection, previewMasterStopIndex } =
+    params;
   if (el.type !== "image") return;
   if (el.sourceMode === "static") {
     el.imageId = hashId;

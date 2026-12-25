@@ -206,6 +206,85 @@ export function validateParsedPresetRoot(raw: unknown): Partial<RoutePreset> {
 }
 
 /**
+ * チャンク配列を 1 本の Uint8Array へ結合する
+ */
+function mergeChunks(chunks: Uint8Array[], totalBytes: number): Uint8Array {
+  if (chunks.length === 0) return new Uint8Array(0);
+  if (chunks.length === 1) return chunks[0];
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const part of chunks) {
+    merged.set(part, offset);
+    offset += part.byteLength;
+  }
+  return merged;
+}
+
+/**
+ * エントリの宣言メタデータを上限・安全性チェックする
+ */
+function validateEntryHeader(
+  fileName: string,
+  originalSize: number | undefined,
+  state: {
+    entryCount: number;
+    declaredTotalBytes: number;
+    maxEntries: number;
+    maxEntryBytes: number;
+    maxTotalBytes: number;
+  },
+): { error: Error | null; isDirectory: boolean; nextDeclaredTotal: number } {
+  if (state.entryCount > state.maxEntries) {
+    return {
+      error: new Error(
+        `アーカイブのエントリ数が上限 (${state.maxEntries}) を超えています`,
+      ),
+      isDirectory: false,
+      nextDeclaredTotal: state.declaredTotalBytes,
+    };
+  }
+  if (!validateZipEntryPath(fileName)) {
+    return {
+      error: new Error(
+        `アーカイブ内に不正なファイルパスが含まれています: ${fileName}`,
+      ),
+      isDirectory: false,
+      nextDeclaredTotal: state.declaredTotalBytes,
+    };
+  }
+  if (fileName.endsWith("/")) {
+    return {
+      error: null,
+      isDirectory: true,
+      nextDeclaredTotal: state.declaredTotalBytes,
+    };
+  }
+  if (typeof originalSize === "number" && originalSize > state.maxEntryBytes) {
+    return {
+      error: new Error(
+        `アーカイブ内のエントリサイズが上限 (${state.maxEntryBytes} バイト) を超えています: ${fileName}`,
+      ),
+      isDirectory: false,
+      nextDeclaredTotal: state.declaredTotalBytes,
+    };
+  }
+  let nextDeclaredTotal = state.declaredTotalBytes;
+  if (typeof originalSize === "number" && originalSize > 0) {
+    nextDeclaredTotal += originalSize;
+    if (nextDeclaredTotal > state.maxTotalBytes) {
+      return {
+        error: new Error(
+          `アーカイブ全体の展開サイズが上限 (${state.maxTotalBytes} バイト) を超えています`,
+        ),
+        isDirectory: false,
+        nextDeclaredTotal,
+      };
+    }
+  }
+  return { error: null, isDirectory: false, nextDeclaredTotal };
+}
+
+/**
  * `fflate` のストリーミング展開 (`Unzip` + `UnzipInflate` / `UnzipPassThrough`) により、
  * ヘッダ偽装 Zip Bomb を含めて毎チャンク実展開バイト数を監視しながら安全展開する
  */
@@ -228,113 +307,72 @@ export function streamUnzipWithLimits(
     }
 
     entryCount += 1;
-    if (entryCount > maxEntries) {
-      abortError = new Error(
-        `アーカイブのエントリ数が上限 (${maxEntries}) を超えています`,
-      );
+    const header = validateEntryHeader(file.name, file.originalSize, {
+      entryCount,
+      declaredTotalBytes,
+      maxEntries,
+      maxEntryBytes,
+      maxTotalBytes,
+    });
+    declaredTotalBytes = header.nextDeclaredTotal;
+    if (header.error) {
+      abortError = header.error;
       file.terminate();
       return;
     }
-
-    if (!validateZipEntryPath(file.name)) {
-      abortError = new Error(
-        `アーカイブ内に不正なファイルパスが含まれています: ${file.name}`,
-      );
-      file.terminate();
-      return;
-    }
-
-    if (file.name.endsWith("/")) {
-      return;
-    }
-
-    if (
-      typeof file.originalSize === "number" &&
-      file.originalSize > maxEntryBytes
-    ) {
-      abortError = new Error(
-        `アーカイブ内のエントリサイズが上限 (${maxEntryBytes} バイト) を超えています: ${file.name}`,
-      );
-      file.terminate();
-      return;
-    }
-
-    if (typeof file.originalSize === "number" && file.originalSize > 0) {
-      declaredTotalBytes += file.originalSize;
-      if (declaredTotalBytes > maxTotalBytes) {
-        abortError = new Error(
-          `アーカイブ全体の展開サイズが上限 (${maxTotalBytes} バイト) を超えています`,
-        );
-        file.terminate();
-        return;
-      }
-    }
+    if (header.isDirectory) return;
 
     const chunks: Uint8Array[] = [];
     let entryActualBytes = 0;
     let entryAborted = false;
 
+    const abortEntry = (err: Error): void => {
+      entryAborted = true;
+      abortError = err;
+      file.terminate();
+    };
+
     file.ondata = (err, chunk, final) => {
       if (entryAborted || abortError) {
-        entryAborted = true;
-        file.terminate();
+        abortEntry(abortError ?? new Error("アーカイブ展開が中断されました"));
         return;
       }
-
       if (err) {
-        entryAborted = true;
-        abortError = err instanceof Error ? err : new Error(String(err));
-        file.terminate();
+        abortEntry(err instanceof Error ? err : new Error(String(err)));
         return;
       }
 
       if (chunk && chunk.byteLength > 0) {
         entryActualBytes += chunk.byteLength;
         if (entryActualBytes > maxEntryBytes) {
-          entryAborted = true;
-          abortError = new Error(
-            `アーカイブ内のエントリサイズが上限 (${maxEntryBytes} バイト) を超えています: ${file.name}`,
+          abortEntry(
+            new Error(
+              `アーカイブ内のエントリサイズが上限 (${maxEntryBytes} バイト) を超えています: ${file.name}`,
+            ),
           );
-          file.terminate();
           return;
         }
-
         actualTotalBytes += chunk.byteLength;
         if (actualTotalBytes > maxTotalBytes) {
-          entryAborted = true;
-          abortError = new Error(
-            `アーカイブ全体の展開サイズが上限 (${maxTotalBytes} バイト) を超えています`,
+          abortEntry(
+            new Error(
+              `アーカイブ全体の展開サイズが上限 (${maxTotalBytes} バイト) を超えています`,
+            ),
           );
-          file.terminate();
           return;
         }
-
         chunks.push(chunk);
       }
 
       if (final) {
-        if (chunks.length === 0) {
-          unzipped[file.name] = new Uint8Array(0);
-        } else if (chunks.length === 1) {
-          unzipped[file.name] = chunks[0];
-        } else {
-          const merged = new Uint8Array(entryActualBytes);
-          let offset = 0;
-          for (const part of chunks) {
-            merged.set(part, offset);
-            offset += part.byteLength;
-          }
-          unzipped[file.name] = merged;
-        }
+        unzipped[file.name] = mergeChunks(chunks, entryActualBytes);
       }
     };
 
     try {
       file.start();
     } catch (err) {
-      entryAborted = true;
-      abortError = err instanceof Error ? err : new Error(String(err));
-      file.terminate();
+      abortEntry(err instanceof Error ? err : new Error(String(err)));
     }
   });
 

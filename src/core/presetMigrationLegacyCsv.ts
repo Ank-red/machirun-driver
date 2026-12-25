@@ -49,34 +49,26 @@ const LEGACY_CSV_NON_STOPPING_TOKENS = new Set([
 
 // --- 公開関数 ---
 
-/**
- * 旧 v1 `.mchrn` アーカイブ同梱の `timetable.csv` を移行専用に変換する内部関数
- * 新規ダイヤ取込 UI からは呼び出さない
- * @param csvText 旧 v1 同梱の CSV テキスト
- * @returns 下り方向向けの停留所名一覧・運行パターン一覧・運行便配列
- */
-export function convertLegacyV1TimetableCsv(csvText: string): {
-  stopNames: string[];
-  servicePatterns: ServicePattern[];
-  trips: BusTrip[];
-} {
-  if (!csvText.trim()) {
-    return { stopNames: [], servicePatterns: [], trips: [] };
-  }
+interface LegacyStopRow {
+  name: string;
+  type: string;
+  times: string[];
+  masterIndex: number;
+}
 
+function parseLegacyCsvRows(csvText: string): {
+  metaMap: Map<string, string[]>;
+  footerMap: Map<string, string[]>;
+  stopRows: LegacyStopRow[];
+  stopNames: string[];
+} {
   const lines = csvText
     .trim()
     .split(/\r?\n/)
     .map((line) => line.split(","));
-
   const metaMap = new Map<string, string[]>();
   const footerMap = new Map<string, string[]>();
-  const stopRows: {
-    name: string;
-    type: string;
-    times: string[];
-    masterIndex: number;
-  }[] = [];
+  const stopRows: LegacyStopRow[] = [];
   const stopNames: string[] = [];
   let lastMasterStopName: string | null = null;
   let currentMasterIndex = -1;
@@ -105,20 +97,21 @@ export function convertLegacyV1TimetableCsv(csvText: string): {
       });
     }
   }
+  return { metaMap, footerMap, stopRows, stopNames };
+}
 
-  const trainNumbers = metaMap.get("列車番号") || [];
-  const operationDays = metaMap.get("運転日") || [];
-  const operationNumbers = metaMap.get("運用番号") || [];
-  const destinations = metaMap.get("行き先") || [];
-  const nextTrainNumbers = footerMap.get("連続する列車") || [];
-  const remarksList = footerMap.get("備考") || [];
-
+function buildLegacyServicePatterns(
+  trainNumbers: string[],
+  operationDays: string[],
+): {
+  patterns: ServicePattern[];
+  patternIdByName: Map<string, string>;
+} {
   const dayNames = new Set<string>();
   for (let colIdx = 0; colIdx < trainNumbers.length; colIdx++) {
     if (!trainNumbers[colIdx]?.trim()) continue;
     dayNames.add(operationDays[colIdx]?.trim() || "毎日");
   }
-
   const patterns: ServicePattern[] = [];
   const patternIdByName = new Map<string, string>();
   let nextPatSeq = 1;
@@ -131,57 +124,91 @@ export function convertLegacyV1TimetableCsv(csvText: string): {
     });
     patternIdByName.set(dayName, newId);
   }
+  return { patterns, patternIdByName };
+}
+
+function buildLegacyTripStops(
+  stopRows: LegacyStopRow[],
+  colIdx: number,
+): StopSchedule[] {
+  const stops: StopSchedule[] = [];
+  for (const row of stopRows) {
+    const rawTime = row.times[colIdx]?.trim() || "";
+    if (isLegacyCsvNonStoppingToken(rawTime)) continue;
+    const time = normalizeOuDiaClock(rawTime);
+    if (!time) continue;
+
+    const prevStop = stops[stops.length - 1];
+    const shouldMergeDeparture =
+      prevStop &&
+      prevStop.masterIndex === row.masterIndex &&
+      prevStop.name === row.name &&
+      row.type === "発" &&
+      !prevStop.departure;
+    if (shouldMergeDeparture) {
+      prevStop.departure = time;
+    } else {
+      stops.push({
+        name: row.name,
+        arrival: row.type === "着" ? time : null,
+        departure: row.type !== "着" ? time : null,
+        masterIndex: row.masterIndex,
+      });
+    }
+  }
+  return stops;
+}
+
+/**
+ * 旧 v1 `.mchrn` アーカイブ同梱の `timetable.csv` を移行専用に変換する内部関数
+ * 新規ダイヤ取込 UI からは呼び出さない
+ * @param csvText 旧 v1 同梱の CSV テキスト
+ * @returns 下り方向向けの停留所名一覧・運行パターン一覧・運行便配列
+ */
+export function convertLegacyV1TimetableCsv(csvText: string): {
+  stopNames: string[];
+  servicePatterns: ServicePattern[];
+  trips: BusTrip[];
+} {
+  if (!csvText.trim()) {
+    return { stopNames: [], servicePatterns: [], trips: [] };
+  }
+
+  const { metaMap, footerMap, stopRows, stopNames } =
+    parseLegacyCsvRows(csvText);
+  const trainNumbers = metaMap.get("列車番号") ?? [];
+  const operationDays = metaMap.get("運転日") ?? [];
+  const operationNumbers = metaMap.get("運用番号") ?? [];
+  const destinations = metaMap.get("行き先") ?? [];
+  const nextTrainNumbers = footerMap.get("連続する列車") ?? [];
+  const remarksList = footerMap.get("備考") ?? [];
+
+  const { patterns, patternIdByName } = buildLegacyServicePatterns(
+    trainNumbers,
+    operationDays,
+  );
 
   const trips: BusTrip[] = [];
   for (let colIdx = 0; colIdx < trainNumbers.length; colIdx++) {
-    const tripNumber = trainNumbers[colIdx]?.trim() || "";
+    const tripNumber = trainNumbers[colIdx]?.trim() ?? "";
     if (!tripNumber) continue;
 
-    const stops: StopSchedule[] = [];
-    for (const row of stopRows) {
-      const rawTime = row.times[colIdx]?.trim() || "";
-      if (isLegacyCsvNonStoppingToken(rawTime)) continue;
-      const time = normalizeOuDiaClock(rawTime);
-      if (!time) continue;
-
-      const prevStop = stops[stops.length - 1];
-      if (
-        prevStop &&
-        prevStop.masterIndex === row.masterIndex &&
-        prevStop.name === row.name &&
-        row.type === "発" &&
-        !prevStop.departure
-      ) {
-        prevStop.departure = time;
-      } else {
-        stops.push({
-          name: row.name,
-          arrival: row.type === "着" ? time : null,
-          departure: row.type !== "着" ? time : null,
-          masterIndex: row.masterIndex,
-        });
-      }
-    }
-
+    const stops = buildLegacyTripStops(stopRows, colIdx);
     if (stops.length === 0) continue;
 
     const dayLabel = operationDays[colIdx]?.trim() || "毎日";
     const patternId =
       patternIdByName.get(dayLabel) ?? patterns[0]?.id ?? "pat_1";
-    const explicitDest = destinations[colIdx]?.trim() || "";
-    const destination = explicitDest || stops[stops.length - 1]?.name || "";
-    const nextTripNumber = nextTrainNumbers[colIdx]?.trim() || undefined;
-    const remarks = remarksList[colIdx]?.trim() || undefined;
-
+    const explicitDest = destinations[colIdx]?.trim() ?? "";
     trips.push({
       id: `${patternId}_outbound_${colIdx + 1}`,
       patternId,
       direction: "outbound",
       tripNumber,
-      operationNumber: operationNumbers[colIdx]?.trim() || "",
-      destination,
-      nextTripNumber,
-      remarks,
+      operationNumber: operationNumbers[colIdx]?.trim() ?? "",
+      destination: explicitDest || stops[stops.length - 1]?.name || "",
+      nextTripNumber: nextTrainNumbers[colIdx]?.trim() || undefined,
+      remarks: remarksList[colIdx]?.trim() || undefined,
       stops,
     });
   }

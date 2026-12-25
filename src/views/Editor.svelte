@@ -4,10 +4,8 @@
   import { onDestroy, onMount } from "svelte";
   import { resolveGlobalUiShortcutAction } from "../core/driverFiles.ts";
   import type { RoutePreset } from "../core/types";
-  import {
-    EditorState,
-    type EditorWorkspaceTab,
-  } from "../states/editorState.svelte";
+  import { EditorState } from "../states/editorState.svelte";
+  import type { EditorWorkspaceTab } from "../states/editorState.svelte";
   import EditorAudioWorkspace from "./EditorAudioWorkspace.svelte";
   import EditorLcdWorkspace from "./EditorLcdWorkspace.svelte";
   import EditorRouteWorkspace from "./EditorRouteWorkspace.svelte";

@@ -265,10 +265,7 @@ export function normalizeLcdElement(
   return textEl;
 }
 
-/**
- * 初期スライド用のバス標準 LCD 要素セットを生成する
- */
-export function createDefaultLcdElements(): LcdElement[] {
+function createDefaultHeaderLcdElements(): LcdElement[] {
   return [
     {
       id: "el_header_bar",
@@ -351,6 +348,11 @@ export function createDefaultLcdElements(): LcdElement[] {
       verticalAlign: "middle",
       overflow: "shrink",
     },
+  ];
+}
+
+function createDefaultStopSummaryLcdElements(): LcdElement[] {
+  return [
     {
       id: "el_next_badge",
       name: "つぎは ラベル",
@@ -473,6 +475,16 @@ export function createDefaultLcdElements(): LcdElement[] {
       overflow: "shrink",
       hideWhenEmptyVar: "{next_stop}",
     },
+  ];
+}
+
+/**
+ * 初期スライド用のバス標準 LCD 要素セットを生成する
+ */
+export function createDefaultLcdElements(): LcdElement[] {
+  return [
+    ...createDefaultHeaderLcdElements(),
+    ...createDefaultStopSummaryLcdElements(),
   ];
 }
 

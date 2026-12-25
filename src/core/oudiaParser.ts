@@ -316,26 +316,26 @@ export function parseOuDiaText(text: string): ParsedOuDiaResult {
     const kudari = dia.children.find((c) => c.name === "Kudari");
     if (kudari) {
       trips.push(
-        ...parseDirectionRessyas(
-          kudari,
-          "outbound",
+        ...parseDirectionRessyas({
+          dirBlock: kudari,
+          direction: "outbound",
           patternId,
-          outboundEkis,
+          ekis: outboundEkis,
           kitenMinutes,
-        ),
+        }),
       );
     }
 
     const nobori = dia.children.find((c) => c.name === "Nobori");
     if (nobori) {
       trips.push(
-        ...parseDirectionRessyas(
-          nobori,
-          "inbound",
+        ...parseDirectionRessyas({
+          dirBlock: nobori,
+          direction: "inbound",
           patternId,
-          inboundEkis,
+          ekis: inboundEkis,
           kitenMinutes,
-        ),
+        }),
       );
     }
   });
@@ -600,13 +600,14 @@ function validateServiceDayOrder(
   }
 }
 
-function parseDirectionRessyas(
-  dirBlock: OuDiaBlock,
-  direction: DirectionId,
-  patternId: string,
-  ekis: ParsedEkiInfo[],
-  kitenMinutes: number,
-): BusTrip[] {
+function parseDirectionRessyas(params: {
+  dirBlock: OuDiaBlock;
+  direction: DirectionId;
+  patternId: string;
+  ekis: ParsedEkiInfo[];
+  kitenMinutes: number;
+}): BusTrip[] {
+  const { dirBlock, direction, patternId, ekis, kitenMinutes } = params;
   const trips: BusTrip[] = [];
   let seq = 0;
 

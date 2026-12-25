@@ -361,7 +361,7 @@ export interface ActionStep {
   /** 車載器上に表示するステップラベル */
   label: string;
   /** 自動生成元の進行フェーズID */
-  phaseId?: StandardPhaseId | string;
+  phaseId?: StandardPhaseId | (string & {});
   /** 対象マスター停留所のID */
   stopId?: string;
   /** 例外アクションの差し込み位置（-1: 始発の前, 0〜N: 指定停留所インデックスの直後） */

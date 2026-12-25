@@ -1,9 +1,9 @@
 /** プリセットからのアクションステップ合成・状態畳み込み・車載器操作状態解決 */
-import { resolveEffectiveCommonAudio } from "./presetAudioAndVars.ts";
 import { getSortedGroupEntries } from "./presetGroups.ts";
 import type {
   ActionStep,
   AudioSlot,
+  DirectionalCommonAudioOverride,
   DirectionId,
   LayerOperationValue,
   LayerSlot,
@@ -15,6 +15,37 @@ import type {
   StopSchedule,
 } from "./types.ts";
 import type { DriverControlState } from "./typesRuntime.ts";
+
+/**
+ * 指定方向に対する実効的な共通音声・既定 LCD 設定を解決する（未指定項目は共通設定を継承）
+ */
+export function resolveEffectiveCommonAudio(
+  preset: RoutePreset,
+  direction: DirectionId,
+): DirectionalCommonAudioOverride {
+  const base = preset.commonAudio;
+  const ov = base.byDirection?.[direction];
+  return {
+    arriveOpenAudioId:
+      ov?.arriveOpenAudioId && ov.arriveOpenAudioId.length > 0
+        ? ov.arriveOpenAudioId
+        : base.arriveOpenAudioId,
+    departCloseAudioId:
+      ov?.departCloseAudioId && ov.departCloseAudioId.length > 0
+        ? ov.departCloseAudioId
+        : base.departCloseAudioId,
+    chimeAudioId:
+      ov?.chimeAudioId && ov.chimeAudioId.length > 0
+        ? ov.chimeAudioId
+        : base.chimeAudioId,
+    defaultAnnounceLcdGroupNo:
+      ov?.defaultAnnounceLcdGroupNo ?? base.defaultAnnounceLcdGroupNo,
+    defaultArriveLcdGroupNo:
+      ov?.defaultArriveLcdGroupNo ?? base.defaultArriveLcdGroupNo,
+    defaultDepartLcdGroupNo:
+      ov?.defaultDepartLcdGroupNo ?? base.defaultDepartLcdGroupNo,
+  };
+}
 
 /**
  * 全画像レイヤースロットを初期番号 0 で埋めたマップを生成する
@@ -108,6 +139,193 @@ export function resolvePreStartSteps(
   return [];
 }
 
+interface ActionTargetStop {
+  name: string;
+  tripStopIdx: number;
+  masterIdx: number;
+  masterStop: MasterStop | undefined;
+}
+
+interface StandardPhaseSpec {
+  id: StandardPhaseId;
+  label: string;
+  first: boolean;
+  middle: boolean;
+  last: boolean;
+  defaultLcdGroupNo?: number;
+  defaultAudioId?: string;
+}
+
+function resolveActionTargetStops(
+  masterStops: MasterStop[],
+  tripStops?: StopSchedule[],
+): ActionTargetStop[] {
+  if (!tripStops || tripStops.length === 0) {
+    return masterStops.map((stop, idx) => ({
+      name: stop.name,
+      tripStopIdx: idx,
+      masterIdx: idx,
+      masterStop: stop,
+    }));
+  }
+  return tripStops.map((stop, idx) => {
+    const resolvedMaster =
+      typeof stop.masterIndex === "number" &&
+      stop.masterIndex >= 0 &&
+      stop.masterIndex < masterStops.length
+        ? stop.masterIndex
+        : masterStops.findIndex((m) => m.name === stop.name);
+    const finalMaster = resolvedMaster >= 0 ? resolvedMaster : idx;
+    return {
+      name: stop.name,
+      tripStopIdx: idx,
+      masterIdx: finalMaster,
+      masterStop: masterStops[finalMaster],
+    };
+  });
+}
+
+function buildStandardPhases(
+  doorEnabled: boolean,
+  effectiveCommon: DirectionalCommonAudioOverride,
+): StandardPhaseSpec[] {
+  if (!doorEnabled) {
+    return [
+      {
+        id: "announce",
+        label: "案内",
+        first: true,
+        middle: true,
+        last: true,
+        defaultLcdGroupNo: effectiveCommon.defaultAnnounceLcdGroupNo,
+        defaultAudioId: undefined,
+      },
+    ];
+  }
+  return [
+    {
+      id: "announce",
+      label: "案内",
+      first: false,
+      middle: true,
+      last: true,
+      defaultLcdGroupNo: effectiveCommon.defaultAnnounceLcdGroupNo,
+      defaultAudioId: undefined,
+    },
+    {
+      id: "arrive_open",
+      label: "開け",
+      first: true,
+      middle: true,
+      last: true,
+      defaultLcdGroupNo: effectiveCommon.defaultArriveLcdGroupNo,
+      defaultAudioId: effectiveCommon.arriveOpenAudioId,
+    },
+    {
+      id: "depart_close",
+      label: "閉め",
+      first: true,
+      middle: true,
+      last: false,
+      defaultLcdGroupNo: effectiveCommon.defaultDepartLcdGroupNo,
+      defaultAudioId: effectiveCommon.departCloseAudioId,
+    },
+  ];
+}
+
+function appendExceptionSteps(
+  result: ActionStep[],
+  steps: StopExceptionStep[] | undefined,
+  insertAfterStopIdx: number,
+): void {
+  for (const ex of steps ?? []) {
+    result.push({
+      stepNo: result.length + 1,
+      label: ex.label || "特別案内",
+      insertAfterStopIdx,
+      playAudioId: ex.playAudioId,
+      setLcdGroupNo: ex.setLcdGroupNo,
+      setLayers: ex.setLayers ? { ...ex.setLayers } : undefined,
+    });
+  }
+}
+
+function appendStopPhaseSteps(params: {
+  result: ActionStep[];
+  target: ActionTargetStop;
+  lastIdx: number;
+  standardPhases: StandardPhaseSpec[];
+  linkedLayerKeys: string[];
+  effectiveChimeId?: string;
+}): void {
+  const {
+    result,
+    target,
+    lastIdx,
+    standardPhases,
+    linkedLayerKeys,
+    effectiveChimeId,
+  } = params;
+  const { name: stopName, tripStopIdx, masterIdx, masterStop } = target;
+  const isFirst = tripStopIdx === 0;
+  const isLast = tripStopIdx === lastIdx && lastIdx > 0;
+  const isMiddle = !isFirst && !isLast;
+  const phaseOverrides = masterStop?.override?.phases;
+
+  const activePhases = standardPhases.filter((ph) => {
+    const ov = phaseOverrides?.[ph.id];
+    if (typeof ov?.enabled === "boolean") return ov.enabled;
+    return (
+      (isFirst && ph.first) || (isMiddle && ph.middle) || (isLast && ph.last)
+    );
+  });
+
+  activePhases.forEach((ph, pIdx) => {
+    const isFirstPhaseOfStop = pIdx === 0;
+    const setLayers: Record<string, LayerOperationValue> = {};
+    if (isFirstPhaseOfStop) {
+      for (const key of linkedLayerKeys) {
+        setLayers[key] = masterIdx;
+      }
+    }
+
+    const ov = phaseOverrides?.[ph.id];
+    let resolvedAudioId: string | undefined;
+    if (ov?.audioTargetId && ov.audioTargetId.length > 0) {
+      resolvedAudioId = ov.audioTargetId;
+    } else if (ph.id === "announce") {
+      resolvedAudioId = masterStop?.announceAudioId || undefined;
+    } else {
+      resolvedAudioId = ph.defaultAudioId || undefined;
+    }
+
+    const resolvedLcdGroupNo = ov?.lcdGroupNo ?? ph.defaultLcdGroupNo;
+    const prependAudioId =
+      ph.id === "announce" &&
+      effectiveChimeId !== undefined &&
+      Boolean(resolvedAudioId) &&
+      resolvedAudioId !== "__NONE__"
+        ? effectiveChimeId
+        : undefined;
+
+    result.push({
+      stepNo: result.length + 1,
+      label: `${stopName}（${ph.label}）`,
+      phaseId: ph.id,
+      stopId: masterStop?.id,
+      setStopIndex: isFirstPhaseOfStop ? tripStopIdx : undefined,
+      masterStopIndex: isFirstPhaseOfStop ? masterIdx : undefined,
+      setLcdGroupNo: resolvedLcdGroupNo,
+      setLayers: isFirstPhaseOfStop ? setLayers : undefined,
+      ...(prependAudioId ? { prependAudioId } : {}),
+      playAudioId: resolvedAudioId,
+      playAudioSlots: [],
+    });
+  });
+
+  appendExceptionSteps(result, masterStop?.override?.afterSteps, masterIdx);
+}
+
 /**
  * 指定方向のマスター停留所配列・便別停車リスト・開閉サイクル設定・停留所子階層オーバーライドから、
  * 車載器で実行する全アクションステップ配列を自動構築する
@@ -118,183 +336,36 @@ export function buildEffectiveActions(
   tripStops?: StopSchedule[],
 ): ActionStep[] {
   const dirConfig = preset.directions[direction];
-  const masterStops = dirConfig?.stops ?? [];
-
-  const targets: {
-    name: string;
-    tripStopIdx: number;
-    masterIdx: number;
-    masterStop: MasterStop | undefined;
-  }[] =
-    tripStops && tripStops.length > 0
-      ? tripStops.map((stop, idx) => {
-          const resolvedMaster =
-            typeof stop.masterIndex === "number" &&
-            stop.masterIndex >= 0 &&
-            stop.masterIndex < masterStops.length
-              ? stop.masterIndex
-              : masterStops.findIndex((m) => m.name === stop.name);
-          const finalMaster = resolvedMaster >= 0 ? resolvedMaster : idx;
-          return {
-            name: stop.name,
-            tripStopIdx: idx,
-            masterIdx: finalMaster,
-            masterStop: masterStops[finalMaster],
-          };
-        })
-      : masterStops.map((stop, idx) => ({
-          name: stop.name,
-          tripStopIdx: idx,
-          masterIdx: idx,
-          masterStop: stop,
-        }));
-
-  if (targets.length === 0) {
-    return [];
-  }
+  const targets = resolveActionTargetStops(dirConfig?.stops ?? [], tripStops);
+  if (targets.length === 0) return [];
 
   const result: ActionStep[] = [];
   const linkedLayerKeys = Object.entries(preset.layerSlots)
     .filter(([, slot]) => slot.linkedToCsvStop !== false)
     .map(([key]) => key);
 
-  const pushExceptionSteps = (
-    steps: StopExceptionStep[] | undefined,
-    insertAfterStopIdx: number,
-  ): void => {
-    for (const ex of steps ?? []) {
-      result.push({
-        stepNo: result.length + 1,
-        label: ex.label || "特別案内",
-        insertAfterStopIdx,
-        playAudioId: ex.playAudioId,
-        setLcdGroupNo: ex.setLcdGroupNo,
-        setLayers: ex.setLayers ? { ...ex.setLayers } : undefined,
-      });
-    }
-  };
-
-  pushExceptionSteps(resolvePreStartSteps(preset, direction), -1);
+  appendExceptionSteps(result, resolvePreStartSteps(preset, direction), -1);
 
   const effectiveCommon = resolveEffectiveCommonAudio(preset, direction);
   const effectiveChimeId =
     effectiveCommon.chimeAudioId && effectiveCommon.chimeAudioId !== "__NONE__"
       ? effectiveCommon.chimeAudioId
       : undefined;
-  const doorEnabled = preset.doorOperationEnabled;
-  const standardPhases: {
-    id: StandardPhaseId;
-    label: string;
-    first: boolean;
-    middle: boolean;
-    last: boolean;
-    defaultLcdGroupNo?: number;
-    defaultAudioId?: string;
-  }[] = doorEnabled
-    ? [
-        {
-          id: "announce",
-          label: "案内",
-          first: false,
-          middle: true,
-          last: true,
-          defaultLcdGroupNo: effectiveCommon.defaultAnnounceLcdGroupNo,
-          defaultAudioId: undefined,
-        },
-        {
-          id: "arrive_open",
-          label: "開け",
-          first: true,
-          middle: true,
-          last: true,
-          defaultLcdGroupNo: effectiveCommon.defaultArriveLcdGroupNo,
-          defaultAudioId: effectiveCommon.arriveOpenAudioId,
-        },
-        {
-          id: "depart_close",
-          label: "閉め",
-          first: true,
-          middle: true,
-          last: false,
-          defaultLcdGroupNo: effectiveCommon.defaultDepartLcdGroupNo,
-          defaultAudioId: effectiveCommon.departCloseAudioId,
-        },
-      ]
-    : [
-        {
-          id: "announce",
-          label: "案内",
-          first: true,
-          middle: true,
-          last: true,
-          defaultLcdGroupNo: effectiveCommon.defaultAnnounceLcdGroupNo,
-          defaultAudioId: undefined,
-        },
-      ];
-
+  const standardPhases = buildStandardPhases(
+    preset.doorOperationEnabled,
+    effectiveCommon,
+  );
   const lastIdx = targets.length - 1;
-  targets.forEach(({ name: stopName, tripStopIdx, masterIdx, masterStop }) => {
-    const isFirst = tripStopIdx === 0;
-    const isLast = tripStopIdx === lastIdx && lastIdx > 0;
-    const isMiddle = !isFirst && !isLast;
-    const phaseOverrides = masterStop?.override?.phases;
-
-    const activePhases = standardPhases.filter((ph) => {
-      const ov = phaseOverrides?.[ph.id];
-      if (typeof ov?.enabled === "boolean") {
-        return ov.enabled;
-      }
-      return (
-        (isFirst && ph.first) || (isMiddle && ph.middle) || (isLast && ph.last)
-      );
+  for (const target of targets) {
+    appendStopPhaseSteps({
+      result,
+      target,
+      lastIdx,
+      standardPhases,
+      linkedLayerKeys,
+      effectiveChimeId,
     });
-
-    activePhases.forEach((ph, pIdx) => {
-      const isFirstPhaseOfStop = pIdx === 0;
-      const setLayers: Record<string, LayerOperationValue> = {};
-      if (isFirstPhaseOfStop) {
-        for (const key of linkedLayerKeys) {
-          setLayers[key] = masterIdx;
-        }
-      }
-
-      const ov = phaseOverrides?.[ph.id];
-      let resolvedAudioId: string | undefined;
-      if (ov?.audioTargetId && ov.audioTargetId.length > 0) {
-        resolvedAudioId = ov.audioTargetId;
-      } else if (ph.id === "announce") {
-        resolvedAudioId = masterStop?.announceAudioId || undefined;
-      } else {
-        resolvedAudioId = ph.defaultAudioId || undefined;
-      }
-
-      const resolvedLcdGroupNo = ov?.lcdGroupNo ?? ph.defaultLcdGroupNo;
-      const prependAudioId =
-        ph.id === "announce" &&
-        effectiveChimeId !== undefined &&
-        Boolean(resolvedAudioId) &&
-        resolvedAudioId !== "__NONE__"
-          ? effectiveChimeId
-          : undefined;
-
-      result.push({
-        stepNo: result.length + 1,
-        label: `${stopName}（${ph.label}）`,
-        phaseId: ph.id,
-        stopId: masterStop?.id,
-        setStopIndex: isFirstPhaseOfStop ? tripStopIdx : undefined,
-        masterStopIndex: isFirstPhaseOfStop ? masterIdx : undefined,
-        setLcdGroupNo: resolvedLcdGroupNo,
-        setLayers: isFirstPhaseOfStop ? setLayers : undefined,
-        ...(prependAudioId ? { prependAudioId } : {}),
-        playAudioId: resolvedAudioId,
-        playAudioSlots: [],
-      });
-    });
-
-    pushExceptionSteps(masterStop?.override?.afterSteps, masterIdx);
-  });
-
+  }
   return result;
 }
 
@@ -462,13 +533,20 @@ export function findFirstActionIndexForStop(
 /**
  * 現在の停留所・ステップ位置から、次にスキップ可能な停留所インデックスを返す
  */
-export function findNextStopIndex(
-  preset: RoutePreset,
-  effectiveActions: ActionStep[],
-  currentActionIdx: number,
-  currentStopIdx: number,
-  totalStops: number,
-): number | null {
+export function findNextStopIndex(params: {
+  preset: RoutePreset;
+  effectiveActions: ActionStep[];
+  currentActionIdx: number;
+  currentStopIdx: number;
+  totalStops: number;
+}): number | null {
+  const {
+    preset,
+    effectiveActions,
+    currentActionIdx,
+    currentStopIdx,
+    totalStops,
+  } = params;
   if (effectiveActions.length === 0 || totalStops <= 1) {
     return null;
   }
@@ -489,6 +567,202 @@ export function findNextStopIndex(
   }
 
   return null;
+}
+
+function computeActionStopIndices(
+  effectiveActions: ActionStep[],
+  maxStopIdx: number,
+): number[] {
+  const indices: number[] = [];
+  let runningStopIdx = 0;
+  for (const step of effectiveActions) {
+    if (step.insertAfterStopIdx === -1) {
+      indices.push(-1);
+      continue;
+    }
+    if (step.setStopIndex !== undefined) {
+      runningStopIdx =
+        step.setStopIndex === "+1"
+          ? Math.min(maxStopIdx, runningStopIdx + 1)
+          : Math.min(maxStopIdx, step.setStopIndex);
+    }
+    indices.push(runningStopIdx);
+  }
+  return indices;
+}
+
+function resolveDoorEnabledControlState(params: {
+  preset: RoutePreset;
+  effectiveActions: ActionStep[];
+  tripStops: StopSchedule[];
+  currentActionIdx: number;
+  currentStopIdx: number;
+  nextContinuousTripShortLabel: string;
+  actionStopIndices: number[];
+  currentStep: ActionStep | undefined;
+}): DriverControlState {
+  const {
+    preset,
+    effectiveActions,
+    tripStops,
+    currentActionIdx,
+    currentStopIdx,
+    nextContinuousTripShortLabel,
+    actionStopIndices,
+    currentStep,
+  } = params;
+  const maxStopIdx = Math.max(0, tripStops.length - 1);
+  let openActionIdx = -1;
+  let closeActionIdx = -1;
+  for (let i = 0; i < effectiveActions.length; i++) {
+    if (actionStopIndices[i] !== currentStopIdx) continue;
+    const ph = effectiveActions[i]?.phaseId;
+    if (ph === "arrive_open" && openActionIdx < 0) openActionIdx = i;
+    if (ph === "depart_close" && closeActionIdx < 0) closeActionIdx = i;
+  }
+
+  const isDoorOpen =
+    currentActionIdx >= 0 &&
+    actionStopIndices[currentActionIdx] === currentStopIdx &&
+    openActionIdx >= 0 &&
+    currentActionIdx >= openActionIdx &&
+    (closeActionIdx < 0 || currentActionIdx < closeActionIdx);
+
+  const canDoorOpen = openActionIdx >= 0 && !isDoorOpen;
+  const canDoorClose =
+    openActionIdx >= 0
+      ? closeActionIdx >= 0 && isDoorOpen
+      : closeActionIdx >= 0 && currentActionIdx !== closeActionIdx;
+
+  let pendingExceptionIdx = -1;
+  for (let i = currentActionIdx + 1; i < effectiveActions.length; i++) {
+    if (actionStopIndices[i] > currentStopIdx) break;
+    if (!effectiveActions[i]?.phaseId) {
+      pendingExceptionIdx = i;
+      break;
+    }
+  }
+
+  let nextActionKind: "step" | "next_trip" | "none" = "none";
+  let nextTargetIdx = -1;
+  let nextButtonLabel = "終点";
+
+  if (pendingExceptionIdx >= 0) {
+    nextActionKind = "step";
+    nextTargetIdx = pendingExceptionIdx;
+    nextButtonLabel =
+      effectiveActions[pendingExceptionIdx]?.label?.trim() || "次";
+  } else {
+    const nextStopIdx = findNextStopIndex({
+      preset,
+      effectiveActions,
+      currentActionIdx,
+      currentStopIdx,
+      totalStops: tripStops.length,
+    });
+    if (nextStopIdx !== null) {
+      const targetIdx = findFirstActionIndexForStop(
+        preset,
+        effectiveActions,
+        nextStopIdx,
+        maxStopIdx,
+      );
+      if (targetIdx >= 0) {
+        nextActionKind = "step";
+        nextTargetIdx = targetIdx;
+        nextButtonLabel = tripStops[nextStopIdx]?.name?.trim() || "次";
+      }
+    } else {
+      const terminalArrived =
+        closeActionIdx >= 0
+          ? currentActionIdx >= closeActionIdx
+          : openActionIdx >= 0
+            ? currentActionIdx >= openActionIdx
+            : currentActionIdx >= effectiveActions.length - 1;
+      if (terminalArrived && nextContinuousTripShortLabel.trim()) {
+        nextActionKind = "next_trip";
+        nextButtonLabel = `次便 ${nextContinuousTripShortLabel.trim()}`;
+      }
+    }
+  }
+
+  let statusBadgeLabel = "";
+  if (currentActionIdx < 0) statusBadgeLabel = "待機中";
+  else if (currentStep && !currentStep.phaseId)
+    statusBadgeLabel = currentStep.label;
+  else if (isDoorOpen) statusBadgeLabel = "開扉中";
+
+  return {
+    doorOperationEnabled: true,
+    isDoorOpen,
+    openActionIdx,
+    closeActionIdx,
+    canDoorOpen,
+    canDoorClose,
+    nextActionKind,
+    nextTargetIdx,
+    nextButtonLabel,
+    canPrimaryNext: nextActionKind !== "none",
+    statusBadgeLabel,
+  };
+}
+
+function resolveDoorDisabledControlState(params: {
+  effectiveActions: ActionStep[];
+  tripStops: StopSchedule[];
+  currentActionIdx: number;
+  nextContinuousTripShortLabel: string;
+  actionStopIndices: number[];
+  currentStep: ActionStep | undefined;
+}): DriverControlState {
+  const {
+    effectiveActions,
+    tripStops,
+    currentActionIdx,
+    nextContinuousTripShortLabel,
+    actionStopIndices,
+    currentStep,
+  } = params;
+  let nextActionKind: "step" | "next_trip" | "none" = "none";
+  let nextTargetIdx = -1;
+  let nextButtonLabel = "終点";
+
+  if (currentActionIdx + 1 < effectiveActions.length) {
+    const targetIdx = currentActionIdx + 1;
+    const nextStep = effectiveActions[targetIdx];
+    const targetStopIdx = actionStopIndices[targetIdx] ?? 0;
+    nextActionKind = "step";
+    nextTargetIdx = targetIdx;
+    if (nextStep && !nextStep.phaseId) {
+      nextButtonLabel = nextStep.label?.trim() || "次";
+    } else if (currentActionIdx < 0 && targetStopIdx === 0) {
+      nextButtonLabel = "開始";
+    } else {
+      nextButtonLabel = tripStops[targetStopIdx]?.name?.trim() || "次";
+    }
+  } else if (nextContinuousTripShortLabel.trim()) {
+    nextActionKind = "next_trip";
+    nextButtonLabel = `次便 ${nextContinuousTripShortLabel.trim()}`;
+  }
+
+  let statusBadgeLabel = "";
+  if (currentActionIdx < 0) statusBadgeLabel = "待機中";
+  else if (currentStep && !currentStep.phaseId)
+    statusBadgeLabel = currentStep.label;
+
+  return {
+    doorOperationEnabled: false,
+    isDoorOpen: false,
+    openActionIdx: -1,
+    closeActionIdx: -1,
+    canDoorOpen: false,
+    canDoorClose: false,
+    nextActionKind,
+    nextTargetIdx,
+    nextButtonLabel,
+    canPrimaryNext: nextActionKind !== "none",
+    statusBadgeLabel,
+  };
 }
 
 /**
@@ -529,165 +803,32 @@ export function resolveDriverControlState(params: {
   }
 
   const maxStopIdx = Math.max(0, tripStops.length - 1);
-  const actionStopIndices: number[] = [];
-  let runningStopIdx = 0;
-  for (let i = 0; i < effectiveActions.length; i++) {
-    const step = effectiveActions[i];
-    if (step?.insertAfterStopIdx === -1) {
-      actionStopIndices.push(-1);
-      continue;
-    }
-    if (step?.setStopIndex !== undefined) {
-      runningStopIdx =
-        step.setStopIndex === "+1"
-          ? Math.min(maxStopIdx, runningStopIdx + 1)
-          : Math.min(maxStopIdx, step.setStopIndex);
-    }
-    actionStopIndices.push(runningStopIdx);
-  }
-
+  const actionStopIndices = computeActionStopIndices(
+    effectiveActions,
+    maxStopIdx,
+  );
   const currentStep =
     currentActionIdx >= 0 ? effectiveActions[currentActionIdx] : undefined;
 
   if (doorOperationEnabled) {
-    let openActionIdx = -1;
-    let closeActionIdx = -1;
-    for (let i = 0; i < effectiveActions.length; i++) {
-      if (actionStopIndices[i] !== currentStopIdx) continue;
-      const ph = effectiveActions[i]?.phaseId;
-      if (ph === "arrive_open" && openActionIdx < 0) openActionIdx = i;
-      if (ph === "depart_close" && closeActionIdx < 0) closeActionIdx = i;
-    }
-
-    const isDoorOpen =
-      currentActionIdx >= 0 &&
-      actionStopIndices[currentActionIdx] === currentStopIdx &&
-      openActionIdx >= 0 &&
-      currentActionIdx >= openActionIdx &&
-      (closeActionIdx < 0 || currentActionIdx < closeActionIdx);
-
-    const canDoorOpen = openActionIdx >= 0 && !isDoorOpen;
-    const canDoorClose =
-      openActionIdx >= 0
-        ? closeActionIdx >= 0 && isDoorOpen
-        : closeActionIdx >= 0 && currentActionIdx !== closeActionIdx;
-
-    let nextActionKind: "step" | "next_trip" | "none" = "none";
-    let nextTargetIdx = -1;
-    let nextButtonLabel = "終点";
-
-    let pendingExceptionIdx = -1;
-    for (let i = currentActionIdx + 1; i < effectiveActions.length; i++) {
-      if (actionStopIndices[i] > currentStopIdx) break;
-      if (!effectiveActions[i]?.phaseId) {
-        pendingExceptionIdx = i;
-        break;
-      }
-    }
-
-    if (pendingExceptionIdx >= 0) {
-      nextActionKind = "step";
-      nextTargetIdx = pendingExceptionIdx;
-      nextButtonLabel =
-        effectiveActions[pendingExceptionIdx]?.label?.trim() || "次";
-    } else {
-      const nextStopIdx = findNextStopIndex(
-        preset,
-        effectiveActions,
-        currentActionIdx,
-        currentStopIdx,
-        tripStops.length,
-      );
-      if (nextStopIdx !== null) {
-        const targetIdx = findFirstActionIndexForStop(
-          preset,
-          effectiveActions,
-          nextStopIdx,
-          maxStopIdx,
-        );
-        if (targetIdx >= 0) {
-          nextActionKind = "step";
-          nextTargetIdx = targetIdx;
-          nextButtonLabel = tripStops[nextStopIdx]?.name?.trim() || "次";
-        }
-      } else {
-        const terminalArrived =
-          closeActionIdx >= 0
-            ? currentActionIdx >= closeActionIdx
-            : openActionIdx >= 0
-              ? currentActionIdx >= openActionIdx
-              : currentActionIdx >= effectiveActions.length - 1;
-        if (terminalArrived && nextContinuousTripShortLabel.trim()) {
-          nextActionKind = "next_trip";
-          nextButtonLabel = `次便 ${nextContinuousTripShortLabel.trim()}`;
-        }
-      }
-    }
-
-    const statusBadgeLabel =
-      currentActionIdx < 0
-        ? "待機中"
-        : currentStep && !currentStep.phaseId
-          ? currentStep.label
-          : isDoorOpen
-            ? "開扉中"
-            : "";
-
-    return {
-      doorOperationEnabled: true,
-      isDoorOpen,
-      openActionIdx,
-      closeActionIdx,
-      canDoorOpen,
-      canDoorClose,
-      nextActionKind,
-      nextTargetIdx,
-      nextButtonLabel,
-      canPrimaryNext: nextActionKind !== "none",
-      statusBadgeLabel,
-    };
+    return resolveDoorEnabledControlState({
+      preset,
+      effectiveActions,
+      tripStops,
+      currentActionIdx,
+      currentStopIdx,
+      nextContinuousTripShortLabel,
+      actionStopIndices,
+      currentStep,
+    });
   }
 
-  let nextActionKind: "step" | "next_trip" | "none" = "none";
-  let nextTargetIdx = -1;
-  let nextButtonLabel = "終点";
-
-  if (currentActionIdx + 1 < effectiveActions.length) {
-    const targetIdx = currentActionIdx + 1;
-    const nextStep = effectiveActions[targetIdx];
-    const targetStopIdx = actionStopIndices[targetIdx] ?? 0;
-    nextActionKind = "step";
-    nextTargetIdx = targetIdx;
-    if (nextStep && !nextStep.phaseId) {
-      nextButtonLabel = nextStep.label?.trim() || "次";
-    } else if (currentActionIdx < 0 && targetStopIdx === 0) {
-      nextButtonLabel = "開始";
-    } else {
-      nextButtonLabel = tripStops[targetStopIdx]?.name?.trim() || "次";
-    }
-  } else if (nextContinuousTripShortLabel.trim()) {
-    nextActionKind = "next_trip";
-    nextButtonLabel = `次便 ${nextContinuousTripShortLabel.trim()}`;
-  }
-
-  const statusBadgeLabel =
-    currentActionIdx < 0
-      ? "待機中"
-      : currentStep && !currentStep.phaseId
-        ? currentStep.label
-        : "";
-
-  return {
-    doorOperationEnabled: false,
-    isDoorOpen: false,
-    openActionIdx: -1,
-    closeActionIdx: -1,
-    canDoorOpen: false,
-    canDoorClose: false,
-    nextActionKind,
-    nextTargetIdx,
-    nextButtonLabel,
-    canPrimaryNext: nextActionKind !== "none",
-    statusBadgeLabel,
-  };
+  return resolveDoorDisabledControlState({
+    effectiveActions,
+    tripStops,
+    currentActionIdx,
+    nextContinuousTripShortLabel,
+    actionStopIndices,
+    currentStep,
+  });
 }

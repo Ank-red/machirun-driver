@@ -337,7 +337,7 @@ export function restoreDriverRecentPresets(host: DriverPresetHost): void {
   const recentPaths = ArchiveService.loadRecentPaths();
   if (recentPaths.length === 0) return;
   host.isLoadingPresets = true;
-  ArchiveService.readFilesByPaths(recentPaths)
+  void ArchiveService.readFilesByPaths(recentPaths)
     .then(({ loaded, missing }) => {
       registerDriverRawFiles(host, loaded, false);
       if (missing.length > 0) {

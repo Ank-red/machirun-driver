@@ -132,16 +132,15 @@ export function makePose(
   x: number,
   z: number,
   timestampMs: number,
-  yawDeg = 0,
-  speedMps = 0,
+  options?: { yawDeg?: number; speedMps?: number },
 ): PositionSnapshot {
   return {
     timestampMs,
     x,
     y: 0,
     z,
-    yawDeg,
-    speedMps,
+    yawDeg: options?.yawDeg ?? 0,
+    speedMps: options?.speedMps ?? 0,
     source: "osc",
     sampleCount: 1,
   };

@@ -202,12 +202,10 @@ export function computeLcdRenderStateKey(params: {
  */
 function traceRoundedRect(
   ctx: LcdCanvas2DContext,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
+  rect: { x: number; y: number; w: number; h: number },
   radius: number,
 ): void {
+  const { x, y, w, h } = rect;
   const r = Math.max(0, Math.min(radius, w / 2, h / 2));
   ctx.beginPath();
   if (r <= 0) {
@@ -261,10 +259,7 @@ function drawShapeElement(
   } else {
     traceRoundedRect(
       ctx,
-      el.x,
-      el.y,
-      el.width,
-      el.height,
+      { x: el.x, y: el.y, w: el.width, h: el.height },
       el.borderRadius ?? 0,
     );
   }

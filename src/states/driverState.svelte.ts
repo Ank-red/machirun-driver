@@ -7,7 +7,6 @@ import {
   extractDirectionRouteAnchors,
 } from "../core/driverRouteGuide.ts";
 import { resolvePreviousStopTransition } from "../core/driverStepEngine.ts";
-import type { PreviousStopTransition } from "../core/driverStepEngine.ts";
 import {
   buildDirectionOptions,
   buildGlobalKeysHeaderBadge,
@@ -34,27 +33,16 @@ import {
 import type { OscPoseStatus } from "../core/telemetry.ts";
 import { TimetableService } from "../core/timetable.ts";
 import type { PositionSnapshot, WorldBounds3D } from "@ankred/toolkit-machirun";
+import type { DriverRouteGuideSnapshot } from "../core/driverRouteGuide.ts";
 import type {
-  CachedDirectionRouteData,
-  DriverRouteGuideSnapshot,
-} from "../core/driverRouteGuide.ts";
-import type {
-  ActionStep,
   AvailableUpdateInfo,
-  BusTrip,
   DirectionId,
   DriverVrPanelState,
   LayerOperationValue,
-  LcdVariableMap,
   LoadedPresetItem,
-  MasterStop,
-  RoutePreset,
-  ServicePattern,
-  StopSchedule,
   UpdateProgressEvent,
 } from "../core/types.ts";
 import type {
-  DriverControlState,
   MicInjectDeviceOption,
   MicInjectSettings,
   MicInjectStatus,
@@ -120,7 +108,9 @@ function isPresetItemDirty(item: LoadedPresetItem): boolean {
  */
 export class DriverState {
   readonly driverAudioPlayer = new AudioPlayerService();
-  private readonly lcdImageCache: LcdImageCache;
+  private readonly lcdImageCache = new LcdImageCache(() => {
+    this.lcdImageCacheRev = this.lcdImageCache.getRevision();
+  });
   private readonly offscreenRasterizer = new OffscreenLcdRasterizer();
   readonly localPose = new DriverLocalPoseService({
     onStatusChange: (status) => {
@@ -145,10 +135,17 @@ export class DriverState {
   isReloading = false;
 
   /** 自動アップデート状態スライス */
-  readonly update: DriverUpdateState;
+  readonly update = new DriverUpdateState({
+    hasAnyDirtyPreset: () => this.hasAnyDirtyPreset,
+    onNotice: (msg) => this.showNotice(msg),
+  });
 
   /** RTMP 配信・マイク割り込み放送状態スライス */
-  readonly broadcast: DriverBroadcastState;
+  readonly broadcast = new DriverBroadcastState({
+    getAudioBlobs: () => this.audioBlobs,
+    syncLcdFrameForce: () => this.syncLcdFrame(true),
+    onNotice: (msg) => this.showNotice(msg),
+  });
 
   // --- View & Operation State ---
 
@@ -260,265 +257,195 @@ export class DriverState {
 
   // --- Derived ---
 
-  readonly activeItem: LoadedPresetItem | null;
-  readonly preset: RoutePreset;
-  readonly imageUrls: Record<string, string>;
-  readonly audioBlobs: Record<string, Uint8Array>;
-  readonly audioUrls: Record<string, string>;
-  readonly autoPatternId: string;
-  readonly activePatternId: string;
-  readonly activePattern: ServicePattern | null;
-  readonly patternOptions: { value: string; label: string }[];
-  readonly patternSelectValue: string;
-  readonly directionOptions: {
-    id: DirectionId;
-    label: string;
-    tripCount: number;
-  }[];
-  readonly masterStops: MasterStop[];
-  readonly activeTrips: BusTrip[];
-  readonly currentTrip: BusTrip | null;
-  readonly currentStop: StopSchedule | null;
-  readonly effectiveActions: ActionStep[];
-  readonly hasPresetActions: boolean;
-  readonly isAtTerminalComplete: boolean;
-  readonly nextContinuousTrip: BusTrip | null;
-  readonly nextContinuousTripLabel: string;
-  readonly nextContinuousTripShortLabel: string;
-  readonly controlState: DriverControlState;
-  readonly lcdVariables: LcdVariableMap;
-  readonly isDirty: boolean;
-  readonly hasAnyDirtyPreset: boolean;
-  readonly globalKeysHeaderBadge: {
-    buttonClass: string;
-    icon: string;
-    tooltip: string;
-  };
-  readonly micInjectHeaderBadge: {
-    buttonClass: string;
-    icon: string;
-    tooltip: string;
-  };
-  readonly tripOptions: { value: number; label: string }[];
-  readonly presetOptions: { value: string; label: string }[];
-  readonly nextSkipStopIdx: number | null;
-  readonly canSkipNextStop: boolean;
-  readonly nextSkipStopName: string;
-  readonly prevStopTransition: PreviousStopTransition | null;
-  readonly canRetreatStop: boolean;
-  readonly prevStopLabel: string;
-  readonly canCyclePreset: boolean;
-  readonly currentClockLabel: string;
-  readonly routeGuideDirection: CachedDirectionRouteData;
-  readonly routeGuideTrip: Pick<BusTrip, "id" | "stops"> | null;
-  readonly vrPanelState: DriverVrPanelState;
-
-  constructor() {
-    this.update = new DriverUpdateState({
-      hasAnyDirtyPreset: () => this.hasAnyDirtyPreset,
-      onNotice: (msg) => this.showNotice(msg),
-    });
-    this.broadcast = new DriverBroadcastState({
-      getAudioBlobs: () => this.audioBlobs,
-      syncLcdFrameForce: () => this.syncLcdFrame(true),
-      onNotice: (msg) => this.showNotice(msg),
-    });
-    this.lcdImageCache = new LcdImageCache(() => {
-      this.lcdImageCacheRev = this.lcdImageCache.getRevision();
-    });
-
-    this.activeItem = $derived(
-      this.loadedPresets.find((p) => p.id === this.activePresetId) ??
-        this.loadedPresets[0] ??
-        null,
+  readonly activeItem = $derived(
+    this.loadedPresets.find((p) => p.id === this.activePresetId) ??
+      this.loadedPresets[0] ??
+      null,
+  );
+  readonly preset = $derived(
+    this.activeItem?.preset ?? PresetService.createDefault(),
+  );
+  readonly imageUrls = $derived(this.activeItem?.imageUrls ?? {});
+  readonly audioBlobs = $derived(this.activeItem?.audioBlobs ?? {});
+  readonly audioUrls = $derived(this.activeItem?.audioUrls ?? {});
+  private readonly businessDateKey = $derived(computeBusinessDateKey(this.now));
+  readonly autoPatternId = $derived.by(() => {
+    const [y, m, d] = this.businessDateKey.split("-").map(Number);
+    return TimetableService.resolveAutoServicePatternId(
+      this.preset.servicePatterns,
+      new Date(y, m, d, 12, 0, 0),
     );
-    this.preset = $derived(
-      this.activeItem?.preset ?? PresetService.createDefault(),
-    );
-    this.imageUrls = $derived(this.activeItem?.imageUrls ?? {});
-    this.audioBlobs = $derived(this.activeItem?.audioBlobs ?? {});
-    this.audioUrls = $derived(this.activeItem?.audioUrls ?? {});
-
-    const businessDateKey = $derived(computeBusinessDateKey(this.now));
-    this.autoPatternId = $derived.by(() => {
-      const [y, m, d] = businessDateKey.split("-").map(Number);
-      return TimetableService.resolveAutoServicePatternId(
-        this.preset.servicePatterns,
-        new Date(y, m, d, 12, 0, 0),
-      );
-    });
-    this.activePatternId = $derived.by(() => {
-      if (
-        this.patternSelectionMode === "manual" &&
-        this.preset.servicePatterns.some((p) => p.id === this.manualPatternId)
-      ) {
-        return this.manualPatternId;
-      }
-      return this.autoPatternId;
-    });
-    this.activePattern = $derived(
-      this.preset.servicePatterns.find((p) => p.id === this.activePatternId) ??
-        this.preset.servicePatterns[0] ??
-        null,
-    );
-    this.patternSelectValue = $derived(
-      this.patternSelectionMode === "auto" ? "__AUTO__" : this.activePatternId,
-    );
-    this.patternOptions = $derived(
-      buildPatternOptions(this.preset.servicePatterns, this.autoPatternId),
-    );
-    this.directionOptions = $derived(
-      buildDirectionOptions(this.preset, this.activePatternId),
-    );
-    this.masterStops = $derived(
-      this.preset.directions[this.selectedDirection]?.stops ?? [],
-    );
-    this.activeTrips = $derived(
-      this.preset.trips.filter(
-        (t) =>
-          t.patternId === this.activePatternId &&
-          t.direction === this.selectedDirection,
+  });
+  readonly activePatternId = $derived(
+    this.patternSelectionMode === "manual" &&
+      this.preset.servicePatterns.some((p) => p.id === this.manualPatternId)
+      ? this.manualPatternId
+      : this.autoPatternId,
+  );
+  readonly activePattern = $derived(
+    this.preset.servicePatterns.find((p) => p.id === this.activePatternId) ??
+      this.preset.servicePatterns[0] ??
+      null,
+  );
+  readonly patternSelectValue = $derived(
+    this.patternSelectionMode === "auto" ? "__AUTO__" : this.activePatternId,
+  );
+  readonly patternOptions = $derived(
+    buildPatternOptions(this.preset.servicePatterns, this.autoPatternId),
+  );
+  readonly directionOptions = $derived(
+    buildDirectionOptions(this.preset, this.activePatternId),
+  );
+  readonly masterStops = $derived(
+    this.preset.directions[this.selectedDirection]?.stops ?? [],
+  );
+  readonly activeTrips = $derived(
+    this.preset.trips.filter(
+      (t) =>
+        t.patternId === this.activePatternId &&
+        t.direction === this.selectedDirection,
+    ),
+  );
+  readonly currentTrip = $derived(
+    this.activeTrips[this.selectedTripIdx] ?? null,
+  );
+  readonly currentStop = $derived(
+    this.currentTrip?.stops[this.currentStopIdx] ?? null,
+  );
+  readonly effectiveActions = $derived(
+    PresetService.buildEffectiveActions(
+      this.preset,
+      this.selectedDirection,
+      this.currentTrip?.stops,
+    ),
+  );
+  readonly hasPresetActions = $derived(this.effectiveActions.length > 0);
+  readonly isAtTerminalComplete = $derived(
+    this.currentTrip !== null &&
+      this.hasPresetActions &&
+      this.currentActionIdx >= this.effectiveActions.length - 1,
+  );
+  readonly nextContinuousTrip = $derived(
+    this.isAtTerminalComplete && this.currentTrip
+      ? TimetableService.findNextContinuousTrip(
+          this.preset.trips,
+          this.currentTrip,
+        )
+      : null,
+  );
+  readonly nextContinuousTripLabel = $derived(
+    formatNextContinuousTripLabels(this.preset, this.nextContinuousTrip)
+      .fullLabel,
+  );
+  readonly nextContinuousTripShortLabel = $derived(
+    formatNextContinuousTripLabels(this.preset, this.nextContinuousTrip)
+      .shortLabel,
+  );
+  readonly controlState = $derived(
+    PresetService.resolveDriverControlState({
+      preset: this.preset,
+      effectiveActions: this.effectiveActions,
+      tripStops: this.currentTrip?.stops ?? [],
+      currentActionIdx: this.currentActionIdx,
+      currentStopIdx: this.currentStopIdx,
+      nextContinuousTripShortLabel: this.nextContinuousTripShortLabel,
+    }),
+  );
+  readonly currentClockLabel = $derived(formatClockHHMM(this.now));
+  readonly lcdVariables = $derived(
+    PresetService.resolveLcdVariables({
+      preset: this.preset,
+      direction: this.selectedDirection,
+      pattern: this.activePattern,
+      trip: this.currentTrip,
+      stopIndex: this.currentStopIdx,
+      masterStopIndex: this.currentMasterStopIdx,
+      currentTime: this.currentClockLabel,
+    }),
+  );
+  readonly isDirty = $derived(
+    this.activeItem ? isPresetItemDirty(this.activeItem) : false,
+  );
+  readonly hasAnyDirtyPreset = $derived(
+    this.isDirty ||
+      this.loadedPresets.some(
+        (item) => item.id !== this.activePresetId && isPresetItemDirty(item),
       ),
-    );
-    this.currentTrip = $derived(this.activeTrips[this.selectedTripIdx] ?? null);
-    this.currentStop = $derived(
-      this.currentTrip?.stops[this.currentStopIdx] ?? null,
-    );
-    this.effectiveActions = $derived(
-      PresetService.buildEffectiveActions(
-        this.preset,
-        this.selectedDirection,
-        this.currentTrip?.stops,
-      ),
-    );
-    this.hasPresetActions = $derived(this.effectiveActions.length > 0);
-    this.isAtTerminalComplete = $derived(
-      this.currentTrip !== null &&
-        this.hasPresetActions &&
-        this.currentActionIdx >= this.effectiveActions.length - 1,
-    );
-    this.nextContinuousTrip = $derived(
-      this.isAtTerminalComplete && this.currentTrip
-        ? TimetableService.findNextContinuousTrip(
-            this.preset.trips,
-            this.currentTrip,
-          )
-        : null,
-    );
-    this.nextContinuousTripLabel = $derived(
-      formatNextContinuousTripLabels(this.preset, this.nextContinuousTrip)
-        .fullLabel,
-    );
-    this.nextContinuousTripShortLabel = $derived(
-      formatNextContinuousTripLabels(this.preset, this.nextContinuousTrip)
-        .shortLabel,
-    );
-    this.controlState = $derived(
-      PresetService.resolveDriverControlState({
-        preset: this.preset,
-        effectiveActions: this.effectiveActions,
-        tripStops: this.currentTrip?.stops ?? [],
-        currentActionIdx: this.currentActionIdx,
-        currentStopIdx: this.currentStopIdx,
-        nextContinuousTripShortLabel: this.nextContinuousTripShortLabel,
-      }),
-    );
-    this.currentClockLabel = $derived(formatClockHHMM(this.now));
-    this.lcdVariables = $derived(
-      PresetService.resolveLcdVariables({
-        preset: this.preset,
-        direction: this.selectedDirection,
-        pattern: this.activePattern,
-        trip: this.currentTrip,
-        stopIndex: this.currentStopIdx,
-        masterStopIndex: this.currentMasterStopIdx,
-        currentTime: this.currentClockLabel,
-      }),
-    );
-    this.isDirty = $derived(
-      this.activeItem ? isPresetItemDirty(this.activeItem) : false,
-    );
-    this.hasAnyDirtyPreset = $derived(
-      this.isDirty ||
-        this.loadedPresets.some(
-          (item) => item.id !== this.activePresetId && isPresetItemDirty(item),
-        ),
-    );
-    this.globalKeysHeaderBadge = $derived(
-      buildGlobalKeysHeaderBadge(this.globalKeysEnabled),
-    );
-    this.micInjectHeaderBadge = $derived(
-      buildMicInjectHeaderBadge(this.broadcast.micInjectStatus),
-    );
-    this.tripOptions = $derived(buildTripOptions(this.activeTrips));
-    this.presetOptions = $derived(
-      buildPresetOptions(this.loadedPresets, isPresetItemDirty),
-    );
-    this.nextSkipStopIdx = $derived(
-      this.currentTrip && this.hasPresetActions
-        ? PresetService.findNextStopIndex(
-            this.preset,
-            this.effectiveActions,
-            this.currentActionIdx,
-            this.currentStopIdx,
-            this.currentTrip.stops.length,
-          )
-        : null,
-    );
-    this.canSkipNextStop = $derived(this.nextSkipStopIdx !== null);
-    this.nextSkipStopName = $derived(
-      this.nextSkipStopIdx !== null
-        ? (this.currentTrip?.stops[this.nextSkipStopIdx]?.name ?? "")
-        : "",
-    );
-    this.prevStopTransition = $derived(
-      this.currentTrip && this.hasPresetActions
-        ? resolvePreviousStopTransition({
-            preset: this.preset,
-            effectiveActions: this.effectiveActions,
-            tripStopCount: this.currentTrip.stops.length,
-            currentActionIdx: this.currentActionIdx,
-            currentStopIdx: this.currentStopIdx,
-          })
-        : null,
-    );
-    this.canRetreatStop = $derived(this.prevStopTransition !== null);
-    this.prevStopLabel = $derived.by(() => {
-      const tr = this.prevStopTransition;
-      if (!tr) return "前の停留所";
-      if (tr.targetActionIdx < 0) return "待機へ戻る";
-      const stopName = this.currentTrip?.stops[tr.targetStopIdx]?.name?.trim();
-      return stopName ? `前: ${stopName}` : "前の停留所";
-    });
-    this.canCyclePreset = $derived(
-      this.currentView === "driver" &&
-        !this.isDirty &&
-        this.loadedPresets.length > 1,
-    );
-    this.routeGuideDirection = $derived(
-      extractDirectionRouteAnchors(
-        this.activePresetId,
-        this.preset,
-        this.selectedDirection,
-      ),
-    );
-    this.routeGuideTrip = $derived.by(() => {
-      const trip = this.currentTrip;
-      if (!trip) return null;
-      return {
-        id: trip.id,
-        stops: trip.stops.map((stop) => ({
-          name: stop.name,
-          arrival: stop.arrival,
-          departure: stop.departure,
-          masterIndex: stop.masterIndex,
-        })),
-      };
-    });
-    this.vrPanelState = $derived.by((): DriverVrPanelState =>
-      buildDriverVrPanelStateFromHost(this),
-    );
-  }
+  );
+  readonly globalKeysHeaderBadge = $derived(
+    buildGlobalKeysHeaderBadge(this.globalKeysEnabled),
+  );
+  readonly micInjectHeaderBadge = $derived(
+    buildMicInjectHeaderBadge(this.broadcast.micInjectStatus),
+  );
+  readonly tripOptions = $derived(buildTripOptions(this.activeTrips));
+  readonly presetOptions = $derived(
+    buildPresetOptions(this.loadedPresets, isPresetItemDirty),
+  );
+  readonly nextSkipStopIdx = $derived(
+    this.currentTrip && this.hasPresetActions
+      ? PresetService.findNextStopIndex({
+          preset: this.preset,
+          effectiveActions: this.effectiveActions,
+          currentActionIdx: this.currentActionIdx,
+          currentStopIdx: this.currentStopIdx,
+          totalStops: this.currentTrip.stops.length,
+        })
+      : null,
+  );
+  readonly canSkipNextStop = $derived(this.nextSkipStopIdx !== null);
+  readonly nextSkipStopName = $derived(
+    this.nextSkipStopIdx !== null
+      ? (this.currentTrip?.stops[this.nextSkipStopIdx]?.name ?? "")
+      : "",
+  );
+  readonly prevStopTransition = $derived(
+    this.currentTrip && this.hasPresetActions
+      ? resolvePreviousStopTransition({
+          preset: this.preset,
+          effectiveActions: this.effectiveActions,
+          tripStopCount: this.currentTrip.stops.length,
+          currentActionIdx: this.currentActionIdx,
+          currentStopIdx: this.currentStopIdx,
+        })
+      : null,
+  );
+  readonly canRetreatStop = $derived(this.prevStopTransition !== null);
+  readonly prevStopLabel = $derived.by(() => {
+    const tr = this.prevStopTransition;
+    if (!tr) return "前の停留所";
+    if (tr.targetActionIdx < 0) return "待機へ戻る";
+    const stopName = this.currentTrip?.stops[tr.targetStopIdx]?.name?.trim();
+    return stopName ? `前: ${stopName}` : "前の停留所";
+  });
+  readonly canCyclePreset = $derived(
+    this.currentView === "driver" &&
+      !this.isDirty &&
+      this.loadedPresets.length > 1,
+  );
+  readonly routeGuideDirection = $derived(
+    extractDirectionRouteAnchors(
+      this.activePresetId,
+      this.preset,
+      this.selectedDirection,
+    ),
+  );
+  readonly routeGuideTrip = $derived.by(() => {
+    const trip = this.currentTrip;
+    if (!trip) return null;
+    return {
+      id: trip.id,
+      stops: trip.stops.map((stop) => ({
+        name: stop.name,
+        arrival: stop.arrival,
+        departure: stop.departure,
+        masterIndex: stop.masterIndex,
+      })),
+    };
+  });
+  readonly vrPanelState: DriverVrPanelState = $derived.by(
+    (): DriverVrPanelState => buildDriverVrPanelStateFromHost(this),
+  );
 
   // --- Lifecycle ---
 

@@ -315,9 +315,11 @@ function dispatchDriverShortcutKey(
   if (host.currentView !== "driver" || isShortcutBlockedByUi()) return;
   if (code === "Shift+ArrowRight") host.triggerPrimaryNext();
   else if (code === "ArrowRight") {
-    host.preset.doorOperationEnabled
-      ? host.advanceStep()
-      : host.triggerPrimaryNext();
+    if (host.preset.doorOperationEnabled) {
+      host.advanceStep();
+    } else {
+      host.triggerPrimaryNext();
+    }
   } else if (code === "ArrowLeft") host.retreatStep();
   else host.triggerInterruptByKey(code);
 }

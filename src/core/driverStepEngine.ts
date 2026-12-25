@@ -179,14 +179,14 @@ export function resolveInterruptExecution(params: {
     if (intr.lcdGroupNo !== undefined) {
       nextLcdGroupNo = String(intr.lcdGroupNo);
     }
-    const resolved = PresetService.resolveStepAudios(
+    const resolved = PresetService.resolveStepAudios({
       preset,
       audioUrls,
-      currentMasterStopIdx,
-      intr.playAudioSlots,
-      intr.playAudioId,
-      selectedDirection,
-    );
+      stopIndex: currentMasterStopIdx,
+      playAudioSlots: intr.playAudioSlots,
+      directAudioId: intr.playAudioId,
+      direction: selectedDirection,
+    });
     urls.push(...resolved.urls);
     fileNames.push(...resolved.fileNames);
     if (

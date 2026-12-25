@@ -75,15 +75,15 @@ export function playDriverStepAudio(
   directAudioId?: string,
   prependAudioId?: string,
 ): void {
-  const { urls, fileNames } = PresetService.resolveStepAudios(
-    host.preset,
-    host.audioUrls,
-    host.currentMasterStopIdx,
+  const { urls, fileNames } = PresetService.resolveStepAudios({
+    preset: host.preset,
+    audioUrls: host.audioUrls,
+    stopIndex: host.currentMasterStopIdx,
     playAudioSlots,
     directAudioId,
-    host.selectedDirection,
+    direction: host.selectedDirection,
     prependAudioId,
-  );
+  });
   if (fileNames.length > 0 || urls.length > 0) {
     host.driverAudioPlayer.playUrls(urls);
     host.currentPlayingAudioFiles = fileNames;

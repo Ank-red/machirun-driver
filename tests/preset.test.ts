@@ -112,23 +112,67 @@ describe("PresetService 停留所スキップ算出ロジック", () => {
     const actions = PresetService.buildEffectiveActions(preset, "outbound");
 
     expect(
-      PresetService.findNextStopIndex(preset, actions, -1, 0, stopNames.length),
+      PresetService.findNextStopIndex({
+        preset,
+        effectiveActions: actions,
+        currentActionIdx: -1,
+        currentStopIdx: 0,
+        totalStops: stopNames.length,
+      }),
     ).toBe(1);
     expect(
-      PresetService.findNextStopIndex(preset, actions, 0, 0, stopNames.length),
+      PresetService.findNextStopIndex({
+        preset,
+        effectiveActions: actions,
+        currentActionIdx: 0,
+        currentStopIdx: 0,
+        totalStops: stopNames.length,
+      }),
     ).toBe(1);
     expect(
-      PresetService.findNextStopIndex(preset, actions, 3, 1, stopNames.length),
+      PresetService.findNextStopIndex({
+        preset,
+        effectiveActions: actions,
+        currentActionIdx: 3,
+        currentStopIdx: 1,
+        totalStops: stopNames.length,
+      }),
     ).toBe(2);
     expect(
-      PresetService.findNextStopIndex(preset, actions, 6, 2, stopNames.length),
+      PresetService.findNextStopIndex({
+        preset,
+        effectiveActions: actions,
+        currentActionIdx: 6,
+        currentStopIdx: 2,
+        totalStops: stopNames.length,
+      }),
     ).toBe(3);
     expect(
-      PresetService.findNextStopIndex(preset, actions, 8, 3, stopNames.length),
+      PresetService.findNextStopIndex({
+        preset,
+        effectiveActions: actions,
+        currentActionIdx: 8,
+        currentStopIdx: 3,
+        totalStops: stopNames.length,
+      }),
     ).toBeNull();
-    expect(PresetService.findNextStopIndex(preset, [], -1, 0, 3)).toBeNull();
     expect(
-      PresetService.findNextStopIndex(preset, actions, -1, 0, 1),
+      PresetService.findNextStopIndex({
+        preset,
+        effectiveActions: [],
+        currentActionIdx: -1,
+        currentStopIdx: 0,
+        totalStops: 3,
+      }),
+    ).toBeNull();
+    expect(
+      PresetService.findNextStopIndex({
+        preset,
+        effectiveActions: actions,
+        currentActionIdx: -1,
+        currentStopIdx: 0,
+        totalStops: 1,
+      }),
     ).toBeNull();
   });
 });

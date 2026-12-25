@@ -28,14 +28,14 @@
     { id: "inspector", label: "プロパティ", icon: "tune" },
   ];
 
-  let previewTripOptions = $derived([
-    ...(editor.previewTrips.length === 0
+  let previewTripOptions = $derived(
+    editor.previewTrips.length === 0
       ? [{ value: "", label: "全停留所" }]
       : editor.previewTrips.map((t) => ({
           value: t.id,
           label: `${t.tripNumber}便 ${t.destination}`,
-        }))),
-  ]);
+        })),
+  );
 
   let previewPatternOptions = $derived(
     preset.servicePatterns.map((p) => ({ value: p.id, label: p.name })),

@@ -144,12 +144,15 @@ describe("AudioPlayerService", () => {
 
   test("Web Audio API 経路でチャイムと停留所案内の間に間隔を空けて順番に最後まで再生し、ミュートも即時反映される", async () => {
     let createdCtx: MockAudioContext | null = null;
+    const capture = (ctx: MockAudioContext): void => {
+      createdCtx = ctx;
+    };
     (globalThis as { AudioContext?: unknown }).AudioContext = class extends (
       MockAudioContext
     ) {
       constructor() {
         super();
-        createdCtx = this;
+        capture(this);
       }
     };
     globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -210,12 +213,15 @@ describe("AudioPlayerService", () => {
 
   test("曲間待機中に stop() を呼ぶと待機タイマーが即キャンセルされ2本目が再生されない", async () => {
     let createdCtx: MockAudioContext | null = null;
+    const capture = (ctx: MockAudioContext): void => {
+      createdCtx = ctx;
+    };
     (globalThis as { AudioContext?: unknown }).AudioContext = class extends (
       MockAudioContext
     ) {
       constructor() {
         super();
-        createdCtx = this;
+        capture(this);
       }
     };
     globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -245,12 +251,15 @@ describe("AudioPlayerService", () => {
 
   test("Web Audio API 経路で1本目のデコードに失敗してもチェーンを止めず2本目を再生する", async () => {
     let createdCtx: MockAudioContext | null = null;
+    const capture = (ctx: MockAudioContext): void => {
+      createdCtx = ctx;
+    };
     (globalThis as { AudioContext?: unknown }).AudioContext = class extends (
       MockAudioContext
     ) {
       constructor() {
         super();
-        createdCtx = this;
+        capture(this);
       }
     };
     const origError = console.error;
@@ -283,12 +292,15 @@ describe("AudioPlayerService", () => {
 
   test("Web Audio API 経路で stop() や新規 playUrls() を呼ぶと前のシーケンスが即停止し混線しない", async () => {
     let createdCtx: MockAudioContext | null = null;
+    const capture = (ctx: MockAudioContext): void => {
+      createdCtx = ctx;
+    };
     (globalThis as { AudioContext?: unknown }).AudioContext = class extends (
       MockAudioContext
     ) {
       constructor() {
         super();
-        createdCtx = this;
+        capture(this);
       }
     };
     globalThis.fetch = (async (input: RequestInfo | URL) => {

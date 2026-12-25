@@ -151,35 +151,32 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
       aud_tail: "blob:tail",
     };
 
-    const outSeq = PresetService.resolveStepAudios(
+    const outSeq = PresetService.resolveStepAudios({
       preset,
       audioUrls,
-      0,
-      undefined,
-      "group:1",
-      "outbound",
-    );
+      stopIndex: 0,
+      directAudioId: "group:1",
+      direction: "outbound",
+    });
     expect(outSeq.fileNames).toEqual(["chime.opus", "out.opus", "tail.opus"]);
     expect(outSeq.urls).toEqual(["blob:chime", "blob:out", "blob:tail"]);
 
-    const inSeq = PresetService.resolveStepAudios(
+    const inSeq = PresetService.resolveStepAudios({
       preset,
       audioUrls,
-      0,
-      undefined,
-      "group:1",
-      "inbound",
-    );
+      stopIndex: 0,
+      directAudioId: "group:1",
+      direction: "inbound",
+    });
     expect(inSeq.fileNames).toEqual(["chime.opus", "in.opus", "tail.opus"]);
     expect(inSeq.urls).toEqual(["blob:chime", "blob:in", "blob:tail"]);
 
-    const allSeq = PresetService.resolveStepAudios(
+    const allSeq = PresetService.resolveStepAudios({
       preset,
       audioUrls,
-      0,
-      undefined,
-      "group:1",
-    );
+      stopIndex: 0,
+      directAudioId: "group:1",
+    });
     expect(allSeq.fileNames).toEqual([
       "chime.opus",
       "out.opus",
@@ -352,15 +349,15 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
       step: ReturnType<typeof PresetService.buildEffectiveActions>[number],
       dir: "outbound" | "inbound",
     ) =>
-      PresetService.resolveStepAudios(
+      PresetService.resolveStepAudios({
         preset,
         audioUrls,
-        step.masterStopIndex ?? 0,
-        step.playAudioSlots,
-        step.playAudioId,
-        dir,
-        step.prependAudioId,
-      ).fileNames;
+        stopIndex: step.masterStopIndex ?? 0,
+        playAudioSlots: step.playAudioSlots,
+        directAudioId: step.playAudioId,
+        direction: dir,
+        prependAudioId: step.prependAudioId,
+      }).fileNames;
 
     const actionsOn = PresetService.buildEffectiveActions(preset, "outbound");
     const open0 = actionsOn.find((a) => a.label === "始発駅（開け）")!;

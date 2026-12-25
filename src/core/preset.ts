@@ -7,6 +7,7 @@ import {
   hasExplicitMuteTarget,
   resolveAudioSlotTargetId,
   resolveDriverControlState,
+  resolveEffectiveCommonAudio,
   resolveLayerImageHash,
   resolvePreStartSteps,
   resolveStateUpTo,
@@ -16,7 +17,6 @@ import {
   isLcdVariableEmpty,
   resolveAudioSequence,
   resolveColorVariable,
-  resolveEffectiveCommonAudio,
   resolveLcdVariables,
   resolveStepAudios,
 } from "./presetAudioAndVars.ts";
@@ -76,49 +76,49 @@ export {
 export type { OutOfRangeStopDataSummary };
 
 /**
- * プリセットの生成・v1→v2 非破壊マイグレーション・動的変数解決・ステップ構築・編集操作を一元管理するファサードクラス
+ * プリセットの生成・v1→v2 非破壊マイグレーション・動的変数解決・ステップ構築・編集操作を一元管理するファサード
  */
-export class PresetService {
-  static normalizeSlideDurationSec = normalizeSlideDurationSec;
-  static normalizeHexColor = normalizeHexColor;
-  static createDefault = createDefaultPreset;
-  static ensureMigrated = ensureMigratedPreset;
-  static applyImportedTimetable = applyImportedTimetableToPreset;
-  static getSortedGroupEntries = getSortedGroupEntries;
-  static sortAssetEntries = sortAssetEntries;
-  static getNextGroupNumber = getNextGroupNumber;
-  static reorderLcdGroups = reorderLcdGroups;
-  static moveLcdGroup = moveLcdGroup;
-  static reorderAudioGroups = reorderAudioGroups;
-  static moveAudioGroup = moveAudioGroup;
-  static createInitialLayerIndices = createInitialLayerIndices;
-  static resolveLayerImageHash = resolveLayerImageHash;
-  static resolvePreStartSteps = resolvePreStartSteps;
-  static buildEffectiveActions = buildEffectiveActions;
-  static resolveAudioSlotTargetId = resolveAudioSlotTargetId;
-  static hasExplicitMuteTarget = hasExplicitMuteTarget;
-  static resolveStateUpTo = resolveStateUpTo;
-  static findFirstActionIndexForStop = findFirstActionIndexForStop;
-  static findNextStopIndex = findNextStopIndex;
-  static resolveDriverControlState = resolveDriverControlState;
-  static getAudioGroupItems = getAudioGroupItems;
-  static syncAudioGroupItems = syncAudioGroupItems;
-  static resolveEffectiveCommonAudio = resolveEffectiveCommonAudio;
-  static resolveAudioSequence = resolveAudioSequence;
-  static resolveStepAudios = resolveStepAudios;
-  static resolveLcdVariables = resolveLcdVariables;
-  static expandLcdTemplate = expandLcdTemplate;
-  static resolveColorVariable = resolveColorVariable;
-  static isLcdVariableEmpty = isLcdVariableEmpty;
-  static removeLayerSlot = removeLayerSlot;
-  static removeAudioGroup = removeAudioGroup;
-  static removeLcdGroup = removeLcdGroup;
-  static toggleKeyInList = toggleKeyInList;
-  static collectUsedImageIds = collectUsedImageIds;
-  static collectUsedAudioIds = collectUsedAudioIds;
-  static countAudioReferences = countAudioReferences;
-  static countOutOfRangeStopData = countOutOfRangeStopData;
-  static cleanupOutOfRangeStopData = cleanupOutOfRangeStopData;
-  static swapMasterStopOrder = swapMasterStopOrder;
-  static removeMasterStopAt = removeMasterStopAt;
-}
+export const PresetService = {
+  normalizeSlideDurationSec,
+  normalizeHexColor,
+  createDefault: createDefaultPreset,
+  ensureMigrated: ensureMigratedPreset,
+  applyImportedTimetable: applyImportedTimetableToPreset,
+  getSortedGroupEntries,
+  sortAssetEntries,
+  getNextGroupNumber,
+  reorderLcdGroups,
+  moveLcdGroup,
+  reorderAudioGroups,
+  moveAudioGroup,
+  createInitialLayerIndices,
+  resolveLayerImageHash,
+  resolvePreStartSteps,
+  buildEffectiveActions,
+  resolveAudioSlotTargetId,
+  hasExplicitMuteTarget,
+  resolveStateUpTo,
+  findFirstActionIndexForStop,
+  findNextStopIndex,
+  resolveDriverControlState,
+  getAudioGroupItems,
+  syncAudioGroupItems,
+  resolveEffectiveCommonAudio,
+  resolveAudioSequence,
+  resolveStepAudios,
+  resolveLcdVariables,
+  expandLcdTemplate,
+  resolveColorVariable,
+  isLcdVariableEmpty,
+  removeLayerSlot,
+  removeAudioGroup,
+  removeLcdGroup,
+  toggleKeyInList,
+  collectUsedImageIds,
+  collectUsedAudioIds,
+  countAudioReferences,
+  countOutOfRangeStopData,
+  cleanupOutOfRangeStopData,
+  swapMasterStopOrder,
+  removeMasterStopAt,
+} as const;

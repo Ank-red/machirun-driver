@@ -23,10 +23,8 @@
     getLastUpdateCheckNotice,
     getUpdateChannel,
   } from "./core/updater.ts";
-  import {
-    DriverState,
-    type DriverViewMode,
-  } from "./states/driverState.svelte";
+  import { DriverState } from "./states/driverState.svelte";
+  import type { DriverViewMode } from "./states/driverState.svelte";
   import { InfoState } from "./states/infoState.svelte.ts";
   import { SettingsState } from "./states/settingsState.svelte";
   import { VrOverlayState } from "./states/vrOverlayState.svelte";

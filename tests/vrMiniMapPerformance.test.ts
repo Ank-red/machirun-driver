@@ -132,7 +132,7 @@ describe("VrMiniMapRendererCache 静止ヒステリシス・速度バケット�
       nextSkipStopIdx: 1,
       isAtTerminalComplete: false,
       doorOperationEnabled: dirData.doorOperationEnabled,
-      position: makePose(0, 0, 1000, 359, 1.0),
+      position: makePose(0, 0, 1000, { yawDeg: 359, speedMps: 1.0 }),
     });
 
     const recordedCalls: RenderNavigationMiniMapOptions[] = [];
@@ -152,7 +152,7 @@ describe("VrMiniMapRendererCache 静止ヒステリシス・速度バケット�
     const first = cache.resolve(
       {
         routeGuide: snap,
-        position: makePose(0, 0, 1000, 359, 1.0),
+        position: makePose(0, 0, 1000, { yawDeg: 359, speedMps: 1.0 }),
         placement: "wrist",
         showMap: true,
       },
@@ -169,7 +169,7 @@ describe("VrMiniMapRendererCache 静止ヒステリシス・速度バケット�
     const still = cache.resolve(
       {
         routeGuide: snap,
-        position: makePose(0.6, 0.8, 2000, 1, 2.5),
+        position: makePose(0.6, 0.8, 2000, { yawDeg: 1, speedMps: 2.5 }),
         placement: "wrist",
         showMap: true,
       },
@@ -181,7 +181,7 @@ describe("VrMiniMapRendererCache 静止ヒステリシス・速度バケット�
     const moved = cache.resolve(
       {
         routeGuide: snap,
-        position: makePose(0, 1.5, 2100, 1, 2.5),
+        position: makePose(0, 1.5, 2100, { yawDeg: 1, speedMps: 2.5 }),
         placement: "wrist",
         showMap: true,
       },
@@ -193,7 +193,7 @@ describe("VrMiniMapRendererCache 静止ヒステリシス・速度バケット�
     const throttledYaw = cache.resolve(
       {
         routeGuide: snap,
-        position: makePose(0, 1.5, 2300, 5, 2.5),
+        position: makePose(0, 1.5, 2300, { yawDeg: 5, speedMps: 2.5 }),
         placement: "wrist",
         showMap: true,
       },
@@ -207,7 +207,7 @@ describe("VrMiniMapRendererCache 静止ヒステリシス・速度バケット�
     const speedChanged = cache.resolve(
       {
         routeGuide: snap,
-        position: makePose(0, 1.5, 2550, 5, 7.2),
+        position: makePose(0, 1.5, 2550, { yawDeg: 5, speedMps: 7.2 }),
         placement: "wrist",
         showMap: true,
       },
