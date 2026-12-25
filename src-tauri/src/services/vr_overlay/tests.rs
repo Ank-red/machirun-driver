@@ -640,3 +640,32 @@ fn service_skips_unchanged_panel_updates_and_tracks_minimap_generation() {
     assert_eq!(gen3_again, 3);
     assert!(clear_update2.is_none());
 }
+
+#[test]
+fn apply_to_sanitizes_ui_bounds_and_preserves_passive_flag() {
+    let mut cfg = OverlayConfig {
+        passive_connect: true,
+        ..OverlayConfig::default()
+    };
+    let payload = VrOverlayConfigPayload {
+        ui: toolkit_vr::OverlayUiConfig {
+            width_m: 99.0,
+            alpha: -1.0,
+            sort_order: 99_999,
+            ..toolkit_vr::OverlayUiConfig::default()
+        },
+        openvr_dll_path: Some("   ".to_string()),
+        diagnostics_log_path: Some("  /tmp/driver-vr.jsonl  ".to_string()),
+        ..VrOverlayConfigPayload::default()
+    };
+    payload.apply_to(&mut cfg);
+    assert!(cfg.passive_connect);
+    assert!((cfg.width_m - 1.0).abs() < 1e-6);
+    assert!((cfg.alpha - 0.1).abs() < 1e-6);
+    assert_eq!(cfg.sort_order, 10_000);
+    assert_eq!(cfg.openvr_dll_path, None);
+    assert_eq!(
+        cfg.diagnostics_log_path.as_deref(),
+        Some("/tmp/driver-vr.jsonl")
+    );
+}

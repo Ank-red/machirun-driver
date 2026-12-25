@@ -5,7 +5,7 @@ import type {
   UpdateProgressEvent,
   UpdateScope,
 } from "../core/types.ts";
-import { UpdaterService } from "../core/updater.ts";
+import { checkAllUpdates, downloadAndInstallUpdate } from "../core/updater.ts";
 
 /** DriverUpdateState が親状態と連携するためのコールバック群 */
 export interface DriverUpdateDeps {
@@ -42,7 +42,8 @@ export class DriverUpdateState {
    * 起動時の自動アップデート確認を実行する
    */
   checkOnStartup(): void {
-    void UpdaterService.checkAllUpdates().then((summary) => {
+    void checkAllUpdates().then(({ summary, stale }) => {
+      if (stale) return;
       this.availableUpdate = summary.sameMajor;
       this.availableMajorUpdate = summary.majorUpgrade;
     });
@@ -94,7 +95,7 @@ export class DriverUpdateState {
     };
     await ArchiveService.syncUnsavedState(false);
     try {
-      await UpdaterService.downloadAndInstall((progress) => {
+      await downloadAndInstallUpdate((progress) => {
         this.updateProgress = progress.percent;
         this.updateProgressEvent = progress;
       }, scope);

@@ -761,5 +761,4 @@ fn next_nonce() -> i32 {
 }
 
 #[cfg(test)]
-#[path = "osc_pose_tests.rs"]
 mod tests;

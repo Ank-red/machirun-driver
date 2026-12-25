@@ -9,12 +9,21 @@ export const TAURI_ONLY_ERROR_MESSAGE =
   "この機能はデスクトップアプリ版でのみ利用できます";
 
 /**
- * localStorage から文字列値を安全に読み込む
+ * localStorage から文字列値を既定値付きで安全に読み込む
  * @param key 保存キー
  * @param fallback 未保存・利用不可時の既定値
  */
 export function readStorageString(key: string, fallback: string): string;
+/**
+ * localStorage から文字列値を安全に読み込む（未保存・利用不可時は `null`）
+ * @param key 保存キー
+ */
 export function readStorageString(key: string): string | null;
+/**
+ * localStorage から文字列値を安全に読み込む
+ * @param key 保存キー
+ * @param fallback 未保存・利用不可時の既定値
+ */
 export function readStorageString(
   key: string,
   fallback: string | null = null,

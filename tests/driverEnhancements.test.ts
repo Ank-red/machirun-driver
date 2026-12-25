@@ -427,17 +427,22 @@ describe("ミニマップ路線上ルート案内生成とフォールバック�
   test("buildAboutChangelogReleases がバージョン別に内部コミットを除外して整形する", () => {
     const releases = buildAboutChangelogReleases([
       {
-        hash: "a1",
+        version: "v2.0.4",
         date: "2026-12-23",
-        subject: "Add: 扉開閉ボタンを統一",
-        versionTag: "2.0.4",
+        commits: [
+          { message: "Add: 扉開閉ボタンを統一" },
+          { message: "Dev: テストを追加" },
+        ],
       },
-      { hash: "a2", date: "2026-12-23", subject: "Dev: テストを追加" },
       {
-        hash: "a3",
+        version: "2.0.3",
         date: "2026-12-22",
-        subject: "Fix: 地図案内を修正",
-        versionTag: "2.0.3",
+        commits: ["Fix: 地図案内を修正"],
+      },
+      {
+        version: "v2.0.2",
+        date: "2026-12-21",
+        commits: [{ message: "Dev: 内部のみ" }],
       },
     ]);
     expect(releases).toEqual([

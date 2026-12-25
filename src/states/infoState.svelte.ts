@@ -1,24 +1,21 @@
 /** ソフトウェア情報画面の状態管理・アップデート確認・変更履歴整形 */
-import { openUrl } from "@tauri-apps/plugin-opener";
-import {
-  buildAboutChangelogReleases,
-  buildReleaseSections,
-} from "../core/changelog.ts";
-import type {
-  CategoryGroup,
-  CommitItem,
-  ReleaseSection,
-} from "../core/changelog.ts";
 import type { SettingsChangelogRelease } from "@ankred/toolkit-ui/types";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { buildAboutChangelogReleases } from "../core/changelog.ts";
+import type { RawChangelogRelease } from "../core/changelog.ts";
 import type {
   LicenseAttribution,
   UpdateChannel,
   UpdateCheckSummary,
   UpdateProgressEvent,
 } from "../core/types.ts";
-import { UpdaterService } from "../core/updater.ts";
-
-export type { CategoryGroup, CommitItem, ReleaseSection };
+import {
+  checkAllUpdates,
+  formatByteSize,
+  getLastUpdateCheckNotice,
+  getUpdateChannel,
+  setUpdateChannel,
+} from "../core/updater.ts";
 
 /** ソフトウェア情報画面で表示するライセンス・OSS 帰属一覧 */
 const LICENSE_ATTRIBUTIONS: LicenseAttribution[] = [
@@ -124,9 +121,6 @@ export class InfoState {
   /** ライセンス・OSS 帰属一覧 */
   readonly licenseAttributions: LicenseAttribution[] = LICENSE_ATTRIBUTIONS;
 
-  /** ビルド時に注入されたGitコミット履歴をバージョン・カテゴリ別に整形した配列 */
-  readonly sections: ReleaseSection[];
-
   /** 共通 `SettingsAboutPanel` 向けの変更履歴リリース配列 */
   readonly aboutChangelog: readonly SettingsChangelogRelease[];
 
@@ -137,7 +131,7 @@ export class InfoState {
   ];
 
   /** 選択中のアップデートチャンネル */
-  updateChannel = $state<UpdateChannel>(UpdaterService.getChannel());
+  updateChannel = $state<UpdateChannel>(getUpdateChannel());
 
   /** アップデート手動確認中フラグ */
   isCheckingUpdate = $state(false);
@@ -148,10 +142,14 @@ export class InfoState {
   /** アップデート確認時のエラーメッセージ */
   updateErrorMessage = $state("");
 
+  #checkSeq = 0;
+
   constructor() {
     this.issuesUrl = `${this.repositoryUrl.replace(/\/+$/, "")}/issues`;
-    this.sections = buildReleaseSections(__APP_CHANGELOG__ ?? []);
-    this.aboutChangelog = buildAboutChangelogReleases(__APP_CHANGELOG__ ?? []);
+    const rawChangelog = Array.isArray(__APP_CHANGELOG__)
+      ? (__APP_CHANGELOG__ as readonly RawChangelogRelease[])
+      : [];
+    this.aboutChangelog = buildAboutChangelogReleases(rawChangelog);
   }
 
   /**
@@ -159,9 +157,9 @@ export class InfoState {
    */
   formatDownloadBytes(progress: UpdateProgressEvent | null): string {
     if (!progress) return "";
-    const dl = UpdaterService.formatBytes(progress.downloadedBytes);
+    const dl = formatByteSize(progress.downloadedBytes);
     if (progress.totalBytes && progress.totalBytes > 0) {
-      return `${dl} / ${UpdaterService.formatBytes(progress.totalBytes)}`;
+      return `${dl} / ${formatByteSize(progress.totalBytes)}`;
     }
     return dl;
   }
@@ -187,8 +185,9 @@ export class InfoState {
     onResult: (summary: UpdateCheckSummary) => void,
     isUpdating: boolean,
   ): Promise<void> {
+    if (isUpdating) return;
     this.updateChannel = nextChannel;
-    UpdaterService.setChannel(nextChannel);
+    setUpdateChannel(nextChannel);
     onResult({ sameMajor: null, majorUpgrade: null });
     this.updateStatusMessage = "";
     this.updateErrorMessage = "";
@@ -202,21 +201,20 @@ export class InfoState {
     onResult: (summary: UpdateCheckSummary) => void,
     isUpdating: boolean,
   ): Promise<void> {
-    if (this.isCheckingUpdate || isUpdating) return;
+    if (isUpdating) return;
+    const seq = ++this.#checkSeq;
     this.isCheckingUpdate = true;
     this.updateStatusMessage = "";
     this.updateErrorMessage = "";
     try {
-      const summary = await UpdaterService.checkAllUpdates(
-        this.updateChannel,
-        true,
-      );
-      onResult(summary);
-      if (!summary.sameMajor) {
-        const notice = UpdaterService.getLastCheckNotice();
+      const outcome = await checkAllUpdates(this.updateChannel, true);
+      if (seq !== this.#checkSeq || outcome.stale) return;
+      onResult(outcome.summary);
+      if (!outcome.summary.sameMajor) {
+        const notice = outcome.notice || getLastUpdateCheckNotice();
         if (notice) {
           this.updateStatusMessage = notice;
-        } else if (summary.majorUpgrade) {
+        } else if (outcome.summary.majorUpgrade) {
           const currentMajor = this.version.split(".")[0] || "1";
           this.updateStatusMessage = `お使いの ${this.title} (v${this.version}) は現在の v${currentMajor} 系で最新です（下に大型アップデートの案内があります）。`;
         } else {
@@ -224,10 +222,13 @@ export class InfoState {
         }
       }
     } catch (err) {
+      if (seq !== this.#checkSeq) return;
       this.updateErrorMessage =
         err instanceof Error ? err.message : String(err);
     } finally {
-      this.isCheckingUpdate = false;
+      if (seq === this.#checkSeq) {
+        this.isCheckingUpdate = false;
+      }
     }
   }
 }

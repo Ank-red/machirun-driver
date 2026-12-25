@@ -426,7 +426,6 @@ where
         .map_err(|e| format!("マイク入力ストリームの作成に失敗しました: {}", e))
 }
 
-#[path = "windows_audio.rs"]
 mod audio;
 use audio::{
     build_cable_output_stream, build_input_stream_with_format, collect_input_candidates,
@@ -769,5 +768,4 @@ pub fn stop() -> MicInjectStatus {
 }
 
 #[cfg(test)]
-#[path = "windows_tests.rs"]
 mod tests;
