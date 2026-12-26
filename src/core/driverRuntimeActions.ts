@@ -108,10 +108,12 @@ export interface DriverRuntimeHost {
   triggerInterruptByKey(keyCode: string): void;
 }
 
-/** 運行状態から VR オーバーレイパネル表示用データを組み立てる */
-export function buildDriverVrPanelStateFromHost(
-  host: DriverRuntimeHost,
-): DriverVrPanelState {
+function resolveVrPanelStepLabelsAndAdvance(host: DriverRuntimeHost): {
+  totalActions: number;
+  currentStepLabel: string;
+  nextStepLabel: string;
+  canAdvance: boolean;
+} {
   const totalActions = host.effectiveActions.length;
   const currentStep =
     host.currentActionIdx >= 0
@@ -120,24 +122,38 @@ export function buildDriverVrPanelStateFromHost(
   const nextStep = host.effectiveActions[host.currentActionIdx + 1] ?? null;
   const canContinueNext =
     host.isAtTerminalComplete && host.nextContinuousTrip !== null;
-  return buildDriverVrPanelState({
-    presetName: host.activeItem
-      ? host.preset.meta.name || host.activeItem.fileName
-      : "",
-    stopName: host.currentStop?.name ?? "",
-    stopIndex: host.currentStopIdx,
-    totalStops: host.currentTrip?.stops.length ?? 0,
-    actionIndex: host.currentActionIdx,
+  return {
     totalActions,
     currentStepLabel: currentStep?.label ?? "",
     nextStepLabel: canContinueNext
       ? `次便 ${host.nextContinuousTripShortLabel}`
       : (nextStep?.label ?? ""),
-    nextSkipStopName: host.nextSkipStopName,
     canAdvance:
       host.currentTrip !== null &&
       host.hasPresetActions &&
       (host.currentActionIdx < totalActions - 1 || canContinueNext),
+  };
+}
+
+/** 運行状態から VR オーバーレイパネル表示用データを組み立てる */
+export function buildDriverVrPanelStateFromHost(
+  host: DriverRuntimeHost,
+): DriverVrPanelState {
+  const stepMeta = resolveVrPanelStepLabelsAndAdvance(host);
+  const presetName = host.activeItem
+    ? host.preset.meta.name || host.activeItem.fileName
+    : "";
+  return buildDriverVrPanelState({
+    presetName,
+    stopName: host.currentStop?.name ?? "",
+    stopIndex: host.currentStopIdx,
+    totalStops: host.currentTrip?.stops.length ?? 0,
+    actionIndex: host.currentActionIdx,
+    totalActions: stepMeta.totalActions,
+    currentStepLabel: stepMeta.currentStepLabel,
+    nextStepLabel: stepMeta.nextStepLabel,
+    nextSkipStopName: host.nextSkipStopName,
+    canAdvance: stepMeta.canAdvance,
     canRetreat: host.canRetreatStop,
     canSkipStop: host.canSkipNextStop,
     canCyclePreset: host.canCyclePreset,

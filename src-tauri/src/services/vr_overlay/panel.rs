@@ -221,10 +221,10 @@ fn build_wrist_core(panel: &DriverVrPanelState, has_image: bool) -> PanelSpec {
         ("--".to_string(), BadgeTone::Neutral)
     };
 
-    let (stop_value, stop_tone) = if !panel.stop_name.trim().is_empty() {
-        (panel.stop_name.clone(), BadgeTone::Success)
-    } else {
+    let (stop_value, stop_tone) = if panel.stop_name.trim().is_empty() {
         ("運行便なし".to_string(), BadgeTone::Neutral)
+    } else {
+        (panel.stop_name.clone(), BadgeTone::Success)
     };
 
     let (preset_value, preset_tone) = if panel.preset_name.trim().is_empty() {

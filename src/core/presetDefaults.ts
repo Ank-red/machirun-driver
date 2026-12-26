@@ -161,19 +161,11 @@ export function mapLegacyPhaseId(rawPhaseId: string): StandardPhaseId {
   return "announce";
 }
 
-/**
- * LcdElement 1 件を安全に正規化する
- */
-export function normalizeLcdElement(
-  raw: unknown,
+function normalizeLcdElementBase(
+  obj: Record<string, unknown>,
   fallbackIdx: number,
-): LcdElement | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const obj = raw as Record<string, unknown>;
-  const type = obj.type;
-  if (type !== "shape" && type !== "image" && type !== "text") return null;
-
-  const base = {
+) {
+  return {
     id:
       typeof obj.id === "string" && obj.id.trim().length > 0
         ? obj.id
@@ -195,47 +187,55 @@ export function normalizeLcdElement(
         ? obj.hideWhenEmptyVar.trim()
         : undefined,
   };
+}
 
-  if (type === "shape") {
-    const kind =
-      obj.shapeKind === "ellipse" || obj.shapeKind === "line"
-        ? obj.shapeKind
-        : "rect";
-    const shape: LcdShapeElement = {
-      ...base,
-      type: "shape",
-      shapeKind: kind,
-      borderRadius: Math.round(clampNumber(obj.borderRadius, 0, 720, 0)),
-      fillColor:
-        typeof obj.fillColor === "string" ? obj.fillColor : "{route_color}",
-      strokeColor:
-        typeof obj.strokeColor === "string" ? obj.strokeColor : "transparent",
-      strokeWidth: Math.round(clampNumber(obj.strokeWidth, 0, 64, 0)),
-    };
-    return shape;
-  }
+function normalizeShapeLcdElement(
+  obj: Record<string, unknown>,
+  base: ReturnType<typeof normalizeLcdElementBase>,
+): LcdShapeElement {
+  const kind =
+    obj.shapeKind === "ellipse" || obj.shapeKind === "line"
+      ? obj.shapeKind
+      : "rect";
+  return {
+    ...base,
+    type: "shape",
+    shapeKind: kind,
+    borderRadius: Math.round(clampNumber(obj.borderRadius, 0, 720, 0)),
+    fillColor:
+      typeof obj.fillColor === "string" ? obj.fillColor : "{route_color}",
+    strokeColor:
+      typeof obj.strokeColor === "string" ? obj.strokeColor : "transparent",
+    strokeWidth: Math.round(clampNumber(obj.strokeWidth, 0, 64, 0)),
+  };
+}
 
-  if (type === "image") {
-    const sourceMode = obj.sourceMode === "slot" ? "slot" : "static";
-    const fit = obj.fit === "cover" || obj.fit === "fill" ? obj.fit : "contain";
-    const img: LcdImageElement = {
-      ...base,
-      type: "image",
-      sourceMode,
-      imageId: typeof obj.imageId === "string" ? obj.imageId : "",
-      layerSlotKey:
-        typeof obj.layerSlotKey === "string" ? obj.layerSlotKey : "",
-      slotFixedIndex:
-        typeof obj.slotFixedIndex === "number" &&
-        Number.isFinite(obj.slotFixedIndex)
-          ? Math.max(0, Math.round(obj.slotFixedIndex))
-          : null,
-      fit,
-    };
-    return img;
-  }
+function normalizeImageLcdElement(
+  obj: Record<string, unknown>,
+  base: ReturnType<typeof normalizeLcdElementBase>,
+): LcdImageElement {
+  const sourceMode = obj.sourceMode === "slot" ? "slot" : "static";
+  const fit = obj.fit === "cover" || obj.fit === "fill" ? obj.fit : "contain";
+  return {
+    ...base,
+    type: "image",
+    sourceMode,
+    imageId: typeof obj.imageId === "string" ? obj.imageId : "",
+    layerSlotKey: typeof obj.layerSlotKey === "string" ? obj.layerSlotKey : "",
+    slotFixedIndex:
+      typeof obj.slotFixedIndex === "number" &&
+      Number.isFinite(obj.slotFixedIndex)
+        ? Math.max(0, Math.round(obj.slotFixedIndex))
+        : null,
+    fit,
+  };
+}
 
-  const weight =
+function normalizeTextLcdElement(
+  obj: Record<string, unknown>,
+  base: ReturnType<typeof normalizeLcdElementBase>,
+): LcdTextElement {
+  const fontWeight =
     obj.fontWeight === 400 || obj.fontWeight === 900 ? obj.fontWeight : 700;
   const align =
     obj.align === "center" || obj.align === "right" ? obj.align : "left";
@@ -247,13 +247,12 @@ export function normalizeLcdElement(
     obj.overflow === "truncate" || obj.overflow === "wrap"
       ? obj.overflow
       : "shrink";
-
-  const textEl: LcdTextElement = {
+  return {
     ...base,
     type: "text",
     template: typeof obj.template === "string" ? obj.template : "",
     fontSize: Math.round(clampNumber(obj.fontSize, 8, 300, 48)),
-    fontWeight: weight,
+    fontWeight,
     color: typeof obj.color === "string" ? obj.color : "#ffffff",
     strokeColor:
       typeof obj.strokeColor === "string" ? obj.strokeColor : "transparent",
@@ -262,7 +261,24 @@ export function normalizeLcdElement(
     verticalAlign,
     overflow,
   };
-  return textEl;
+}
+
+/**
+ * LcdElement 1 件を安全に正規化する
+ */
+export function normalizeLcdElement(
+  raw: unknown,
+  fallbackIdx: number,
+): LcdElement | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const obj = raw as Record<string, unknown>;
+  const type = obj.type;
+  if (type !== "shape" && type !== "image" && type !== "text") return null;
+
+  const base = normalizeLcdElementBase(obj, fallbackIdx);
+  if (type === "shape") return normalizeShapeLcdElement(obj, base);
+  if (type === "image") return normalizeImageLcdElement(obj, base);
+  return normalizeTextLcdElement(obj, base);
 }
 
 function createDefaultHeaderLcdElements(): LcdElement[] {

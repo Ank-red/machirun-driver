@@ -28,7 +28,7 @@ pub struct MicInjectStatus {
     pub platform: String,
     /// マイク割り込みモードが有効かどうか
     pub is_active: bool,
-    /// 接続先へ正常に接続済みかどうか（Linux で VRChat 起動待機中の場合は false）
+    /// 接続先へ正常に接続済みかどうか（Linux で `VRChat` 起動待機中の場合は false）
     pub is_connected: bool,
     /// 現在接続しているターゲットの表示名（ノード名 / マイク→VB-Cable 名）
     pub connected_target_name: String,
@@ -36,25 +36,25 @@ pub struct MicInjectStatus {
     pub vb_cable_detected: bool,
     /// Windows のみ: 検出した VB-Cable デバイス名
     pub vb_cable_device_name: String,
-    /// Linux のみ: PipeWire CLI (`pw-cat` / `pw-dump` / `pw-link`) が利用可能か
+    /// Linux のみ: `PipeWire` CLI (`pw-cat` / `pw-dump` / `pw-link`) が利用可能か
     pub pipewire_available: bool,
-    /// Opus 音声デコード用 FFmpeg が利用可能か
+    /// Opus 音声デコード用 `FFmpeg` が利用可能か
     pub ffmpeg_available: bool,
     /// 直近のエラーメッセージ
     pub last_error: String,
 }
 
-/// UI の選択肢として返すデバイス／PipeWire ノード情報
+/// UI の選択肢として返すデバイス／`PipeWire` ノード情報
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MicInjectDeviceOption {
-    /// デバイス安定 ID（Windows）または PipeWire ノード ID（Linux）
+    /// デバイス安定 ID（Windows）または `PipeWire` ノード ID（Linux）
     pub id: String,
     /// ユーザー向け表示名
     pub name: String,
     /// OS 既定デバイスかどうか
     pub is_default: bool,
-    /// 自動推奨対象かどうか（Linux の VRChat / Wine ノード等）
+    /// 自動推奨対象かどうか（Linux の `VRChat` / Wine ノード等）
     pub is_recommended: bool,
     /// 補足情報（サンプルレート・チャンネル数・ノード名等）
     pub detail: String,
@@ -65,7 +65,7 @@ pub struct MicInjectDeviceOption {
 #[serde(rename_all = "camelCase")]
 pub struct MicInjectStartConfig {
     /// Windows: 物理マイク ID（`""` = 既定マイク, `"__NONE__"` = 放送のみ）
-    /// Linux: 接続先ノード ID / 名前（`""` = VRChat 自動検出）
+    /// Linux: 接続先ノード ID / 名前（`""` = `VRChat` 自動検出）
     #[serde(default)]
     pub target_id: String,
     /// 放送音声の音量倍率 (0.0〜2.0)
@@ -253,7 +253,7 @@ pub fn get_mic_inject_status() -> MicInjectStatus {
     }
 }
 
-/// OS に応じた選択肢（Windows: 物理マイク / Linux: PipeWire 入力ノード）一覧を取得する
+/// OS に応じた選択肢（Windows: 物理マイク / Linux: `PipeWire` 入力ノード）一覧を取得する
 pub fn list_mic_inject_targets() -> Vec<MicInjectDeviceOption> {
     #[cfg(target_os = "linux")]
     {

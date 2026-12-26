@@ -30,6 +30,12 @@ function makeAsset(
   };
 }
 
+function resolveFetchInputUrl(input: Parameters<typeof fetch>[0]): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.toString();
+  return input.url;
+}
+
 function makeMockFetch(
   responder: (url: string, init?: RequestInit) => Response | Promise<Response>,
 ): typeof fetch {
@@ -37,12 +43,7 @@ function makeMockFetch(
     input: Parameters<typeof fetch>[0],
     init?: Parameters<typeof fetch>[1],
   ) => {
-    const url =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
+    const url = resolveFetchInputUrl(input);
     return await responder(url, init);
   }) as typeof fetch;
 }

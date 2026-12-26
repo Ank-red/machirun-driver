@@ -110,26 +110,65 @@ function confirmWithDialogElement(message: string): Promise<boolean> {
 }
 
 /**
- * アセットのAVIF/Opus変換および `.mchrn` アーカイブの入出力を担うサービスクラス
+ * Uint8Arrayをブラウザ標準のBlobオブジェクトへ変換する
  */
-export class ArchiveService {
-  /**
-   * Uint8Arrayをブラウザ標準のBlobオブジェクトへ変換する
-   * @param bytes バイナリ配列
-   * @param type MIMEタイプ文字列
-   * @returns 生成されたBlobインスタンス
-   */
-  private static toBlob(bytes: Uint8Array, type?: string): Blob {
-    return new Blob([bytes as BlobPart], type ? { type } : undefined);
-  }
+function toBlob(bytes: Uint8Array, type?: string): Blob {
+  return new Blob([bytes as BlobPart], type ? { type } : undefined);
+}
 
+function importAssetSectionFromZip(params: {
+  assets: Record<string, { fileName?: unknown }> | undefined;
+  folder: "image" | "audio";
+  mimeType: string;
+  label: string;
+  unzipped: Record<string, Uint8Array>;
+}): { blobs: Record<string, Uint8Array>; urls: Record<string, string> } {
+  const blobs: Record<string, Uint8Array> = {};
+  const urls: Record<string, string> = {};
+  try {
+    for (const [hashId, asset] of Object.entries(params.assets || {})) {
+      if (
+        !isPlainObject(asset) ||
+        typeof asset.fileName !== "string" ||
+        !validateSafeAssetFileName(asset.fileName)
+      ) {
+        const invalidName =
+          isPlainObject(asset) &&
+          (typeof asset.fileName === "string" ||
+            typeof asset.fileName === "number")
+            ? String(asset.fileName)
+            : "";
+        throw new Error(
+          `${params.label}アセットのファイル名が不正です: ${invalidName}`,
+        );
+      }
+      const entryPath = `${params.folder}/${asset.fileName}`;
+      const bin = params.unzipped[entryPath];
+      if (bin) {
+        blobs[asset.fileName] = bin;
+        urls[hashId] = URL.createObjectURL(toBlob(bin, params.mimeType));
+      }
+    }
+    return { blobs, urls };
+  } catch (err) {
+    for (const url of Object.values(urls)) {
+      URL.revokeObjectURL(url);
+    }
+    throw err;
+  }
+}
+
+/**
+ * アセットのAVIF/Opus変換および `.mchrn` アーカイブの入出力を担うサービス
+ */
+export const ArchiveService = {
   /**
    * アセット用の16文字のランダムハッシュIDを生成する
    * @returns 16文字の英数字ID
    */
-  static generateAssetId(): string {
+  generateAssetId(): string {
     return crypto.randomUUID().replace(/-/g, "").slice(0, 16);
-  }
+  },
 
   /**
    * 任意の画像ファイルを透過維持のままAVIFへ変換し、アセット情報とバイナリを返す
@@ -137,7 +176,7 @@ export class ArchiveService {
    * @param existingHashId 差し替え時に維持する既存ハッシュID（省略時は新規発行）
    * @returns 変換後の画像アセット結果
    */
-  static async convertImageToAvif(
+  async convertImageToAvif(
     file: File,
     existingHashId?: string,
   ): Promise<ConvertedAssetResult<ImageAsset>> {
@@ -167,9 +206,7 @@ export class ArchiveService {
 
     const hashId = existingHashId ?? ArchiveService.generateAssetId();
     const fileName = `${hashId}.avif`;
-    const objectUrl = URL.createObjectURL(
-      ArchiveService.toBlob(avifBytes, "image/avif"),
-    );
+    const objectUrl = URL.createObjectURL(toBlob(avifBytes, "image/avif"));
 
     return {
       hashId,
@@ -177,7 +214,7 @@ export class ArchiveService {
       binary: avifBytes,
       objectUrl,
     };
-  }
+  },
 
   /**
    * 任意の音声ファイルをOgg Opusへ変換し、アセット情報とバイナリを返す
@@ -185,7 +222,7 @@ export class ArchiveService {
    * @param existingHashId 差し替え時に維持する既存ハッシュID（省略時は新規発行）
    * @returns 変換後の音声アセット結果
    */
-  static async convertAudioToOpus(
+  async convertAudioToOpus(
     file: File,
     existingHashId?: string,
   ): Promise<ConvertedAssetResult<AudioAsset>> {
@@ -271,7 +308,7 @@ export class ArchiveService {
     const hashId = existingHashId ?? ArchiveService.generateAssetId();
     const fileName = `${hashId}.opus`;
     const objectUrl = URL.createObjectURL(
-      ArchiveService.toBlob(opusBytes, "audio/ogg; codecs=opus"),
+      toBlob(opusBytes, "audio/ogg; codecs=opus"),
     );
 
     return {
@@ -280,7 +317,7 @@ export class ArchiveService {
       binary: opusBytes,
       objectUrl,
     };
-  }
+  },
 
   /**
    * 未保存変更（Dirty状態）を検知するための状態スナップショット文字列を生成する
@@ -288,62 +325,62 @@ export class ArchiveService {
    * @param timetableCsv ダイヤグラムCSV文字列
    * @returns 比較用のJSON文字列
    */
-  static createSnapshot(preset: RoutePreset, timetableCsv: string): string {
+  createSnapshot(preset: RoutePreset, timetableCsv: string): string {
     return JSON.stringify({ preset, timetableCsv });
-  }
+  },
 
   /**
    * 未保存変更の有無をRust側（ウィンドウ終了ガード用）へ同期する
    * @param dirty 未保存の変更がある場合はtrue
    */
-  static async syncUnsavedState(dirty: boolean): Promise<void> {
+  async syncUnsavedState(dirty: boolean): Promise<void> {
     if (!IS_TAURI) return;
     try {
       await invoke("set_unsaved_changes", { dirty });
     } catch (err) {
       console.error("Failed to sync unsaved state:", err);
     }
-  }
+  },
 
   /**
    * 読み込み済みファイルのフルパス一覧を localStorage へ保存する
    * @param paths ファイルパスの配列
    */
-  static saveRecentPaths(paths: (string | undefined)[]): void {
+  saveRecentPaths(paths: (string | undefined)[]): void {
     const validPaths = Array.from(
       new Set(paths.filter((p): p is string => Boolean(p))),
     );
     writeStorageJson(RECENT_PATHS_STORAGE_KEY, validPaths);
-  }
+  },
 
   /**
    * localStorage から前回保存されたファイルパス一覧を取得する
    * @returns ファイルパスの配列
    */
-  static loadRecentPaths(): string[] {
+  loadRecentPaths(): string[] {
     const parsed = readStorageJson(RECENT_PATHS_STORAGE_KEY);
     return Array.isArray(parsed) ? (parsed as string[]) : [];
-  }
+  },
 
   /**
    * 未保存の変更がある場合に確認ダイアログを表示する
    * @param message 確認メッセージ
    * @returns 破棄して続行する場合はtrue
    */
-  static async confirmDiscardChanges(
+  async confirmDiscardChanges(
     message: string = "保存されていない変更があります。破棄して移動しますか？",
   ): Promise<boolean> {
     if (!IS_TAURI) {
       return confirmWithDialogElement(message);
     }
     return invoke<boolean>("confirm_unsaved_dialog", { message });
-  }
+  },
 
   /**
    * ファイルのフルパスから親ディレクトリパスを抽出して localStorage に記憶する（Windows / Linux 両対応）
    * @param filePath ファイルのフルパス
    */
-  static rememberDirectoryFromFile(filePath?: string): void {
+  rememberDirectoryFromFile(filePath?: string): void {
     if (!filePath) return;
     const lastSepIdx = Math.max(
       filePath.lastIndexOf("/"),
@@ -353,21 +390,21 @@ export class ArchiveService {
       const dir = filePath.slice(0, lastSepIdx);
       writeStorageString(LAST_DIR_STORAGE_KEY, dir);
     }
-  }
+  },
 
   /**
    * 前回記憶したディレクトリパスを取得する
    * @returns ディレクトリパス（未記憶時は undefined）
    */
-  static getLastDirectory(): string | undefined {
+  getLastDirectory(): string | undefined {
     return readStorageString(LAST_DIR_STORAGE_KEY) ?? undefined;
-  }
+  },
 
   /**
    * ネイティブダイアログを開いて `.mchrn` ファイルを読み込む（Tauri専用）
    * @returns 読み込まれた生ファイルデータの配列
    */
-  static async openFilesNative(): Promise<RawFilePayload[]> {
+  async openFilesNative(): Promise<RawFilePayload[]> {
     if (!IS_TAURI) return [];
     const defaultDir = ArchiveService.getLastDirectory();
     const files = await invoke<RawFilePayload[]>("open_mchrn_files_dialog", {
@@ -377,19 +414,19 @@ export class ArchiveService {
       ArchiveService.rememberDirectoryFromFile(files[files.length - 1]?.path);
     }
     return files;
-  }
+  },
 
   /**
    * 指定されたパス配列から `.mchrn` ファイルを読み込む（起動時の自動復元用）
    * @param paths ファイルパスの配列
    * @returns 読み込めたファイル配列と、移動・削除されたパス配列
    */
-  static async readFilesByPaths(paths: string[]): Promise<StartupLoadPayload> {
+  async readFilesByPaths(paths: string[]): Promise<StartupLoadPayload> {
     if (!IS_TAURI || paths.length === 0) {
       return { loaded: [], missing: [] };
     }
     return invoke<StartupLoadPayload>("read_mchrn_files_by_paths", { paths });
-  }
+  },
 
   /**
    * プリセットデータ一式を `.mchrn` として圧縮し、上書き保存または名前をつけて保存する
@@ -398,7 +435,7 @@ export class ArchiveService {
    * @param targetPath 上書き保存先のフルパス（省略時は「名前をつけて保存」ダイアログを表示）
    * @returns 保存されたファイルパス（Web時はファイル名）、キャンセル・失敗時は null
    */
-  static async saveMchrn(
+  async saveMchrn(
     data: Pick<
       LoadedArchive,
       "preset" | "timetableCsv" | "imageBlobs" | "audioBlobs"
@@ -487,7 +524,7 @@ export class ArchiveService {
       if (err !== "Cancelled") console.error("Save failed:", err);
       return null;
     }
-  }
+  },
 
   /**
    * バイト配列（Uint8Array）からアーカイブをストリーミング展開する
@@ -496,19 +533,15 @@ export class ArchiveService {
    * @param limits 上限オーバーライド（テスト・境界検証用）
    * @returns 展開されたプリセット・CSV・バイナリ・Object URL一式
    */
-  static importFromBytes(
+  importFromBytes(
     buffer: Uint8Array,
     limits: ZipImportLimits = {},
   ): LoadedArchive {
-    const maxEntryBytes = limits.maxEntryBytes ?? MAX_ZIP_ENTRY_SIZE_BYTES;
-    const maxTotalBytes = limits.maxTotalBytes ?? MAX_ZIP_TOTAL_SIZE_BYTES;
-    const maxEntries = limits.maxEntries ?? MAX_ZIP_ENTRY_COUNT;
-
     const unzipped = streamUnzipWithLimits(
       buffer,
-      maxEntryBytes,
-      maxTotalBytes,
-      maxEntries,
+      limits.maxEntryBytes ?? MAX_ZIP_ENTRY_SIZE_BYTES,
+      limits.maxTotalBytes ?? MAX_ZIP_TOTAL_SIZE_BYTES,
+      limits.maxEntries ?? MAX_ZIP_ENTRY_COUNT,
     );
 
     const presetJson = unzipped["preset.json"]
@@ -533,54 +566,27 @@ export class ArchiveService {
     );
     if (!preset.audioGroups) preset.audioGroups = {};
 
-    const imageBlobs: Record<string, Uint8Array> = {};
-    const imageUrls: Record<string, string> = {};
-    const audioBlobs: Record<string, Uint8Array> = {};
-    const audioUrls: Record<string, string> = {};
-
+    const importedImages = importAssetSectionFromZip({
+      assets: preset.images,
+      folder: "image",
+      mimeType: "image/avif",
+      label: "画像",
+      unzipped,
+    });
+    let importedAudios: {
+      blobs: Record<string, Uint8Array>;
+      urls: Record<string, string>;
+    };
     try {
-      for (const [hashId, asset] of Object.entries(preset.images || {})) {
-        if (
-          !isPlainObject(asset) ||
-          typeof asset.fileName !== "string" ||
-          !validateSafeAssetFileName(asset.fileName)
-        ) {
-          throw new Error(
-            `画像アセットのファイル名が不正です: ${String(asset?.fileName ?? "")}`,
-          );
-        }
-        const path = `image/${asset.fileName}`;
-        if (unzipped[path]) {
-          imageBlobs[asset.fileName] = unzipped[path];
-          imageUrls[hashId] = URL.createObjectURL(
-            ArchiveService.toBlob(unzipped[path], "image/avif"),
-          );
-        }
-      }
-
-      for (const [hashId, asset] of Object.entries(preset.audios || {})) {
-        if (
-          !isPlainObject(asset) ||
-          typeof asset.fileName !== "string" ||
-          !validateSafeAssetFileName(asset.fileName)
-        ) {
-          throw new Error(
-            `音声アセットのファイル名が不正です: ${String(asset?.fileName ?? "")}`,
-          );
-        }
-        const path = `audio/${asset.fileName}`;
-        if (unzipped[path]) {
-          audioBlobs[asset.fileName] = unzipped[path];
-          audioUrls[hashId] = URL.createObjectURL(
-            ArchiveService.toBlob(unzipped[path], "audio/ogg; codecs=opus"),
-          );
-        }
-      }
+      importedAudios = importAssetSectionFromZip({
+        assets: preset.audios,
+        folder: "audio",
+        mimeType: "audio/ogg; codecs=opus",
+        label: "音声",
+        unzipped,
+      });
     } catch (err) {
-      for (const url of Object.values(imageUrls)) {
-        URL.revokeObjectURL(url);
-      }
-      for (const url of Object.values(audioUrls)) {
+      for (const url of Object.values(importedImages.urls)) {
         URL.revokeObjectURL(url);
       }
       throw err;
@@ -589,10 +595,10 @@ export class ArchiveService {
     return {
       preset,
       timetableCsv,
-      imageBlobs,
-      imageUrls,
-      audioBlobs,
-      audioUrls,
+      imageBlobs: importedImages.blobs,
+      imageUrls: importedImages.urls,
+      audioBlobs: importedAudios.blobs,
+      audioUrls: importedAudios.urls,
     };
-  }
-}
+  },
+} as const;

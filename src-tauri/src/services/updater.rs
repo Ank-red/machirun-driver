@@ -182,6 +182,7 @@ mod tests {
     use base64::engine::general_purpose::STANDARD;
     use toolkit_vr::updater::{PRIMARY_COMMON_UPDATER_PUBKEY, extract_minisign_key_id};
 
+    #[allow(clippy::trivially_copy_pass_by_ref)]
     fn build_encoded_signature(algo: &[u8; 2], key_id: [u8; 8]) -> String {
         let mut raw = Vec::with_capacity(74);
         raw.extend_from_slice(algo);

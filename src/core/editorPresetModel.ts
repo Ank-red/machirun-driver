@@ -153,19 +153,23 @@ export function writeScopedCommonField<
 ): void {
   const common = preset.commonAudio;
   if (scope === "common") {
-    common[slot] = value as RoutePreset["commonAudio"][K];
+    common[slot] = value;
     return;
   }
   if (!common.byDirection) common.byDirection = {};
-  if (!common.byDirection[scope]) common.byDirection[scope] = {};
+  let dirConfig = common.byDirection[scope];
+  if (!dirConfig) {
+    dirConfig = {};
+    common.byDirection[scope] = dirConfig;
+  }
   const shouldClear = value === undefined || value === "";
   if (shouldClear) {
-    delete common.byDirection[scope]![slot];
-    if (Object.keys(common.byDirection[scope]!).length === 0) {
+    delete dirConfig[slot];
+    if (Object.keys(dirConfig).length === 0) {
       delete common.byDirection[scope];
     }
   } else {
-    common.byDirection[scope]![slot] = value as never;
+    dirConfig[slot] = value as never;
   }
 }
 

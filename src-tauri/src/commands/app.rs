@@ -15,7 +15,7 @@ pub(crate) async fn confirm_unsaved_dialog(message: String) -> bool {
         .unwrap_or(false)
 }
 
-/// グローバルキー監視（device_query）の有効／無効を切り替える
+/// グローバルキー監視（`device_query`）の有効／無効を切り替える
 #[tauri::command]
 pub(crate) fn set_global_keys_enabled(enabled: bool) {
     global_keys::set_enabled(enabled);

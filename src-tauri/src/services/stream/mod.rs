@@ -1,4 +1,4 @@
-//! FFmpeg による直接 RTMP 配信および音声デコードキャッシュサービス
+//! `FFmpeg` による直接 RTMP 配信および音声デコードキャッシュサービス
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
@@ -34,7 +34,7 @@ pub(crate) const AUDIO_CHUNK_MS: u64 = 20;
 pub(crate) const AUDIO_CHUNK_SAMPLES: usize =
     (AUDIO_SAMPLE_RATE * AUDIO_CHANNELS * AUDIO_CHUNK_MS as usize) / 1000;
 
-/// FFmpeg の stderr 保持上限（バイト）
+/// `FFmpeg` の stderr 保持上限（バイト）
 pub(super) const STDERR_TAIL_LIMIT_BYTES: usize = 4096;
 
 /// フロントエンドへ返す配信ステータス情報
@@ -177,7 +177,7 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
 
     // 音声入力用のローカルTCPリスナーを確保（映像は標準入力 pipe:0 を使用）
     let audio_listener =
-        TcpListener::bind("127.0.0.1:0").map_err(|e| format!("音声ソケット確保失敗: {}", e))?;
+        TcpListener::bind("127.0.0.1:0").map_err(|e| format!("音声ソケット確保失敗: {e}"))?;
     let audio_port = audio_listener
         .local_addr()
         .map_err(|e| e.to_string())?
@@ -209,7 +209,7 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
         "-ac",
         "2",
         "-i",
-        &format!("tcp://127.0.0.1:{}", audio_port),
+        &format!("tcp://127.0.0.1:{audio_port}"),
         "-c:v",
         "libx264",
         "-preset",
@@ -247,7 +247,7 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| mask_rtmp_url(&format!("FFmpegの起動に失敗しました: {}", e)))?;
+        .map_err(|e| mask_rtmp_url(&format!("FFmpegの起動に失敗しました: {e}")))?;
 
     let video_stdin = child.stdin.take();
 
@@ -291,8 +291,7 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
         while v_running.load(Ordering::SeqCst) {
             let frame_bytes = CURRENT_FRAME
                 .lock()
-                .map(|f| Arc::clone(&f))
-                .unwrap_or_else(|_| create_black_frame());
+                .map_or_else(|_| create_black_frame(), |f| Arc::clone(&f));
 
             if pipe_in.write_all(&frame_bytes).is_err() {
                 break;
@@ -357,9 +356,8 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
         loop {
             thread::sleep(Duration::from_millis(300));
             let exited = {
-                let mut locked = match watch_child.lock() {
-                    Ok(g) => g,
-                    Err(_) => break,
+                let Ok(mut locked) = watch_child.lock() else {
+                    break;
                 };
                 match locked.as_mut() {
                     Some(c) => match c.try_wait() {

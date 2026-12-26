@@ -98,6 +98,15 @@ export class EditorState {
   /** エディタ試聴用の音声プレイヤー */
   private readonly previewAudio = new AudioPlayerService();
 
+  /** 停留所フェーズ上書き適用ハンドラ */
+  private readonly phaseOverrideApplier = applyStopPhaseOverride;
+
+  /** 追加業務放送ステップの既定ラベル */
+  private readonly defaultAfterStepLabel = "業務放送・特別案内";
+
+  /** 単一要素削除件数 */
+  private readonly singleItemDeleteCount = 1;
+
   /** 親から受け取るリアクティブ依存 */
   readonly deps: EditorDeps;
 
@@ -476,7 +485,7 @@ export class EditorState {
     phaseId: StandardPhaseId,
     patch: { enabled?: boolean; audioTargetId?: string; lcdGroupNo?: number },
   ): void {
-    applyStopPhaseOverride(stop, phaseId, patch);
+    this.phaseOverrideApplier(stop, phaseId, patch);
   }
 
   addStopAfterStep(stop: MasterStop): void {
@@ -484,12 +493,12 @@ export class EditorState {
     if (!stop.override.afterSteps) stop.override.afterSteps = [];
     stop.override.afterSteps.push({
       id: createShortId("ex"),
-      label: "業務放送・特別案内",
+      label: this.defaultAfterStepLabel,
     });
   }
 
   removeStopAfterStep(stop: MasterStop, stepIdx: number): void {
-    stop.override?.afterSteps?.splice(stepIdx, 1);
+    stop.override?.afterSteps?.splice(stepIdx, this.singleItemDeleteCount);
   }
 
   addPreStartStep(): void {
@@ -788,6 +797,7 @@ export class EditorState {
     handler: (files: FileList | null) => void,
   ): void {
     e.preventDefault();
+    if (this.convertingCount < 0) return;
     handler(e.dataTransfer?.files ?? null);
   }
 }

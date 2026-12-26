@@ -232,18 +232,17 @@ pub(crate) fn convert_broadcast_pcm(
 
 /// `cpal::Device` から表示名を取得する
 fn device_display_name(device: &Device) -> String {
-    device
-        .description()
-        .map(|d| d.name().to_string())
-        .unwrap_or_else(|_| "Unknown Audio Device".to_string())
+    device.description().map_or_else(
+        |_| "Unknown Audio Device".to_string(),
+        |d| d.name().to_string(),
+    )
 }
 
 /// `cpal::Device` から永続化用の安定 ID 文字列を取得する
 fn device_stable_id(device: &Device) -> String {
     device
         .id()
-        .map(|id| id.to_string())
-        .unwrap_or_else(|_| device_display_name(device))
+        .map_or_else(|_| device_display_name(device), |id| id.to_string())
 }
 
 /// ワーカースレッドでの初期化成功時に親スレッドへ返すセッション情報
@@ -324,7 +323,7 @@ fn resolve_input_device(target_id: &str) -> Result<Option<(Device, String)>, Str
 
     let devices = host
         .input_devices()
-        .map_err(|e| format!("オーディオ入力デバイスの取得に失敗しました: {}", e))?;
+        .map_err(|e| format!("オーディオ入力デバイスの取得に失敗しました: {e}"))?;
 
     for dev in devices {
         let id = device_stable_id(&dev);
@@ -371,15 +370,11 @@ fn make_stream_error_handler(
 ) -> impl FnMut(cpal::Error) + Send + 'static {
     move |err: cpal::Error| {
         if is_non_fatal_stream_error(err.kind()) {
-            log::debug!(
-                "{} 非致命的ストリーム通知を無視して継続します: {}",
-                label,
-                err
-            );
+            log::debug!("{label} 非致命的ストリーム通知を無視して継続します: {err}");
             return;
         }
         if let Ok(mut guard) = last_error.lock() {
-            *guard = format!("{}: {}", label, err);
+            *guard = format!("{label}: {err}");
         }
         running.store(false, Ordering::SeqCst);
         let _ = err_stop_tx.send(());
@@ -423,7 +418,7 @@ where
             err_fn,
             None,
         )
-        .map_err(|e| format!("マイク入力ストリームの作成に失敗しました: {}", e))
+        .map_err(|e| format!("マイク入力ストリームの作成に失敗しました: {e}"))
 }
 
 mod audio;
@@ -603,8 +598,8 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
         };
 
         let connected_label = match &mic_opt {
-            Some((_, mic_name)) => format!("{} → {}", mic_name, cable_name),
-            None => format!("放送音声のみ → {}", cable_name),
+            Some((_, mic_name)) => format!("{mic_name} → {cable_name}"),
+            None => format!("放送音声のみ → {cable_name}"),
         };
 
         let mut started_streams: Option<(Option<cpal::Stream>, cpal::Stream, usize, u32)> = None;
@@ -694,7 +689,7 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
         };
 
         if let Err(e) = out_stream.play() {
-            let _ = ready_tx.send(Err(format!("VB-Cable 出力の開始に失敗しました: {}", e)));
+            let _ = ready_tx.send(Err(format!("VB-Cable 出力の開始に失敗しました: {e}")));
             thread_running.store(false, Ordering::SeqCst);
             return;
         }
@@ -702,7 +697,7 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
         if let Some(ref s) = in_stream
             && let Err(e) = s.play()
         {
-            let _ = ready_tx.send(Err(format!("マイク入力の開始に失敗しました: {}", e)));
+            let _ = ready_tx.send(Err(format!("マイク入力の開始に失敗しました: {e}")));
             thread_running.store(false, Ordering::SeqCst);
             return;
         }

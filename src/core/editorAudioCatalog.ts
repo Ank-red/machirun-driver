@@ -118,10 +118,12 @@ export function applyImageHashToElement(params: {
       ? el.slotFixedIndex
       : previewMasterStopIndex;
   if (!slot.directionItems) slot.directionItems = {};
-  if (!slot.directionItems[previewDirection]) {
-    slot.directionItems[previewDirection] = { ...slot.items };
+  let dirItems = slot.directionItems[previewDirection];
+  if (!dirItems) {
+    dirItems = { ...slot.items };
+    slot.directionItems[previewDirection] = dirItems;
   }
-  slot.directionItems[previewDirection]![String(idx)] = hashId;
+  dirItems[String(idx)] = hashId;
   if (previewDirection === "outbound") {
     slot.items[String(idx)] = hashId;
   }

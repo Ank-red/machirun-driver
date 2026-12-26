@@ -165,7 +165,7 @@ export function resolveStepAudios(params: ResolveStepAudiosParams): {
 }
 
 function resolveOffsetStopName(
-  list: { name: string }[],
+  list: readonly { name: string }[],
   baseIdx: number,
   offset: number,
 ): string {
@@ -182,19 +182,15 @@ function formatCurrentClockHHMM(ctx: LcdVariableContext): string {
   ).padStart(2, "0")}`;
 }
 
-/**
- * 現在の運行コンテキストから LCD キャンバス用の全動的変数を解決する
- */
-export function resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
-  const { preset, direction, pattern, trip, stopIndex, masterStopIndex } = ctx;
-  const dirConfig = preset.directions[direction];
-  const masterStops = dirConfig?.stops ?? [];
-  const tripStops = trip?.stops ?? [];
-
+function resolveLcdStopCursor(
+  ctx: LcdVariableContext,
+  masterStops: readonly { name: string }[],
+  tripStops: NonNullable<LcdVariableContext["trip"]>["stops"],
+) {
   const hasTrip = tripStops.length > 0;
   const activeStops = hasTrip ? tripStops : masterStops;
   const clampedStopIdx = hasTrip
-    ? Math.max(0, Math.min(stopIndex, tripStops.length - 1))
+    ? Math.max(0, Math.min(ctx.stopIndex, tripStops.length - 1))
     : 0;
   const currentTripStop = hasTrip ? tripStops[clampedStopIdx] : undefined;
   const effectiveMasterIdx =
@@ -202,10 +198,47 @@ export function resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
       ? currentTripStop.masterIndex
       : Math.max(
           0,
-          Math.min(masterStopIndex, Math.max(0, masterStops.length - 1)),
+          Math.min(ctx.masterStopIndex, Math.max(0, masterStops.length - 1)),
         );
   const activeIdx = hasTrip ? clampedStopIdx : effectiveMasterIdx;
-  const totalStops = activeStops.length;
+  const stopName =
+    currentTripStop?.name ?? masterStops[effectiveMasterIdx]?.name ?? "";
+  return {
+    activeStops,
+    currentTripStop,
+    effectiveMasterIdx,
+    activeIdx,
+    totalStops: activeStops.length,
+    stopName,
+  };
+}
+
+function resolveDirectionLabel(
+  label: string | undefined,
+  direction: LcdVariableContext["direction"],
+): string {
+  const trimmed = label?.trim();
+  if (trimmed) return trimmed;
+  return direction === "inbound" ? "上り" : "下り";
+}
+
+function resolveDestinationLabel(
+  trip: LcdVariableContext["trip"],
+  activeStops: readonly { name: string }[],
+): string {
+  return (
+    trip?.destination?.trim() || activeStops[activeStops.length - 1]?.name || ""
+  );
+}
+
+/**
+ * 現在の運行コンテキストから LCD キャンバス用の全動的変数を解決する
+ */
+export function resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
+  const { preset, direction, pattern, trip } = ctx;
+  const dirConfig = preset.directions[direction];
+  const masterStops = dirConfig?.stops ?? [];
+  const cursor = resolveLcdStopCursor(ctx, masterStops, trip?.stops ?? []);
 
   return {
     route_name: preset.meta.routeName.trim() || preset.meta.name.trim(),
@@ -214,30 +247,33 @@ export function resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
       preset.meta.customColor,
       DEFAULT_CUSTOM_COLOR,
     ),
-    direction_name:
-      dirConfig?.label?.trim() || (direction === "inbound" ? "上り" : "下り"),
+    direction_name: resolveDirectionLabel(dirConfig?.label, direction),
     pattern_name: pattern?.name ?? "",
     trip_number: trip?.tripNumber ?? "",
     operation_number: trip?.operationNumber ?? "",
-    destination:
-      trip?.destination?.trim() ||
-      activeStops[activeStops.length - 1]?.name ||
-      "",
-    stop_name:
-      currentTripStop?.name ?? masterStops[effectiveMasterIdx]?.name ?? "",
-    prev_stop: resolveOffsetStopName(activeStops, activeIdx, -1),
-    next_stop: resolveOffsetStopName(activeStops, activeIdx, 1),
-    after_next_stop: resolveOffsetStopName(activeStops, activeIdx, 2),
+    destination: resolveDestinationLabel(trip, cursor.activeStops),
+    stop_name: cursor.stopName,
+    prev_stop: resolveOffsetStopName(cursor.activeStops, cursor.activeIdx, -1),
+    next_stop: resolveOffsetStopName(cursor.activeStops, cursor.activeIdx, 1),
+    after_next_stop: resolveOffsetStopName(
+      cursor.activeStops,
+      cursor.activeIdx,
+      2,
+    ),
     prev_master_stop: resolveOffsetStopName(
       masterStops,
-      effectiveMasterIdx,
+      cursor.effectiveMasterIdx,
       -1,
     ),
-    next_master_stop: resolveOffsetStopName(masterStops, effectiveMasterIdx, 1),
-    stop_number: totalStops > 0 ? String(activeIdx + 1) : "0",
-    total_stops: String(totalStops),
-    arrival_time: currentTripStop?.arrival ?? "",
-    departure_time: currentTripStop?.departure ?? "",
+    next_master_stop: resolveOffsetStopName(
+      masterStops,
+      cursor.effectiveMasterIdx,
+      1,
+    ),
+    stop_number: cursor.totalStops > 0 ? String(cursor.activeIdx + 1) : "0",
+    total_stops: String(cursor.totalStops),
+    arrival_time: cursor.currentTripStop?.arrival ?? "",
+    departure_time: cursor.currentTripStop?.departure ?? "",
     current_time: formatCurrentClockHHMM(ctx),
   };
 }

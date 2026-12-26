@@ -11,6 +11,24 @@ export interface OutOfRangeStopDataSummary {
   totalCount: number;
 }
 
+function visitDirectionAudioRefs(
+  directions: RoutePreset["directions"],
+  visitTarget: (targetId: string | undefined) => void,
+): void {
+  for (const dir of Object.values(directions)) {
+    for (const step of dir.preStartSteps ?? []) visitTarget(step.playAudioId);
+    for (const stop of dir.stops) {
+      visitTarget(stop.announceAudioId);
+      for (const ph of Object.values(stop.override?.phases ?? {})) {
+        visitTarget(ph?.audioTargetId);
+      }
+      for (const ex of stop.override?.afterSteps ?? []) {
+        visitTarget(ex.playAudioId);
+      }
+    }
+  }
+}
+
 /**
  * プリセット内のすべての音声ターゲット参照（group 定義内アイテムは別扱い）を走査する
  */
@@ -35,18 +53,7 @@ function visitAudioRefs(
     }
   }
 
-  for (const dir of Object.values(preset.directions)) {
-    for (const step of dir.preStartSteps ?? []) visitTarget(step.playAudioId);
-    for (const stop of dir.stops) {
-      visitTarget(stop.announceAudioId);
-      for (const ph of Object.values(stop.override?.phases ?? {})) {
-        visitTarget(ph?.audioTargetId);
-      }
-      for (const ex of stop.override?.afterSteps ?? []) {
-        visitTarget(ex.playAudioId);
-      }
-    }
-  }
+  visitDirectionAudioRefs(preset.directions, visitTarget);
 
   for (const slot of Object.values(preset.audioSlots ?? {})) {
     visitTarget(slot.defaultItemId);

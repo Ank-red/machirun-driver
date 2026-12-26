@@ -165,6 +165,44 @@ function parseServiceDayMinutes(raw: string | null | undefined): number | null {
 /**
  * 運行ダイヤ（OptDia `.optd` / OuDiaSecond `.oud2`）の解析・営業日パターン解決・連続次便検索を行うサービス
  */
+function findNextTripByOperationNumber(
+  samePatternOthers: BusTrip[],
+  currentTrip: BusTrip,
+): BusTrip | null {
+  const opNum = currentTrip.operationNumber.trim();
+  if (!opNum) return null;
+
+  const lastStop = currentTrip.stops[currentTrip.stops.length - 1];
+  const currentEndMin = parseServiceDayMinutes(
+    lastStop?.arrival ?? lastStop?.departure,
+  );
+  if (currentEndMin === null) return null;
+
+  let bestTrip: BusTrip | null = null;
+  let bestStartMin = Number.POSITIVE_INFINITY;
+
+  for (const candidate of samePatternOthers) {
+    if (candidate.operationNumber.trim() !== opNum) continue;
+    const firstStop = candidate.stops[0];
+    const startMin = parseServiceDayMinutes(
+      firstStop?.departure ?? firstStop?.arrival,
+    );
+    if (startMin === null || startMin < currentEndMin) continue;
+
+    const prefersOppositeDirection =
+      startMin === bestStartMin &&
+      bestTrip !== null &&
+      candidate.direction !== currentTrip.direction &&
+      bestTrip.direction === currentTrip.direction;
+    if (startMin < bestStartMin || prefersOppositeDirection) {
+      bestStartMin = startMin;
+      bestTrip = candidate;
+    }
+  }
+
+  return bestTrip;
+}
+
 export const TimetableService = {
   /**
    * バイト列が OptDia プロジェクト形式（`.optd` gzip または未圧縮 JSON）であれば
@@ -312,39 +350,7 @@ export const TimetableService = {
       }
     }
 
-    const opNum = currentTrip.operationNumber.trim();
-    if (!opNum) return null;
-
-    const lastStop = currentTrip.stops[currentTrip.stops.length - 1];
-    const currentEndMin = parseServiceDayMinutes(
-      lastStop?.arrival ?? lastStop?.departure,
-    );
-    if (currentEndMin === null) return null;
-
-    let bestTrip: BusTrip | null = null;
-    let bestStartMin = Number.POSITIVE_INFINITY;
-
-    for (const candidate of samePatternOthers) {
-      if (candidate.operationNumber.trim() !== opNum) continue;
-      const firstStop = candidate.stops[0];
-      const startMin = parseServiceDayMinutes(
-        firstStop?.departure ?? firstStop?.arrival,
-      );
-      if (startMin === null || startMin < currentEndMin) continue;
-
-      if (
-        startMin < bestStartMin ||
-        (startMin === bestStartMin &&
-          bestTrip &&
-          candidate.direction !== currentTrip.direction &&
-          bestTrip.direction === currentTrip.direction)
-      ) {
-        bestStartMin = startMin;
-        bestTrip = candidate;
-      }
-    }
-
-    return bestTrip;
+    return findNextTripByOperationNumber(samePatternOthers, currentTrip);
   },
 
   /**

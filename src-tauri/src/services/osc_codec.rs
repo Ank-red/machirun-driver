@@ -513,11 +513,11 @@ pub(crate) fn disable_udp_connreset(socket: &UdpSocket) {
         let _ = WSAIoctl(
             raw,
             SIO_UDP_CONNRESET,
-            &flag,
+            &raw const flag,
             std::mem::size_of::<u32>() as u32,
             std::ptr::null_mut(),
             0,
-            &mut returned,
+            &raw mut returned,
             std::ptr::null_mut(),
             std::ptr::null_mut(),
         );

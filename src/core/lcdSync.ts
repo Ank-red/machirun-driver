@@ -62,45 +62,43 @@ export function packBlobSyncPayload(
   return buffer;
 }
 
+/** 直近で Rust 側へ登録済みの音声バイナリ参照キャッシュ（差分転送用） */
+const syncedAudios = new Map<string, Uint8Array>();
+
+/** 直近で Rust 側へ送出した描画状態キー（イベント駆動差分同期用） */
+let lastPushedFrameKey = "";
+
+/** 音声登録・フレーム送出・音声トリガーの順序を保証する単一直列キュー */
+let syncQueue: Promise<void> = Promise.resolve();
+
 /**
- * Rust 側（RTMP 配信・マイク割り込み放送）への RGBA フレーム送出および音声同期を担うサービスクラス
+ * 同期タスクを単一キューへ直列投入する（前段エラーでも後続を詰まらせない）
  */
-export class LcdSyncService {
-  /** 直近で Rust 側へ登録済みの音声バイナリ参照キャッシュ（差分転送用） */
-  private static syncedAudios = new Map<string, Uint8Array>();
+function enqueueLcdSyncTask(task: () => Promise<void>): Promise<void> {
+  const next = syncQueue.then(task, task);
+  syncQueue = next;
+  return next;
+}
 
-  /** 直近で Rust 側へ送出した描画状態キー（イベント駆動差分同期用） */
-  private static lastPushedFrameKey = "";
-
-  /** 音声登録・フレーム送出・音声トリガーの順序を保証する単一直列キュー */
-  private static syncQueue: Promise<void> = Promise.resolve();
-
-  /**
-   * 同期タスクを単一キューへ直列投入する（前段エラーでも後続を詰まらせない）
-   */
-  private static enqueue(task: () => Promise<void>): Promise<void> {
-    const next = LcdSyncService.syncQueue.then(task, task);
-    LcdSyncService.syncQueue = next;
-    return next;
-  }
-
+/**
+ * Rust 側（RTMP 配信・マイク割り込み放送）への RGBA フレーム送出および音声同期を担うサービス
+ */
+export const LcdSyncService = {
   /**
    * 音声バイナリ一式を Rust 側のキャッシュへ差分登録する（直列キュー経由）
    * @param audioBlobs ファイル名から Opus バイナリへのマップ
    */
-  static registerAudioBlobs(
-    audioBlobs: Record<string, Uint8Array>,
-  ): Promise<void> {
+  registerAudioBlobs(audioBlobs: Record<string, Uint8Array>): Promise<void> {
     if (!IS_TAURI) return Promise.resolve();
     const snapshot = { ...audioBlobs };
 
-    return LcdSyncService.enqueue(async () => {
+    return enqueueLcdSyncTask(async () => {
       const entries = Object.entries(snapshot);
       const keepNames = entries.map(([name]) => name);
       const currentKeySet = new Set(keepNames);
 
       let hasRemoval = false;
-      for (const prevKey of LcdSyncService.syncedAudios.keys()) {
+      for (const prevKey of syncedAudios.keys()) {
         if (!currentKeySet.has(prevKey)) {
           hasRemoval = true;
           break;
@@ -109,7 +107,7 @@ export class LcdSyncService {
 
       const upserts: [string, Uint8Array][] = [];
       for (const [name, bytes] of entries) {
-        if (LcdSyncService.syncedAudios.get(name) !== bytes) {
+        if (syncedAudios.get(name) !== bytes) {
           upserts.push([name, bytes]);
         }
       }
@@ -121,16 +119,16 @@ export class LcdSyncService {
       const payload = packBlobSyncPayload(keepNames, upserts);
       try {
         await invoke("register_audio_blobs", payload);
-        LcdSyncService.syncedAudios.clear();
+        syncedAudios.clear();
         for (const [name, bytes] of entries) {
-          LcdSyncService.syncedAudios.set(name, bytes);
+          syncedAudios.set(name, bytes);
         }
       } catch (err) {
-        LcdSyncService.syncedAudios.clear();
+        syncedAudios.clear();
         console.error("Failed to invoke register_audio_blobs:", err);
       }
     });
-  }
+  },
 
   /**
    * 描画状態キーが前回送出分から変化した場合のみ、
@@ -139,13 +137,13 @@ export class LcdSyncService {
    * @param produceRgbaBytes キー変化時のみ呼び出される RGBA ラスタライズ関数
    * @param force 配信開始直前など、同一キーでも強制再送したい場合は true
    */
-  static pushFrameIfChanged(
+  pushFrameIfChanged(
     renderKey: string,
     produceRgbaBytes: () => Uint8Array,
     force: boolean = false,
   ): Promise<void> {
     if (!IS_TAURI) return Promise.resolve();
-    if (!force && renderKey === LcdSyncService.lastPushedFrameKey) {
+    if (!force && renderKey === lastPushedFrameKey) {
       return Promise.resolve();
     }
 
@@ -157,59 +155,59 @@ export class LcdSyncService {
       return Promise.resolve();
     }
 
-    LcdSyncService.lastPushedFrameKey = renderKey;
+    lastPushedFrameKey = renderKey;
     // コピーして非同期送信中の元バッファ上書きを防止
     const payload = new Uint8Array(rgba.byteLength);
     payload.set(rgba);
 
-    return LcdSyncService.enqueue(async () => {
+    return enqueueLcdSyncTask(async () => {
       try {
         await invoke("push_lcd_frame", payload);
       } catch (err) {
-        LcdSyncService.lastPushedFrameKey = "";
+        lastPushedFrameKey = "";
         console.error("Failed to invoke push_lcd_frame:", err);
       }
     });
-  }
+  },
 
   /**
    * 放送音声トリガーを Rust 側（RTMP 配信・マイク割り込み共通 PCM 供給）へ送出する
    * @param payload 再生音声ファイル名配列と単調増加ノンス
    */
-  static dispatchBroadcastAudio(payload: AudioDispatchPayload): Promise<void> {
+  dispatchBroadcastAudio(payload: AudioDispatchPayload): Promise<void> {
     if (!IS_TAURI) return Promise.resolve();
     const cleanPayload: AudioDispatchPayload = {
       playingAudioFiles: [...payload.playingAudioFiles],
       audioNonce: Number(payload.audioNonce) || 0,
     };
-    return LcdSyncService.enqueue(async () => {
+    return enqueueLcdSyncTask(async () => {
       try {
         await invoke("dispatch_broadcast_audio", { payload: cleanPayload });
       } catch (err) {
         console.error("Failed to invoke dispatch_broadcast_audio:", err);
       }
     });
-  }
+  },
 
   /**
    * RTMP 配信およびマイク割り込み双方の放送音声キューと進行中デコードを一括停止・クリアする（直列キュー経由）
    */
-  static clearBroadcastAudio(): Promise<void> {
+  clearBroadcastAudio(): Promise<void> {
     if (!IS_TAURI) return Promise.resolve();
-    return LcdSyncService.enqueue(async () => {
+    return enqueueLcdSyncTask(async () => {
       try {
         await invoke("clear_broadcast_audio");
       } catch (err) {
         console.error("Failed to invoke clear_broadcast_audio:", err);
       }
     });
-  }
+  },
 
   /**
    * フロントエンド側の送信済みキャッシュ記録をクリアする（テスト・再同期用）
    */
-  static resetSyncCache(): void {
-    LcdSyncService.syncedAudios.clear();
-    LcdSyncService.lastPushedFrameKey = "";
-  }
-}
+  resetSyncCache(): void {
+    syncedAudios.clear();
+    lastPushedFrameKey = "";
+  },
+} as const;

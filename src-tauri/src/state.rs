@@ -23,7 +23,6 @@ impl AppState {
     pub(crate) fn is_write_path_authorized(&self, normalized_path: &Path) -> bool {
         self.authorized_write_paths
             .lock()
-            .map(|paths| paths.contains(normalized_path))
-            .unwrap_or(false)
+            .is_ok_and(|paths| paths.contains(normalized_path))
     }
 }

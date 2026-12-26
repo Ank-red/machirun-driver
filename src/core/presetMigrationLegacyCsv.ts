@@ -159,6 +159,57 @@ function buildLegacyTripStops(
   return stops;
 }
 
+function trimCsvColumn(values: string[], colIdx: number): string {
+  return values[colIdx]?.trim() ?? "";
+}
+
+function buildLegacyCsvColumnTrip(params: {
+  colIdx: number;
+  trainNumbers: string[];
+  operationDays: string[];
+  operationNumbers: string[];
+  destinations: string[];
+  nextTrainNumbers: string[];
+  remarksList: string[];
+  stopRows: LegacyStopRow[];
+  patterns: ServicePattern[];
+  patternIdByName: Map<string, string>;
+}): BusTrip | null {
+  const {
+    colIdx,
+    trainNumbers,
+    operationDays,
+    operationNumbers,
+    destinations,
+    nextTrainNumbers,
+    remarksList,
+    stopRows,
+    patterns,
+    patternIdByName,
+  } = params;
+  const tripNumber = trimCsvColumn(trainNumbers, colIdx);
+  if (!tripNumber) return null;
+
+  const stops = buildLegacyTripStops(stopRows, colIdx);
+  if (stops.length === 0) return null;
+
+  const dayLabel = trimCsvColumn(operationDays, colIdx) || "毎日";
+  const patternId = patternIdByName.get(dayLabel) ?? patterns[0]?.id ?? "pat_1";
+  const explicitDest = trimCsvColumn(destinations, colIdx);
+  const fallbackDest = stops[stops.length - 1]?.name ?? "";
+  return {
+    id: `${patternId}_outbound_${colIdx + 1}`,
+    patternId,
+    direction: "outbound",
+    tripNumber,
+    operationNumber: trimCsvColumn(operationNumbers, colIdx),
+    destination: explicitDest || fallbackDest,
+    nextTripNumber: trimCsvColumn(nextTrainNumbers, colIdx) || undefined,
+    remarks: trimCsvColumn(remarksList, colIdx) || undefined,
+    stops,
+  };
+}
+
 /**
  * 旧 v1 `.mchrn` アーカイブ同梱の `timetable.csv` を移行専用に変換する内部関数
  * 新規ダイヤ取込 UI からは呼び出さない
@@ -190,27 +241,19 @@ export function convertLegacyV1TimetableCsv(csvText: string): {
 
   const trips: BusTrip[] = [];
   for (let colIdx = 0; colIdx < trainNumbers.length; colIdx++) {
-    const tripNumber = trainNumbers[colIdx]?.trim() ?? "";
-    if (!tripNumber) continue;
-
-    const stops = buildLegacyTripStops(stopRows, colIdx);
-    if (stops.length === 0) continue;
-
-    const dayLabel = operationDays[colIdx]?.trim() || "毎日";
-    const patternId =
-      patternIdByName.get(dayLabel) ?? patterns[0]?.id ?? "pat_1";
-    const explicitDest = destinations[colIdx]?.trim() ?? "";
-    trips.push({
-      id: `${patternId}_outbound_${colIdx + 1}`,
-      patternId,
-      direction: "outbound",
-      tripNumber,
-      operationNumber: operationNumbers[colIdx]?.trim() ?? "",
-      destination: explicitDest || stops[stops.length - 1]?.name || "",
-      nextTripNumber: nextTrainNumbers[colIdx]?.trim() || undefined,
-      remarks: remarksList[colIdx]?.trim() || undefined,
-      stops,
+    const trip = buildLegacyCsvColumnTrip({
+      colIdx,
+      trainNumbers,
+      operationDays,
+      operationNumbers,
+      destinations,
+      nextTrainNumbers,
+      remarksList,
+      stopRows,
+      patterns,
+      patternIdByName,
     });
+    if (trip) trips.push(trip);
   }
 
   return { stopNames, servicePatterns: patterns, trips };

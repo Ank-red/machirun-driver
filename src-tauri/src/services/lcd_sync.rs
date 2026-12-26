@@ -225,7 +225,7 @@ mod tests {
         let mut combined = Vec::new();
         // 空チャンクは無視される
         append_pcm_with_gap(&mut combined, &[]);
-        assert!(combined.is_empty());
+        assert_eq!(combined.len(), 0);
 
         // 1本目には無音が付かない
         append_pcm_with_gap(&mut combined, &[100, -100]);
