@@ -5,7 +5,7 @@
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
 - 解析対象モジュール数: **106**
-- 総行数: **34,445** 行
+- 総行数: **34,443** 行
 - 800 行超ファイル数: **6**
 - doc 未記載の公開要素数: **0**
 
@@ -94,7 +94,7 @@
 | `src-tauri/src` | `src-tauri/src/services/global_keys.rs`               |  171 | 矢印キーおよび割り込みショートカットキーのグローバル入力監視。                                                  |
 | `src-tauri/src` | `src-tauri/src/services/lcd_sync.rs`                  |  258 | フロントエンドから届く 1280×720 RGBA フレームおよび放送音声の保持・供給。                                       |
 | `src-tauri/src` | `src-tauri/src/services/mchrn_file.rs`                |  589 | `.mchrn` 路線プリセットファイルの保存・読み込み。                                                               |
-| `src-tauri/src` | `src-tauri/src/services/mic_inject/linux.rs`          |  570 | Linux（PipeWire）向けマイク割り込み放送サービス                                                                 |
+| `src-tauri/src` | `src-tauri/src/services/mic_inject/linux.rs`          |  568 | Linux（PipeWire）向けマイク割り込み放送サービス                                                                 |
 | `src-tauri/src` | `src-tauri/src/services/mic_inject/mod.rs`            |  360 | マイク割り込み放送（Windows / Linux）の共通エントリおよび状態型                                                 |
 | `src-tauri/src` | `src-tauri/src/services/mic_inject/pipewire_parse.rs` |  566 | `PipeWire`（`pw-dump` / `pw-link`）出力の純粋パーサー                                                           |
 | `src-tauri/src` | `src-tauri/src/services/mic_inject/windows/audio.rs`  |  528 | Windows 向け CPAL 入出力ストリーム構築・フォーマット候補収集・ミキシング補助                                    |
@@ -581,10 +581,10 @@ flowchart LR
 | `pub fn`   | `pub fn is_active() -> bool`                                                                                                                                                    | `src-tauri/src/services/mic_inject/linux.rs`          | 現在稼働中かどうかを返す                                                                                             |
 | `pub fn`   | `pub fn replace_pcm_queue(samples: &[i16])`                                                                                                                                     | `src-tauri/src/services/mic_inject/linux.rs`          | 48kHz ステレオ PCM (i16) を放送キューへ差し替え投入する                                                              |
 | `pub fn`   | `pub fn clear_pcm_queue()`                                                                                                                                                      | `src-tauri/src/services/mic_inject/linux.rs`          | 放送 PCM キューを空にする                                                                                            |
-| `pub fn`   | `pub fn list_targets() -> Vec<MicInjectDeviceOption>`                                                                                                                           | `src-tauri/src/services/mic_inject/linux.rs`          | PipeWire 上のマイク入力ストリームノード一覧を取得する                                                                |
+| `pub fn`   | `pub fn list_targets() -> Vec<MicInjectDeviceOption>`                                                                                                                           | `src-tauri/src/services/mic_inject/linux.rs`          | `PipeWire` 上のマイク入力ストリームノード一覧を取得する                                                              |
 | `pub fn`   | `pub fn get_status() -> MicInjectStatus`                                                                                                                                        | `src-tauri/src/services/mic_inject/linux.rs`          | 現在のステータスを取得する                                                                                           |
-| `pub fn`   | `pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String>`                                                                                                 | `src-tauri/src/services/mic_inject/linux.rs`          | PipeWire 直接リンクによるマイク割り込み放送を開始する                                                                |
-| `pub fn`   | `pub fn stop() -> MicInjectStatus`                                                                                                                                              | `src-tauri/src/services/mic_inject/linux.rs`          | PipeWire 直接リンクを確実に解除し、`pw-cat` 子プロセスを終了する                                                     |
+| `pub fn`   | `pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String>`                                                                                                 | `src-tauri/src/services/mic_inject/linux.rs`          | `PipeWire` 直接リンクによるマイク割り込み放送を開始する                                                              |
+| `pub fn`   | `pub fn stop() -> MicInjectStatus`                                                                                                                                              | `src-tauri/src/services/mic_inject/linux.rs`          | `PipeWire` 直接リンクを確実に解除し、`pw-cat` 子プロセスを終了する                                                   |
 | `pub fn`   | `pub fn is_active() -> bool`                                                                                                                                                    | `src-tauri/src/services/mic_inject/mod.rs`            | マイク割り込み放送が現在有効かどうかを返す                                                                           |
 | `pub fn`   | `pub fn replace_pcm_queue(samples: &[i16])`                                                                                                                                     | `src-tauri/src/services/mic_inject/mod.rs`            | デコード済み 48kHz ステレオ PCM (i16) をマイク割り込みキューへ差し替え投入する                                       |
 | `pub fn`   | `pub fn clear_pcm_queue()`                                                                                                                                                      | `src-tauri/src/services/mic_inject/mod.rs`            | マイク割り込み放送の再生中キューをクリアする                                                                         |

@@ -15,13 +15,13 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// PipeWire 上で放送音声専用として生成する独立出力ノード名
+/// `PipeWire` 上で放送音声専用として生成する独立出力ノード名
 const BROADCAST_NODE_NAME: &str = "machirun-driver-broadcast";
 
 /// `pw-cat` の stderr 保持上限（バイト）
 const STDERR_TAIL_LIMIT_BYTES: usize = 4096;
 
-/// Linux (PipeWire) のマイク割り込みセッション内部状態
+/// Linux (`PipeWire`) のマイク割り込みセッション内部状態
 struct LinuxMicSession {
     running: Arc<AtomicBool>,
     connected: Arc<AtomicBool>,
@@ -31,18 +31,18 @@ struct LinuxMicSession {
     child: Arc<Mutex<Option<Child>>>,
 }
 
-/// 現在の Linux PipeWire セッション
+/// 現在の Linux `PipeWire` セッション
 static SESSION: Mutex<Option<LinuxMicSession>> = Mutex::new(None);
 /// 再生待ち PCM サンプルキュー (48kHz / ステレオ / i16)
 static BROADCAST_PCM_QUEUE: LazyLock<Arc<Mutex<VecDeque<i16>>>> =
     LazyLock::new(|| Arc::new(Mutex::new(VecDeque::new())));
 
-/// 指定した PipeWire CLI コマンドをカレントディレクトリ除外の絶対パスへ解決する
+/// 指定した `PipeWire` CLI コマンドをカレントディレクトリ除外の絶対パスへ解決する
 fn resolve_pw_command(bin: &str) -> Option<PathBuf> {
     resolve_executable_in_path(bin)
 }
 
-/// 指定した PipeWire CLI コマンドが PATH 上で安全に利用可能か確認する
+/// 指定した `PipeWire` CLI コマンドが PATH 上で安全に利用可能か確認する
 fn command_exists(bin: &str) -> bool {
     let Some(path) = resolve_pw_command(bin) else {
         return false;
@@ -52,16 +52,15 @@ fn command_exists(bin: &str) -> bool {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+        .is_ok_and(|s| s.success())
 }
 
-/// PipeWire CLI ツール一式 (`pw-cat`, `pw-dump`, `pw-link`) が利用可能かを判定する
+/// `PipeWire` CLI ツール一式 (`pw-cat`, `pw-dump`, `pw-link`) が利用可能かを判定する
 fn is_pipewire_cli_available() -> bool {
     command_exists("pw-cat") && command_exists("pw-dump") && command_exists("pw-link")
 }
 
-/// `pw-dump` を実行して現在の PipeWire グラフ JSON を取得する
+/// `pw-dump` を実行して現在の `PipeWire` グラフ JSON を取得する
 fn run_pw_dump() -> Result<String, String> {
     let pw_dump = resolve_pw_command("pw-dump")
         .ok_or_else(|| "pw-dump が安全な絶対パスで見つかりませんでした".to_string())?;
@@ -69,7 +68,7 @@ fn run_pw_dump() -> Result<String, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .output()
-        .map_err(|e| format!("pw-dump の実行に失敗しました: {}", e))?;
+        .map_err(|e| format!("pw-dump の実行に失敗しました: {e}"))?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -77,7 +76,7 @@ fn run_pw_dump() -> Result<String, String> {
     }
 
     String::from_utf8(output.stdout)
-        .map_err(|e| format!("pw-dump の出力デコードに失敗しました: {}", e))
+        .map_err(|e| format!("pw-dump の出力デコードに失敗しました: {e}"))
 }
 
 /// `pw-link` で 2 つのポート ID を接続する
@@ -89,7 +88,7 @@ fn pw_link_connect(out_port_id: u64, in_port_id: u64) -> Result<(), String> {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .output()
-        .map_err(|e| format!("pw-link の実行に失敗しました: {}", e))?;
+        .map_err(|e| format!("pw-link の実行に失敗しました: {e}"))?;
 
     if output.status.success() {
         Ok(())
@@ -203,7 +202,7 @@ pub fn clear_pcm_queue() {
     }
 }
 
-/// PipeWire 上のマイク入力ストリームノード一覧を取得する
+/// `PipeWire` 上のマイク入力ストリームノード一覧を取得する
 pub fn list_targets() -> Vec<MicInjectDeviceOption> {
     if !is_pipewire_cli_available() {
         return Vec::new();
@@ -280,7 +279,7 @@ pub fn get_status() -> MicInjectStatus {
     }
 }
 
-/// PipeWire 直接リンクによるマイク割り込み放送を開始する
+/// `PipeWire` 直接リンクによるマイク割り込み放送を開始する
 pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
     if !is_pipewire_cli_available() {
         return Err(
@@ -313,7 +312,7 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("pw-cat の起動に失敗しました: {}", e))?;
+        .map_err(|e| format!("pw-cat の起動に失敗しました: {e}"))?;
     let child_pid = child.id();
     let Some(mut pipe_in) = child.stdin.take() else {
         let _ = child.kill();
@@ -426,7 +425,7 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
         connected.store(true, Ordering::SeqCst);
         initial_target_node_id = Some(target.id);
         if let Ok(mut name) = connected_target_name.lock() {
-            *name = target.display_name.clone();
+            name.clone_from(&target.display_name);
         }
     }
 
@@ -452,9 +451,8 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
 
             // 子プロセス生存確認
             let exited = {
-                let mut locked = match watch_child.lock() {
-                    Ok(g) => g,
-                    Err(_) => break,
+                let Ok(mut locked) = watch_child.lock() else {
+                    break;
                 };
                 match locked.as_mut() {
                     Some(c) => match c.try_wait() {
@@ -528,7 +526,7 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
                     linked_node_id = Some(target.id);
                     watch_connected.store(true, Ordering::SeqCst);
                     if let Ok(mut name) = watch_target_name.lock() {
-                        *name = target.display_name.clone();
+                        name.clone_from(&target.display_name);
                     }
                 }
             }
@@ -549,7 +547,7 @@ pub fn start(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
     Ok(get_status())
 }
 
-/// PipeWire 直接リンクを確実に解除し、`pw-cat` 子プロセスを終了する
+/// `PipeWire` 直接リンクを確実に解除し、`pw-cat` 子プロセスを終了する
 pub fn stop() -> MicInjectStatus {
     if let Ok(mut session) = SESSION.lock()
         && let Some(sess) = session.take()
