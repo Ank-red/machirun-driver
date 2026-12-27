@@ -3,6 +3,7 @@
 
   import { onDestroy, onMount } from "svelte";
   import { resolveGlobalUiShortcutAction } from "../core/driverFiles.ts";
+  import { IS_TAURI } from "../core/platform.ts";
   import type { RoutePreset } from "../core/types";
   import { EditorState } from "../states/editorState.svelte";
   import type { EditorWorkspaceTab } from "../states/editorState.svelte";
@@ -63,6 +64,9 @@
   });
 
   onMount(() => {
+    if (IS_TAURI) {
+      void editor.voicevox.refreshEngine(false);
+    }
     const handleEditorKeyDown = (e: KeyboardEvent): void => {
       if (!editor.pendingOptDiaImport) return;
       if (resolveGlobalUiShortcutAction(e) !== "close-overlay") return;

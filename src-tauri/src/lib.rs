@@ -97,7 +97,9 @@ pub fn run() {
             commands::vr_overlay::switch_vr_overlay_peer,
             commands::telemetry::start_osc_pose_listener,
             commands::telemetry::stop_osc_pose_listener,
-            commands::telemetry::get_osc_pose_status
+            commands::telemetry::get_osc_pose_status,
+            commands::voicevox::check_voicevox_engine,
+            commands::voicevox::synthesize_voicevox_wav
         ])
         .run(tauri::generate_context!())
     {

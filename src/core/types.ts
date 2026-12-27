@@ -461,6 +461,8 @@ export interface LcdVariableMap {
   arrival_time: string;
   departure_time: string;
   current_time: string;
+  credit: string;
+  audio_credit: string;
 }
 
 /** 動的変数キーのユニオン型 */

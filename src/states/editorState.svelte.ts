@@ -46,6 +46,7 @@ import { createShortId, PresetService } from "../core/preset.ts";
 import type { OutOfRangeStopDataSummary } from "../core/preset.ts";
 import type {
   ActionStep,
+  AssetCredit,
   AudioDirectionFilter,
   BusTrip,
   DirectionId,
@@ -79,8 +80,10 @@ import {
   setEditorScopedCommonAudio,
   setEditorScopedCommonLcd,
 } from "../core/editorAudioActions.ts";
+import { ensureCreditTextElementOnSlide } from "../core/voicevoxSynthesis.ts";
 import { EditorPreviewState } from "./editorPreviewState.svelte.ts";
 import type { LcdMobilePane } from "./editorPreviewState.svelte.ts";
+import { EditorVoicevoxState } from "./editorVoicevoxState.svelte.ts";
 
 /** エディタの 3 ワークスペース種別 */
 export type EditorWorkspaceTab = "route" | "lcd" | "audio";
@@ -112,6 +115,9 @@ export class EditorState {
 
   /** LCD Studio 選択・プレビュー検証バー状態スライス */
   readonly preview: EditorPreviewState;
+
+  /** VOICEVOX 連携・クレジット合成状態スライス */
+  readonly voicevox: EditorVoicevoxState;
 
   /** 割り込みアクションで選択可能なショートカットキー一覧 */
   readonly shortcutKeyOptions = EDITOR_SHORTCUT_KEY_OPTIONS;
@@ -274,7 +280,7 @@ export class EditorState {
   /** 自然順ソートされた音声アセット一覧 */
   readonly sortedAudioAssets: [
     string,
-    { fileName: string; originalName: string },
+    { fileName: string; originalName: string; credit?: AssetCredit },
   ][];
 
   /** 自然順ソートされた画像アセット一覧 */
@@ -286,6 +292,7 @@ export class EditorState {
   constructor(deps: EditorDeps) {
     this.deps = deps;
     this.preview = new EditorPreviewState(deps.getPreset);
+    this.voicevox = new EditorVoicevoxState(deps);
 
     this.isConverting = $derived(this.convertingCount > 0);
     this.editingStops = $derived(
@@ -330,6 +337,7 @@ export class EditorState {
 
   setMuted(muted: boolean): void {
     this.previewAudio.setMuted(muted);
+    this.voicevox.setMuted(muted);
   }
 
   clampIndices(): void {
@@ -338,6 +346,7 @@ export class EditorState {
 
   destroy(): void {
     this.previewAudio.dispose();
+    this.voicevox.dispose();
   }
 
   playTargetAudio(targetId?: string, direction?: DirectionId): void {
@@ -645,6 +654,13 @@ export class EditorState {
     const el = createNewLcdElement(kind, this.sortedImageAssets[0]?.[0] ?? "");
     this.preview.currentSlide.elements.push(el);
     this.preview.selectedElementId = el.id;
+  }
+  /** 選択中スライドへ `{credit}` 表示要素を配置（配置済みなら選択）する */
+  addCreditTextElement(): void {
+    if (!this.preview.currentSlide) return;
+    this.preview.selectedElementId = ensureCreditTextElementOnSlide(
+      this.preview.currentSlide,
+    );
   }
   duplicateSelectedElement(): void {
     if (!this.preview.currentSlide || !this.preview.selectedElement) return;

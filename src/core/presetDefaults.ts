@@ -66,6 +66,12 @@ export const LCD_VARIABLE_DEFINITIONS: readonly {
   { key: "arrival_time", token: "{arrival_time}", label: "予定着時刻" },
   { key: "departure_time", token: "{departure_time}", label: "予定発時刻" },
   { key: "current_time", token: "{current_time}", label: "現在時刻" },
+  { key: "credit", token: "{credit}", label: "クレジット表記(全体)" },
+  {
+    key: "audio_credit",
+    token: "{audio_credit}",
+    label: "再生中音声クレジット",
+  },
   {
     key: "route_color",
     token: "{route_color}",
@@ -495,12 +501,43 @@ function createDefaultStopSummaryLcdElements(): LcdElement[] {
 }
 
 /**
+ * 新規スライド・初期プリセット向けのクレジット表記テキスト要素を生成する
+ */
+export function createDefaultCreditLcdElement(
+  id: string = "el_credit_text",
+): LcdTextElement {
+  return {
+    id,
+    name: "クレジット表記",
+    type: "text",
+    x: 560,
+    y: 662,
+    width: 664,
+    height: 38,
+    opacity: 0.9,
+    visible: true,
+    locked: false,
+    template: "{credit}",
+    fontSize: 24,
+    fontWeight: 700,
+    color: "#94a3b8",
+    strokeColor: "transparent",
+    strokeWidth: 0,
+    align: "right",
+    verticalAlign: "middle",
+    overflow: "shrink",
+    hideWhenEmptyVar: "{credit}",
+  };
+}
+
+/**
  * 初期スライド用のバス標準 LCD 要素セットを生成する
  */
 export function createDefaultLcdElements(): LcdElement[] {
   return [
     ...createDefaultHeaderLcdElements(),
     ...createDefaultStopSummaryLcdElements(),
+    createDefaultCreditLcdElement(),
   ];
 }
 

@@ -1,7 +1,7 @@
 /** エディタのメディア変換登録およびスライド要素境界・レイヤースロット操作 */
 import { ArchiveService } from "../core/archive.ts";
 import { createShortId } from "./preset.ts";
-import type { LcdSlide, RoutePreset } from "./types.ts";
+import type { AssetCredit, LcdSlide, RoutePreset } from "./types.ts";
 
 /** エディタで選択可能なショートカットキー選択肢 */
 export const EDITOR_SHORTCUT_KEY_OPTIONS = [
@@ -72,6 +72,45 @@ export async function convertAndRegisterMedia(
     const label = kind === "image" ? "画像" : "音声";
     deps.onNotice?.(
       `${label}の変換に失敗しました (${file.name}): ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return null;
+  }
+}
+
+/**
+ * 音声ファイルをオプション（差し替えID・クレジット）付きで 48kHz Opus 変換して登録する
+ */
+export async function registerAudioFileWithOptions(
+  deps: MediaRegisterDeps,
+  file: File,
+  options?: { existingHashId?: string; credit?: AssetCredit },
+): Promise<string | null> {
+  try {
+    const res = await ArchiveService.convertAudioToOpus(
+      file,
+      options?.existingHashId,
+      options?.credit,
+    );
+    const preset = deps.getPreset();
+    const prevAsset = preset.audios[res.hashId];
+    const nextBlobs = { ...deps.getAudioBlobs() };
+    const nextUrls = { ...deps.getAudioUrls() };
+    if (prevAsset && prevAsset.fileName !== res.asset.fileName) {
+      delete nextBlobs[prevAsset.fileName];
+    }
+    if (res.hashId in nextUrls && nextUrls[res.hashId] !== res.objectUrl) {
+      URL.revokeObjectURL(nextUrls[res.hashId]);
+    }
+    preset.audios[res.hashId] = res.asset;
+    nextBlobs[res.asset.fileName] = res.binary;
+    nextUrls[res.hashId] = res.objectUrl;
+    deps.setAudioBlobs(nextBlobs);
+    deps.setAudioUrls(nextUrls);
+    return res.hashId;
+  } catch (err) {
+    console.error("audio conversion failed:", err);
+    deps.onNotice?.(
+      `音声の変換に失敗しました (${file.name}): ${err instanceof Error ? err.message : String(err)}`,
     );
     return null;
   }

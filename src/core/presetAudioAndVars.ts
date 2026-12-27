@@ -1,5 +1,6 @@
 /** プリセットの音声解決および LCD 動的変数展開ヘルパー */
 import { resolveAudioSlotTargetId } from "./presetActions.ts";
+import { collectUsedAudioIds, collectUsedImageIds } from "./presetCleanup.ts";
 import {
   DEFAULT_CUSTOM_COLOR,
   DEFAULT_ROUTE_COLOR,
@@ -7,6 +8,7 @@ import {
 } from "./presetDefaults.ts";
 import { getAudioGroupItems } from "./presetGroups.ts";
 import type {
+  ActionStep,
   BusTrip,
   DirectionId,
   LcdVariableKey,
@@ -29,6 +31,13 @@ export interface LcdVariableContext {
   now?: Date;
   /** 分単位に整形済みの現在時刻文字列（HH:MM、指定時は毎秒の Date 再評価を回避） */
   currentTime?: string;
+  /** 現在再生中の放送音声ファイル名一覧（`{audio_credit}` 解決用） */
+  playingAudioFileNames?: readonly string[];
+  /** エディタプレビュー等のアクティブステップ（`playingAudioFileNames` 未指定時の `{audio_credit}` 解決用） */
+  activeStep?: Pick<
+    ActionStep,
+    "playAudioSlots" | "playAudioId" | "prependAudioId"
+  > | null;
 }
 
 /**
@@ -231,6 +240,81 @@ function resolveDestinationLabel(
   );
 }
 
+function appendUniqueLabel(
+  labels: string[],
+  seen: Set<string>,
+  rawLabel: string | undefined,
+): void {
+  const trimmed = rawLabel?.trim();
+  if (!trimmed || seen.has(trimmed)) return;
+  seen.add(trimmed);
+  labels.push(trimmed);
+}
+
+/**
+ * プリセット全体で使用中（未参照時は登録済み）のアセットとメタ情報のクレジット表記を重複なく連結する
+ */
+function resolvePresetOverallCredit(preset: RoutePreset): string {
+  const usedAudioIds = collectUsedAudioIds(preset);
+  const usedImageIds = collectUsedImageIds(preset);
+  const hasAnyUsedAsset = usedAudioIds.size > 0 || usedImageIds.size > 0;
+  const labels: string[] = [];
+  const seen = new Set<string>();
+
+  const audioEntries = Object.entries(preset.audios ?? {});
+  for (const [id, asset] of audioEntries) {
+    if (hasAnyUsedAsset && !usedAudioIds.has(id)) continue;
+    appendUniqueLabel(labels, seen, asset?.credit?.label);
+  }
+  for (const [id, asset] of Object.entries(preset.images ?? {})) {
+    if (hasAnyUsedAsset && !usedImageIds.has(id)) continue;
+    appendUniqueLabel(labels, seen, asset?.credit?.label);
+  }
+
+  const includeAutoMetaCredits =
+    usedAudioIds.size === 0 && audioEntries.length === 0;
+  for (const entry of preset.meta.credits ?? []) {
+    if (entry.role === "voice-auto" && !includeAutoMetaCredits) continue;
+    appendUniqueLabel(labels, seen, entry.label);
+  }
+  return labels.join(" / ");
+}
+
+/**
+ * 現在再生中（またはアクティブステップで再生予定）の音声に紐づくクレジット表記を重複なく連結する
+ */
+function resolveActiveAudioCredit(ctx: LcdVariableContext): string {
+  let fileNames: readonly string[] = [];
+  if (ctx.playingAudioFileNames !== undefined) {
+    fileNames = ctx.playingAudioFileNames;
+  } else if (ctx.activeStep) {
+    fileNames = resolveStepAudios({
+      preset: ctx.preset,
+      audioUrls: {},
+      stopIndex: ctx.masterStopIndex,
+      playAudioSlots: ctx.activeStep.playAudioSlots,
+      directAudioId: ctx.activeStep.playAudioId,
+      direction: ctx.direction,
+      prependAudioId: ctx.activeStep.prependAudioId,
+    }).fileNames;
+  }
+  if (fileNames.length === 0) return "";
+
+  const creditByFileName = new Map<string, string>();
+  for (const asset of Object.values(ctx.preset.audios ?? {})) {
+    if (asset?.fileName && asset.credit?.label) {
+      creditByFileName.set(asset.fileName, asset.credit.label);
+    }
+  }
+
+  const labels: string[] = [];
+  const seen = new Set<string>();
+  for (const fileName of fileNames) {
+    appendUniqueLabel(labels, seen, creditByFileName.get(fileName));
+  }
+  return labels.join(" / ");
+}
+
 /**
  * 現在の運行コンテキストから LCD キャンバス用の全動的変数を解決する
  */
@@ -275,6 +359,8 @@ export function resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
     arrival_time: cursor.currentTripStop?.arrival ?? "",
     departure_time: cursor.currentTripStop?.departure ?? "",
     current_time: formatCurrentClockHHMM(ctx),
+    credit: resolvePresetOverallCredit(preset),
+    audio_credit: resolveActiveAudioCredit(ctx),
   };
 }
 

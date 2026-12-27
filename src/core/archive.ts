@@ -27,6 +27,7 @@ import {
 } from "./platform.ts";
 import { PresetService } from "./preset.ts";
 import type {
+  AssetCredit,
   AudioAsset,
   ConvertedAssetResult,
   ImageAsset,
@@ -220,11 +221,13 @@ export const ArchiveService = {
    * 任意の音声ファイルをOgg Opusへ変換し、アセット情報とバイナリを返す
    * @param file 入力音声ファイル
    * @param existingHashId 差し替え時に維持する既存ハッシュID（省略時は新規発行）
+   * @param credit 音声合成等のクレジット表記情報（省略時は未付与）
    * @returns 変換後の音声アセット結果
    */
   async convertAudioToOpus(
     file: File,
     existingHashId?: string,
+    credit?: AssetCredit,
   ): Promise<ConvertedAssetResult<AudioAsset>> {
     const arrayBuffer = await file.arrayBuffer();
     const rawBytes = new Uint8Array(arrayBuffer);
@@ -313,7 +316,11 @@ export const ArchiveService = {
 
     return {
       hashId,
-      asset: { fileName, originalName: file.name },
+      asset: {
+        fileName,
+        originalName: file.name,
+        ...(credit ? { credit } : {}),
+      },
       binary: opusBytes,
       objectUrl,
     };
