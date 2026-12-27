@@ -10,6 +10,7 @@ pub(crate) mod process_path;
 pub(crate) mod stream;
 pub(crate) mod unsaved;
 pub(crate) mod updater;
+pub(crate) mod voicevox;
 pub(crate) mod vr_overlay;
 
 /// 配信・マイク割り込み・VR オーバーレイをすべて停止し、デバイスやプロセスのロックを解放する

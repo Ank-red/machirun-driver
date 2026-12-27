@@ -1,4 +1,4 @@
-//! FFmpeg 探索・RTMP URL マスク・音声デコード・LRU PCM キャッシュ補助。
+//! `FFmpeg` 探索・RTMP URL マスク・音声デコード・LRU PCM キャッシュ補助。
 
 use super::super::lcd_sync::{ASSET_REVISION, AUDIO_BLOBS_CACHE};
 use super::super::process_path::{resolve_executable_in_path, verify_sidecar_executable};
@@ -87,7 +87,7 @@ pub(super) static DECODED_AUDIO_CACHE: LazyLock<Mutex<DecodedAudioCache>> =
     LazyLock::new(|| Mutex::new(DecodedAudioCache::new(MAX_DECODED_AUDIO_CACHE_BYTES)));
 static CACHED_FFMPEG_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-/// 同梱バイナリ優先でFFmpeg実行パスを解決する
+/// 同梱バイナリ優先で `FFmpeg` 実行パスを解決する
 pub fn resolve_ffmpeg_path() -> Option<PathBuf> {
     if let Ok(cache) = CACHED_FFMPEG_PATH.lock()
         && let Some(cached) = cache.as_ref()
@@ -127,7 +127,10 @@ fn resolve_ffmpeg_path_uncached() -> Option<PathBuf> {
             let path = entry.path();
             if let Some(name) = path.file_name().and_then(|n| n.to_str())
                 && name.starts_with("ffmpeg")
-                && (cfg!(target_os = "windows") == name.ends_with(".exe"))
+                && (cfg!(target_os = "windows")
+                    == Path::new(name)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe")))
                 && let Some(verified) = verify_sidecar_executable(&path)
             {
                 return Some(verified);
@@ -141,7 +144,7 @@ fn resolve_ffmpeg_path_uncached() -> Option<PathBuf> {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         apply_no_window(&mut probe);
-        if probe.status().map(|s| s.success()).unwrap_or(false) {
+        if probe.status().is_ok_and(|s| s.success()) {
             return Some(candidate);
         }
     }
@@ -219,7 +222,7 @@ fn mask_single_rtmp_url(url: &str) -> String {
     }
 }
 
-/// 音声バイナリを FFmpeg (`pipe:0`) で 48kHz ステレオ PCM (i16) へデコードする
+/// 音声バイナリを `FFmpeg` (`pipe:0`) で 48kHz ステレオ PCM (i16) へデコードする
 pub(crate) fn decode_audio_bytes_with_ffmpeg(
     ffmpeg: &Path,
     raw_bytes: Vec<u8>,
@@ -317,7 +320,7 @@ pub(super) fn decode_audio_bytes_with_ffmpeg_limited(
     Some(samples)
 }
 
-/// Ogg Opus バイナリを FFmpeg で 48kHz ステレオ PCM (i16) へデコードする
+/// Ogg Opus バイナリを `FFmpeg` で 48kHz ステレオ PCM (i16) へデコードする
 pub(crate) fn decode_opus_to_pcm(file_name: &str) -> Option<Vec<i16>> {
     let rev = ASSET_REVISION.load(Ordering::SeqCst);
     if let Ok(mut cache) = DECODED_AUDIO_CACHE.lock()

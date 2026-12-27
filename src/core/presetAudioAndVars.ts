@@ -1,5 +1,6 @@
 /** プリセットの音声解決および LCD 動的変数展開ヘルパー */
 import { resolveAudioSlotTargetId } from "./presetActions.ts";
+import { collectUsedAudioIds, collectUsedImageIds } from "./presetCleanup.ts";
 import {
   DEFAULT_CUSTOM_COLOR,
   DEFAULT_ROUTE_COLOR,
@@ -7,6 +8,7 @@ import {
 } from "./presetDefaults.ts";
 import { getAudioGroupItems } from "./presetGroups.ts";
 import type {
+  ActionStep,
   BusTrip,
   DirectionId,
   LcdVariableKey,
@@ -29,6 +31,13 @@ export interface LcdVariableContext {
   now?: Date;
   /** 分単位に整形済みの現在時刻文字列（HH:MM、指定時は毎秒の Date 再評価を回避） */
   currentTime?: string;
+  /** 現在再生中の放送音声ファイル名一覧（`{audio_credit}` 解決用） */
+  playingAudioFileNames?: readonly string[];
+  /** エディタプレビュー等のアクティブステップ（`playingAudioFileNames` 未指定時の `{audio_credit}` 解決用） */
+  activeStep?: Pick<
+    ActionStep,
+    "playAudioSlots" | "playAudioId" | "prependAudioId"
+  > | null;
 }
 
 /**
@@ -165,7 +174,7 @@ export function resolveStepAudios(params: ResolveStepAudiosParams): {
 }
 
 function resolveOffsetStopName(
-  list: { name: string }[],
+  list: readonly { name: string }[],
   baseIdx: number,
   offset: number,
 ): string {
@@ -182,19 +191,15 @@ function formatCurrentClockHHMM(ctx: LcdVariableContext): string {
   ).padStart(2, "0")}`;
 }
 
-/**
- * 現在の運行コンテキストから LCD キャンバス用の全動的変数を解決する
- */
-export function resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
-  const { preset, direction, pattern, trip, stopIndex, masterStopIndex } = ctx;
-  const dirConfig = preset.directions[direction];
-  const masterStops = dirConfig?.stops ?? [];
-  const tripStops = trip?.stops ?? [];
-
+function resolveLcdStopCursor(
+  ctx: LcdVariableContext,
+  masterStops: readonly { name: string }[],
+  tripStops: NonNullable<LcdVariableContext["trip"]>["stops"],
+) {
   const hasTrip = tripStops.length > 0;
   const activeStops = hasTrip ? tripStops : masterStops;
   const clampedStopIdx = hasTrip
-    ? Math.max(0, Math.min(stopIndex, tripStops.length - 1))
+    ? Math.max(0, Math.min(ctx.stopIndex, tripStops.length - 1))
     : 0;
   const currentTripStop = hasTrip ? tripStops[clampedStopIdx] : undefined;
   const effectiveMasterIdx =
@@ -202,10 +207,122 @@ export function resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
       ? currentTripStop.masterIndex
       : Math.max(
           0,
-          Math.min(masterStopIndex, Math.max(0, masterStops.length - 1)),
+          Math.min(ctx.masterStopIndex, Math.max(0, masterStops.length - 1)),
         );
   const activeIdx = hasTrip ? clampedStopIdx : effectiveMasterIdx;
-  const totalStops = activeStops.length;
+  const stopName =
+    currentTripStop?.name ?? masterStops[effectiveMasterIdx]?.name ?? "";
+  return {
+    activeStops,
+    currentTripStop,
+    effectiveMasterIdx,
+    activeIdx,
+    totalStops: activeStops.length,
+    stopName,
+  };
+}
+
+function resolveDirectionLabel(
+  label: string | undefined,
+  direction: LcdVariableContext["direction"],
+): string {
+  const trimmed = label?.trim();
+  if (trimmed) return trimmed;
+  return direction === "inbound" ? "上り" : "下り";
+}
+
+function resolveDestinationLabel(
+  trip: LcdVariableContext["trip"],
+  activeStops: readonly { name: string }[],
+): string {
+  return (
+    trip?.destination?.trim() || activeStops[activeStops.length - 1]?.name || ""
+  );
+}
+
+function appendUniqueLabel(
+  labels: string[],
+  seen: Set<string>,
+  rawLabel: string | undefined,
+): void {
+  const trimmed = rawLabel?.trim();
+  if (!trimmed || seen.has(trimmed)) return;
+  seen.add(trimmed);
+  labels.push(trimmed);
+}
+
+/**
+ * プリセット全体で使用中（未参照時は登録済み）のアセットとメタ情報のクレジット表記を重複なく連結する
+ */
+function resolvePresetOverallCredit(preset: RoutePreset): string {
+  const usedAudioIds = collectUsedAudioIds(preset);
+  const usedImageIds = collectUsedImageIds(preset);
+  const hasAnyUsedAsset = usedAudioIds.size > 0 || usedImageIds.size > 0;
+  const labels: string[] = [];
+  const seen = new Set<string>();
+
+  const audioEntries = Object.entries(preset.audios ?? {});
+  for (const [id, asset] of audioEntries) {
+    if (hasAnyUsedAsset && !usedAudioIds.has(id)) continue;
+    appendUniqueLabel(labels, seen, asset?.credit?.label);
+  }
+  for (const [id, asset] of Object.entries(preset.images ?? {})) {
+    if (hasAnyUsedAsset && !usedImageIds.has(id)) continue;
+    appendUniqueLabel(labels, seen, asset?.credit?.label);
+  }
+
+  const includeAutoMetaCredits =
+    usedAudioIds.size === 0 && audioEntries.length === 0;
+  for (const entry of preset.meta.credits ?? []) {
+    if (entry.role === "voice-auto" && !includeAutoMetaCredits) continue;
+    appendUniqueLabel(labels, seen, entry.label);
+  }
+  return labels.join(" / ");
+}
+
+/**
+ * 現在再生中（またはアクティブステップで再生予定）の音声に紐づくクレジット表記を重複なく連結する
+ */
+function resolveActiveAudioCredit(ctx: LcdVariableContext): string {
+  let fileNames: readonly string[] = [];
+  if (ctx.playingAudioFileNames !== undefined) {
+    fileNames = ctx.playingAudioFileNames;
+  } else if (ctx.activeStep) {
+    fileNames = resolveStepAudios({
+      preset: ctx.preset,
+      audioUrls: {},
+      stopIndex: ctx.masterStopIndex,
+      playAudioSlots: ctx.activeStep.playAudioSlots,
+      directAudioId: ctx.activeStep.playAudioId,
+      direction: ctx.direction,
+      prependAudioId: ctx.activeStep.prependAudioId,
+    }).fileNames;
+  }
+  if (fileNames.length === 0) return "";
+
+  const creditByFileName = new Map<string, string>();
+  for (const asset of Object.values(ctx.preset.audios ?? {})) {
+    if (asset?.fileName && asset.credit?.label) {
+      creditByFileName.set(asset.fileName, asset.credit.label);
+    }
+  }
+
+  const labels: string[] = [];
+  const seen = new Set<string>();
+  for (const fileName of fileNames) {
+    appendUniqueLabel(labels, seen, creditByFileName.get(fileName));
+  }
+  return labels.join(" / ");
+}
+
+/**
+ * 現在の運行コンテキストから LCD キャンバス用の全動的変数を解決する
+ */
+export function resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
+  const { preset, direction, pattern, trip } = ctx;
+  const dirConfig = preset.directions[direction];
+  const masterStops = dirConfig?.stops ?? [];
+  const cursor = resolveLcdStopCursor(ctx, masterStops, trip?.stops ?? []);
 
   return {
     route_name: preset.meta.routeName.trim() || preset.meta.name.trim(),
@@ -214,31 +331,36 @@ export function resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
       preset.meta.customColor,
       DEFAULT_CUSTOM_COLOR,
     ),
-    direction_name:
-      dirConfig?.label?.trim() || (direction === "inbound" ? "上り" : "下り"),
+    direction_name: resolveDirectionLabel(dirConfig?.label, direction),
     pattern_name: pattern?.name ?? "",
     trip_number: trip?.tripNumber ?? "",
     operation_number: trip?.operationNumber ?? "",
-    destination:
-      trip?.destination?.trim() ||
-      activeStops[activeStops.length - 1]?.name ||
-      "",
-    stop_name:
-      currentTripStop?.name ?? masterStops[effectiveMasterIdx]?.name ?? "",
-    prev_stop: resolveOffsetStopName(activeStops, activeIdx, -1),
-    next_stop: resolveOffsetStopName(activeStops, activeIdx, 1),
-    after_next_stop: resolveOffsetStopName(activeStops, activeIdx, 2),
+    destination: resolveDestinationLabel(trip, cursor.activeStops),
+    stop_name: cursor.stopName,
+    prev_stop: resolveOffsetStopName(cursor.activeStops, cursor.activeIdx, -1),
+    next_stop: resolveOffsetStopName(cursor.activeStops, cursor.activeIdx, 1),
+    after_next_stop: resolveOffsetStopName(
+      cursor.activeStops,
+      cursor.activeIdx,
+      2,
+    ),
     prev_master_stop: resolveOffsetStopName(
       masterStops,
-      effectiveMasterIdx,
+      cursor.effectiveMasterIdx,
       -1,
     ),
-    next_master_stop: resolveOffsetStopName(masterStops, effectiveMasterIdx, 1),
-    stop_number: totalStops > 0 ? String(activeIdx + 1) : "0",
-    total_stops: String(totalStops),
-    arrival_time: currentTripStop?.arrival ?? "",
-    departure_time: currentTripStop?.departure ?? "",
+    next_master_stop: resolveOffsetStopName(
+      masterStops,
+      cursor.effectiveMasterIdx,
+      1,
+    ),
+    stop_number: cursor.totalStops > 0 ? String(cursor.activeIdx + 1) : "0",
+    total_stops: String(cursor.totalStops),
+    arrival_time: cursor.currentTripStop?.arrival ?? "",
+    departure_time: cursor.currentTripStop?.departure ?? "",
     current_time: formatCurrentClockHHMM(ctx),
+    credit: resolvePresetOverallCredit(preset),
+    audio_credit: resolveActiveAudioCredit(ctx),
   };
 }
 

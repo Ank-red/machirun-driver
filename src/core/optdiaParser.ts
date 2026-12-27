@@ -151,10 +151,6 @@ interface RawOptDiaRoute {
   trains_by_diagram?: unknown;
 }
 
-interface RawOptDiaOperation {
-  operation_number?: unknown;
-}
-
 interface RawOptDiaDiagram {
   diagram_id?: unknown;
   diagram_name?: unknown;
@@ -489,6 +485,114 @@ function collectDiagramDirectionTrips(params: {
   return { trips, droppedCount };
 }
 
+function buildOperationNumberMap(rawOperations: unknown): Map<string, string> {
+  const operationNumberById = new Map<string, string>();
+  if (!isRecord(rawOperations)) return operationNumberById;
+  for (const [opId, rawOp] of Object.entries(rawOperations)) {
+    if (!isRecord(rawOp)) continue;
+    const opNum = asTrimmedString(rawOp.operation_number);
+    if (opNum) operationNumberById.set(opId, opNum);
+  }
+  return operationNumberById;
+}
+
+function collectRouteDiagramsAndTrips(params: {
+  rawDiagrams: RawOptDiaDiagram[];
+  calendarDaysByDiagram: Map<string, Set<number>>;
+  trainsByDiagram: Record<string, unknown>;
+  outboundTrainsDict: Record<string, unknown>;
+  inboundTrainsDict: Record<string, unknown>;
+  outboundIndexMaps: ReturnType<typeof buildStopIndexMaps>;
+  inboundIndexMaps: ReturnType<typeof buildStopIndexMaps>;
+  outboundStopNames: string[];
+  inboundStopNames: string[];
+  routeTrainNumberById: Map<string, string>;
+  globalTrainNumberById: Map<string, string>;
+}): {
+  servicePatterns: ServicePattern[];
+  trips: BusTrip[];
+  outboundTripCount: number;
+  inboundTripCount: number;
+  droppedTrainCount: number;
+} {
+  const {
+    rawDiagrams,
+    calendarDaysByDiagram,
+    trainsByDiagram,
+    outboundTrainsDict,
+    inboundTrainsDict,
+    outboundIndexMaps,
+    inboundIndexMaps,
+    outboundStopNames,
+    inboundStopNames,
+    routeTrainNumberById,
+    globalTrainNumberById,
+  } = params;
+
+  const servicePatterns: ServicePattern[] = [];
+  const trips: BusTrip[] = [];
+  let outboundTripCount = 0;
+  let inboundTripCount = 0;
+  let droppedTrainCount = 0;
+
+  for (let dIdx = 0; dIdx < rawDiagrams.length; dIdx++) {
+    const diag = rawDiagrams[dIdx];
+    const diagId = asTrimmedString(diag.diagram_id) || `diag_${dIdx + 1}`;
+    const diagName = asTrimmedString(diag.diagram_name) || diagId;
+    const explicitDays = calendarDaysByDiagram.get(diagId);
+    const autoMatchDays =
+      explicitDays && explicitDays.size > 0
+        ? Array.from(explicitDays).sort((a, b) => a - b)
+        : inferAutoMatchDays(diagName, rawDiagrams.length);
+
+    servicePatterns.push({ id: diagId, name: diagName, autoMatchDays });
+
+    const diagEntry = isRecord(trainsByDiagram[diagId])
+      ? trainsByDiagram[diagId]
+      : null;
+    if (!diagEntry) continue;
+
+    const operationNumberById = buildOperationNumberMap(diag.operations);
+    const outResult = collectDiagramDirectionTrips({
+      diagId,
+      direction: "outbound",
+      diagEntry,
+      operationNumberById,
+      trainDict: outboundTrainsDict,
+      indexMaps: outboundIndexMaps,
+      masterNames: outboundStopNames,
+      routeTrainNumberById,
+      globalTrainNumberById,
+    });
+    trips.push(...outResult.trips);
+    outboundTripCount += outResult.trips.length;
+    droppedTrainCount += outResult.droppedCount;
+
+    const inResult = collectDiagramDirectionTrips({
+      diagId,
+      direction: "inbound",
+      diagEntry,
+      operationNumberById,
+      trainDict: inboundTrainsDict,
+      indexMaps: inboundIndexMaps,
+      masterNames: inboundStopNames,
+      routeTrainNumberById,
+      globalTrainNumberById,
+    });
+    trips.push(...inResult.trips);
+    inboundTripCount += inResult.trips.length;
+    droppedTrainCount += inResult.droppedCount;
+  }
+
+  return {
+    servicePatterns,
+    trips,
+    outboundTripCount,
+    inboundTripCount,
+    droppedTrainCount,
+  };
+}
+
 function buildOptDiaRouteOption(params: {
   route: RawOptDiaRoute;
   lineById: Map<string, RawOptDiaLine>;
@@ -514,7 +618,7 @@ function buildOptDiaRouteOption(params: {
   if (!routeId && !routeName) return null;
 
   const segments: RawOptDiaLineSegment[] = Array.isArray(route.line_segments)
-    ? (route.line_segments.filter(isRecord) as RawOptDiaLineSegment[])
+    ? route.line_segments.filter(isRecord)
     : [];
   const firstLine = segments[0]
     ? lineById.get(asTrimmedString(segments[0].line_id))
@@ -555,70 +659,25 @@ function buildOptDiaRouteOption(params: {
     ? route.trains_by_diagram
     : {};
 
-  const servicePatterns: ServicePattern[] = [];
-  const trips: BusTrip[] = [];
-  let outboundTripCount = 0;
-  let inboundTripCount = 0;
-  let droppedTrainCount = 0;
-
-  for (let dIdx = 0; dIdx < rawDiagrams.length; dIdx++) {
-    const diag = rawDiagrams[dIdx];
-    const diagId = asTrimmedString(diag.diagram_id) || `diag_${dIdx + 1}`;
-    const diagName = asTrimmedString(diag.diagram_name) || diagId;
-    const explicitDays = calendarDaysByDiagram.get(diagId);
-    const autoMatchDays =
-      explicitDays && explicitDays.size > 0
-        ? Array.from(explicitDays).sort((a, b) => a - b)
-        : inferAutoMatchDays(diagName, rawDiagrams.length);
-
-    servicePatterns.push({ id: diagId, name: diagName, autoMatchDays });
-
-    const operationNumberById = new Map<string, string>();
-    if (isRecord(diag.operations)) {
-      for (const [opId, rawOp] of Object.entries(diag.operations)) {
-        if (!isRecord(rawOp)) continue;
-        const opNum = asTrimmedString(
-          (rawOp as RawOptDiaOperation).operation_number,
-        );
-        if (opNum) operationNumberById.set(opId, opNum);
-      }
-    }
-
-    const diagEntry = isRecord(trainsByDiagram[diagId])
-      ? trainsByDiagram[diagId]
-      : null;
-    if (!diagEntry) continue;
-
-    const outResult = collectDiagramDirectionTrips({
-      diagId,
-      direction: "outbound",
-      diagEntry,
-      operationNumberById,
-      trainDict: outboundTrainsDict,
-      indexMaps: outboundIndexMaps,
-      masterNames: outboundStopNames,
-      routeTrainNumberById,
-      globalTrainNumberById,
-    });
-    trips.push(...outResult.trips);
-    outboundTripCount += outResult.trips.length;
-    droppedTrainCount += outResult.droppedCount;
-
-    const inResult = collectDiagramDirectionTrips({
-      diagId,
-      direction: "inbound",
-      diagEntry,
-      operationNumberById,
-      trainDict: inboundTrainsDict,
-      indexMaps: inboundIndexMaps,
-      masterNames: inboundStopNames,
-      routeTrainNumberById,
-      globalTrainNumberById,
-    });
-    trips.push(...inResult.trips);
-    inboundTripCount += inResult.trips.length;
-    droppedTrainCount += inResult.droppedCount;
-  }
+  const {
+    servicePatterns,
+    trips,
+    outboundTripCount,
+    inboundTripCount,
+    droppedTrainCount,
+  } = collectRouteDiagramsAndTrips({
+    rawDiagrams,
+    calendarDaysByDiagram,
+    trainsByDiagram,
+    outboundTrainsDict,
+    inboundTrainsDict,
+    outboundIndexMaps,
+    inboundIndexMaps,
+    outboundStopNames,
+    inboundStopNames,
+    routeTrainNumberById,
+    globalTrainNumberById,
+  });
 
   return {
     routeId: routeId || routeName,
@@ -645,7 +704,7 @@ function parseOptDiaV202611001(
   const entities = root.entities as Record<string, unknown>;
 
   const rawAgencies: RawOptDiaAgency[] = Array.isArray(entities.agencies)
-    ? (entities.agencies.filter(isRecord) as RawOptDiaAgency[])
+    ? entities.agencies.filter(isRecord)
     : [];
   const defaultAgencyName =
     asTrimmedString(rawAgencies[0]?.agency_name) || undefined;
@@ -657,7 +716,7 @@ function parseOptDiaV202611001(
     for (const rawLine of entities.lines) {
       if (!isRecord(rawLine)) continue;
       const lineId = asTrimmedString(rawLine.line_id);
-      if (lineId) lineById.set(lineId, rawLine as RawOptDiaLine);
+      if (lineId) lineById.set(lineId, rawLine);
     }
   }
 
@@ -665,19 +724,19 @@ function parseOptDiaV202611001(
   if (isRecord(entities.stations)) {
     for (const [stationId, rawStation] of Object.entries(entities.stations)) {
       if (!isRecord(rawStation)) continue;
-      stationById.set(stationId, rawStation as RawOptDiaStation);
+      stationById.set(stationId, rawStation);
     }
   }
 
   const rawDiagrams: RawOptDiaDiagram[] = Array.isArray(entities.diagrams)
-    ? (entities.diagrams.filter(isRecord) as RawOptDiaDiagram[])
+    ? entities.diagrams.filter(isRecord)
     : [];
   const calendarDaysByDiagram = collectCalendarDaysByDiagram(
     entities.calendar_periods,
   );
 
   const rawRoutes: RawOptDiaRoute[] = Array.isArray(entities.routes)
-    ? (entities.routes.filter(isRecord) as RawOptDiaRoute[])
+    ? entities.routes.filter(isRecord)
     : [];
   const globalTrainNumberById = collectTrainNumberMap(
     rawRoutes.flatMap((route) => [route.outbound_trains, route.inbound_trains]),

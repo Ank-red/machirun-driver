@@ -159,7 +159,7 @@ fn decode_opus_to_pcm_decodes_and_caches_without_temp_files() {
     }
 
     let first = decode_opus_to_pcm(&key).expect("decode_opus_to_pcm should succeed via pipe:0");
-    assert!(!first.is_empty());
+    assert_ne!(first.len(), 0);
     assert!(first.iter().any(|&s| s != 0));
 
     // 元バイナリをキャッシュから除去しても PCM キャッシュヒットで返ることを確認する

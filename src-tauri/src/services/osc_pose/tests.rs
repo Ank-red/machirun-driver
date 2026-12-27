@@ -556,10 +556,7 @@ fn reports_conflict_error_when_non_machirun_app_occupies_port() {
     );
 
     assert!(result.is_err());
-    let err_msg = match result {
-        Err(msg) => msg,
-        Ok(_) => unreachable!(),
-    };
+    let Err(err_msg) = result else { unreachable!() };
     assert!(err_msg.contains(&port.to_string()));
     assert!(err_msg.contains("Machirun 以外"));
     assert!(started.elapsed() >= Duration::from_millis(220));

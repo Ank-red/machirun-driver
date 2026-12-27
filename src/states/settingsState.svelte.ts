@@ -53,6 +53,9 @@ export class SettingsState {
   /** 直近に同期した未送信バッファ件数（定期自動送信成功時のエラークリア判定用） */
   private lastTelemetryBufferedCount = 0;
 
+  /** 配信設定ユーティリティ参照 */
+  private readonly streamService = StreamService;
+
   /** テレメトリ収集・送信サービス（@ankred/toolkit-machirun/cloud ラッパー、OSC 受信はローカル追跡側が管理） */
   private readonly telemetry = new DriverTelemetryService({
     manageOscListener: false,
@@ -241,7 +244,7 @@ export class SettingsState {
    * 配信設定からVRChat動画プレイヤー用の視聴URLを組み立てる
    */
   getWatchUrl(settings: StreamSettings): string {
-    return StreamService.buildWatchUrl(settings);
+    return this.streamService.buildWatchUrl(settings);
   }
 
   /**
@@ -264,7 +267,7 @@ export class SettingsState {
    * ストリームキーをランダムに再生成する
    */
   regenerateStreamKey(settings: StreamSettings, onSave?: () => void): void {
-    settings.streamKey = StreamService.generateStreamKey();
+    settings.streamKey = this.streamService.generateStreamKey();
     onSave?.();
   }
 }

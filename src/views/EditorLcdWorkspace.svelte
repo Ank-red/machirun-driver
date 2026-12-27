@@ -271,6 +271,15 @@
           </button>
         </div>
 
+        <button
+          type="button"
+          class="border small no-margin"
+          onclick={() => editor.addCreditTextElement()}
+        >
+          <i>copyright</i>
+          <span>クレジット表記を追加</span>
+        </button>
+
         <div
           class="layer-action-bar"
           role="group"
@@ -552,6 +561,18 @@
             行先: {editor.previewVariables.destination || "-"}
           </span>
         </span>
+        <span class="chip tiny border no-margin">
+          <span class="truncate">
+            クレジット: {editor.previewVariables.credit || "-"}
+          </span>
+        </span>
+        {#if editor.previewVariables.audio_credit}
+          <span class="chip tiny primary no-margin">
+            <span class="truncate">
+              音声: {editor.previewVariables.audio_credit}
+            </span>
+          </span>
+        {/if}
       </div>
     </section>
 

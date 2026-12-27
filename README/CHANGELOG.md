@@ -1,9 +1,16 @@
 # 更新履歴
 
+## [2.1.0-pre.1] - 2026-12-28
+
+### ✨ 追加
+
+- VOICEVOXによる車内放送の自動生成と手動セリフ合成およびクレジット広告連結・LCDクレジット表示を追加 ([`6df4eb1`](https://github.com/Ank-red/machirun-driver/commit/6df4eb1))
+
 ## [2.0.7-pre.1] - 2026-12-26
 
 ### 🐛 修正
 
+- CI で ank-check 実行前に FFmpeg サイドカーを取得するよう順序修正 ([`8177783`](https://github.com/Ank-red/machirun-driver/commit/8177783))
 - 自動更新時のバージョン照合と適用失敗時の再開案内を追加 ([`ad4d631`](https://github.com/Ank-red/machirun-driver/commit/ad4d631))
 
 ## [2.0.6] - 2026-12-24

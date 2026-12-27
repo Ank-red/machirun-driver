@@ -111,7 +111,7 @@ fn frame_aligned_push_and_skip_preserve_stereo_lr_polarity() {
 #[test]
 fn matches_device_id_with_or_without_wasapi_prefix() {
     let guid = "{0.0.1.00000000}.{12345678-1234-1234-1234-1234567890ab}";
-    let with_prefix = format!("wasapi:{}", guid);
+    let with_prefix = format!("wasapi:{guid}");
     let name = "コンデンサマイク (Realtek Audio USB)";
 
     assert!(matches_target_device_id(&with_prefix, name, &with_prefix));

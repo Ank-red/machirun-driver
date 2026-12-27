@@ -9,4 +9,5 @@ pub(crate) mod mic_inject;
 pub(crate) mod stream;
 pub(crate) mod telemetry;
 pub(crate) mod updater;
+pub(crate) mod voicevox;
 pub(crate) mod vr_overlay;

@@ -95,7 +95,7 @@ fn is_safe_absolute_search_dir(
     let Ok(canonical_dir) = fs::canonicalize(dir) else {
         return false;
     };
-    !normalized_cwd.is_some_and(|cwd| canonical_dir == cwd)
+    normalized_cwd.is_none_or(|cwd| canonical_dir != cwd)
 }
 
 /// `PATH` 候補ファイルが通常ファイル（Unix では実行可能）であり、実体の親もカレントディレクトリ外か検証する

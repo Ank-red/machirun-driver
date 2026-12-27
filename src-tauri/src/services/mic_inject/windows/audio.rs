@@ -48,7 +48,7 @@ where
                     err_fn,
                     None,
                 )
-                .map_err(|e| format!("マイク入力ストリームの作成に失敗しました: {}", e))
+                .map_err(|e| format!("マイク入力ストリームの作成に失敗しました: {e}"))
         }
         SampleFormat::F64 => build_typed_input_stream::<f64, _>(
             device,
@@ -160,7 +160,7 @@ where
             last_error,
             err_stop_tx,
         ),
-        other => Err(format!("未対応のマイク入力フォーマットです: {:?}", other)),
+        other => Err(format!("未対応のマイク入力フォーマットです: {other:?}")),
     }
 }
 
@@ -193,7 +193,7 @@ pub(super) fn collect_input_candidates(
             push_unique_stream_candidate(&mut candidates, fmt, cfg);
         }
         Err(e) => {
-            last_err = format!("マイク入力設定の取得に失敗しました: {}", e);
+            last_err = format!("マイク入力設定の取得に失敗しました: {e}");
         }
     }
 
@@ -239,7 +239,7 @@ pub(super) fn collect_output_candidates(
             }
         }
         Err(e) => {
-            last_err = format!("VB-Cable の出力設定を取得できませんでした: {}", e);
+            last_err = format!("VB-Cable の出力設定を取得できませんでした: {e}");
         }
     }
 
@@ -382,7 +382,7 @@ where
             err_fn,
             None,
         )
-        .map_err(|e| format!("VB-Cable 出力ストリームの作成に失敗しました: {}", e))
+        .map_err(|e| format!("VB-Cable 出力ストリームの作成に失敗しました: {e}"))
 }
 
 /// VB-Cable (`CABLE Input`) 向け出力ミキサーストリームを構築する（全 PCM フォーマット対応）
@@ -522,6 +522,6 @@ where
             last_error,
             err_stop_tx,
         ),
-        other => Err(format!("未対応の出力フォーマットです: {:?}", other)),
+        other => Err(format!("未対応の出力フォーマットです: {other:?}")),
     }
 }

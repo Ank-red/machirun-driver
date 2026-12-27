@@ -1,15 +1,15 @@
-//! PipeWire（pw-dump / pw-link）出力の純粋パーサー
+//! `PipeWire`（`pw-dump` / `pw-link`）出力の純粋パーサー
 use serde_json::Value;
 use std::collections::HashMap;
 
-/// PipeWire ポートの解析結果
+/// `PipeWire` ポートの解析結果
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PwPortInfo {
     pub id: u64,
     pub channel: String,
 }
 
-/// PipeWire の音声入力ストリームノード解析結果
+/// `PipeWire` の音声入力ストリームノード解析結果
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PwInputNode {
     pub id: u64,
@@ -20,7 +20,7 @@ pub struct PwInputNode {
 }
 
 impl PwInputNode {
-    /// VRChat または Wine / Proton 系の推奨ターゲットかどうかを返す
+    /// `VRChat` または Wine / Proton 系の推奨ターゲットかどうかを返す
     pub fn is_recommended(&self) -> bool {
         self.priority > 0
     }
@@ -37,7 +37,7 @@ impl PwInputNode {
     }
 }
 
-/// ターゲット指定 (`""` は VRChat 自動検出、それ以外はノード名・表示名優先、旧数値 ID フォールバック) に合致するノードを選択する
+/// ターゲット指定 (`""` は `VRChat` 自動検出、それ以外はノード名・表示名優先、旧数値 ID フォールバック) に合致するノードを選択する
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn select_target_node<'a>(
     nodes: &'a [PwInputNode],
@@ -77,8 +77,8 @@ pub fn select_target_node<'a>(
     None
 }
 
-/// 文字列が VRChat / Proton / Wine 系マイク入力ノードかを判定し優先度を返す
-/// - 2: VRChat 直接一致
+/// 文字列が `VRChat` / Proton / Wine 系マイク入力ノードかを判定し優先度を返す
+/// - 2: `VRChat` 直接一致
 /// - 1: Wine / Proton 経由の候補
 /// - 0: その他の一般アプリ
 pub fn classify_vrchat_priority(
@@ -97,14 +97,13 @@ pub fn classify_vrchat_priority(
 
     if combined.contains("vrchat") {
         2
-    } else if combined.contains("wine64-preloader")
-        || combined.contains("wine-preloader")
-        || combined.contains("proton")
-        || combined.contains("wine")
-    {
-        1
     } else {
-        0
+        u8::from(
+            combined.contains("wine64-preloader")
+                || combined.contains("wine-preloader")
+                || combined.contains("proton")
+                || combined.contains("wine"),
+        )
     }
 }
 
@@ -145,7 +144,7 @@ fn sort_ports_by_channel(ports: &mut [PwPortInfo]) {
 /// `pw-dump` の JSON 出力から、マイク入力を受け取っている `Stream/Input/Audio` ノード一覧を抽出する
 pub fn parse_input_nodes(pw_dump_json: &str) -> Result<Vec<PwInputNode>, String> {
     let items: Vec<Value> = serde_json::from_str(pw_dump_json)
-        .map_err(|e| format!("pw-dump のJSON解析に失敗しました: {}", e))?;
+        .map_err(|e| format!("pw-dump のJSON解析に失敗しました: {e}"))?;
 
     let mut ports_by_node: HashMap<u64, Vec<PwPortInfo>> = HashMap::new();
     for obj in &items {
@@ -211,13 +210,13 @@ pub fn parse_input_nodes(pw_dump_json: &str) -> Result<Vec<PwInputNode>, String>
             && !node_name.is_empty()
             && application_name != node_name
         {
-            format!("{} ({})", application_name, node_name)
+            format!("{application_name} ({node_name})")
         } else if !application_name.is_empty() {
             application_name.clone()
         } else if !node_name.is_empty() {
             node_name.clone()
         } else {
-            format!("Audio Input #{}", node_id)
+            format!("Audio Input #{node_id}")
         };
 
         nodes.push(PwInputNode {
@@ -246,7 +245,7 @@ pub fn find_broadcast_output_ports(
     expected_pid: Option<u32>,
 ) -> Result<Vec<PwPortInfo>, String> {
     let items: Vec<Value> = serde_json::from_str(pw_dump_json)
-        .map_err(|e| format!("pw-dump のJSON解析に失敗しました: {}", e))?;
+        .map_err(|e| format!("pw-dump のJSON解析に失敗しました: {e}"))?;
 
     let mut matched_node_id: Option<u64> = None;
     let mut fallback_node_id: Option<u64> = None;

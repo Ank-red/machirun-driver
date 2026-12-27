@@ -10,6 +10,7 @@
     RoutePreset,
   } from "../core/types";
   import type { EditorState } from "../states/editorState.svelte";
+  import EditorAudioVoicevoxCard from "./EditorAudioVoicevoxCard.svelte";
 
   // --- Props ---
 
@@ -95,6 +96,9 @@
 
 <!-- ワークスペース③：音声（Audio Library） -->
 <div class="workspace-stack">
+  <!-- VOICEVOX 連携・一括生成・手動セリフ合成・クレジット広告放送 -->
+  <EditorAudioVoicevoxCard bind:preset {editor} />
+
   <!-- 標準共通音声スロット（開扉音・閉扉音・チャイム・既定LCD） -->
   <article class="border round surface-container-low">
     <div class="row wrap">
@@ -475,6 +479,19 @@
                 onselect={(files) =>
                   void editor.appendFileAudioToGroup(groupNo, files)}
               />
+              <button
+                type="button"
+                class="border small no-margin"
+                disabled={editor.voicevox.isSynthesizing ||
+                  (!editor.voicevox.status.available &&
+                    !editor.voicevox.hasCreditAdAsset)}
+                title="クレジット広告放送音声をこのグループ末尾へ追加"
+                onclick={() =>
+                  void editor.voicevox.appendCreditAdToGroup(groupNo)}
+              >
+                <i>campaign</i>
+                <span>クレジット広告を追加</span>
+              </button>
             </div>
           </div>
         {/each}
@@ -529,35 +546,57 @@
     {:else}
       <div class="asset-list">
         {#each audioAssetViews as { hashId, asset, refCount } (hashId)}
-          <div class="row wrap surface-container round small-padding">
-            <button
-              type="button"
-              class="circle border small no-margin"
-              aria-label={`${asset.originalName} を試聴`}
-              onclick={() => editor.playTargetAudio(hashId)}
-            >
-              <i>play_arrow</i>
-            </button>
-            <div class="max truncate">
-              <span class="small-text bold">{asset.originalName}</span>
+          <div class="surface-container round small-padding audio-asset-card">
+            <div class="row wrap">
+              <button
+                type="button"
+                class="circle border small no-margin"
+                aria-label={`${asset.originalName} を試聴`}
+                onclick={() => editor.playTargetAudio(hashId)}
+              >
+                <i>play_arrow</i>
+              </button>
+              <div class="max truncate">
+                <span class="small-text bold">{asset.originalName}</span>
+              </div>
+              <span
+                class={refCount > 0
+                  ? "chip tiny primary no-margin mono-num"
+                  : "chip tiny border no-margin"}
+              >
+                {refCount > 0 ? `使用中 (${refCount})` : "未使用"}
+              </span>
+              <button
+                type="button"
+                class="circle transparent small no-margin"
+                disabled={refCount > 0}
+                aria-label="音声アセットを削除"
+                title={refCount > 0 ? "使用中のため削除できません" : "削除"}
+                onclick={() => editor.removeAudioAsset(hashId)}
+              >
+                <i>delete</i>
+              </button>
             </div>
-            <span
-              class={refCount > 0
-                ? "chip tiny primary no-margin mono-num"
-                : "chip tiny border no-margin"}
-            >
-              {refCount > 0 ? `使用中 (${refCount})` : "未使用"}
-            </span>
-            <button
-              type="button"
-              class="circle transparent small no-margin"
-              disabled={refCount > 0}
-              aria-label="音声アセットを削除"
-              title={refCount > 0 ? "使用中のため削除できません" : "削除"}
-              onclick={() => editor.removeAudioAsset(hashId)}
-            >
-              <i>delete</i>
-            </button>
+            <div class="row compact-row">
+              <div class="field border small max no-margin">
+                <input
+                  id={`audio-credit-${hashId}`}
+                  name={`audioCredit_${hashId}`}
+                  type="text"
+                  value={asset.credit?.label ?? ""}
+                  aria-label={`${asset.originalName} のクレジット表記`}
+                  placeholder="クレジット表記 (例: VOICEVOX:ずんだもん)"
+                  onchange={(e) =>
+                    editor.voicevox.setAssetCreditLabel(
+                      hashId,
+                      e.currentTarget.value,
+                    )}
+                />
+              </div>
+              {#if asset.credit?.engine === "voicevox"}
+                <span class="chip tiny fill no-margin">VOICEVOX</span>
+              {/if}
+            </div>
           </div>
         {/each}
       </div>
@@ -570,6 +609,12 @@
     display: grid;
     gap: 0.55rem;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  }
+
+  .audio-asset-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
   }
 
   .common-audio-grid {

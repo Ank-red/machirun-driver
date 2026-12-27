@@ -147,6 +147,41 @@ function remapAllLcdGroupNoRefs(
   }
 }
 
+function remapDirectionalCommonAudioRefs(
+  byDirection: RoutePreset["commonAudio"]["byDirection"],
+  transform: (oldVal: string | undefined) => string | undefined,
+): void {
+  for (const dirOv of Object.values(byDirection ?? {})) {
+    if (!dirOv) continue;
+    const nextArr = transform(dirOv.arriveOpenAudioId);
+    const nextDep = transform(dirOv.departCloseAudioId);
+    const nextChi = transform(dirOv.chimeAudioId);
+    if (nextArr === undefined) delete dirOv.arriveOpenAudioId;
+    else dirOv.arriveOpenAudioId = nextArr;
+    if (nextDep === undefined) delete dirOv.departCloseAudioId;
+    else dirOv.departCloseAudioId = nextDep;
+    if (nextChi === undefined) delete dirOv.chimeAudioId;
+    else dirOv.chimeAudioId = nextChi;
+  }
+}
+
+function remapAudioSlotsAndInterruptsRefs(
+  preset: RoutePreset,
+  transform: (oldVal: string | undefined) => string | undefined,
+): void {
+  for (const slot of Object.values(preset.audioSlots ?? {})) {
+    if (slot.defaultItemId !== undefined) {
+      slot.defaultItemId = transform(slot.defaultItemId) ?? "";
+    }
+    for (const [stopNo, val] of Object.entries(slot.items)) {
+      slot.items[stopNo] = transform(val) ?? "";
+    }
+  }
+  for (const intr of preset.interrupts ?? []) {
+    intr.playAudioId = transform(intr.playAudioId);
+  }
+}
+
 /**
  * プリセット内の全音声ターゲットID参照を一括変換する共通ヘルパー
  */
@@ -168,18 +203,7 @@ function remapAllAudioTargetRefs(
     preset.commonAudio.departCloseAudioId,
   );
   preset.commonAudio.chimeAudioId = applyStr(preset.commonAudio.chimeAudioId);
-  for (const dirOv of Object.values(preset.commonAudio.byDirection ?? {})) {
-    if (!dirOv) continue;
-    const nextArr = transform(dirOv.arriveOpenAudioId);
-    const nextDep = transform(dirOv.departCloseAudioId);
-    const nextChi = transform(dirOv.chimeAudioId);
-    if (nextArr === undefined) delete dirOv.arriveOpenAudioId;
-    else dirOv.arriveOpenAudioId = nextArr;
-    if (nextDep === undefined) delete dirOv.departCloseAudioId;
-    else dirOv.departCloseAudioId = nextDep;
-    if (nextChi === undefined) delete dirOv.chimeAudioId;
-    else dirOv.chimeAudioId = nextChi;
-  }
+  remapDirectionalCommonAudioRefs(preset.commonAudio.byDirection, transform);
 
   for (const dir of Object.values(preset.directions)) {
     for (const step of dir.preStartSteps ?? []) {
@@ -196,18 +220,7 @@ function remapAllAudioTargetRefs(
     }
   }
 
-  for (const slot of Object.values(preset.audioSlots ?? {})) {
-    if (slot.defaultItemId !== undefined) {
-      slot.defaultItemId = transform(slot.defaultItemId) ?? "";
-    }
-    for (const [stopNo, val] of Object.entries(slot.items)) {
-      const next = transform(val);
-      slot.items[stopNo] = next ?? "";
-    }
-  }
-  for (const intr of preset.interrupts ?? []) {
-    intr.playAudioId = transform(intr.playAudioId);
-  }
+  remapAudioSlotsAndInterruptsRefs(preset, transform);
 }
 
 /**

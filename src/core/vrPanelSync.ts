@@ -122,16 +122,7 @@ export class VrPanelSyncController {
     const showMap = this.deps.getShowMap();
     const routeGuide = options?.routeGuide ?? null;
     if (!showMap || !routeGuide?.cloudMapBundle) {
-      this.clearMiniMapCache();
-      if (this.hasSentMiniMap) {
-        this.hasSentMiniMap = false;
-        this.enqueue(() => this.deps.clearMiniMapRaw().then(() => {}));
-      }
-      this.sendPanelSnapshot({
-        ...panel,
-        mapPngBase64: null,
-        mapCaption: null,
-      });
+      this.syncWithoutMiniMap(panel);
       return;
     }
 
@@ -166,20 +157,7 @@ export class VrPanelSyncController {
     }
 
     if (result.kind === "ready") {
-      const caption = result.frame
-        ? result.caption || panel.mapCaption || null
-        : null;
-      this.sendPanelSnapshot({
-        ...panel,
-        mapPngBase64: null,
-        mapCaption: caption,
-      });
-      if (result.frame) {
-        this.sendMiniMapFrame(result.frame);
-      } else if (this.hasSentMiniMap) {
-        this.hasSentMiniMap = false;
-        this.enqueue(() => this.deps.clearMiniMapRaw().then(() => {}));
-      }
+      this.applyReadyMiniMapResult(panel, result.frame, result.caption);
       return;
     }
 
@@ -188,37 +166,71 @@ export class VrPanelSyncController {
       mapPngBase64: null,
       mapCaption: result.caption ?? panel.mapCaption ?? null,
     });
+    this.scheduleThrottledMiniMapRender(result.waitMs);
+  }
 
-    if (this.throttleTimer === null) {
-      this.throttleTimer = this.setTimeoutFn(() => {
-        this.throttleTimer = null;
-        if (
-          !this.shouldRenderMiniMapNow() ||
-          !this.lastBasePanel ||
-          !this.lastSyncOptions?.routeGuide?.cloudMapBundle
-        ) {
-          return;
-        }
-        const latest = this.miniMapCache.renderNow({
-          routeGuide: this.lastSyncOptions.routeGuide,
-          fallbackRoutePlan: this.lastSyncOptions.fallbackRoutePlan ?? null,
-          position: this.lastSyncOptions.position ?? null,
-          placement: this.deps.getPlacement(),
-          showMap: this.deps.getShowMap(),
-        });
-        const caption = latest.frame
-          ? latest.caption || this.lastBasePanel.mapCaption || null
-          : null;
-        this.sendPanelSnapshot({
-          ...this.lastBasePanel,
-          mapPngBase64: null,
-          mapCaption: caption,
-        });
-        if (latest.frame) {
-          this.sendMiniMapFrame(latest.frame);
-        }
-      }, result.waitMs);
+  private syncWithoutMiniMap(panel: DriverVrPanelState): void {
+    this.clearMiniMapCache();
+    if (this.hasSentMiniMap) {
+      this.hasSentMiniMap = false;
+      this.enqueue(() => this.deps.clearMiniMapRaw().then(() => {}));
     }
+    this.sendPanelSnapshot({
+      ...panel,
+      mapPngBase64: null,
+      mapCaption: null,
+    });
+  }
+
+  private applyReadyMiniMapResult(
+    panel: DriverVrPanelState,
+    frame: VrMiniMapRgbaFrame | null,
+    resolvedCaption: string | null,
+  ): void {
+    const caption = frame ? resolvedCaption || panel.mapCaption || null : null;
+    this.sendPanelSnapshot({
+      ...panel,
+      mapPngBase64: null,
+      mapCaption: caption,
+    });
+    if (frame) {
+      this.sendMiniMapFrame(frame);
+    } else if (this.hasSentMiniMap) {
+      this.hasSentMiniMap = false;
+      this.enqueue(() => this.deps.clearMiniMapRaw().then(() => {}));
+    }
+  }
+
+  private scheduleThrottledMiniMapRender(waitMs: number): void {
+    if (this.throttleTimer !== null) return;
+    this.throttleTimer = this.setTimeoutFn(() => {
+      this.throttleTimer = null;
+      if (
+        !this.shouldRenderMiniMapNow() ||
+        !this.lastBasePanel ||
+        !this.lastSyncOptions?.routeGuide?.cloudMapBundle
+      ) {
+        return;
+      }
+      const latest = this.miniMapCache.renderNow({
+        routeGuide: this.lastSyncOptions.routeGuide,
+        fallbackRoutePlan: this.lastSyncOptions.fallbackRoutePlan ?? null,
+        position: this.lastSyncOptions.position ?? null,
+        placement: this.deps.getPlacement(),
+        showMap: this.deps.getShowMap(),
+      });
+      const caption = latest.frame
+        ? latest.caption || this.lastBasePanel.mapCaption || null
+        : null;
+      this.sendPanelSnapshot({
+        ...this.lastBasePanel,
+        mapPngBase64: null,
+        mapCaption: caption,
+      });
+      if (latest.frame) {
+        this.sendMiniMapFrame(latest.frame);
+      }
+    }, waitMs);
   }
 
   /**

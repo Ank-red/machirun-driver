@@ -152,6 +152,7 @@ export class EditorPreviewState {
         stopIndex: this.previewResolvedState.stopIndex,
         masterStopIndex: this.previewResolvedState.masterStopIndex,
         now: new Date(),
+        activeStep: this.previewActions[this.previewActionIdx] ?? null,
       }),
     );
   }

@@ -19,6 +19,7 @@ import type {
   CommonLcdSlotKey,
 } from "./editorPresetModel.ts";
 import { PresetService } from "./preset.ts";
+import { syncPresetVoiceCredits } from "./voicevox.ts";
 import type { AudioDirectionFilter, DirectionId } from "./types.ts";
 
 /** 音声・アセット整理アクションが参照・更新する EditorState ホスト境界 */
@@ -133,6 +134,7 @@ export function removeEditorAudioAsset(
   if (res.deleted && res.nextBlobs && res.nextUrls) {
     host.deps.setAudioBlobs(res.nextBlobs);
     host.deps.setAudioUrls(res.nextUrls);
+    syncPresetVoiceCredits(host.deps.getPreset());
   }
 }
 
@@ -254,6 +256,7 @@ export function pruneEditorUnusedAudios(
   if (res.removed > 0) {
     host.deps.setAudioBlobs(res.nextBlobs);
     host.deps.setAudioUrls(res.nextUrls);
+    syncPresetVoiceCredits(preset);
   }
   if (notify) {
     host.deps.onNotice?.(

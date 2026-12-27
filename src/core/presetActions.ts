@@ -282,23 +282,12 @@ function appendStopPhaseSteps(params: {
 
   activePhases.forEach((ph, pIdx) => {
     const isFirstPhaseOfStop = pIdx === 0;
-    const setLayers: Record<string, LayerOperationValue> = {};
-    if (isFirstPhaseOfStop) {
-      for (const key of linkedLayerKeys) {
-        setLayers[key] = masterIdx;
-      }
-    }
+    const setLayers = isFirstPhaseOfStop
+      ? Object.fromEntries(linkedLayerKeys.map((key) => [key, masterIdx]))
+      : undefined;
 
     const ov = phaseOverrides?.[ph.id];
-    let resolvedAudioId: string | undefined;
-    if (ov?.audioTargetId && ov.audioTargetId.length > 0) {
-      resolvedAudioId = ov.audioTargetId;
-    } else if (ph.id === "announce") {
-      resolvedAudioId = masterStop?.announceAudioId || undefined;
-    } else {
-      resolvedAudioId = ph.defaultAudioId || undefined;
-    }
-
+    const resolvedAudioId = resolvePhaseAudioId(ph, ov, masterStop);
     const resolvedLcdGroupNo = ov?.lcdGroupNo ?? ph.defaultLcdGroupNo;
     const prependAudioId =
       ph.id === "announce" &&
@@ -316,7 +305,7 @@ function appendStopPhaseSteps(params: {
       setStopIndex: isFirstPhaseOfStop ? tripStopIdx : undefined,
       masterStopIndex: isFirstPhaseOfStop ? masterIdx : undefined,
       setLcdGroupNo: resolvedLcdGroupNo,
-      setLayers: isFirstPhaseOfStop ? setLayers : undefined,
+      setLayers,
       ...(prependAudioId ? { prependAudioId } : {}),
       playAudioId: resolvedAudioId,
       playAudioSlots: [],
@@ -324,6 +313,20 @@ function appendStopPhaseSteps(params: {
   });
 
   appendExceptionSteps(result, masterStop?.override?.afterSteps, masterIdx);
+}
+
+function resolvePhaseAudioId(
+  ph: { id: StandardPhaseId; defaultAudioId?: string },
+  ov: { audioTargetId?: string } | undefined,
+  masterStop: { announceAudioId?: string } | undefined,
+): string | undefined {
+  if (ov?.audioTargetId && ov.audioTargetId.length > 0) {
+    return ov.audioTargetId;
+  }
+  if (ph.id === "announce") {
+    return masterStop?.announceAudioId || undefined;
+  }
+  return ph.defaultAudioId || undefined;
 }
 
 /**
@@ -423,6 +426,20 @@ export function hasExplicitMuteTarget(
   return false;
 }
 
+function applyStepLayerUpdates(
+  layerIndices: Record<string, number | null>,
+  setLayers: Record<string, LayerOperationValue>,
+): void {
+  for (const [slotKey, op] of Object.entries(setLayers)) {
+    if (op === "+1") {
+      const current = layerIndices[slotKey];
+      layerIndices[slotKey] = typeof current === "number" ? current + 1 : 0;
+    } else if (typeof op === "number" || op === null) {
+      layerIndices[slotKey] = op;
+    }
+  }
+}
+
 /**
  * 先頭(0)から指定インデックスまでのアクションステップを順に畳み込み、
  * 停留所インデックス・LCDグループ番号・各レイヤー番号を算出する
@@ -462,8 +479,7 @@ export function resolveStateUpTo(
         step.setStopIndex === "+1"
           ? Math.min(maxStopIdx, stopIndex + 1)
           : Math.min(maxStopIdx, step.setStopIndex);
-      masterStopIndex =
-        step.masterStopIndex !== undefined ? step.masterStopIndex : stopIndex;
+      masterStopIndex = step.masterStopIndex ?? stopIndex;
     } else if (step.masterStopIndex !== undefined) {
       masterStopIndex = step.masterStopIndex;
     }
@@ -473,14 +489,7 @@ export function resolveStateUpTo(
     }
 
     if (step.setLayers) {
-      for (const [slotKey, op] of Object.entries(step.setLayers)) {
-        if (op === "+1") {
-          const current = layerIndices[slotKey];
-          layerIndices[slotKey] = typeof current === "number" ? current + 1 : 0;
-        } else if (typeof op === "number" || op === null) {
-          layerIndices[slotKey] = op;
-        }
-      }
+      applyStepLayerUpdates(layerIndices, step.setLayers);
     }
   }
 
@@ -591,6 +600,139 @@ function computeActionStopIndices(
   return indices;
 }
 
+function findCurrentStopDoorIndices(
+  effectiveActions: ActionStep[],
+  actionStopIndices: number[],
+  currentStopIdx: number,
+): { openActionIdx: number; closeActionIdx: number } {
+  let openActionIdx = -1;
+  let closeActionIdx = -1;
+  for (let i = 0; i < effectiveActions.length; i++) {
+    if (actionStopIndices[i] !== currentStopIdx) continue;
+    const ph = effectiveActions[i]?.phaseId;
+    if (ph === "arrive_open" && openActionIdx < 0) openActionIdx = i;
+    if (ph === "depart_close" && closeActionIdx < 0) closeActionIdx = i;
+  }
+  return { openActionIdx, closeActionIdx };
+}
+
+function findPendingExceptionActionIndex(
+  effectiveActions: ActionStep[],
+  actionStopIndices: number[],
+  currentActionIdx: number,
+  currentStopIdx: number,
+): number {
+  for (let i = currentActionIdx + 1; i < effectiveActions.length; i++) {
+    if (actionStopIndices[i] > currentStopIdx) break;
+    if (!effectiveActions[i]?.phaseId) return i;
+  }
+  return -1;
+}
+
+function isDoorModeTerminalArrived(params: {
+  currentActionIdx: number;
+  openActionIdx: number;
+  closeActionIdx: number;
+  totalActions: number;
+}): boolean {
+  if (params.closeActionIdx >= 0) {
+    return params.currentActionIdx >= params.closeActionIdx;
+  }
+  if (params.openActionIdx >= 0) {
+    return params.currentActionIdx >= params.openActionIdx;
+  }
+  return params.currentActionIdx >= params.totalActions - 1;
+}
+
+function resolveDoorModeStatusBadge(
+  currentActionIdx: number,
+  currentStep: ActionStep | undefined,
+  isDoorOpen: boolean,
+): string {
+  if (currentActionIdx < 0) return "待機中";
+  if (currentStep && !currentStep.phaseId) return currentStep.label;
+  if (isDoorOpen) return "開扉中";
+  return "";
+}
+
+function resolveDoorEnabledNextAction(params: {
+  preset: RoutePreset;
+  effectiveActions: ActionStep[];
+  tripStops: StopSchedule[];
+  currentActionIdx: number;
+  currentStopIdx: number;
+  nextContinuousTripShortLabel: string;
+  actionStopIndices: number[];
+  openActionIdx: number;
+  closeActionIdx: number;
+}): {
+  nextActionKind: "step" | "next_trip" | "none";
+  nextTargetIdx: number;
+  nextButtonLabel: string;
+} {
+  const pendingExceptionIdx = findPendingExceptionActionIndex(
+    params.effectiveActions,
+    params.actionStopIndices,
+    params.currentActionIdx,
+    params.currentStopIdx,
+  );
+  if (pendingExceptionIdx >= 0) {
+    return {
+      nextActionKind: "step",
+      nextTargetIdx: pendingExceptionIdx,
+      nextButtonLabel:
+        params.effectiveActions[pendingExceptionIdx]?.label?.trim() || "次",
+    };
+  }
+
+  const nextStopIdx = findNextStopIndex({
+    preset: params.preset,
+    effectiveActions: params.effectiveActions,
+    currentActionIdx: params.currentActionIdx,
+    currentStopIdx: params.currentStopIdx,
+    totalStops: params.tripStops.length,
+  });
+  if (nextStopIdx !== null) {
+    const maxStopIdx = Math.max(0, params.tripStops.length - 1);
+    const targetIdx = findFirstActionIndexForStop(
+      params.preset,
+      params.effectiveActions,
+      nextStopIdx,
+      maxStopIdx,
+    );
+    if (targetIdx >= 0) {
+      return {
+        nextActionKind: "step",
+        nextTargetIdx: targetIdx,
+        nextButtonLabel: params.tripStops[nextStopIdx]?.name?.trim() || "次",
+      };
+    }
+    return {
+      nextActionKind: "none",
+      nextTargetIdx: -1,
+      nextButtonLabel: "終点",
+    };
+  }
+
+  const shortNextLabel = params.nextContinuousTripShortLabel.trim();
+  if (
+    shortNextLabel &&
+    isDoorModeTerminalArrived({
+      currentActionIdx: params.currentActionIdx,
+      openActionIdx: params.openActionIdx,
+      closeActionIdx: params.closeActionIdx,
+      totalActions: params.effectiveActions.length,
+    })
+  ) {
+    return {
+      nextActionKind: "next_trip",
+      nextTargetIdx: -1,
+      nextButtonLabel: `次便 ${shortNextLabel}`,
+    };
+  }
+  return { nextActionKind: "none", nextTargetIdx: -1, nextButtonLabel: "終点" };
+}
+
 function resolveDoorEnabledControlState(params: {
   preset: RoutePreset;
   effectiveActions: ActionStep[];
@@ -602,24 +744,17 @@ function resolveDoorEnabledControlState(params: {
   currentStep: ActionStep | undefined;
 }): DriverControlState {
   const {
-    preset,
     effectiveActions,
-    tripStops,
     currentActionIdx,
     currentStopIdx,
-    nextContinuousTripShortLabel,
     actionStopIndices,
     currentStep,
   } = params;
-  const maxStopIdx = Math.max(0, tripStops.length - 1);
-  let openActionIdx = -1;
-  let closeActionIdx = -1;
-  for (let i = 0; i < effectiveActions.length; i++) {
-    if (actionStopIndices[i] !== currentStopIdx) continue;
-    const ph = effectiveActions[i]?.phaseId;
-    if (ph === "arrive_open" && openActionIdx < 0) openActionIdx = i;
-    if (ph === "depart_close" && closeActionIdx < 0) closeActionIdx = i;
-  }
+  const { openActionIdx, closeActionIdx } = findCurrentStopDoorIndices(
+    effectiveActions,
+    actionStopIndices,
+    currentStopIdx,
+  );
 
   const isDoorOpen =
     currentActionIdx >= 0 &&
@@ -634,63 +769,11 @@ function resolveDoorEnabledControlState(params: {
       ? closeActionIdx >= 0 && isDoorOpen
       : closeActionIdx >= 0 && currentActionIdx !== closeActionIdx;
 
-  let pendingExceptionIdx = -1;
-  for (let i = currentActionIdx + 1; i < effectiveActions.length; i++) {
-    if (actionStopIndices[i] > currentStopIdx) break;
-    if (!effectiveActions[i]?.phaseId) {
-      pendingExceptionIdx = i;
-      break;
-    }
-  }
-
-  let nextActionKind: "step" | "next_trip" | "none" = "none";
-  let nextTargetIdx = -1;
-  let nextButtonLabel = "終点";
-
-  if (pendingExceptionIdx >= 0) {
-    nextActionKind = "step";
-    nextTargetIdx = pendingExceptionIdx;
-    nextButtonLabel =
-      effectiveActions[pendingExceptionIdx]?.label?.trim() || "次";
-  } else {
-    const nextStopIdx = findNextStopIndex({
-      preset,
-      effectiveActions,
-      currentActionIdx,
-      currentStopIdx,
-      totalStops: tripStops.length,
-    });
-    if (nextStopIdx !== null) {
-      const targetIdx = findFirstActionIndexForStop(
-        preset,
-        effectiveActions,
-        nextStopIdx,
-        maxStopIdx,
-      );
-      if (targetIdx >= 0) {
-        nextActionKind = "step";
-        nextTargetIdx = targetIdx;
-        nextButtonLabel = tripStops[nextStopIdx]?.name?.trim() || "次";
-      }
-    } else {
-      const terminalArrived =
-        closeActionIdx >= 0
-          ? currentActionIdx >= closeActionIdx
-          : openActionIdx >= 0
-            ? currentActionIdx >= openActionIdx
-            : currentActionIdx >= effectiveActions.length - 1;
-      if (terminalArrived && nextContinuousTripShortLabel.trim()) {
-        nextActionKind = "next_trip";
-        nextButtonLabel = `次便 ${nextContinuousTripShortLabel.trim()}`;
-      }
-    }
-  }
-
-  let statusBadgeLabel = "";
-  if (currentActionIdx < 0) statusBadgeLabel = "待機中";
-  else if (currentStep && !currentStep.phaseId)
-    statusBadgeLabel = currentStep.label;
-  else if (isDoorOpen) statusBadgeLabel = "開扉中";
+  const nextAction = resolveDoorEnabledNextAction({
+    ...params,
+    openActionIdx,
+    closeActionIdx,
+  });
 
   return {
     doorOperationEnabled: true,
@@ -699,11 +782,15 @@ function resolveDoorEnabledControlState(params: {
     closeActionIdx,
     canDoorOpen,
     canDoorClose,
-    nextActionKind,
-    nextTargetIdx,
-    nextButtonLabel,
-    canPrimaryNext: nextActionKind !== "none",
-    statusBadgeLabel,
+    nextActionKind: nextAction.nextActionKind,
+    nextTargetIdx: nextAction.nextTargetIdx,
+    nextButtonLabel: nextAction.nextButtonLabel,
+    canPrimaryNext: nextAction.nextActionKind !== "none",
+    statusBadgeLabel: resolveDoorModeStatusBadge(
+      currentActionIdx,
+      currentStep,
+      isDoorOpen,
+    ),
   };
 }
 

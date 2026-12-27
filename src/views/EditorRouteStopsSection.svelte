@@ -171,6 +171,20 @@
             >
               <i>play_arrow</i>
             </button>
+            {#if editor.voicevox.status.available}
+              <button
+                type="button"
+                class="border small no-margin"
+                disabled={editor.voicevox.isSynthesizing ||
+                  editor.voicevox.batchProgress !== null}
+                title="VOICEVOX でこのステップの音声を合成"
+                onclick={() =>
+                  void editor.voicevox.synthesizeExceptionStep(step)}
+              >
+                <i>record_voice_over</i>
+                <span>合成</span>
+              </button>
+            {/if}
             <button
               type="button"
               class="circle transparent small"
@@ -275,6 +289,24 @@
               onselect={(files) =>
                 void editor.assignAudioFileToStop(stop, files)}
             />
+
+            {#if editor.voicevox.status.available}
+              <button
+                type="button"
+                class="border small no-margin"
+                disabled={editor.voicevox.isSynthesizing ||
+                  editor.voicevox.batchProgress !== null}
+                title="VOICEVOX でこの停留所の案内音声を合成"
+                onclick={() =>
+                  void editor.voicevox.synthesizeStop(
+                    editor.editingDirection,
+                    stop,
+                  )}
+              >
+                <i>record_voice_over</i>
+                <span>合成</span>
+              </button>
+            {/if}
 
             <button
               type="button"
@@ -443,6 +475,20 @@
                         onselect={(files) =>
                           void editor.assignAudioFileToExceptionStep(ex, files)}
                       />
+                      {#if editor.voicevox.status.available}
+                        <button
+                          type="button"
+                          class="border small no-margin"
+                          disabled={editor.voicevox.isSynthesizing ||
+                            editor.voicevox.batchProgress !== null}
+                          title="VOICEVOX でこの例外ステップの音声を合成"
+                          onclick={() =>
+                            void editor.voicevox.synthesizeExceptionStep(ex)}
+                        >
+                          <i>record_voice_over</i>
+                          <span>合成</span>
+                        </button>
+                      {/if}
                       <div class="sub-step-dropdown">
                         <FieldDropdown
                           value={ex.setLcdGroupNo !== undefined

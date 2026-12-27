@@ -191,45 +191,36 @@ fn read_raw_file_with_limit(path: PathBuf, max_bytes: u64) -> Result<RawFileResu
     let full_path = path.to_string_lossy().to_string();
     if !has_allowed_extension(&path, ALLOWED_READ_EXTENSIONS) {
         return Err(format!(
-            "{}: 許可されていないファイル形式です（.mchrn / .zip のみ）",
-            full_path
+            "{full_path}: 許可されていないファイル形式です（.mchrn / .zip のみ）"
         ));
     }
 
-    let meta = fs::symlink_metadata(&path).map_err(|e| format!("{}: {}", full_path, e))?;
+    let meta = fs::symlink_metadata(&path).map_err(|e| format!("{full_path}: {e}"))?;
     if is_symlink_or_reparse_point(&meta) || !meta.file_type().is_file() {
         return Err(format!(
-            "{}: シンボリックリンクまたは通常ファイル以外は読み込めません",
-            full_path
+            "{full_path}: シンボリックリンクまたは通常ファイル以外は読み込めません"
         ));
     }
     if meta.len() > max_bytes {
         return Err(format!(
-            "{}: ファイルサイズが上限 ({} バイト) を超えています",
-            full_path, max_bytes
+            "{full_path}: ファイルサイズが上限 ({max_bytes} バイト) を超えています"
         ));
     }
 
     let mut opts = OpenOptions::new();
     opts.read(true);
     apply_open_no_reparse_flag(&mut opts);
-    let file = opts
-        .open(&path)
-        .map_err(|e| format!("{}: {}", full_path, e))?;
+    let file = opts.open(&path).map_err(|e| format!("{full_path}: {e}"))?;
 
-    let opened_meta = file
-        .metadata()
-        .map_err(|e| format!("{}: {}", full_path, e))?;
+    let opened_meta = file.metadata().map_err(|e| format!("{full_path}: {e}"))?;
     if is_symlink_or_reparse_point(&opened_meta) || !opened_meta.file_type().is_file() {
         return Err(format!(
-            "{}: シンボリックリンクまたは通常ファイル以外は読み込めません",
-            full_path
+            "{full_path}: シンボリックリンクまたは通常ファイル以外は読み込めません"
         ));
     }
     if opened_meta.len() > max_bytes {
         return Err(format!(
-            "{}: ファイルサイズが上限 ({} バイト) を超えています",
-            full_path, max_bytes
+            "{full_path}: ファイルサイズが上限 ({max_bytes} バイト) を超えています"
         ));
     }
 
@@ -241,12 +232,11 @@ fn read_raw_file_with_limit(path: PathBuf, max_bytes: u64) -> Result<RawFileResu
     let read_limit = max_bytes.saturating_add(1);
     file.take(read_limit)
         .read_to_end(&mut data)
-        .map_err(|e| format!("{}: {}", full_path, e))?;
+        .map_err(|e| format!("{full_path}: {e}"))?;
 
     if data.len() as u64 > max_bytes {
         return Err(format!(
-            "{}: ファイルサイズが上限 ({} バイト) を超えています",
-            full_path, max_bytes
+            "{full_path}: ファイルサイズが上限 ({max_bytes} バイト) を超えています"
         ));
     }
 

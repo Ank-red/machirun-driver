@@ -1,4 +1,4 @@
-//! Machirun Driver 向け SteamVR / OpenVR オーバーレイ統合サービス。
+//! Machirun Driver 向け `SteamVR` / `OpenVR` オーバーレイ統合サービス。
 //!
 //! `toolkit-vr` の `VrOverlayManager::start_passive` による単一ワーカー受動接続と
 //! `OverlayUiConfig` サニタイズ適用を用い、ロック外でのスレッド停止および PNG プレビュー描画によって
@@ -243,7 +243,7 @@ fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
     }
 }
 
-/// SteamVR オーバーレイを受動接続モードで開始する（SteamVR 未起動時は `toolkit-vr` 側で自動待機）
+/// `SteamVR` オーバーレイを受動接続モードで開始する（`SteamVR` 未起動時は `toolkit-vr` 側で自動待機）
 pub fn start_vr_overlay(
     app: AppHandle,
     config: VrOverlayConfigPayload,
@@ -286,15 +286,15 @@ pub fn start_vr_overlay(
 
     let (status, superseded) = {
         let mut guard = lock_service()?;
-        if !DESIRED_RUNNING.load(Ordering::Acquire) {
-            (guard.status(), Some(started))
-        } else {
+        if DESIRED_RUNNING.load(Ordering::Acquire) {
             let prev = guard.handle.replace(Arc::clone(&started));
             guard.last_sent_signature = Some(initial_sig);
             // 起動中に最新設定変更が届いていた場合は即座に再反映する
             let latest_cfg = guard.config.clone();
             let _ = started.update_config(latest_cfg);
             (started.status(), prev)
+        } else {
+            (guard.status(), Some(started))
         }
     };
     stop_handle_outside_lock(superseded);

@@ -207,6 +207,71 @@ function migrateLcdGroupsMap(
   return lcdGroups;
 }
 
+function findLegacyPhaseLcdGroupNo(
+  legacyPhases: { id: string; lcdGroupNo?: number }[],
+  targetPhaseId: StandardPhaseId,
+): number | undefined {
+  return legacyPhases.find((p) => mapLegacyPhaseId(p.id) === targetPhaseId)
+    ?.lcdGroupNo;
+}
+
+function normalizeDirectionalCommonAudioOverride(
+  rawDirOv: DirectionalCommonAudioOverride | undefined,
+): DirectionalCommonAudioOverride | null {
+  if (!rawDirOv || typeof rawDirOv !== "object") return null;
+  const ov: DirectionalCommonAudioOverride = {};
+  if (
+    typeof rawDirOv.arriveOpenAudioId === "string" &&
+    rawDirOv.arriveOpenAudioId.length > 0
+  ) {
+    ov.arriveOpenAudioId = rawDirOv.arriveOpenAudioId;
+  }
+  if (
+    typeof rawDirOv.departCloseAudioId === "string" &&
+    rawDirOv.departCloseAudioId.length > 0
+  ) {
+    ov.departCloseAudioId = rawDirOv.departCloseAudioId;
+  }
+  if (
+    typeof rawDirOv.chimeAudioId === "string" &&
+    rawDirOv.chimeAudioId.length > 0
+  ) {
+    ov.chimeAudioId = rawDirOv.chimeAudioId;
+  }
+  if (typeof rawDirOv.defaultAnnounceLcdGroupNo === "number") {
+    ov.defaultAnnounceLcdGroupNo = rawDirOv.defaultAnnounceLcdGroupNo;
+  }
+  if (typeof rawDirOv.defaultArriveLcdGroupNo === "number") {
+    ov.defaultArriveLcdGroupNo = rawDirOv.defaultArriveLcdGroupNo;
+  }
+  if (typeof rawDirOv.defaultDepartLcdGroupNo === "number") {
+    ov.defaultDepartLcdGroupNo = rawDirOv.defaultDepartLcdGroupNo;
+  }
+  return Object.keys(ov).length > 0 ? ov : null;
+}
+
+function normalizeDirectionalCommonAudioOverridesMap(
+  byDirection:
+    Partial<Record<DirectionId, DirectionalCommonAudioOverride>> | undefined,
+): Partial<Record<DirectionId, DirectionalCommonAudioOverride>> | undefined {
+  if (!byDirection) return undefined;
+  const normalizedByDir: Partial<
+    Record<DirectionId, DirectionalCommonAudioOverride>
+  > = {};
+  for (const dir of ["outbound", "inbound"] as const) {
+    const ov = normalizeDirectionalCommonAudioOverride(byDirection[dir]);
+    if (ov) normalizedByDir[dir] = ov;
+  }
+  return Object.keys(normalizedByDir).length > 0 ? normalizedByDir : undefined;
+}
+
+function resolveFallbackAudioId(
+  primary: string | undefined,
+  slotDefault: string | undefined,
+): string {
+  return primary ?? slotDefault ?? "";
+}
+
 function migrateCommonAudioConfig(params: {
   src: LegacyRoutePresetLike;
   audioSlots: Record<string, { defaultItemId?: string } | undefined>;
@@ -217,76 +282,35 @@ function migrateCommonAudioConfig(params: {
   const { src, audioSlots, lcdGroups, legacyPhases, doorOperationEnabled } =
     params;
   const firstGroupNo = Number(Object.keys(lcdGroups)[0] ?? 1);
-  const commonAudio: CommonAudioConfig = {
-    arriveOpenAudioId:
-      src.commonAudio?.arriveOpenAudioId ??
-      audioSlots.arrive?.defaultItemId ??
-      "",
-    departCloseAudioId:
-      src.commonAudio?.departCloseAudioId ??
-      audioSlots.depart?.defaultItemId ??
-      "",
-    chimeAudioId: src.commonAudio?.chimeAudioId ?? "",
+  const rawCommon: Partial<CommonAudioConfig> = src.commonAudio ?? {};
+  const byDirection = normalizeDirectionalCommonAudioOverridesMap(
+    rawCommon.byDirection,
+  );
+  const defaultDepartFallback = doorOperationEnabled ? firstGroupNo : undefined;
+
+  return {
+    arriveOpenAudioId: resolveFallbackAudioId(
+      rawCommon.arriveOpenAudioId,
+      audioSlots.arrive?.defaultItemId,
+    ),
+    departCloseAudioId: resolveFallbackAudioId(
+      rawCommon.departCloseAudioId,
+      audioSlots.depart?.defaultItemId,
+    ),
+    chimeAudioId: rawCommon.chimeAudioId ?? "",
     defaultAnnounceLcdGroupNo:
-      src.commonAudio?.defaultAnnounceLcdGroupNo ??
-      legacyPhases.find((p) => mapLegacyPhaseId(p.id) === "announce")
-        ?.lcdGroupNo ??
+      rawCommon.defaultAnnounceLcdGroupNo ??
+      findLegacyPhaseLcdGroupNo(legacyPhases, "announce") ??
       firstGroupNo,
     defaultArriveLcdGroupNo:
-      src.commonAudio?.defaultArriveLcdGroupNo ??
-      legacyPhases.find((p) => mapLegacyPhaseId(p.id) === "arrive_open")
-        ?.lcdGroupNo,
+      rawCommon.defaultArriveLcdGroupNo ??
+      findLegacyPhaseLcdGroupNo(legacyPhases, "arrive_open"),
     defaultDepartLcdGroupNo:
-      src.commonAudio?.defaultDepartLcdGroupNo ??
-      legacyPhases.find((p) => mapLegacyPhaseId(p.id) === "depart_close")
-        ?.lcdGroupNo ??
-      (doorOperationEnabled ? firstGroupNo : undefined),
+      rawCommon.defaultDepartLcdGroupNo ??
+      findLegacyPhaseLcdGroupNo(legacyPhases, "depart_close") ??
+      defaultDepartFallback,
+    ...(byDirection ? { byDirection } : {}),
   };
-
-  if (!src.commonAudio?.byDirection) return commonAudio;
-
-  const normalizedByDir: Partial<
-    Record<DirectionId, DirectionalCommonAudioOverride>
-  > = {};
-  for (const dir of ["outbound", "inbound"] as const) {
-    const rawDirOv = src.commonAudio.byDirection[dir];
-    if (!rawDirOv || typeof rawDirOv !== "object") continue;
-    const ov: DirectionalCommonAudioOverride = {};
-    if (
-      typeof rawDirOv.arriveOpenAudioId === "string" &&
-      rawDirOv.arriveOpenAudioId.length > 0
-    ) {
-      ov.arriveOpenAudioId = rawDirOv.arriveOpenAudioId;
-    }
-    if (
-      typeof rawDirOv.departCloseAudioId === "string" &&
-      rawDirOv.departCloseAudioId.length > 0
-    ) {
-      ov.departCloseAudioId = rawDirOv.departCloseAudioId;
-    }
-    if (
-      typeof rawDirOv.chimeAudioId === "string" &&
-      rawDirOv.chimeAudioId.length > 0
-    ) {
-      ov.chimeAudioId = rawDirOv.chimeAudioId;
-    }
-    if (typeof rawDirOv.defaultAnnounceLcdGroupNo === "number") {
-      ov.defaultAnnounceLcdGroupNo = rawDirOv.defaultAnnounceLcdGroupNo;
-    }
-    if (typeof rawDirOv.defaultArriveLcdGroupNo === "number") {
-      ov.defaultArriveLcdGroupNo = rawDirOv.defaultArriveLcdGroupNo;
-    }
-    if (typeof rawDirOv.defaultDepartLcdGroupNo === "number") {
-      ov.defaultDepartLcdGroupNo = rawDirOv.defaultDepartLcdGroupNo;
-    }
-    if (Object.keys(ov).length > 0) {
-      normalizedByDir[dir] = ov;
-    }
-  }
-  if (Object.keys(normalizedByDir).length > 0) {
-    commonAudio.byDirection = normalizedByDir;
-  }
-  return commonAudio;
 }
 
 function normalizeMasterStopEntry(
@@ -493,6 +517,65 @@ function applyLegacyV1Overrides(params: {
   }
 }
 
+function resolveMigratedLayerSlots(
+  src: LegacyRoutePresetLike,
+  isV2: boolean,
+  defaults: RoutePreset,
+): Record<string, LayerSlot> {
+  if (src.layerSlots) return clonePlainObject(src.layerSlots);
+  if (isV2) return {};
+  return clonePlainObject(defaults.layerSlots);
+}
+
+function normalizeMigratedInterrupts(
+  rawInterrupts: LegacyRoutePresetLike["interrupts"],
+): RoutePreset["interrupts"] {
+  if (!Array.isArray(rawInterrupts)) return [];
+  return clonePlainObject(rawInterrupts).map((intr) => {
+    const direction: AudioDirectionFilter =
+      intr.direction === "outbound" || intr.direction === "inbound"
+        ? intr.direction
+        : "both";
+    return {
+      ...intr,
+      direction,
+      playAudioSlots: Array.isArray(intr.playAudioSlots)
+        ? intr.playAudioSlots
+        : [],
+    };
+  });
+}
+
+function applyLegacyCsvFallback(params: {
+  legacyTimetableCsv: string;
+  directions: Record<DirectionId, DirectionConfig>;
+  servicePatterns: ServicePattern[];
+  trips: BusTrip[];
+}): { servicePatterns: ServicePattern[]; trips: BusTrip[] } {
+  const { legacyTimetableCsv, directions } = params;
+  let { servicePatterns, trips } = params;
+  if (legacyTimetableCsv.trim().length === 0) {
+    return { servicePatterns, trips };
+  }
+  const importedCsv = convertLegacyV1TimetableCsv(legacyTimetableCsv);
+  if (
+    importedCsv.stopNames.length > 0 &&
+    directions.outbound.stops.length === 0
+  ) {
+    directions.outbound.stops = importedCsv.stopNames.map((name, idx) => ({
+      id: `outbound_stop_${idx}`,
+      name,
+    }));
+  }
+  if (importedCsv.servicePatterns.length > 0 && servicePatterns.length === 0) {
+    servicePatterns = importedCsv.servicePatterns;
+  }
+  if (importedCsv.trips.length > 0 && trips.length === 0) {
+    trips = importedCsv.trips;
+  }
+  return { servicePatterns, trips };
+}
+
 /**
  * 旧 v1 プリセットまたは部分的な v2 プリセットを、非破壊で完全な v2 メモリ構造へ自動マイグレーションする
  * @param raw 読み込まれたプリセットオブジェクト
@@ -511,26 +594,11 @@ export function ensureMigratedPreset(
 
   const meta = migrateMetaConfig(src.meta, defaults);
   const images = normalizeAssetMap(src.images);
-  const layerSlots: Record<string, LayerSlot> = src.layerSlots
-    ? clonePlainObject(src.layerSlots)
-    : isV2
-      ? {}
-      : clonePlainObject(defaults.layerSlots);
+  const layerSlots = resolveMigratedLayerSlots(src, isV2, defaults);
   const audios = normalizeAssetMap(src.audios);
   const audioGroups = migrateAudioGroupsMap(src.audioGroups);
   const audioSlots = src.audioSlots ? clonePlainObject(src.audioSlots) : {};
-  const interrupts = Array.isArray(src.interrupts)
-    ? clonePlainObject(src.interrupts).map((intr) => ({
-        ...intr,
-        direction:
-          intr.direction === "outbound" || intr.direction === "inbound"
-            ? intr.direction
-            : ("both" as AudioDirectionFilter),
-        playAudioSlots: Array.isArray(intr.playAudioSlots)
-          ? intr.playAudioSlots
-          : [],
-      }))
-    : [];
+  const interrupts = normalizeMigratedInterrupts(src.interrupts);
 
   const lcdGroups = migrateLcdGroupsMap(src, layerSlots, defaults);
   const legacyPhases = Array.isArray(src.progressionPhases)
@@ -565,29 +633,15 @@ export function ensureMigratedPreset(
   let servicePatterns = migrateServicePatterns(src.servicePatterns);
   let trips = migrateTrips(src.trips, servicePatterns);
 
-  if (!isV2 && legacyTimetableCsv.trim().length > 0) {
-    const importedCsv = convertLegacyV1TimetableCsv(legacyTimetableCsv);
-    if (
-      importedCsv.stopNames.length > 0 &&
-      directions.outbound.stops.length === 0
-    ) {
-      directions.outbound.stops = importedCsv.stopNames.map((name, idx) => ({
-        id: `outbound_stop_${idx}`,
-        name,
-      }));
-    }
-    if (
-      importedCsv.servicePatterns.length > 0 &&
-      servicePatterns.length === 0
-    ) {
-      servicePatterns = importedCsv.servicePatterns;
-    }
-    if (importedCsv.trips.length > 0 && trips.length === 0) {
-      trips = importedCsv.trips;
-    }
-  }
-
   if (!isV2) {
+    const csvResolved = applyLegacyCsvFallback({
+      legacyTimetableCsv,
+      directions,
+      servicePatterns,
+      trips,
+    });
+    servicePatterns = csvResolved.servicePatterns;
+    trips = csvResolved.trips;
     applyLegacyV1Overrides({ src, directions, audioSlots });
   }
 

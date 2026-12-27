@@ -361,6 +361,7 @@ export class DriverState {
       stopIndex: this.currentStopIdx,
       masterStopIndex: this.currentMasterStopIdx,
       currentTime: this.currentClockLabel,
+      playingAudioFileNames: this.currentPlayingAudioFiles,
     }),
   );
   readonly isDirty = $derived(

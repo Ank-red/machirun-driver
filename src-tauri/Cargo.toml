@@ -1,6 +1,6 @@
 [package]
 name = "machirun-driver"
-version = "2.0.7-pre.1"
+version = "2.1.0-pre.1"
 description = "VRChatワールド「町林市 - ドライブ＆フライト」バス運転手向け車載器・LCD・放送配信アプリ"
 authors = ["ANKRED"]
 license = "GPL-3.0-only"
@@ -39,8 +39,20 @@ ringbuf = "0.4"
 unsafe_code = "deny"
 
 [lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+cognitive_complexity = "warn"
 unwrap_used = "deny"
 expect_used = "deny"
 dbg_macro = "deny"
 todo = "deny"
 unimplemented = "deny"
+# 音声 DSP リサンプラ・映像フレーム処理の数値キャストおよび Tauri IPC 値渡し・状態 DTO 特性に伴う警告を抑制
+cast_lossless = "allow"
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+needless_pass_by_value = "allow"
+similar_names = "allow"
+struct_excessive_bools = "allow"
+too_many_lines = "allow"

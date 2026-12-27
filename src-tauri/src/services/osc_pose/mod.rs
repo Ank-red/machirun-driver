@@ -30,7 +30,7 @@ pub const EVENT_OSC_POSE: &str = "machirun://osc-pose";
 /// フロントエンドへリレー稼働状態の変化を通知する Tauri イベント名
 pub const EVENT_OSC_POSE_STATUS: &str = "machirun://osc-pose-status";
 
-/// VRChat OSC の既定ループバック受信ポート
+/// `VRChat` OSC の既定ループバック受信ポート
 pub const DEFAULT_OSC_POSE_PORT: u16 = 9001;
 
 /// Machirun 制御プロトコル上の自アプリ識別子
@@ -130,10 +130,10 @@ static LATEST_STATUS: Mutex<OscPoseStatus> =
 
 /// 現在の OSC 受信・リレー状態を取得する
 pub fn get_status() -> OscPoseStatus {
-    LATEST_STATUS
-        .lock()
-        .map(|s| s.clone())
-        .unwrap_or_else(|_| OscPoseStatus::stopped(DEFAULT_OSC_POSE_PORT))
+    LATEST_STATUS.lock().map_or_else(
+        |_| OscPoseStatus::stopped(DEFAULT_OSC_POSE_PORT),
+        |s| s.clone(),
+    )
 }
 
 /// ループバック（`127.0.0.1:<port>`）限定の OSC 受信または Machirun アプリ間共有を開始する
@@ -214,10 +214,7 @@ pub fn stop_listener(app: Option<&AppHandle>) -> OscPoseStatus {
 
 fn stop_internal_with_app(app: Option<&AppHandle>) {
     let taken = SESSION.lock().ok().and_then(|mut guard| guard.take());
-    let stopped_port = taken
-        .as_ref()
-        .map(|s| s.port)
-        .unwrap_or_else(|| get_status().port);
+    let stopped_port = taken.as_ref().map_or_else(|| get_status().port, |s| s.port);
 
     if let Some(sess) = taken {
         sess.handle.stop();
@@ -271,7 +268,9 @@ pub(crate) fn spawn_relay(
 
     let thread_running = Arc::clone(&running);
     let join_handle = thread::spawn(move || {
-        let mut last_emit = Instant::now() - MIN_EMIT_INTERVAL;
+        let mut last_emit = Instant::now()
+            .checked_sub(MIN_EMIT_INTERVAL)
+            .unwrap_or_else(Instant::now);
         match negotiated {
             NegotiatedRole::Leader { rx_socket } => {
                 run_leader_loop(
@@ -387,7 +386,6 @@ fn handshake_follower(
                     });
                 }
             }
-            Ok(_) => {}
             Err(err)
                 if matches!(
                     err.kind(),
@@ -396,7 +394,7 @@ fn handshake_follower(
                         | ErrorKind::ConnectionReset
                         | ErrorKind::Interrupted
                 ) => {}
-            Err(_) => {}
+            Ok(_) | Err(_) => {}
         }
     }
 
@@ -740,8 +738,7 @@ fn emit_pose_if_ready(
 
     let timestamp_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_millis() as u64);
 
     on_pose(OscPosePayload {
         x,

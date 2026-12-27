@@ -4,9 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::ops::Deref;
 use toolkit_vr::{OverlayConfig, OverlayUiConfig};
 
-fn normalize_optional_path(raw: &Option<String>) -> Option<String> {
-    raw.as_deref()
-        .map(str::trim)
+fn normalize_optional_path(raw: Option<&str>) -> Option<String> {
+    raw.map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
 }
@@ -40,14 +39,15 @@ impl VrOverlayConfigPayload {
     /// 既存の `OverlayConfig` へ UI 設定のサニタイズ適用と任意パス設定の更新を行う
     pub fn apply_to(&self, target: &mut OverlayConfig) {
         target.apply_ui_config(self.ui.clone());
-        target.font_path = normalize_optional_path(&self.font_path);
-        target.openvr_dll_path = normalize_optional_path(&self.openvr_dll_path);
-        target.peer_dir = normalize_optional_path(&self.peer_dir);
-        target.diagnostics_log_path = normalize_optional_path(&self.diagnostics_log_path);
+        target.font_path = normalize_optional_path(self.font_path.as_deref());
+        target.openvr_dll_path = normalize_optional_path(self.openvr_dll_path.as_deref());
+        target.peer_dir = normalize_optional_path(self.peer_dir.as_deref());
+        target.diagnostics_log_path = normalize_optional_path(self.diagnostics_log_path.as_deref());
     }
 
     /// `toolkit-vr` の `OverlayConfig` へ変換する（単体テスト専用）
     #[cfg(test)]
+    #[allow(clippy::unnecessary_wraps)]
     pub fn to_toolkit_config(&self) -> Result<OverlayConfig, String> {
         let mut config = OverlayConfig::default();
         self.apply_to(&mut config);

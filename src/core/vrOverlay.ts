@@ -204,6 +204,18 @@ function normalizeVrHeadLocked(
   };
 }
 
+function resolveVrTouchOffset(
+  src: Partial<VrTouchConfig> & {
+    fingertipOffsetM?: [number, number, number];
+  },
+  fallback: [number, number, number],
+  isVec3: (v: unknown) => v is [number, number, number],
+): [number, number, number] {
+  if (isVec3(src.pointerOffsetM)) return src.pointerOffsetM;
+  if (isVec3(src.fingertipOffsetM)) return src.fingertipOffsetM;
+  return fallback;
+}
+
 function normalizeVrTouch(
   raw: unknown,
   defaults: VrTouchConfig,
@@ -217,11 +229,7 @@ function normalizeVrTouch(
     typeof v === "number" && Number.isFinite(v);
   const isVec3 = (v: unknown): v is [number, number, number] =>
     Array.isArray(v) && v.length === 3 && v.every(isNum);
-  const offset = isVec3(src.pointerOffsetM)
-    ? src.pointerOffsetM
-    : isVec3(src.fingertipOffsetM)
-      ? src.fingertipOffsetM
-      : defaults.pointerOffsetM;
+  const offset = resolveVrTouchOffset(src, defaults.pointerOffsetM, isVec3);
   return {
     rayMaxDistanceM: isNum(src.rayMaxDistanceM)
       ? src.rayMaxDistanceM

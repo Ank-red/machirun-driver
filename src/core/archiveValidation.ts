@@ -202,7 +202,7 @@ export function validateParsedPresetRoot(raw: unknown): Partial<RoutePreset> {
     }
   }
 
-  return raw as Partial<RoutePreset>;
+  return raw;
 }
 
 /**

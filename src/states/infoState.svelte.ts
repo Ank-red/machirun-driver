@@ -143,6 +143,8 @@ export class InfoState {
   updateErrorMessage = $state("");
 
   #checkSeq = 0;
+  private readonly byteFormatter = formatByteSize;
+  private readonly externalUrlOpener = openUrl;
 
   constructor() {
     this.issuesUrl = `${this.repositoryUrl.replace(/\/+$/, "")}/issues`;
@@ -157,9 +159,9 @@ export class InfoState {
    */
   formatDownloadBytes(progress: UpdateProgressEvent | null): string {
     if (!progress) return "";
-    const dl = formatByteSize(progress.downloadedBytes);
+    const dl = this.byteFormatter(progress.downloadedBytes);
     if (progress.totalBytes && progress.totalBytes > 0) {
-      return `${dl} / ${formatByteSize(progress.totalBytes)}`;
+      return `${dl} / ${this.byteFormatter(progress.totalBytes)}`;
     }
     return dl;
   }
@@ -171,7 +173,7 @@ export class InfoState {
     const trimmed = url.trim();
     if (!trimmed) return;
     try {
-      await openUrl(trimmed);
+      await this.externalUrlOpener(trimmed);
     } catch {
       window.open(trimmed, "_blank", "noopener,noreferrer");
     }

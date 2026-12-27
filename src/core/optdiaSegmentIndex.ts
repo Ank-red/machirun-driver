@@ -254,7 +254,7 @@ export function extractDiagramTrainEntries(
     direction === "outbound" ? "outbound_trains" : "inbound_trains";
   const rawList = diagEntry[listKey];
   if (Array.isArray(rawList)) {
-    return rawList.filter(isRecord) as RawOptDiaDiagramTrainEntry[];
+    return rawList.filter(isRecord);
   }
   if (!isRecord(rawList)) return [];
 
@@ -269,13 +269,11 @@ export function extractDiagramTrainEntries(
   const ordered: RawOptDiaDiagramTrainEntry[] = [];
   const seen = new Set<string>();
   const appendEntry = (key: string): void => {
-    if (seen.has(key) || !isRecord(rawList[key])) return;
+    const entry = rawList[key];
+    if (seen.has(key) || !isRecord(entry)) return;
     seen.add(key);
-    const entry = rawList[key] as Record<string, unknown>;
     ordered.push(
-      asTrimmedString(entry.train_id)
-        ? (entry as RawOptDiaDiagramTrainEntry)
-        : ({ ...entry, train_id: key } as RawOptDiaDiagramTrainEntry),
+      asTrimmedString(entry.train_id) ? entry : { ...entry, train_id: key },
     );
   };
 
