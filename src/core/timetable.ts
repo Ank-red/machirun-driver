@@ -1,4 +1,4 @@
-/** ダイヤファイル自動判別取込（.optd / .oud2）・営業日パターン選択・次便継続検索サービス */
+/** ダイヤファイル自動判別取込（.optd / .oud2 / .xlsx / .ods）・営業日パターン選択・次便継続検索サービス */
 
 // --- 外部・標準モジュール import ---
 
@@ -13,6 +13,7 @@ import {
   LEGACY_OUDIA_UNSUPPORTED_MESSAGE,
   parseOuDiaText,
 } from "./oudiaParser.ts";
+import { parseSpreadsheetTimetableBytes } from "./spreadsheetTimetableParser.ts";
 
 // --- 型インポート ---
 
@@ -34,7 +35,7 @@ const SERVICE_DAY_BOUNDARY_MINUTES = 4 * 60;
 
 /** 新規 CSV 読み込み廃止時の非対応エラーメッセージ */
 export const LEGACY_CSV_UNSUPPORTED_MESSAGE =
-  "CSV 形式の新規読み込みは廃止されました。OptDia（.optd）または OuDiaSecond（.oud2）形式を使用してください。";
+  "CSV 形式の新規読み込みは廃止されました。OptDia（.optd）、OuDiaSecond（.oud2）、Excel（.xlsx）または ODS（.ods）形式を使用してください。";
 
 // --- 型・インターフェース定義 ---
 
@@ -52,10 +53,10 @@ export interface ScheduleDiffInfo {
   diffMinutes: number | null;
 }
 
-/** ダイヤファイル取り込み結果（OuDiaSecond / OptDia プロジェクト共通） */
+/** ダイヤファイル取り込み結果（OuDiaSecond / OptDia / Excel / ODS 共通） */
 export interface ImportedTimetableData {
   /** 判定された元ファイル形式 */
-  format: "oudia" | "optdia_project";
+  format: "oudia" | "optdia_project" | "xlsx" | "ods";
   /** 路線名候補（OuDiaSecond の Rosenmei / OptDia の route_name 等、無い場合は空文字） */
   routeName: string;
   /** 路線カラー候補（OptDia の line_color 等、未指定時は undefined） */
@@ -257,6 +258,18 @@ export const TimetableService = {
       return toImportedTimetableFromOptDiaRoute(selectedRoute);
     }
 
+    const spreadsheet = parseSpreadsheetTimetableBytes(bytes, fileName);
+    if (spreadsheet) {
+      return {
+        format: spreadsheet.spreadsheetFormat,
+        routeName: spreadsheet.routeName,
+        directions: spreadsheet.directions,
+        stopNamesByDirection: spreadsheet.stopNamesByDirection,
+        servicePatterns: spreadsheet.servicePatterns,
+        trips: spreadsheet.trips,
+      };
+    }
+
     const text = decodeTimetableBytes(bytes);
     if (isLegacyOuDiaFormat(text, fileName)) {
       throw new Error(LEGACY_OUDIA_UNSUPPORTED_MESSAGE);
@@ -277,7 +290,7 @@ export const TimetableService = {
     }
 
     throw new Error(
-      `未対応のダイヤファイル形式です (${fileName || "名称不明"})。OptDia（.optd）または OuDiaSecond（.oud2）形式を使用してください。`,
+      `未対応のダイヤファイル形式です (${fileName || "名称不明"})。OptDia（.optd）、OuDiaSecond（.oud2）、Excel（.xlsx）または ODS（.ods）形式を使用してください。`,
     );
   },
 

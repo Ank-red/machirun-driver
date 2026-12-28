@@ -1,5 +1,4 @@
 /** 車載器ヘッダーバッジ・選択肢・次便ラベル・VR オーバーレイ表示モデルの純粋ビルダー */
-import { IS_TAURI } from "./platform.ts";
 import type {
   BusTrip,
   DirectionId,
@@ -87,31 +86,6 @@ export function buildPresetOptions(
     value: p.id,
     label: `${isDirtyFn(p) ? "● " : ""}${p.fileName}`,
   }));
-}
-
-/** グローバルキー監視ヘッダーボタン表示情報を構築する */
-export function buildGlobalKeysHeaderBadge(
-  globalKeysEnabled: boolean,
-): HeaderBadgeModel {
-  if (!IS_TAURI) {
-    return {
-      buttonClass: "border small",
-      icon: "keyboard",
-      tooltip: "画面フォーカス中のみキーボード操作が有効",
-    };
-  }
-  if (globalKeysEnabled) {
-    return {
-      buttonClass: "primary small",
-      icon: "keyboard",
-      tooltip: "グローバルキー監視: ON",
-    };
-  }
-  return {
-    buttonClass: "border small",
-    icon: "keyboard_off",
-    tooltip: "グローバルキー監視: OFF",
-  };
 }
 
 /** マイク割り込み放送ヘッダーボタン表示情報を構築する */

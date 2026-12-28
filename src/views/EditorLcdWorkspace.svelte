@@ -532,6 +532,10 @@
           activeLayerIndices={editor.previewResolvedState.layerIndices}
           direction={editor.previewDirection}
           selectedElementId={editor.selectedElementId}
+          snapEnabled={editor.preview.layoutPrefs.snapEnabled}
+          showMarginGuide={editor.preview.layoutPrefs.showMarginGuide ||
+            editor.preview.isMarginFieldFocused}
+          margins={editor.preview.layoutPrefs.margins}
           onselectelement={(id) => (editor.selectedElementId = id)}
           onupdatebounds={(id, rect) => editor.updateElementBounds(id, rect)}
         />

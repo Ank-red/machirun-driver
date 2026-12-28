@@ -19,7 +19,6 @@
     imageUrls = $bindable({}),
     audioBlobs = $bindable({}),
     audioUrls = $bindable({}),
-    isMuted = false,
     onnotice,
   }: {
     preset: RoutePreset;
@@ -27,7 +26,6 @@
     imageUrls: Record<string, string>;
     audioBlobs: Record<string, Uint8Array>;
     audioUrls: Record<string, string>;
-    isMuted?: boolean;
     onnotice?: (message: string) => void;
   } = $props();
 
@@ -54,10 +52,6 @@
     ];
 
   // --- Effects & Lifecycle ---
-
-  $effect(() => {
-    editor.setMuted(isMuted);
-  });
 
   $effect(() => {
     editor.clampIndices();

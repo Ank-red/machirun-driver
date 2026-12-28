@@ -17,6 +17,14 @@ import {
 } from "../core/editorSlideBounds.ts";
 import type { MediaRegisterDeps } from "../core/editorSlideBounds.ts";
 import {
+  computeAlignedElementBounds,
+  normalizeLcdMarginValue,
+} from "../core/lcdLayoutAssist.ts";
+import type {
+  LcdAlignMargins,
+  LcdElementAlignAction,
+} from "../core/lcdLayoutAssist.ts";
+import {
   addLcdGroupToPreset,
   duplicateElementInSlide,
   duplicateSlideInGroup,
@@ -334,11 +342,6 @@ export class EditorState {
   }
 
   // --- Lifecycle & Audio Preview ---
-
-  setMuted(muted: boolean): void {
-    this.previewAudio.setMuted(muted);
-    this.voicevox.setMuted(muted);
-  }
 
   clampIndices(): void {
     this.preview.clampIndices();
@@ -690,6 +693,50 @@ export class EditorState {
     rect: { x: number; y: number; width: number; height: number },
   ): void {
     updateElementBoundsInSlide(this.preview.currentSlide, elementId, rect);
+  }
+  /** 選択中要素を画面端マージン基準で整列・フィット配置する */
+  alignSelectedElement(action: LcdElementAlignAction): void {
+    const el = this.preview.selectedElement;
+    if (!el || el.locked) return;
+    const aligned = computeAlignedElementBounds(
+      { x: el.x, y: el.y, width: el.width, height: el.height },
+      action,
+      this.preview.layoutPrefs.margins,
+    );
+    this.updateElementBounds(el.id, aligned);
+  }
+  /** LCD キャンバスのスナップ有効／無効を切り替える */
+  toggleLcdSnapEnabled(): void {
+    this.preview.layoutPrefs.snapEnabled =
+      !this.preview.layoutPrefs.snapEnabled;
+    this.preview.saveLayoutPrefs();
+  }
+  /** LCD キャンバスのマージンガイド枠常時表示を切り替える */
+  toggleLcdMarginGuide(): void {
+    this.preview.layoutPrefs.showMarginGuide =
+      !this.preview.layoutPrefs.showMarginGuide;
+    this.preview.saveLayoutPrefs();
+  }
+  /** 上下左右マージンの 4 辺連動／個別編集を切り替える */
+  toggleLcdUniformMargin(): void {
+    const prefs = this.preview.layoutPrefs;
+    prefs.uniformMargin = !prefs.uniformMargin;
+    if (prefs.uniformMargin) {
+      const v = normalizeLcdMarginValue(prefs.margins.left, 24);
+      prefs.margins = { top: v, right: v, bottom: v, left: v };
+    }
+    this.preview.saveLayoutPrefs();
+  }
+  /** 画面端マージン（4辺一括または個別辺）を更新して保存する */
+  setLcdMargin(side: "all" | keyof LcdAlignMargins, rawValue: number): void {
+    const val = normalizeLcdMarginValue(rawValue, 0);
+    const prefs = this.preview.layoutPrefs;
+    if (side === "all" || prefs.uniformMargin) {
+      prefs.margins = { top: val, right: val, bottom: val, left: val };
+    } else {
+      prefs.margins = { ...prefs.margins, [side]: val };
+    }
+    this.preview.saveLayoutPrefs();
   }
   async replaceSelectedImageElementFile(files: FileList | null): Promise<void> {
     const file = files?.[0];

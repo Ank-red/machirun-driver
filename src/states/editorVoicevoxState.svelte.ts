@@ -22,6 +22,14 @@ import type {
   VoicevoxStyle,
 } from "../core/voicevox.ts";
 import {
+  fetchAndCachePublicAccentDict,
+  getLoadedPublicAccentDict,
+  loadCachedPublicAccentDict,
+  PUBLIC_ACCENT_DICT_CREDIT,
+} from "../core/voicevoxAccentDict.ts";
+import type { AccentDictStatus } from "../core/voicevoxAccentDict.ts";
+import type { StopPronunciationHint } from "../core/voicevoxProsody.ts";
+import {
   applySynthesizedStopAnnouncement,
   buildCreditAdOriginalName,
   expandCreditAdTemplate,
@@ -104,6 +112,18 @@ export class EditorVoicevoxState {
   /** 手動セリフ合成の割当先キー */
   manualAssignTarget = $state("library");
 
+  /** 公開ピッチアクセント辞書の取得・キャッシュ状態 */
+  accentDictStatus = $state<AccentDictStatus>({
+    state: "idle",
+    entryCount: 0,
+    updatedAt: null,
+    fromCache: false,
+    error: null,
+  });
+
+  /** 公開アクセント辞書のライセンス・出典表記 */
+  readonly accentDictCredit = PUBLIC_ACCENT_DICT_CREDIT;
+
   /** 話者・スタイル選択肢一覧 */
   readonly styleOptions: { value: string; label: string }[];
 
@@ -130,11 +150,7 @@ export class EditorVoicevoxState {
     this.hasCreditAdAsset = $derived(
       Boolean(findAnyCreditAdHashId(this.deps.getPreset())),
     );
-  }
-
-  /** 消音状態をプレビュープレイヤーへ反映する */
-  setMuted(muted: boolean): void {
-    this.previewAudio.setMuted(muted);
+    void this.restoreCachedAccentDict();
   }
 
   /** 破棄時に一時 Object URL と試聴プレイヤーを解放する */
@@ -183,6 +199,12 @@ export class EditorVoicevoxState {
         if (!currentMatch && next.speakers[0]?.styles[0]) {
           this.prefs.selectedStyleId = next.speakers[0].styles[0].id;
           this.savePrefs();
+        }
+        if (
+          this.prefs.naturalIntonation &&
+          this.accentDictStatus.state === "idle"
+        ) {
+          void this.refreshPublicAccentDict(false, false);
         }
         if (notify) {
           this.deps.onNotice?.(
@@ -738,10 +760,91 @@ export class EditorVoicevoxState {
     return found;
   }
 
-  private synthesizeWavBytes(
+  /** 公開ピッチアクセント辞書を取得（または再取得）して IndexedDB へキャッシュする */
+  async refreshPublicAccentDict(
+    forceNetwork: boolean = false,
+    notify: boolean = true,
+  ): Promise<void> {
+    if (this.accentDictStatus.state === "loading") return;
+    this.accentDictStatus = {
+      ...this.accentDictStatus,
+      state: "loading",
+      error: null,
+    };
+    try {
+      const { dict, fromCache } =
+        await fetchAndCachePublicAccentDict(forceNetwork);
+      this.accentDictStatus = {
+        state: "ready",
+        entryCount: dict.entryCount,
+        updatedAt: dict.updatedAt,
+        fromCache,
+        error: null,
+      };
+      if (notify) {
+        const sourceNote = fromCache ? "キャッシュから復元" : "取得して保存";
+        this.deps.onNotice?.(
+          `公開アクセント辞書（${dict.entryCount.toLocaleString("ja-JP")} 語）を${sourceNote}しました`,
+        );
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.accentDictStatus = {
+        ...this.accentDictStatus,
+        state: "error",
+        error: msg,
+      };
+      if (notify) {
+        this.deps.onNotice?.(
+          `公開アクセント辞書の取得に失敗しました（内蔵の放送アクセント規則で継続します）: ${msg}`,
+        );
+      }
+    }
+  }
+
+  private async restoreCachedAccentDict(): Promise<void> {
+    const cached = await loadCachedPublicAccentDict();
+    if (!cached) return;
+    this.accentDictStatus = {
+      state: "ready",
+      entryCount: cached.entryCount,
+      updatedAt: cached.updatedAt,
+      fromCache: true,
+      error: null,
+    };
+  }
+
+  private collectPresetStopHints(): StopPronunciationHint[] {
+    const preset = this.deps.getPreset();
+    const hints: StopPronunciationHint[] = [];
+    const routeName = preset.meta.routeName.trim();
+    if (routeName) {
+      hints.push({ surface: routeName });
+    }
+    for (const dir of Object.values(preset.directions)) {
+      for (const stop of dir.stops) {
+        const surface = stop.name.trim();
+        if (!surface) continue;
+        hints.push({
+          surface,
+          reading: stop.reading?.trim() || undefined,
+        });
+      }
+    }
+    return hints;
+  }
+
+  private async synthesizeWavBytes(
     styleId: number,
     text: string,
   ): Promise<Uint8Array> {
+    if (
+      this.prefs.naturalIntonation &&
+      !getLoadedPublicAccentDict() &&
+      this.accentDictStatus.state === "idle"
+    ) {
+      await this.refreshPublicAccentDict(false, false);
+    }
     return synthesizeVoicevoxWav({
       port: this.prefs.port,
       styleId,
@@ -750,6 +853,9 @@ export class EditorVoicevoxState {
       pitchScale: this.prefs.pitchScale,
       intonationScale: this.prefs.intonationScale,
       volumeScale: this.prefs.volumeScale,
+      naturalIntonation: this.prefs.naturalIntonation,
+      stopHints: this.collectPresetStopHints(),
+      publicDict: getLoadedPublicAccentDict(),
     });
   }
 

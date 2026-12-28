@@ -1,4 +1,9 @@
 /** エディタ Workspace 2（LCD Studio）の選択・プレビュー検証バー状態スライス */
+import {
+  loadLcdLayoutAssistPrefs,
+  saveLcdLayoutAssistPrefs,
+} from "../core/lcdLayoutAssist.ts";
+import type { LcdLayoutAssistPrefs } from "../core/lcdLayoutAssist.ts";
 import { PresetService } from "../core/preset.ts";
 import type {
   ActionStep,
@@ -48,6 +53,12 @@ export class EditorPreviewState {
 
   /** 新規画像レイヤースロット名入力欄 */
   newLayerSlotName = $state("");
+
+  /** LCD 要素のスナップ・マージン整列補助設定 */
+  layoutPrefs = $state<LcdLayoutAssistPrefs>(loadLcdLayoutAssistPrefs());
+
+  /** マージン入力欄フォーカス中の一時ガイドハイライトフラグ */
+  isMarginFieldFocused = $state(false);
 
   /** 数値昇順にソートされた LCD グループ一覧 */
   readonly sortedLcdGroups: [string, LcdGroup][];
@@ -195,6 +206,13 @@ export class EditorPreviewState {
     } else if (this.previewActionIdx >= actionCount) {
       this.previewActionIdx = actionCount - 1;
     }
+  }
+
+  /**
+   * LCD 配置補助設定を永続化する
+   */
+  saveLayoutPrefs(): void {
+    saveLcdLayoutAssistPrefs($state.snapshot(this.layoutPrefs));
   }
 
   /**

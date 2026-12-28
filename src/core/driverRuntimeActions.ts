@@ -10,7 +10,7 @@ import type {
 } from "./driverRouteGuide.ts";
 import { buildDriverVrPanelState } from "./driverViewModels.ts";
 import { resolvePreferredDirectionForTrips } from "./editorRouteModel.ts";
-import { IS_TAURI, writeStorageBoolean } from "./platform.ts";
+import { IS_TAURI } from "./platform.ts";
 import { buildNextGuidanceText } from "./routeMapPreview.ts";
 import type { DriverLocalPoseService } from "./telemetry.ts";
 import type { PositionSnapshot, WorldBounds3D } from "@ankred/toolkit-machirun";
@@ -300,27 +300,6 @@ export async function syncDriverGlobalKeysToRust(
   } catch (err) {
     console.error("Failed to sync global keys state:", err);
   }
-}
-
-/** グローバルキー監視の ON/OFF を切り替える */
-export function toggleDriverGlobalKeys(host: DriverRuntimeHost): void {
-  if (!IS_TAURI) {
-    showDriverNotice(
-      host,
-      "ブラウザ版ではウィンドウにフォーカスがある間のみキーボード操作が有効です",
-    );
-    return;
-  }
-  const next = !host.globalKeysEnabled;
-  host.globalKeysEnabled = next;
-  writeStorageBoolean(GLOBAL_KEYS_STORAGE_KEY, next);
-  void syncDriverGlobalKeysToRust(next);
-  showDriverNotice(
-    host,
-    next
-      ? "グローバルキー監視を再開しました（他アプリ操作中も矢印・割り込みキーが反応します）"
-      : "グローバルキー監視を一時停止しました（車載器ウィンドウが前面のときのみ反応します）",
-  );
 }
 
 /** 運転画面のキーボード操作コードを振り分ける */

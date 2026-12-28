@@ -9,7 +9,6 @@ import {
 import { resolvePreviousStopTransition } from "../core/driverStepEngine.ts";
 import {
   buildDirectionOptions,
-  buildGlobalKeysHeaderBadge,
   buildMicInjectHeaderBadge,
   buildPatternOptions,
   buildPresetOptions,
@@ -83,7 +82,6 @@ import {
   showDriverNotice,
   syncDriverGlobalKeysToRust,
   syncDriverRouteGuide,
-  toggleDriverGlobalKeys,
 } from "../core/driverRuntimeActions.ts";
 import { DriverUpdateState } from "./driverUpdateState.svelte.ts";
 
@@ -172,7 +170,6 @@ export class DriverState {
   });
   lcdImageCacheRev = $state<number>(1);
   now = $state<Date>(new Date());
-  isMuted = $state<boolean>(false);
   globalKeysEnabled = $state<boolean>(loadGlobalKeysEnabled());
   currentPose = $state<PositionSnapshot | null>(null);
   oscPosePort = $state<number>(DriverLocalPoseService.loadPort());
@@ -373,9 +370,6 @@ export class DriverState {
         (item) => item.id !== this.activePresetId && isPresetItemDirty(item),
       ),
   );
-  readonly globalKeysHeaderBadge = $derived(
-    buildGlobalKeysHeaderBadge(this.globalKeysEnabled),
-  );
   readonly micInjectHeaderBadge = $derived(
     buildMicInjectHeaderBadge(this.broadcast.micInjectStatus),
   );
@@ -564,9 +558,6 @@ export class DriverState {
     writeStorageBoolean(GLOBAL_KEYS_STORAGE_KEY, enabled);
     void syncDriverGlobalKeysToRust(enabled);
   }
-  toggleGlobalKeys(): void {
-    toggleDriverGlobalKeys(this);
-  }
 
   // --- Preset Lifecycle ---
 
@@ -617,10 +608,6 @@ export class DriverState {
 
   // --- Audio & Operation Step Methods ---
 
-  toggleMute(): void {
-    this.isMuted = !this.isMuted;
-    this.driverAudioPlayer.setMuted(this.isMuted);
-  }
   playStepAudio(
     playAudioSlots?: string[],
     directAudioId?: string,
