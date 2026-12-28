@@ -176,6 +176,14 @@
   });
 
   $effect(() => {
+    const _oscMode = driver.oscPoseStatus.mode;
+    const _oscListening = driver.oscPoseStatus.listening;
+    void _oscMode;
+    void _oscListening;
+    void settings.refreshTelemetryOwnership();
+  });
+
+  $effect(() => {
     const nextColor =
       settings.usePresetCustomColor && driver.activeItem
         ? driver.preset.meta.customColor || settings.defaultThemeColor
@@ -578,6 +586,9 @@
   isSteamVrConnected={vrOverlay.isSteamVrConnected}
   vrStatusBadgeLabel={vrOverlay.statusBadgeLabel}
   hasVrExternalConflicts={vrOverlay.hasExternalConflicts}
+  oscEnabled={driver.oscEnabled}
+  oscBindMode={driver.oscBindMode}
+  oscHost={driver.oscHost}
   oscPosePort={driver.oscPosePort}
   oscPoseStatus={driver.oscPoseStatus}
   isApplyingOscPort={driver.isApplyingOscPort}
@@ -589,8 +600,10 @@
   updateProgressEvent={driver.updateProgressEvent}
   onsetcolormode={(mode) => win.setColorMode(mode)}
   onsetglobalkeysenabled={(enabled) => driver.setGlobalKeysEnabled(enabled)}
-  onapplyoscposeport={(port) => void driver.applyOscPosePort(port)}
-  onresetoscposeport={() => void driver.resetOscPosePort()}
+  ontoggleoscenabled={(enabled) => void driver.toggleOscEnabled(enabled)}
+  onselectoscbindmode={(mode) => void driver.selectOscBindMode(mode)}
+  onapplyoscconfig={(cfg) => void driver.applyOscConfig(cfg)}
+  onresetoscconfig={() => void driver.resetOscConfig()}
   ontogglestream={() => void driver.handleToggleStream()}
   onsavestreamsettings={() => driver.handleSaveStreamSettings()}
   ontogglemicinject={() => void driver.handleToggleMicInject()}

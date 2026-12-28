@@ -1686,7 +1686,7 @@ dependencies = [
  "libc",
  "percent-encoding",
  "pin-project-lite",
- "socket2",
+ "socket2 0.6.7",
  "sync_wrapper",
  "system-configuration",
  "tokio",
@@ -2143,6 +2143,8 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-process",
  "tauri-plugin-updater",
+ "tokio",
+ "toolkit-machirun",
  "toolkit-vr",
 ]
 
@@ -3566,6 +3568,16 @@ checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "socket2"
+version = "0.5.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e22376abed350d73dd1cd119b57ffccad95b4e585a7cda43e286245ce23c0678"
+dependencies = [
+ "libc",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "socket2"
 version = "0.6.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
@@ -4241,7 +4253,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
- "socket2",
+ "socket2 0.6.7",
  "tokio-macros",
  "windows-link 0.101.0",
 ]
@@ -4332,20 +4344,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
+name = "toolkit-machirun"
+version = "1.1.1"
+source = "git+https://github.com/Ank-red/toolkit-machirun.git?branch=develop#b93bd8dcda0f5596f7c757cff79d22148f5e785f"
+dependencies = [
+ "getrandom 0.2.17",
+ "rosc",
+ "serde",
+ "serde_json",
+ "socket2 0.5.10",
+ "thiserror 2.0.24",
+ "tokio",
+]
+
+[[package]]
 name = "toolkit-vr"
 version = "2.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f7883492e6e1c0d2b41528768b3018e5f93d9a1e9b82573d9c74d3933e8bf44"
 dependencies = [
  "fontdue",
- "getrandom 0.2.17",
  "libloading 0.8.9",
  "png 0.17.16",
- "rosc",
  "serde",
  "serde_json",
  "thiserror 2.0.24",
- "tokio",
  "wuff",
 ]
 

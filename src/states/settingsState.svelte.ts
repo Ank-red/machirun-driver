@@ -1,5 +1,6 @@
-/** 設定画面（外観・配信・オーディオ・VRオーバーレイ連携）の状態管理 */
+/** 設定画面（外観・配信・オーディオ・VRオーバーレイ・単一送信調停付きテレメトリ）の状態管理 */
 import {
+  IS_TAURI,
   readStorageBoolean,
   readStorageString,
   writeStorageBoolean,
@@ -7,7 +8,11 @@ import {
 } from "../core/platform.ts";
 import { DEFAULT_CUSTOM_COLOR, PresetService } from "../core/preset.ts";
 import { StreamService } from "../core/stream.ts";
-import { DriverTelemetryService } from "../core/telemetry.ts";
+import {
+  DriverTelemetryService,
+  syncDriverTelemetryOwnership,
+} from "../core/telemetry.ts";
+import type { TelemetryOwnerRole } from "../core/telemetry.ts";
 import type { PositionSample, WorldBounds3D } from "@ankred/toolkit-machirun";
 import type { StreamSettings } from "../core/typesRuntime.ts";
 
@@ -16,6 +21,9 @@ const DEFAULT_THEME_COLOR_STORAGE_KEY = "machirun_driver_default_theme_color";
 
 /** プリセットごとのカスタムカラー優先設定を永続化する localStorage キー */
 const USE_PRESET_COLOR_STORAGE_KEY = "machirun_driver_use_preset_color";
+
+/** プロセス間テレメトリ単一送信オーナー調停の定期同期・ハートビート周期（ミリ秒） */
+const TELEMETRY_OWNERSHIP_POLL_INTERVAL_MS = 2_000;
 
 /**
  * 設定画面（外観・配信・オーディオ・VRオーバーレイ連携）の状態管理クラス
@@ -35,6 +43,12 @@ export class SettingsState {
   /** 匿名走行データ収集オプトイン状態（既定 false、Fail-Closed） */
   telemetryOptIn = $state<boolean>(DriverTelemetryService.loadOptIn());
 
+  /** プロセス間の単一送信オーナー調停における自アプリのロール（`"disabled"` / `"owner"` / `"standby"`） */
+  telemetryOwnerRole = $state<TelemetryOwnerRole>("disabled");
+
+  /** 現在代表して送信を担当しているアプリの名称（待機中表示用） */
+  telemetryOwnerName = $state<string | null>(null);
+
   /** 匿名走行データ収集エラー文言 */
   telemetryError = $state<string>("");
 
@@ -47,7 +61,7 @@ export class SettingsState {
   /** 未送信の匿名走行データバッファ件数 */
   telemetryBufferedCount = $state<number>(0);
 
-  /** 自動フラッシュ後の件数減少を画面へ反映するための低頻度同期タイマー */
+  /** 単一送信オーナー調停のハートビート兼バッファ件数 UI 同期タイマー */
   private telemetryPollTimer: ReturnType<typeof setInterval> | null = null;
 
   /** 直近に同期した未送信バッファ件数（定期自動送信成功時のエラークリア判定用） */
@@ -70,21 +84,25 @@ export class SettingsState {
   });
 
   /**
-   * 起動時に保存済みオプトイン状態が true の場合のみ未送信件数の定期 UI 同期を開始し、
-   * 終了／`beforeunload` 時はオプトイン中かつ未送信があればベストエフォート送信してから破棄する
-   * （ローカルループバック OSC 受信の開始／停止は DriverState 側が一元管理する）
+   * 起動時に保存済みオプトイン状態が true の場合のみ単一送信オーナー調停・未送信件数同期を開始し、
+   * 終了／`beforeunload` 時はオプトイン中かつ自アプリがオーナーで未送信があればベストエフォート送信してから破棄する
    */
   mountTelemetry(): () => void {
     this.telemetryBufferedCount = this.telemetry.bufferedCount;
     this.lastTelemetryBufferedCount = this.telemetryBufferedCount;
     const handleBeforeUnload = (): void => {
-      if (this.telemetry.optedIn && this.telemetry.bufferedCount > 0) {
+      if (
+        this.telemetry.optedIn &&
+        !this.telemetry.suspendedByPeer &&
+        this.telemetry.bufferedCount > 0
+      ) {
         void this.telemetry.flush();
       }
     };
     if (typeof window !== "undefined") {
       window.addEventListener("beforeunload", handleBeforeUnload);
     }
+    void this.refreshTelemetryOwnership();
     if (this.telemetryOptIn) {
       this.startTelemetryPoll();
     }
@@ -98,8 +116,27 @@ export class SettingsState {
   }
 
   /**
+   * プロセス間のテレメトリ単一送信オーナー権を即時同期し、他アプリが代表送信中の場合は待機状態へ切り替える
+   */
+  async refreshTelemetryOwnership(): Promise<void> {
+    if (!IS_TAURI) return;
+    try {
+      const status = await syncDriverTelemetryOwnership(this.telemetryOptIn);
+      if (!status) return;
+      this.telemetryOwnerRole = status.role;
+      this.telemetryOwnerName = status.ownerDisplayName;
+      this.telemetry.setSuspendedByPeer(status.role === "standby");
+      const nextCount = this.telemetry.bufferedCount;
+      this.lastTelemetryBufferedCount = nextCount;
+      this.telemetryBufferedCount = nextCount;
+    } catch {
+      // ネイティブ応答待ちの一時失敗時は直近状態を維持する
+    }
+  }
+
+  /**
    * ローカル OSC 追跡から転送された位置スナップショット／サンプルをテレメトリ送信器へ渡す
-   * （未同意時は Fail-Closed で完全 No-Op）
+   * （未同意時・待機中は Fail-Closed で完全 No-Op）
    */
   recordTelemetrySample(sample: PositionSample): boolean {
     return this.telemetry.recordSample(sample);
@@ -118,6 +155,7 @@ export class SettingsState {
   async flushTelemetryNow(): Promise<boolean> {
     if (
       !this.telemetryOptIn ||
+      this.telemetryOwnerRole === "standby" ||
       this.telemetryIsFlushing ||
       this.telemetry.bufferedCount <= 0
     ) {
@@ -150,7 +188,7 @@ export class SettingsState {
   }
 
   /**
-   * 匿名走行データ収集・クラウド自動送信（ループバック限定 OSC 受信）のオプトインを切り替える
+   * 匿名走行データ収集・クラウド自動送信のオプトインを切り替え、単一送信オーナー調停を更新する
    */
   async setTelemetryOptIn(enabled: boolean): Promise<void> {
     this.telemetryError = "";
@@ -160,13 +198,18 @@ export class SettingsState {
       this.telemetryOptIn = this.telemetry.optedIn;
       this.lastTelemetryBufferedCount = this.telemetry.bufferedCount;
       this.telemetryBufferedCount = this.telemetry.bufferedCount;
+      await this.refreshTelemetryOwnership();
       if (this.telemetryOptIn) {
         this.startTelemetryPoll();
       } else {
+        this.telemetryOwnerRole = "disabled";
+        this.telemetryOwnerName = null;
         this.stopTelemetryPoll();
       }
     } catch (err) {
       this.telemetryOptIn = false;
+      this.telemetryOwnerRole = "disabled";
+      this.telemetryOwnerName = null;
       this.lastTelemetryBufferedCount = 0;
       this.telemetryBufferedCount = 0;
       this.stopTelemetryPoll();
@@ -175,7 +218,7 @@ export class SettingsState {
   }
 
   /**
-   * 60 秒周期の自動送信後に未送信バッファ件数を UI へ反映する軽量タイマーを開始する
+   * 単一送信オーナー調停のハートビート送信および未送信バッファ件数の UI 同期タイマーを開始する
    */
   private startTelemetryPoll(): void {
     this.stopTelemetryPoll();
@@ -186,11 +229,12 @@ export class SettingsState {
       }
       this.lastTelemetryBufferedCount = nextCount;
       this.telemetryBufferedCount = nextCount;
-    }, 5_000);
+      void this.refreshTelemetryOwnership();
+    }, TELEMETRY_OWNERSHIP_POLL_INTERVAL_MS);
   }
 
   /**
-   * 未送信バッファ件数の UI 同期タイマーを停止する
+   * ハートビート・未送信バッファ件数の UI 同期タイマーを停止する
    */
   private stopTelemetryPoll(): void {
     if (this.telemetryPollTimer !== null) {

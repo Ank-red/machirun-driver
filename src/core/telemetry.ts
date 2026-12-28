@@ -1,4 +1,4 @@
-/** オプトイン式・E2EE クラウド匿名移動ログ収集サービス（Navigator と完全同一形式） */
+/** オプトイン式・E2EE クラウド匿名移動ログ収集・プロセス間単一送信調停サービス（Navigator と完全同一形式） */
 
 // --- 外部・標準モジュール import ---
 
@@ -7,13 +7,22 @@ import { CameraPoseMotionDetector } from "@ankred/toolkit-machirun/position";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
+  createStoppedOscPoseStatus,
+  DEFAULT_OSC_BIND_MODE,
+  DEFAULT_OSC_POSE_HOST,
   DEFAULT_OSC_POSE_PORT,
   DriverLocalPoseService,
   EVENT_OSC_POSE,
   MAX_OSC_POSE_PORT,
   MIN_OSC_POSE_PORT,
+  normalizeOscBindMode,
+  normalizeOscLoopbackHost,
   normalizeOscPosePort,
+  OSC_POSE_BIND_MODE_STORAGE_KEY,
+  OSC_POSE_ENABLED_STORAGE_KEY,
+  OSC_POSE_HOST_STORAGE_KEY,
   OSC_POSE_PORT_STORAGE_KEY,
+  parseOscLoopbackHost,
   parseOscPosePortInput,
 } from "./oscPose.ts";
 import {
@@ -28,21 +37,45 @@ import type {
   CloudTelemetryPublicKeyResponse,
   PositionSample,
   TelemetryCollectorOptions,
+  TelemetryOwnerRole,
+  TelemetryOwnershipStatus,
   WorldBounds3D,
 } from "@ankred/toolkit-machirun";
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import type { OscPosePayload, OscPoseStatus, OscRelayMode } from "./oscPose.ts";
+import type {
+  OscBindMode,
+  OscConnectionConfigInput,
+  OscPosePayload,
+  OscPoseStatus,
+  OscRelayMode,
+} from "./oscPose.ts";
 
 export {
+  createStoppedOscPoseStatus,
+  DEFAULT_OSC_BIND_MODE,
+  DEFAULT_OSC_POSE_HOST,
   DEFAULT_OSC_POSE_PORT,
   DriverLocalPoseService,
   MAX_OSC_POSE_PORT,
   MIN_OSC_POSE_PORT,
+  normalizeOscBindMode,
+  normalizeOscLoopbackHost,
   normalizeOscPosePort,
+  OSC_POSE_BIND_MODE_STORAGE_KEY,
+  OSC_POSE_ENABLED_STORAGE_KEY,
+  OSC_POSE_HOST_STORAGE_KEY,
   OSC_POSE_PORT_STORAGE_KEY,
+  parseOscLoopbackHost,
   parseOscPosePortInput,
 };
-export type { OscPoseStatus, OscRelayMode };
+export type {
+  OscBindMode,
+  OscConnectionConfigInput,
+  OscPoseStatus,
+  OscRelayMode,
+  TelemetryOwnerRole,
+  TelemetryOwnershipStatus,
+};
 
 // --- 定数 ---
 
@@ -59,6 +92,25 @@ export const CLOUD_TELEMETRY_PUBKEY_URL =
 
 /** クラウド匿名テレメトリの定期送信間隔（ミリ秒、1,000 以上、既定 60 秒） */
 const DEFAULT_TELEMETRY_FLUSH_INTERVAL_MS = 60_000;
+
+// --- 公開関数 ---
+
+/**
+ * Rust 側の `TelemetryCoordinator` とプロセス間のテレメトリ単一送信オーナー権を同期する
+ * @param optedIn 現在のテレメトリ送信オプトイン状態
+ * @returns 最新のオーナー調停状態（ブラウザ環境時は `null`）
+ */
+export async function syncDriverTelemetryOwnership(
+  optedIn: boolean,
+): Promise<TelemetryOwnershipStatus | null> {
+  if (!IS_TAURI) return null;
+  const raw = await invoke<TelemetryOwnershipStatus | undefined>(
+    "sync_telemetry_ownership",
+    { optedIn },
+  );
+  if (!raw || typeof raw !== "object" || !("role" in raw)) return null;
+  return raw;
+}
 
 // --- 型・インターフェース定義 ---
 
@@ -108,7 +160,7 @@ export interface DriverTelemetryDisposeOptions {
 /**
  * `@ankred/toolkit-machirun/cloud` の `CloudTelemetrySender` を用い、
  * 既定 OFF（Fail-Closed）で VRChat ループバック OSC 座標の匿名収集および
- * E2EE クラウド定期送信を行うサービス
+ * E2EE クラウド定期送信（複数アプリ起動時の単一オーナー待機対応）を行うサービス
  */
 export class DriverTelemetryService {
   private readonly sender: CloudTelemetrySender;
@@ -137,6 +189,9 @@ export class DriverTelemetryService {
       fetchPubKeyFn: options?.fetchPubKeyFn,
       postBatchFn: options?.postBatchFn,
       onError: options?.onError,
+      onBufferChange: (count) => {
+        this.onBufferChange?.(count);
+      },
     });
     if (initialOptIn) {
       this.sender.setEnabled(true);
@@ -158,6 +213,13 @@ export class DriverTelemetryService {
   }
 
   /**
+   * 他プロセスが送信オーナーを担当しているため重複送信を自動待機中かどうかを返す
+   */
+  get suspendedByPeer(): boolean {
+    return this.sender.suspendedByPeer;
+  }
+
+  /**
    * メモリバッファ内の未送信匿名サンプル件数を返す
    */
   get bufferedCount(): number {
@@ -169,6 +231,16 @@ export class DriverTelemetryService {
    */
   get isFlushing(): boolean {
     return this.activeFlushPromise !== null;
+  }
+
+  /**
+   * 他プロセスが送信オーナーを担当している場合に、重複収集・送信の待機状態を切り替える
+   * @param suspended 他アプリがオーナーのため待機する場合は `true`
+   */
+  setSuspendedByPeer(suspended: boolean): void {
+    if (this.disposed) return;
+    this.sender.setSuspendedByPeer(suspended);
+    this.onBufferChange?.(this.sender.bufferedCount);
   }
 
   /**
@@ -211,22 +283,18 @@ export class DriverTelemetryService {
   }
 
   /**
-   * 位置サンプルを手動投入する（未同意時・破棄済み時は Fail-Closed で完全 No-Op）
+   * 位置サンプルを手動投入する（未同意時・待機中・破棄済み時は Fail-Closed で完全 No-Op）
    * @param sample 投入する位置サンプル（`PositionSnapshot` もそのまま指定可能）
    * @returns 記録された場合は true
    */
   recordSample(sample: PositionSample): boolean {
     if (this.disposed) return false;
-    const recorded = this.sender.recordSample(sample);
-    if (recorded) {
-      this.onBufferChange?.(this.sender.bufferedCount);
-    }
-    return recorded;
+    return this.sender.recordSample(sample);
   }
 
   /**
    * 未送信匿名サンプルを公開鍵の有無に応じて E2EE 封筒または `plain-v1` で送信する
-   * @returns 送信を実行して全バッチ完了した場合は true、未同意・バッファ空・破棄済み・失敗時は false
+   * @returns 送信を実行して全バッチ完了した場合は true、未同意・待機中・バッファ空・破棄済み・失敗時は false
    */
   async flush(): Promise<boolean> {
     if (this.disposed) return false;
@@ -263,6 +331,7 @@ export class DriverTelemetryService {
     const shouldFlushPending =
       options?.flushPending === true &&
       this.sender.enabled &&
+      !this.sender.suspendedByPeer &&
       this.sender.bufferedCount > 0;
     if (shouldFlushPending) {
       const pending = this.flushCore();

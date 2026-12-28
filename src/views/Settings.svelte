@@ -7,8 +7,17 @@
   import { IS_TAURI } from "../core/platform.ts";
   import { DEFAULT_CUSTOM_COLOR } from "../core/preset.ts";
   import { StreamService } from "../core/stream";
-  import { DEFAULT_OSC_POSE_PORT } from "../core/telemetry.ts";
-  import type { OscPoseStatus } from "../core/telemetry.ts";
+  import {
+    createStoppedOscPoseStatus,
+    DEFAULT_OSC_BIND_MODE,
+    DEFAULT_OSC_POSE_HOST,
+    DEFAULT_OSC_POSE_PORT,
+  } from "../core/telemetry.ts";
+  import type {
+    OscBindMode,
+    OscConnectionConfigInput,
+    OscPoseStatus,
+  } from "../core/telemetry.ts";
   import type {
     AvailableUpdateInfo,
     UpdateProgressEvent,
@@ -113,14 +122,11 @@
     isSteamVrConnected = false,
     vrStatusBadgeLabel = "停止中",
     hasVrExternalConflicts = false,
+    oscEnabled = true,
+    oscBindMode = DEFAULT_OSC_BIND_MODE,
+    oscHost = DEFAULT_OSC_POSE_HOST,
     oscPosePort = DEFAULT_OSC_POSE_PORT,
-    oscPoseStatus = {
-      mode: "stopped",
-      port: DEFAULT_OSC_POSE_PORT,
-      leaderPort: null,
-      subscriberCount: 0,
-      error: null,
-    },
+    oscPoseStatus = createStoppedOscPoseStatus(),
     isApplyingOscPort = false,
     localPoseError = "",
     availableUpdate = $bindable<AvailableUpdateInfo | null>(null),
@@ -130,8 +136,10 @@
     updateProgressEvent = null,
     onsetcolormode,
     onsetglobalkeysenabled,
-    onapplyoscposeport,
-    onresetoscposeport,
+    ontoggleoscenabled,
+    onselectoscbindmode,
+    onapplyoscconfig,
+    onresetoscconfig,
     ontogglestream,
     onsavestreamsettings,
     ontogglemicinject,
@@ -183,6 +191,9 @@
     isSteamVrConnected?: boolean;
     vrStatusBadgeLabel?: string;
     hasVrExternalConflicts?: boolean;
+    oscEnabled?: boolean;
+    oscBindMode?: OscBindMode;
+    oscHost?: string;
     oscPosePort?: number;
     oscPoseStatus?: OscPoseStatus;
     isApplyingOscPort?: boolean;
@@ -194,8 +205,10 @@
     updateProgressEvent?: UpdateProgressEvent | null;
     onsetcolormode?: (mode: "dark" | "light") => void;
     onsetglobalkeysenabled?: (enabled: boolean) => void;
-    onapplyoscposeport?: (port: number) => void;
-    onresetoscposeport?: () => void;
+    ontoggleoscenabled?: (enabled: boolean) => void;
+    onselectoscbindmode?: (bindMode: OscBindMode) => void;
+    onapplyoscconfig?: (config: OscConnectionConfigInput) => void;
+    onresetoscconfig?: () => void;
     ontogglestream?: () => void;
     onsavestreamsettings?: () => void;
     ontogglemicinject?: () => void;
@@ -536,12 +549,17 @@
     {:else if category.id === "osc"}
       <div class="panel-stack">
         <SettingsOscCard
+          enabled={oscEnabled}
+          bindMode={oscBindMode}
+          host={oscHost}
           port={oscPosePort}
           status={oscPoseStatus}
           {localPoseError}
           isApplying={isApplyingOscPort}
-          onapplyport={onapplyoscposeport}
-          onresetport={onresetoscposeport}
+          ontoggleenabled={ontoggleoscenabled}
+          onselectbindmode={onselectoscbindmode}
+          onapplyconfig={onapplyoscconfig}
+          onresetconfig={onresetoscconfig}
         />
 
         {#if IS_TAURI}
@@ -556,9 +574,7 @@
                 </div>
                 <div class="small-text muted top-margin">
                   VRChat
-                  の移動座標を匿名化・暗号化して町林市の道路網マップ構築へ自動送信します（既定オフ・個人情報は送信されません）。地図案内用のローカル座標受信（<code
-                    >127.0.0.1:{oscPosePort}</code
-                  >）とは独立しており、オフ時も案内用の現在地追跡は継続します。
+                  の移動座標を匿名化・暗号化して町林市の道路網マップ構築へ自動送信します（既定オフ・個人情報は送信されません）。地図案内用のローカル座標受信とは独立しており、オフ時も案内用の現在地追跡は継続します。
                 </div>
                 {#if settingsState.telemetryOptIn || settingsState.telemetryBufferedCount > 0}
                   <div class="row wrap compact-row top-margin-sm">
@@ -573,6 +589,7 @@
                       type="button"
                       class="border small action-btn"
                       disabled={!settingsState.telemetryOptIn ||
+                        settingsState.telemetryOwnerRole === "standby" ||
                         settingsState.telemetryBufferedCount === 0 ||
                         settingsState.telemetryIsFlushing}
                       onclick={() => void settingsState.flushTelemetryNow()}
@@ -587,6 +604,13 @@
                       </span>
                     </button>
                   </div>
+                {/if}
+                {#if settingsState.telemetryOptIn && settingsState.telemetryOwnerRole === "standby"}
+                  <p
+                    class="small-text muted wrap-anywhere top-margin no-margin"
+                  >
+                    現在 {settingsState.telemetryOwnerName ?? "他の対応アプリ"} が代表して送信を担当しているため、このアプリからの重複送信は自動待機中です。
+                  </p>
                 {/if}
               </div>
               <label class="switch">

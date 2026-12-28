@@ -1,28 +1,19 @@
-//! ループバック限定 OSC `/usercamera/Pose` 受信および Machirun アプリ間共有リレーサービス。
-//!
-//! - 外部ネットワークへは絶対にバインドせず、`127.0.0.1` 固定で待ち受ける。
-//! - `SO_REUSEADDR` を使用しない排他バインドで Leader を決定し、ポート競合時は
-//!   `/machirun/osc/*` 制御メッセージで既存 Leader への Follower 購読を試みる。
-//! - Leader はバインドソケットから直接送信し（Windows では `SIO_UDP_CONNRESET` 無効化で
-//!   `WSAECONNRESET` による受信停滞を回避）、Follower 側で `peer == leader_addr` と `nonce` を厳格検証する。
-//! - 停止要求またはアプリ終了時に `yield` / `unsub` を送出し、スレッドとソケットを確実に解放する。
+//! ループバック限定 OSC `/usercamera/Pose` 受信（`OSCQuery` 動的ポート・共有リレー）および
+//! プロセス間テレメトリ単一送信オーナー調停アダプタ（`toolkit-machirun` 接続層）。
 
-use super::osc_codec::{
-    DecodedOscDatagram, RelayControlMessage, decode_incoming_datagram, disable_udp_connreset,
-    encode_ack, encode_sub, encode_unsub, encode_yield,
-};
-#[cfg(test)]
-use super::osc_codec::{MAX_APP_ID_LEN, MAX_BUNDLE_DEPTH, push_osc_padded_string};
-pub use super::osc_codec::{OscPosePayload, OscPoseStatus, OscRelayMode};
-use std::collections::hash_map::RandomState;
-use std::hash::BuildHasher;
-use std::io::ErrorKind;
-use std::net::{SocketAddr, UdpSocket};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use serde::Serialize;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter};
+use toolkit_machirun::{
+    OscPosePacket, OscRelayHandle, OscRuntimeInfo, SharedPoseState, TelemetryCoordinator,
+    TelemetryPeerIdentity,
+};
+
+pub use toolkit_machirun::{
+    OscBindMode, OscConfig, OscRelayRole as OscRelayMode, TelemetryOwnerRole,
+    TelemetryOwnershipStatus,
+};
 
 /// フロントエンドへ座標更新を通知する Tauri イベント名
 pub const EVENT_OSC_POSE: &str = "machirun://osc-pose";
@@ -30,731 +21,498 @@ pub const EVENT_OSC_POSE: &str = "machirun://osc-pose";
 /// フロントエンドへリレー稼働状態の変化を通知する Tauri イベント名
 pub const EVENT_OSC_POSE_STATUS: &str = "machirun://osc-pose-status";
 
-/// `VRChat` OSC の既定ループバック受信ポート
-pub const DEFAULT_OSC_POSE_PORT: u16 = 9001;
+/// Machirun 制御プロトコル・テレメトリ調停上の自アプリ識別子
+pub const DEFAULT_APP_ID: &str = "machirun-driver";
 
-/// Machirun 制御プロトコル上の自アプリ識別子
-const DEFAULT_APP_ID: &str = "machirun-driver";
-
-/// 同時に中継するループバック購読者の上限数
-const MAX_SUBSCRIBERS: usize = 16;
+/// テレメトリ調停で他アプリへ通知する自アプリ表示名
+pub const DEFAULT_APP_DISPLAY_NAME: &str = "Machirun Driver";
 
 /// 座標通知の最小送信間隔（約 30Hz — 6DoF 運動学検知のナイキスト周波数を保全）
 const MIN_EMIT_INTERVAL: Duration = Duration::from_millis(33);
 
-/// UDP 受信バッファサイズ（転送対象パケットの切り詰めを防ぐ余裕サイズ）
-const MAX_UDP_PACKET_BYTES: usize = 8192;
+static GLOBAL_STATE: OnceLock<Arc<OscPoseState>> = OnceLock::new();
 
-/// ハンドシェイク待機中の個別ソケット読み取りタイムアウト上限
-const HANDSHAKE_SLICE_TIMEOUT: Duration = Duration::from_millis(25);
-
-/// `yield` 受信直後の再バインド待機時間（旧 Leader のソケット解放猶予）
-const YIELD_REBIND_DELAY: Duration = Duration::from_millis(20);
-
-/// 非一時エラー連続時の極短ウェイト（50ms スリープを発生させない）
-const TRANSIENT_ERROR_BACKOFF: Duration = Duration::from_millis(2);
-
-/// リレープロトコルの各種タイミング設定（テスト時は短縮可能）
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct RelayTimings {
-    pub sub_retry_interval: Duration,
-    pub sub_total_timeout: Duration,
-    pub subscriber_ttl: Duration,
-    pub heartbeat_interval: Duration,
-    pub leader_timeout: Duration,
-    pub socket_read_timeout: Duration,
+/// フロントエンドへ返す OSC 受信・リレー状態
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OscPoseStatus {
+    /// 現在 OSC 受信タスクが稼働中か
+    pub listening: bool,
+    /// 実効ポート割当方式（`auto` / `manual`）
+    pub bind_mode: OscBindMode,
+    /// 現在の受信・リレー動作モード
+    pub mode: OscRelayMode,
+    /// バインド対象ホスト（ループバック限定）
+    pub host: String,
+    /// 設定上の固定／フォールバック受信ポート番号（1〜65535）
+    pub port: u16,
+    /// 実際に待ち受けているローカル UDP ポート番号（`oscquery` 時は動的ポート、停止・競合時は `None`）
+    pub bound_port: Option<u16>,
+    /// 共有元または自身が保持中の Leader ポート番号（`leader` / `follower` 時のみ）
+    pub leader_port: Option<u16>,
+    /// 互換用購読者数フィールド（共通基盤統合後は `0`）
+    pub subscriber_count: usize,
+    /// エラーメッセージ（正常時は `None`）
+    pub error: Option<String>,
 }
 
-impl Default for RelayTimings {
-    fn default() -> Self {
+impl OscPoseStatus {
+    /// 指定設定に対する停止状態の初期値を生成する
+    pub fn stopped_from_config(config: &OscConfig) -> Self {
         Self {
-            sub_retry_interval: Duration::from_millis(100),
-            sub_total_timeout: Duration::from_millis(250),
-            subscriber_ttl: Duration::from_secs(6),
-            heartbeat_interval: Duration::from_secs(2),
-            leader_timeout: Duration::from_secs(5),
-            socket_read_timeout: Duration::from_millis(100),
+            listening: false,
+            bind_mode: config.mode,
+            mode: OscRelayMode::Stopped,
+            host: config.host.clone(),
+            port: config.recv_port,
+            bound_port: None,
+            leader_port: None,
+            subscriber_count: 0,
+            error: None,
         }
     }
 }
 
-/// Leader が保持する購読者エントリ
-struct SubscriberEntry {
-    addr: SocketAddr,
-    app_id: String,
-    nonce: i32,
-    last_seen: Instant,
+/// フロントエンドへ送出する座標ペイロード
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OscPosePayload {
+    /// ワールド X 座標（メートル）
+    pub x: f32,
+    /// ワールド Y 座標（メートル）
+    pub y: f32,
+    /// ワールド Z 座標（メートル）
+    pub z: f32,
+    /// ピッチ角（度、X 軸回転）
+    pub pitch_deg: f32,
+    /// ヨー角（度、0〜360）
+    pub yaw_deg: f32,
+    /// ロール角（度、Z 軸回転）
+    pub roll_deg: f32,
+    /// 受信時刻（単調非減少 Unix ミリ秒）
+    pub timestamp_ms: u64,
 }
 
-/// 役割交渉で確立したソケット組（Leader はバインドソケットから直接送信し送信元ポート検証を成立させる）
-enum NegotiatedRole {
-    Leader {
-        rx_socket: UdpSocket,
-    },
-    Follower {
-        rx_socket: UdpSocket,
-        leader_port: u16,
-        session_nonce: i32,
-    },
+/// `toolkit-machirun` の受信ポーズパケットを Driver 用座標ペイロードへ変換する
+pub fn to_pose_payload(packet: OscPosePacket) -> OscPosePayload {
+    let timestamp_ms = u64::try_from(packet.received_at_ms.max(0)).unwrap_or(0);
+    OscPosePayload {
+        x: packet.pose.x,
+        y: packet.pose.y,
+        z: packet.pose.z,
+        pitch_deg: packet.pose.rx,
+        yaw_deg: packet.pose.ry.rem_euclid(360.0),
+        roll_deg: packet.pose.rz,
+        timestamp_ms,
+    }
 }
 
-/// 稼働中のリレーインスタンス（単体テストで複数インスタンス並列起動可能）
-pub(crate) struct RelayHandle {
-    running: Arc<AtomicBool>,
-    join_handle: Option<thread::JoinHandle<()>>,
-    pub(crate) initial_status: OscPoseStatus,
+struct OscPoseInner {
+    config: OscConfig,
+    effective_mode: OscBindMode,
+    bound_port: Option<u16>,
+    mode: OscRelayMode,
+    last_error: Option<String>,
+    session_id: u64,
+    running: Option<OscRelayHandle>,
 }
 
-impl RelayHandle {
-    /// スレッドを安全に停止し、ソケットと `yield` / `unsub` 送信を完了させる
-    pub(crate) fn stop(mut self) {
-        self.running.store(false, Ordering::SeqCst);
-        if let Some(handle) = self.join_handle.take() {
-            let _ = handle.join();
+impl OscPoseInner {
+    fn new(config: OscConfig) -> Self {
+        let effective_mode = config.mode;
+        Self {
+            config,
+            effective_mode,
+            bound_port: None,
+            mode: OscRelayMode::Stopped,
+            last_error: None,
+            session_id: 0,
+            running: None,
+        }
+    }
+
+    fn is_listening(&self) -> bool {
+        self.running.as_ref().is_some_and(|h| !h.is_finished())
+    }
+
+    fn next_session_id(&mut self) -> u64 {
+        self.session_id = self.session_id.wrapping_add(1);
+        self.session_id
+    }
+
+    fn take_running(&mut self) -> Option<OscRelayHandle> {
+        self.mode = OscRelayMode::Stopped;
+        self.bound_port = None;
+        self.effective_mode = self.config.mode;
+        self.last_error = None;
+        self.running.take()
+    }
+
+    fn set_running(
+        &mut self,
+        config: OscConfig,
+        handle: OscRelayHandle,
+        role: OscRelayMode,
+        runtime: OscRuntimeInfo,
+        session_id: u64,
+    ) {
+        self.config = config;
+        self.effective_mode = runtime.effective_mode;
+        self.bound_port = Some(runtime.bound_port);
+        self.mode = role;
+        self.last_error = None;
+        self.session_id = session_id;
+        self.running = Some(handle);
+    }
+
+    fn set_conflict(&mut self, config: OscConfig, error: String) {
+        self.effective_mode = config.mode;
+        self.config = config;
+        self.bound_port = None;
+        self.mode = OscRelayMode::Conflict;
+        self.last_error = Some(error);
+        self.running = None;
+    }
+
+    fn status(&self) -> OscPoseStatus {
+        let listening = self.is_listening();
+        let mode = if listening {
+            self.mode
+        } else if self.mode == OscRelayMode::Conflict {
+            OscRelayMode::Conflict
+        } else {
+            OscRelayMode::Stopped
+        };
+        let bound_port = if listening { self.bound_port } else { None };
+        let leader_port =
+            if listening && matches!(self.mode, OscRelayMode::Leader | OscRelayMode::Follower) {
+                bound_port.or(Some(self.config.recv_port))
+            } else {
+                None
+            };
+        let error = if mode == OscRelayMode::Conflict {
+            self.last_error.clone()
+        } else {
+            None
+        };
+        OscPoseStatus {
+            listening,
+            bind_mode: if listening {
+                self.effective_mode
+            } else {
+                self.config.mode
+            },
+            mode,
+            host: self.config.host.clone(),
+            port: self.config.recv_port,
+            bound_port,
+            leader_port,
+            subscriber_count: 0,
+            error,
         }
     }
 }
 
-/// Tauri 側セッション状態
-struct OscPoseSession {
-    handle: RelayHandle,
-    port: u16,
+/// 共有 OSC・テレメトリ単一送信調停の状態コンテナ
+pub struct OscPoseState {
+    inner: Mutex<OscPoseInner>,
+    shared: SharedPoseState,
+    telemetry: Mutex<Option<TelemetryCoordinator>>,
 }
 
-type PoseCallback = Arc<dyn Fn(OscPosePayload) + Send + Sync>;
-type StatusCallback = Arc<dyn Fn(OscPoseStatus) + Send + Sync>;
+impl OscPoseState {
+    /// 共有 OSC 設定ファイルを初期読込した状態で生成する
+    pub fn new() -> Self {
+        let initial = toolkit_machirun::load_shared_osc_config(None);
+        Self::with_config(initial)
+    }
 
-static SESSION: Mutex<Option<OscPoseSession>> = Mutex::new(None);
-static LATEST_STATUS: Mutex<OscPoseStatus> =
-    Mutex::new(OscPoseStatus::stopped(DEFAULT_OSC_POSE_PORT));
+    /// 指定した初期設定で状態コンテナを生成する
+    pub fn with_config(config: OscConfig) -> Self {
+        Self {
+            inner: Mutex::new(OscPoseInner::new(config)),
+            shared: SharedPoseState::default(),
+            telemetry: Mutex::new(None),
+        }
+    }
+
+    /// リレーワーカーと共有する最新座標状態ハンドルを返す
+    pub fn shared_pose_state(&self) -> SharedPoseState {
+        self.shared.clone()
+    }
+
+    /// 現在 OSC 受信タスクが稼働中か返す
+    pub fn is_listening(&self) -> bool {
+        self.inner.lock().is_ok_and(|g| g.is_listening())
+    }
+
+    /// 現在保持している設定スナップショットを返す
+    pub fn current_config(&self) -> OscConfig {
+        self.inner
+            .lock()
+            .map_or_else(|_| OscConfig::default(), |g| g.config.clone())
+    }
+
+    /// 現在の OSC 受信・リレー状態スナップショットを取得する
+    pub fn status(&self) -> OscPoseStatus {
+        self.inner.lock().map_or_else(
+            |_| OscPoseStatus::stopped_from_config(&OscConfig::default()),
+            |g| g.status(),
+        )
+    }
+
+    /// 共有 OSC 設定ファイルを再読込し、非稼働中であれば内部設定へも反映して返す
+    pub fn load_shared_config(&self) -> OscConfig {
+        let loaded = toolkit_machirun::load_shared_osc_config(None);
+        if let Ok(mut guard) = self.inner.lock()
+            && !guard.is_listening()
+        {
+            guard.effective_mode = loaded.mode;
+            guard.config = loaded.clone();
+        }
+        loaded
+    }
+
+    /// OSC 設定を検証して共有ファイルへ保存し、非稼働中であれば内部設定へも反映する
+    pub fn save_shared_config(&self, config: OscConfig) -> Result<OscConfig, String> {
+        let validated =
+            toolkit_machirun::validate_osc_config(config).map_err(|err| err.to_string())?;
+        let _ = toolkit_machirun::save_shared_osc_config(&validated, None);
+        if let Ok(mut guard) = self.inner.lock()
+            && !guard.is_listening()
+        {
+            guard.effective_mode = validated.mode;
+            guard.config = validated.clone();
+        }
+        Ok(validated)
+    }
+
+    /// 新しいリスナー起動用のセッション番号を採番する
+    pub fn allocate_session_id(&self) -> u64 {
+        self.inner.lock().map_or(1, |mut g| g.next_session_id())
+    }
+
+    /// 稼働中のリレーハンドルを取り出して停止状態へ戻す
+    pub fn take_running(&self) -> Option<OscRelayHandle> {
+        self.inner.lock().ok()?.take_running()
+    }
+
+    /// 起動完了したリレーハンドルと初期ロール・実効ポートを登録し、最新状態を返す
+    pub fn set_running(
+        &self,
+        config: OscConfig,
+        handle: OscRelayHandle,
+        role: OscRelayMode,
+        runtime: OscRuntimeInfo,
+        session_id: u64,
+    ) -> OscPoseStatus {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.set_running(config, handle, role, runtime, session_id);
+            guard.status()
+        } else {
+            OscPoseStatus::stopped_from_config(&OscConfig::default())
+        }
+    }
+
+    /// 同一セッション稼働中のみロール変化を反映し、更新後の状態を返す
+    pub fn update_role_for_session(
+        &self,
+        session_id: u64,
+        role: OscRelayMode,
+    ) -> Option<OscPoseStatus> {
+        let mut guard = self.inner.lock().ok()?;
+        if guard.session_id != session_id || !guard.is_listening() {
+            return None;
+        }
+        guard.mode = role;
+        Some(guard.status())
+    }
+
+    /// 競合・起動エラー状態を記録し、最新状態を返す
+    pub fn set_conflict(&self, config: OscConfig, error: String) -> OscPoseStatus {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.set_conflict(config, error);
+            guard.status()
+        } else {
+            OscPoseStatus::stopped_from_config(&OscConfig::default())
+        }
+    }
+
+    /// プロセス間のテレメトリ単一送信オーナー権を同期する（OSC 受信稼働中かつオプトイン時のみ参加）
+    pub fn sync_telemetry_ownership(&self, opted_in: bool) -> TelemetryOwnershipStatus {
+        let eligible = opted_in && self.is_listening();
+        let Ok(mut guard) = self.telemetry.lock() else {
+            return TelemetryOwnershipStatus::default();
+        };
+        if guard.is_none() {
+            if !eligible {
+                return TelemetryOwnershipStatus {
+                    role: TelemetryOwnerRole::Disabled,
+                    ..TelemetryOwnershipStatus::default()
+                };
+            }
+            *guard = TelemetryCoordinator::new(
+                TelemetryPeerIdentity {
+                    app_id: DEFAULT_APP_ID.to_string(),
+                    display_name: DEFAULT_APP_DISPLAY_NAME.to_string(),
+                },
+                None,
+            )
+            .ok();
+        }
+        if let Some(coordinator) = guard.as_mut() {
+            coordinator.sync(eligible)
+        } else if eligible {
+            TelemetryOwnershipStatus {
+                role: TelemetryOwnerRole::Owner,
+                owner_app_id: Some(DEFAULT_APP_ID.to_string()),
+                owner_display_name: Some(DEFAULT_APP_DISPLAY_NAME.to_string()),
+                active_peer_count: 1,
+            }
+        } else {
+            TelemetryOwnershipStatus::default()
+        }
+    }
+
+    /// 自プロセスのテレメトリ送信オーナー登録を即時解放する
+    pub fn leave_telemetry(&self) {
+        if let Ok(mut guard) = self.telemetry.lock()
+            && let Some(coordinator) = guard.as_mut()
+        {
+            coordinator.leave();
+        }
+    }
+}
+
+impl Default for OscPoseState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// プロセス全体で共有する `OscPoseState` シングルトンを返す
+pub fn global_osc_pose_state() -> Arc<OscPoseState> {
+    Arc::clone(GLOBAL_STATE.get_or_init(|| Arc::new(OscPoseState::new())))
+}
 
 /// 現在の OSC 受信・リレー状態を取得する
 pub fn get_status() -> OscPoseStatus {
-    LATEST_STATUS.lock().map_or_else(
-        |_| OscPoseStatus::stopped(DEFAULT_OSC_POSE_PORT),
-        |s| s.clone(),
-    )
+    global_osc_pose_state().status()
 }
 
-/// ループバック（`127.0.0.1:<port>`）限定の OSC 受信または Machirun アプリ間共有を開始する
-pub fn start_listener(app: AppHandle, port: Option<u16>) -> Result<OscPoseStatus, String> {
-    let target_port = port.unwrap_or(DEFAULT_OSC_POSE_PORT);
-    if target_port == 0 {
-        let msg = "OSC 受信ポート番号は 1〜65535 の範囲で指定してください".to_string();
-        let conflict = OscPoseStatus {
-            mode: OscRelayMode::Conflict,
-            port: target_port,
-            leader_port: None,
-            subscriber_count: 0,
-            error: Some(msg.clone()),
-        };
-        set_latest_status_and_emit(&app, conflict);
-        return Err(msg);
+/// 共有 OSC 設定ファイルを読み込む
+pub fn get_shared_osc_config() -> OscConfig {
+    global_osc_pose_state().load_shared_config()
+}
+
+/// 共有 OSC 設定を検証・保存する
+pub fn save_shared_osc_config(config: OscConfig) -> Result<OscConfig, String> {
+    global_osc_pose_state().save_shared_config(config)
+}
+
+/// プロセス間のテレメトリ単一送信オーナー権を同期する
+pub fn sync_telemetry_ownership(opted_in: bool) -> TelemetryOwnershipStatus {
+    global_osc_pose_state().sync_telemetry_ownership(opted_in)
+}
+
+/// ループバック限定の OSC 受信（`OSCQuery` 自動割当または共有リレー）を開始する
+pub async fn start_listener(
+    app: AppHandle,
+    port: Option<u16>,
+    bind_mode: Option<OscBindMode>,
+    host: Option<String>,
+) -> Result<OscPoseStatus, String> {
+    let state = global_osc_pose_state();
+    let base = state.current_config();
+    let candidate = OscConfig {
+        mode: bind_mode.unwrap_or(base.mode),
+        host: host
+            .map(|h| h.trim().to_string())
+            .filter(|h| !h.is_empty())
+            .unwrap_or(base.host),
+        recv_port: port.unwrap_or(base.recv_port),
+    };
+
+    let validated = match toolkit_machirun::validate_osc_config(candidate.clone()) {
+        Ok(cfg) => cfg,
+        Err(err) => {
+            let msg = err.to_string();
+            let conflict = state.set_conflict(candidate, msg.clone());
+            let _ = app.emit(EVENT_OSC_POSE_STATUS, conflict);
+            return Err(msg);
+        }
+    };
+
+    let _ = toolkit_machirun::save_shared_osc_config(&validated, None);
+
+    if let Some(prev) = state.take_running() {
+        prev.stop().await;
     }
 
-    stop_internal_with_app(Some(&app));
-
-    let running_gate = Arc::new(AtomicBool::new(true));
+    let session_id = state.allocate_session_id();
     let pose_app = app.clone();
-    let on_pose: PoseCallback = Arc::new(move |payload| {
-        let _ = pose_app.emit(EVENT_OSC_POSE, payload);
-    });
+    let role_app = app.clone();
+    let role_state = Arc::clone(&state);
 
-    let status_app = app.clone();
-    let status_gate = Arc::clone(&running_gate);
-    let on_status: StatusCallback = Arc::new(move |status| {
-        if status_gate.load(Ordering::SeqCst) {
-            set_latest_status_and_emit(&status_app, status);
-        }
-    });
-
-    match spawn_relay(
-        target_port,
-        DEFAULT_APP_ID.to_string(),
-        RelayTimings::default(),
-        running_gate,
-        on_pose,
-        on_status,
-    ) {
-        Ok(handle) => {
-            let status = handle.initial_status.clone();
-            set_latest_status_and_emit(&app, status.clone());
-            if let Ok(mut guard) = SESSION.lock() {
-                *guard = Some(OscPoseSession {
-                    handle,
-                    port: target_port,
-                });
+    match toolkit_machirun::spawn_osc_listener_with_interval(
+        &validated,
+        DEFAULT_APP_ID,
+        state.shared_pose_state(),
+        MIN_EMIT_INTERVAL,
+        move |packet| {
+            let _ = pose_app.emit(EVENT_OSC_POSE, to_pose_payload(packet));
+        },
+        move |role| {
+            if let Some(updated) = role_state.update_role_for_session(session_id, role) {
+                let _ = role_app.emit(EVENT_OSC_POSE_STATUS, updated);
             }
+        },
+    )
+    .await
+    {
+        Ok(spawned) => {
+            let status = state.set_running(
+                validated,
+                spawned.handle,
+                spawned.initial_role,
+                spawned.runtime,
+                session_id,
+            );
+            let _ = app.emit(EVENT_OSC_POSE_STATUS, status.clone());
             Ok(status)
         }
-        Err(msg) => {
-            let conflict = OscPoseStatus {
-                mode: OscRelayMode::Conflict,
-                port: target_port,
-                leader_port: None,
-                subscriber_count: 0,
-                error: Some(msg.clone()),
-            };
-            set_latest_status_and_emit(&app, conflict);
+        Err(err) => {
+            state.leave_telemetry();
+            let msg = err.to_string();
+            let conflict = state.set_conflict(validated, msg.clone());
+            let _ = app.emit(EVENT_OSC_POSE_STATUS, conflict);
             Err(msg)
         }
     }
 }
 
-/// 稼働中の OSC 受信リスナーを安全に停止し、スレッドとソケットを解放する
+/// 非同期コンテキストで OSC 受信を停止し、テレメトリオーナー権を解放して `Stopped` 状態を通知する
+pub async fn stop_listener_async(app: Option<&AppHandle>) -> OscPoseStatus {
+    let state = global_osc_pose_state();
+    state.leave_telemetry();
+    if let Some(handle) = state.take_running() {
+        handle.stop().await;
+    }
+    let stopped = state.status();
+    if let Some(app_handle) = app {
+        let _ = app_handle.emit(EVENT_OSC_POSE_STATUS, stopped.clone());
+    }
+    stopped
+}
+
+/// アプリ終了・リロード・自動更新直前（同期コンテキスト）に停止シグナルを送出しテレメトリオーナー権を解放する
 pub fn stop_internal() {
-    stop_internal_with_app(None);
-}
-
-/// Tauri 側で停止し、必要に応じて `Stopped` 状態イベントを通知する
-pub fn stop_listener(app: Option<&AppHandle>) -> OscPoseStatus {
-    stop_internal_with_app(app);
-    get_status()
-}
-
-fn stop_internal_with_app(app: Option<&AppHandle>) {
-    let taken = SESSION.lock().ok().and_then(|mut guard| guard.take());
-    let stopped_port = taken.as_ref().map_or_else(|| get_status().port, |s| s.port);
-
-    if let Some(sess) = taken {
-        sess.handle.stop();
-    }
-
-    let stopped = OscPoseStatus::stopped(stopped_port);
-    if let Some(handle) = app {
-        set_latest_status_and_emit(handle, stopped);
-    } else if let Ok(mut guard) = LATEST_STATUS.lock() {
-        *guard = stopped;
-    }
-}
-
-fn set_latest_status_and_emit(app: &AppHandle, status: OscPoseStatus) {
-    if let Ok(mut guard) = LATEST_STATUS.lock() {
-        *guard = status.clone();
-    }
-    let _ = app.emit(EVENT_OSC_POSE_STATUS, status);
-}
-
-/// 指定ポートで Leader 排他バインドまたは Follower 購読を開始し、ワーカースレッドを起動する
-pub(crate) fn spawn_relay(
-    target_port: u16,
-    app_id: String,
-    timings: RelayTimings,
-    running: Arc<AtomicBool>,
-    on_pose: PoseCallback,
-    on_status: StatusCallback,
-) -> Result<RelayHandle, String> {
-    if target_port == 0 {
-        return Err("OSC 受信ポート番号は 1〜65535 の範囲で指定してください".to_string());
-    }
-
-    let negotiated = negotiate_role(target_port, &app_id, timings)?;
-    let initial_status = match &negotiated {
-        NegotiatedRole::Leader { .. } => OscPoseStatus {
-            mode: OscRelayMode::Leader,
-            port: target_port,
-            leader_port: Some(target_port),
-            subscriber_count: 0,
-            error: None,
-        },
-        NegotiatedRole::Follower { leader_port, .. } => OscPoseStatus {
-            mode: OscRelayMode::Follower,
-            port: target_port,
-            leader_port: Some(*leader_port),
-            subscriber_count: 0,
-            error: None,
-        },
-    };
-
-    let thread_running = Arc::clone(&running);
-    let join_handle = thread::spawn(move || {
-        let mut last_emit = Instant::now()
-            .checked_sub(MIN_EMIT_INTERVAL)
-            .unwrap_or_else(Instant::now);
-        match negotiated {
-            NegotiatedRole::Leader { rx_socket } => {
-                run_leader_loop(
-                    target_port,
-                    rx_socket,
-                    timings,
-                    &thread_running,
-                    &on_pose,
-                    &on_status,
-                    &mut last_emit,
-                );
-            }
-            NegotiatedRole::Follower {
-                rx_socket,
-                leader_port,
-                session_nonce,
-            } => {
-                run_follower_loop(
-                    target_port,
-                    app_id,
-                    rx_socket,
-                    leader_port,
-                    session_nonce,
-                    timings,
-                    &thread_running,
-                    &on_pose,
-                    &on_status,
-                    &mut last_emit,
-                );
-            }
-        }
-    });
-
-    Ok(RelayHandle {
-        running,
-        join_handle: Some(join_handle),
-        initial_status,
-    })
-}
-
-/// ポート排他バインドを試し、`AddrInUse` 時のみ既存 Leader への購読ハンドシェイクを行う
-fn negotiate_role(
-    target_port: u16,
-    app_id: &str,
-    timings: RelayTimings,
-) -> Result<NegotiatedRole, String> {
-    let bind_addr = format!("127.0.0.1:{target_port}");
-    match UdpSocket::bind(&bind_addr) {
-        Ok(rx_socket) => {
-            disable_udp_connreset(&rx_socket);
-            rx_socket
-                .set_read_timeout(Some(timings.socket_read_timeout))
-                .map_err(|e| format!("OSC ソケットタイムアウト設定に失敗しました: {e}"))?;
-            Ok(NegotiatedRole::Leader { rx_socket })
-        }
-        Err(err) if err.kind() == ErrorKind::AddrInUse => {
-            handshake_follower(target_port, app_id, timings)
-        }
-        Err(err) => Err(format!(
-            "OSC ループバック受信の待受開始に失敗しました ({bind_addr}): {err}"
-        )),
-    }
-}
-
-/// 既存 Leader へ `/machirun/osc/sub` を最大 2 回（0ms / 100ms、合計 250ms）送り `ack` を待つ
-fn handshake_follower(
-    target_port: u16,
-    app_id: &str,
-    timings: RelayTimings,
-) -> Result<NegotiatedRole, String> {
-    let rx_socket = UdpSocket::bind("127.0.0.1:0")
-        .map_err(|e| format!("OSC 共有受信ソケットの作成に失敗しました: {e}"))?;
-    disable_udp_connreset(&rx_socket);
-    let leader_addr: SocketAddr = format!("127.0.0.1:{target_port}")
-        .parse()
-        .map_err(|e| format!("OSC 宛先アドレスの解析に失敗しました: {e}"))?;
-
-    let nonce = next_nonce();
-    let sub_packet = encode_sub(nonce, app_id);
-    let _ = rx_socket.send_to(&sub_packet, leader_addr);
-
-    let start = Instant::now();
-    let mut sent_retry = false;
-    let mut buf = [0u8; MAX_UDP_PACKET_BYTES];
-
-    while start.elapsed() < timings.sub_total_timeout {
-        if !sent_retry && start.elapsed() >= timings.sub_retry_interval {
-            sent_retry = true;
-            let _ = rx_socket.send_to(&sub_packet, leader_addr);
-        }
-
-        let remaining = timings.sub_total_timeout.saturating_sub(start.elapsed());
-        if remaining.is_zero() {
-            break;
-        }
-        let slice = remaining.min(HANDSHAKE_SLICE_TIMEOUT);
-        let _ = rx_socket.set_read_timeout(Some(slice));
-
-        match rx_socket.recv_from(&mut buf) {
-            Ok((len, peer)) if peer == leader_addr => {
-                if let Some(DecodedOscDatagram::Control(RelayControlMessage::Ack {
-                    nonce: ack_nonce,
-                    leader_port,
-                })) = decode_incoming_datagram(&buf[..len])
-                    && ack_nonce == nonce
-                    && leader_port == target_port
-                {
-                    let _ = rx_socket.set_read_timeout(Some(timings.socket_read_timeout));
-                    return Ok(NegotiatedRole::Follower {
-                        rx_socket,
-                        leader_port,
-                        session_nonce: nonce,
-                    });
-                }
-            }
-            Err(err)
-                if matches!(
-                    err.kind(),
-                    ErrorKind::WouldBlock
-                        | ErrorKind::TimedOut
-                        | ErrorKind::ConnectionReset
-                        | ErrorKind::Interrupted
-                ) => {}
-            Ok(_) | Err(_) => {}
+    if let Some(state) = GLOBAL_STATE.get() {
+        state.leave_telemetry();
+        if let Some(handle) = state.take_running() {
+            handle.signal_stop();
         }
     }
-
-    Err(format!(
-        "OSC 受信ポート {target_port} (127.0.0.1) は Machirun 以外のアプリケーションに使用されています。競合しているアプリを終了するか、設定画面から OSC 受信ポートを変更してください。"
-    ))
-}
-
-/// Leader ループ: `/machirun/osc/*` 制御を処理しつつ、`/usercamera/*` のみを購読者へ直接転送する
-#[allow(clippy::too_many_arguments)]
-fn run_leader_loop(
-    target_port: u16,
-    rx_socket: UdpSocket,
-    timings: RelayTimings,
-    running: &AtomicBool,
-    on_pose: &PoseCallback,
-    on_status: &StatusCallback,
-    last_emit: &mut Instant,
-) {
-    let mut buf = [0u8; MAX_UDP_PACKET_BYTES];
-    let mut subscribers: Vec<SubscriberEntry> = Vec::new();
-    let mut last_reported_count = 0usize;
-
-    while running.load(Ordering::SeqCst) {
-        prune_expired_subscribers(&mut subscribers, timings.subscriber_ttl);
-        if subscribers.len() != last_reported_count {
-            last_reported_count = subscribers.len();
-            on_status(OscPoseStatus {
-                mode: OscRelayMode::Leader,
-                port: target_port,
-                leader_port: Some(target_port),
-                subscriber_count: last_reported_count,
-                error: None,
-            });
-        }
-
-        match rx_socket.recv_from(&mut buf) {
-            Ok((len, peer)) => {
-                if !peer.ip().is_loopback() {
-                    continue;
-                }
-                let packet = &buf[..len];
-                let Some(decoded) = decode_incoming_datagram(packet) else {
-                    continue;
-                };
-                match decoded {
-                    DecodedOscDatagram::Control(ctrl) => {
-                        handle_leader_control_packet(
-                            ctrl,
-                            peer,
-                            target_port,
-                            &rx_socket,
-                            &mut subscribers,
-                            timings.subscriber_ttl,
-                        );
-                        if subscribers.len() != last_reported_count {
-                            last_reported_count = subscribers.len();
-                            on_status(OscPoseStatus {
-                                mode: OscRelayMode::Leader,
-                                port: target_port,
-                                leader_port: Some(target_port),
-                                subscriber_count: last_reported_count,
-                                error: None,
-                            });
-                        }
-                    }
-                    DecodedOscDatagram::UserCamera {
-                        latest_pose,
-                        sanitized_payload,
-                    } => {
-                        let forward = sanitized_payload.as_deref().unwrap_or(packet);
-                        for sub in &subscribers {
-                            let _ = rx_socket.send_to(forward, sub.addr);
-                        }
-                        if let Some(pose) = latest_pose {
-                            emit_pose_if_ready(pose, on_pose, last_emit);
-                        }
-                    }
-                }
-            }
-            Err(err)
-                if matches!(
-                    err.kind(),
-                    ErrorKind::WouldBlock
-                        | ErrorKind::TimedOut
-                        | ErrorKind::ConnectionReset
-                        | ErrorKind::Interrupted
-                ) => {}
-            Err(_) => {
-                thread::sleep(TRANSIENT_ERROR_BACKOFF);
-            }
-        }
-    }
-
-    // 停止時に生存購読者へ各自の nonce 付き yield を直接送信する
-    prune_expired_subscribers(&mut subscribers, timings.subscriber_ttl);
-    for sub in &subscribers {
-        let yield_packet = encode_yield(target_port, sub.nonce);
-        let _ = rx_socket.send_to(&yield_packet, sub.addr);
-    }
-}
-
-/// Follower ループ: ハートビート維持、`yield` / タイムアウト時の自動昇格または再購読を担う
-#[allow(clippy::too_many_arguments)]
-fn run_follower_loop(
-    target_port: u16,
-    app_id: String,
-    rx_socket: UdpSocket,
-    leader_port: u16,
-    session_nonce: i32,
-    timings: RelayTimings,
-    running: &AtomicBool,
-    on_pose: &PoseCallback,
-    on_status: &StatusCallback,
-    last_emit: &mut Instant,
-) {
-    let mut buf = [0u8; MAX_UDP_PACKET_BYTES];
-    let leader_addr: SocketAddr = match format!("127.0.0.1:{target_port}").parse() {
-        Ok(addr) => addr,
-        Err(_) => return,
-    };
-    let mut current_leader_port = leader_port;
-    let mut last_leader_activity = Instant::now();
-    let mut last_heartbeat = Instant::now();
-
-    while running.load(Ordering::SeqCst) {
-        if last_heartbeat.elapsed() >= timings.heartbeat_interval {
-            let sub_packet = encode_sub(session_nonce, &app_id);
-            let _ = rx_socket.send_to(&sub_packet, leader_addr);
-            last_heartbeat = Instant::now();
-        }
-
-        if last_leader_activity.elapsed() >= timings.leader_timeout {
-            drop(rx_socket);
-            let _ = promote_or_resubscribe(
-                target_port,
-                app_id,
-                timings,
-                running,
-                on_pose,
-                on_status,
-                last_emit,
-            );
-            return;
-        }
-
-        match rx_socket.recv_from(&mut buf) {
-            Ok((len, peer)) => {
-                // Leader バインドソケット以外からの偽装制御・偽座標を厳格に拒否する
-                if peer != leader_addr {
-                    continue;
-                }
-                let Some(decoded) = decode_incoming_datagram(&buf[..len]) else {
-                    continue;
-                };
-                match decoded {
-                    DecodedOscDatagram::Control(RelayControlMessage::Ack {
-                        nonce,
-                        leader_port: ack_port,
-                    }) if nonce == session_nonce && ack_port == target_port => {
-                        current_leader_port = ack_port;
-                        last_leader_activity = Instant::now();
-                    }
-                    DecodedOscDatagram::Control(RelayControlMessage::Yield {
-                        leader_port: y_port,
-                        nonce,
-                    }) if (y_port == current_leader_port || y_port == target_port)
-                        && nonce.is_none_or(|n| n == session_nonce) =>
-                    {
-                        drop(rx_socket);
-                        let _ = promote_or_resubscribe(
-                            target_port,
-                            app_id,
-                            timings,
-                            running,
-                            on_pose,
-                            on_status,
-                            last_emit,
-                        );
-                        return;
-                    }
-                    DecodedOscDatagram::Control(_) => {}
-                    DecodedOscDatagram::UserCamera { latest_pose, .. } => {
-                        last_leader_activity = Instant::now();
-                        if let Some(pose) = latest_pose {
-                            emit_pose_if_ready(pose, on_pose, last_emit);
-                        }
-                    }
-                }
-            }
-            Err(err)
-                if matches!(
-                    err.kind(),
-                    ErrorKind::WouldBlock
-                        | ErrorKind::TimedOut
-                        | ErrorKind::ConnectionReset
-                        | ErrorKind::Interrupted
-                ) => {}
-            Err(_) => {
-                thread::sleep(TRANSIENT_ERROR_BACKOFF);
-            }
-        }
-    }
-
-    let unsub_packet = encode_unsub(session_nonce, &app_id);
-    let _ = rx_socket.send_to(&unsub_packet, leader_addr);
-}
-
-/// `yield` 受信または Leader タイムアウト後に Leader 昇格または新 Leader への再購読を試みる
-fn promote_or_resubscribe(
-    target_port: u16,
-    app_id: String,
-    timings: RelayTimings,
-    running: &AtomicBool,
-    on_pose: &PoseCallback,
-    on_status: &StatusCallback,
-    last_emit: &mut Instant,
-) -> bool {
-    if !running.load(Ordering::SeqCst) {
-        return false;
-    }
-
-    thread::sleep(YIELD_REBIND_DELAY);
-    if !running.load(Ordering::SeqCst) {
-        return false;
-    }
-
-    match negotiate_role(target_port, &app_id, timings) {
-        Ok(NegotiatedRole::Leader { rx_socket }) => {
-            on_status(OscPoseStatus {
-                mode: OscRelayMode::Leader,
-                port: target_port,
-                leader_port: Some(target_port),
-                subscriber_count: 0,
-                error: None,
-            });
-            run_leader_loop(
-                target_port,
-                rx_socket,
-                timings,
-                running,
-                on_pose,
-                on_status,
-                last_emit,
-            );
-            true
-        }
-        Ok(NegotiatedRole::Follower {
-            rx_socket,
-            leader_port,
-            session_nonce,
-        }) => {
-            on_status(OscPoseStatus {
-                mode: OscRelayMode::Follower,
-                port: target_port,
-                leader_port: Some(leader_port),
-                subscriber_count: 0,
-                error: None,
-            });
-            run_follower_loop(
-                target_port,
-                app_id,
-                rx_socket,
-                leader_port,
-                session_nonce,
-                timings,
-                running,
-                on_pose,
-                on_status,
-                last_emit,
-            );
-            true
-        }
-        Err(msg) => {
-            on_status(OscPoseStatus {
-                mode: OscRelayMode::Conflict,
-                port: target_port,
-                leader_port: None,
-                subscriber_count: 0,
-                error: Some(msg),
-            });
-            false
-        }
-    }
-}
-
-fn handle_leader_control_packet(
-    ctrl: RelayControlMessage,
-    peer: SocketAddr,
-    target_port: u16,
-    leader_socket: &UdpSocket,
-    subscribers: &mut Vec<SubscriberEntry>,
-    subscriber_ttl: Duration,
-) {
-    match ctrl {
-        RelayControlMessage::Sub { nonce, app_id } => {
-            prune_expired_subscribers(subscribers, subscriber_ttl);
-            let now = Instant::now();
-            if let Some(existing) = subscribers.iter_mut().find(|s| s.addr == peer) {
-                existing.last_seen = now;
-                existing.app_id = app_id;
-                existing.nonce = nonce;
-            } else if subscribers.len() < MAX_SUBSCRIBERS {
-                subscribers.push(SubscriberEntry {
-                    addr: peer,
-                    app_id,
-                    nonce,
-                    last_seen: now,
-                });
-            } else {
-                return;
-            }
-            let ack = encode_ack(nonce, target_port);
-            let _ = leader_socket.send_to(&ack, peer);
-        }
-        RelayControlMessage::Unsub { nonce, app_id } => {
-            subscribers.retain(|s| match nonce {
-                Some(n) => !(s.addr == peer && s.nonce == n && s.app_id == app_id),
-                None => !(s.addr == peer && s.app_id == app_id),
-            });
-        }
-        _ => {}
-    }
-}
-
-fn prune_expired_subscribers(subscribers: &mut Vec<SubscriberEntry>, ttl: Duration) {
-    subscribers.retain(|s| s.last_seen.elapsed() < ttl);
-}
-
-fn emit_pose_if_ready(
-    pose: (f32, f32, f32, f32, f32, f32),
-    on_pose: &PoseCallback,
-    last_emit: &mut Instant,
-) {
-    let (x, y, z, pitch_deg, yaw_deg, roll_deg) = pose;
-    let now = Instant::now();
-    if now.duration_since(*last_emit) < MIN_EMIT_INTERVAL {
-        return;
-    }
-    *last_emit = now;
-
-    let timestamp_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as u64);
-
-    on_pose(OscPosePayload {
-        x,
-        y,
-        z,
-        pitch_deg,
-        yaw_deg,
-        roll_deg,
-        timestamp_ms,
-    });
-}
-
-fn next_nonce() -> i32 {
-    let raw = RandomState::new().hash_one(Instant::now());
-    let masked = (raw as u32) & 0x7FFF_FFFF;
-    if masked == 0 { 1 } else { masked as i32 }
 }
 
 #[cfg(test)]

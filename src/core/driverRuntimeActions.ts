@@ -1,4 +1,4 @@
-/** DriverState のマウント・ルート案内・OSC ポート・通知・VR パネル生成ランタイム補助 */
+/** DriverState のマウント・ルート案内・OSC 接続設定・通知・VR パネル生成ランタイム補助 */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isShortcutBlockedByUi } from "./driverFiles.ts";
@@ -12,7 +12,16 @@ import { buildDriverVrPanelState } from "./driverViewModels.ts";
 import { resolvePreferredDirectionForTrips } from "./editorRouteModel.ts";
 import { IS_TAURI } from "./platform.ts";
 import { buildNextGuidanceText } from "./routeMapPreview.ts";
-import type { DriverLocalPoseService } from "./telemetry.ts";
+import {
+  DEFAULT_OSC_BIND_MODE,
+  DEFAULT_OSC_POSE_HOST,
+  DEFAULT_OSC_POSE_PORT,
+} from "./telemetry.ts";
+import type {
+  DriverLocalPoseService,
+  OscBindMode,
+  OscConnectionConfigInput,
+} from "./telemetry.ts";
 import type { PositionSnapshot, WorldBounds3D } from "@ankred/toolkit-machirun";
 import type {
   ActionStep,
@@ -91,6 +100,9 @@ export interface DriverRuntimeHost {
   globalKeysEnabled: boolean;
   now: Date;
   currentPose: PositionSnapshot | null;
+  oscEnabled: boolean;
+  oscBindMode: OscBindMode;
+  oscHost: string;
   oscPosePort: number;
   isApplyingOscPort: boolean;
   localPoseError: string;
@@ -262,22 +274,49 @@ export function continueDriverToNextTrip(host: DriverRuntimeHost): void {
   showDriverNotice(host, `次便へ継続しました: ${nextLabel}`);
 }
 
-/** OSC 受信ポートを保存し、ローカル受信・共有リレーへ再接続する */
-export async function applyDriverOscPosePort(
+/** OSC 受信の ON/OFF を切り替える */
+export async function toggleDriverOscEnabled(
   host: DriverRuntimeHost,
-  port: number,
+  enabled: boolean,
 ): Promise<boolean> {
   if (host.isApplyingOscPort) return false;
   host.isApplyingOscPort = true;
   try {
-    const saved = await host.localPose.setPort(port);
-    host.oscPosePort = saved;
+    const applied = await host.localPose.setEnabled(enabled);
+    host.oscEnabled = applied;
     host.localPoseError = "";
     showDriverNotice(
       host,
-      IS_TAURI
-        ? `OSC 受信ポートを ${saved} に変更して再接続しました`
-        : `OSC 受信ポート ${saved} を保存しました（デスクトップ版起動時に反映されます）`,
+      applied ? "OSC 座標受信を開始しました" : "OSC 座標受信を停止しました",
+    );
+    return true;
+  } catch (err) {
+    host.oscEnabled = host.localPose.isEnabled();
+    const msg = err instanceof Error ? err.message : String(err);
+    host.localPoseError = msg;
+    showDriverNotice(host, `OSC 受信エラー: ${msg}`, "error");
+    return false;
+  } finally {
+    host.isApplyingOscPort = false;
+  }
+}
+
+/** OSC ポート割当方式（自動空きポート／固定ポート共有）を切り替えて反映する */
+export async function selectDriverOscBindMode(
+  host: DriverRuntimeHost,
+  bindMode: OscBindMode,
+): Promise<boolean> {
+  if (host.isApplyingOscPort) return false;
+  host.isApplyingOscPort = true;
+  try {
+    const saved = await host.localPose.setBindMode(bindMode);
+    host.oscBindMode = saved;
+    host.localPoseError = "";
+    showDriverNotice(
+      host,
+      saved === "auto"
+        ? "OSC ポート割当を「自動（空きポート）」へ切り替えました"
+        : `OSC ポート割当を「固定ポート共有（${host.oscHost}:${host.oscPosePort}）」へ切り替えました`,
     );
     return true;
   } catch (err) {
@@ -288,6 +327,64 @@ export async function applyDriverOscPosePort(
   } finally {
     host.isApplyingOscPort = false;
   }
+}
+
+function formatOscConfigSavedNotice(saved: OscConnectionConfigInput): string {
+  if (!IS_TAURI) {
+    return "OSC 接続設定を保存しました（デスクトップ版起動時に反映されます）";
+  }
+  if (saved.bindMode === "auto") {
+    return "OSC 接続設定を更新し、動的ポート（OSCQuery）で再接続しました";
+  }
+  return `OSC 接続先を ${saved.host}:${saved.port} に変更して再接続しました`;
+}
+
+/** OSC 接続設定（方式・ホスト・ポート）を保存し、ローカル受信へ再接続する */
+export async function applyDriverOscConfig(
+  host: DriverRuntimeHost,
+  input: OscConnectionConfigInput,
+): Promise<boolean> {
+  if (host.isApplyingOscPort) return false;
+  host.isApplyingOscPort = true;
+  try {
+    const saved = await host.localPose.applyConnectionConfig(input);
+    host.oscBindMode = saved.bindMode;
+    host.oscHost = saved.host;
+    host.oscPosePort = saved.port;
+    host.localPoseError = "";
+    showDriverNotice(host, formatOscConfigSavedNotice(saved));
+    return true;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    host.localPoseError = msg;
+    showDriverNotice(host, `OSC 受信エラー: ${msg}`, "error");
+    return false;
+  } finally {
+    host.isApplyingOscPort = false;
+  }
+}
+
+/** OSC 接続設定を既定値（自動空きポート・127.0.0.1・9001）へ戻して再接続する */
+export function resetDriverOscConfig(
+  host: DriverRuntimeHost,
+): Promise<boolean> {
+  return applyDriverOscConfig(host, {
+    bindMode: DEFAULT_OSC_BIND_MODE,
+    host: DEFAULT_OSC_POSE_HOST,
+    port: DEFAULT_OSC_POSE_PORT,
+  });
+}
+
+/** OSC 受信ポートを保存し、ローカル受信・共有リレーへ再接続する */
+export async function applyDriverOscPosePort(
+  host: DriverRuntimeHost,
+  port: number,
+): Promise<boolean> {
+  return applyDriverOscConfig(host, {
+    bindMode: host.oscBindMode,
+    host: host.oscHost,
+    port,
+  });
 }
 
 /** グローバルキー監視状態を Rust 側へ同期する */
@@ -364,14 +461,24 @@ export function mountDriverRuntime(host: DriverRuntimeHost): () => void {
         else unlistenKey = fn;
       })
       .catch(() => {});
-    void host.localPose
-      .start(host.oscPosePort)
-      .then(() => {
-        host.localPoseError = "";
-      })
-      .catch((err) => {
-        host.localPoseError = err instanceof Error ? err.message : String(err);
-      });
+    void (async () => {
+      await host.localPose.syncSharedConfig();
+      if (disposed) return;
+      host.oscBindMode = host.localPose.getBindMode();
+      host.oscHost = host.localPose.getHost();
+      host.oscPosePort = host.localPose.getPort();
+      host.oscEnabled = host.localPose.isEnabled();
+      if (!host.oscEnabled) return;
+      try {
+        await host.localPose.start();
+        if (!disposed) host.localPoseError = "";
+      } catch (err) {
+        if (!disposed) {
+          host.localPoseError =
+            err instanceof Error ? err.message : String(err);
+        }
+      }
+    })();
   }
   void loadDriverCloudMapBundle().then((bundle) => {
     if (disposed || !bundle) return;
