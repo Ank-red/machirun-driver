@@ -39,7 +39,7 @@
     flex: 0 0 auto;
     inline-size: 100%;
     padding: 0.45rem 0.75rem 0.35rem;
-    z-index: 20;
+    z-index: var(--ank-z-header, 20);
   }
 
   .app-toolbar {
