@@ -20,8 +20,17 @@ export type TimetableImportOutcome =
 
 // --- 公開関数 ---
 
+function formatTimetableSourceLabel(
+  format: "oudia" | "optdia_project" | "xlsx" | "ods",
+): string {
+  if (format === "xlsx") return "Excel ダイヤ";
+  if (format === "ods") return "ODS ダイヤ";
+  if (format === "optdia_project") return "OptDia";
+  return "OuDiaSecond";
+}
+
 /**
- * ダイヤファイル（.optd / .oud2）を解析し、単一路線ならプリセットへ即時適用する
+ * ダイヤファイル（.optd / .oud2 / .xlsx / .ods）を解析し、単一路線ならプリセットへ即時適用する
  */
 export async function importTimetableFileIntoPreset(
   preset: RoutePreset,
@@ -66,9 +75,10 @@ export async function importTimetableFileIntoPreset(
     }
 
     PresetService.applyImportedTimetable(preset, imported);
+    const sourceLabel = formatTimetableSourceLabel(imported.format);
     return {
       kind: "applied",
-      notice: `OuDiaSecond を読み込みました（パターン ${preset.servicePatterns.length} 件 / 便 ${imported.trips.length} 本）`,
+      notice: `${sourceLabel}を読み込みました（パターン ${preset.servicePatterns.length} 件 / 便 ${imported.trips.length} 本）`,
     };
   } catch (err) {
     console.error("Timetable import failed:", err);

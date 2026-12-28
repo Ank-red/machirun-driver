@@ -48,15 +48,16 @@
     <FieldFileButton
       label="ダイヤ読込"
       icon="upload_file"
-      accept=".optd,.optdia,.oud2,application/gzip,application/json,text/plain"
+      accept=".optd,.optdia,.oud2,.xlsx,.ods,application/gzip,application/json,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet"
       variant="primary small"
       onselect={(files) => void editor.importTimetableFiles(files)}
     />
   </div>
 
   <p class="small-text muted-text">
-    OptDia (<code>.optd</code> / <code>.optdia</code>: スキーマ 2026.11.001) と
-    OuDiaSecond (<code>.oud2</code>) に対応
+    OptDia (<code>.optd</code> / <code>.optdia</code>: スキーマ
+    2026.11.001)、OuDiaSecond (<code>.oud2</code>)、Excel (<code>.xlsx</code
+    >)、ODS (<code>.ods</code>) に対応
   </p>
 
   {#if editor.pendingOptDiaImport}
