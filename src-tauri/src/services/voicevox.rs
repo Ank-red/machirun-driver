@@ -5,6 +5,7 @@
 
 use crate::error::{AppError, AppResult};
 use crate::models::voicevox::{
+    VoicevoxAudioQueryRequest, VoicevoxMoraDataRequest, VoicevoxQuerySynthesizeRequest,
     VoicevoxSpeakerDto, VoicevoxStatusDto, VoicevoxStyleDto, VoicevoxSynthesizeRequest,
 };
 use serde::Deserialize;
@@ -544,8 +545,8 @@ fn validate_wav_bytes(bytes: &[u8]) -> AppResult<()> {
     Ok(())
 }
 
-/// VOICEVOX Engine の `/audio_query` および `/synthesis` を呼び出して 48kHz WAV バイト列を返す。
-pub(crate) fn synthesize_wav(req: &VoicevoxSynthesizeRequest) -> AppResult<Vec<u8>> {
+/// VOICEVOX Engine の `/audio_query` を呼び出して `AudioQuery` JSON オブジェクトを取得する。
+pub(crate) fn fetch_audio_query(req: &VoicevoxAudioQueryRequest) -> AppResult<Value> {
     let valid_port = validate_port(req.port)?;
     let trimmed_text = req.text.trim();
     if trimmed_text.is_empty() {
@@ -582,8 +583,67 @@ pub(crate) fn synthesize_wav(req: &VoicevoxSynthesizeRequest) -> AppResult<Vec<u
         )));
     }
 
-    let mut audio_query: Value = serde_json::from_slice(&query_resp.body)
+    let audio_query: Value = serde_json::from_slice(&query_resp.body)
         .map_err(|err| AppError::from(format!("AudioQuery JSON の解析に失敗しました: {err}")))?;
+    if !audio_query.is_object() {
+        return Err(AppError::from(
+            "AudioQuery JSON がオブジェクト形式ではありません".to_string(),
+        ));
+    }
+    Ok(audio_query)
+}
+
+/// VOICEVOX Engine の `/mora_data` を呼び出し、アクセント句配列のピッチと音素長を再計算する。
+pub(crate) fn refresh_mora_data(req: &VoicevoxMoraDataRequest) -> AppResult<Value> {
+    let valid_port = validate_port(req.port)?;
+    if !req.accent_phrases.is_array() {
+        return Err(AppError::from(
+            "accentPhrases は JSON 配列形式で指定してください".to_string(),
+        ));
+    }
+    let payload_bytes = serde_json::to_vec(&req.accent_phrases).map_err(|err| {
+        AppError::from(format!("accentPhrases のシリアライズに失敗しました: {err}"))
+    })?;
+    let mora_path = format!("/mora_data?speaker={}", req.style_id);
+    let mora_resp = send_loopback_http(&LoopbackRequest {
+        port: valid_port,
+        method: "POST",
+        path_and_query: &mora_path,
+        json_body: Some(&payload_bytes),
+        connect_timeout: SYNTH_CONNECT_TIMEOUT,
+        read_timeout: AUDIO_QUERY_READ_TIMEOUT,
+        max_body_bytes: MAX_JSON_RESPONSE_BYTES,
+    })
+    .map_err(|err| match err {
+        LoopbackHttpError::Unreachable => AppError::from(
+            "VOICEVOX Engine に接続できません。起動状態を確認してください".to_string(),
+        ),
+        LoopbackHttpError::Failed(msg) => AppError::from(msg),
+    })?;
+
+    if !(200..300).contains(&mora_resp.status_code) {
+        return Err(AppError::from(format!(
+            "VOICEVOX /mora_data が失敗しました (HTTP {})",
+            mora_resp.status_code
+        )));
+    }
+
+    let updated_phrases: Value = serde_json::from_slice(&mora_resp.body)
+        .map_err(|err| AppError::from(format!("mora_data JSON の解析に失敗しました: {err}")))?;
+    if !updated_phrases.is_array() {
+        return Err(AppError::from(
+            "mora_data 応答が JSON 配列形式ではありません".to_string(),
+        ));
+    }
+    Ok(updated_phrases)
+}
+
+/// 編集済み `AudioQuery` に話速・音高・抑揚・音量・48kHz 設定を適用して `/synthesis` で WAV バイト列を生成する。
+pub(crate) fn synthesize_wav_from_query(
+    req: &VoicevoxQuerySynthesizeRequest,
+) -> AppResult<Vec<u8>> {
+    let valid_port = validate_port(req.port)?;
+    let mut audio_query = req.audio_query.clone();
     let Some(query_obj) = audio_query.as_object_mut() else {
         return Err(AppError::from(
             "AudioQuery JSON がオブジェクト形式ではありません".to_string(),
@@ -636,6 +696,24 @@ pub(crate) fn synthesize_wav(req: &VoicevoxSynthesizeRequest) -> AppResult<Vec<u
 
     validate_wav_bytes(&synth_resp.body)?;
     Ok(synth_resp.body)
+}
+
+/// VOICEVOX Engine の `/audio_query` および `/synthesis` を呼び出して 48kHz WAV バイト列を返す。
+pub(crate) fn synthesize_wav(req: &VoicevoxSynthesizeRequest) -> AppResult<Vec<u8>> {
+    let audio_query = fetch_audio_query(&VoicevoxAudioQueryRequest {
+        port: req.port,
+        style_id: req.style_id,
+        text: req.text.clone(),
+    })?;
+    synthesize_wav_from_query(&VoicevoxQuerySynthesizeRequest {
+        port: req.port,
+        style_id: req.style_id,
+        audio_query,
+        speed_scale: req.speed_scale,
+        pitch_scale: req.pitch_scale,
+        intonation_scale: req.intonation_scale,
+        volume_scale: req.volume_scale,
+    })
 }
 
 #[cfg(test)]
@@ -861,6 +939,71 @@ mod tests {
     }
 
     #[test]
+    fn refresh_mora_data_and_synthesize_from_query_roundtrip() {
+        let expected_wav = make_minimal_wav();
+        let wav_for_server = expected_wav.clone();
+
+        let (port, handle) = spawn_mock_server(3, move |idx, line, body, stream| match idx {
+            0 => {
+                assert!(line.starts_with("POST /audio_query?speaker=1&text="));
+                let query = r#"{"accent_phrases":[{"moras":[{"text":"ツ","vowel":"u","vowel_length":0.06,"pitch":5.5},{"text":"ギ","vowel":"i","vowel_length":0.06,"pitch":5.8}],"accent":1,"pause_mora":null,"is_interrogative":false}],"speedScale":1.0,"pitchScale":0.0,"intonationScale":1.0,"volumeScale":1.0,"outputSamplingRate":24000}"#.as_bytes();
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    query.len()
+                );
+                stream.write_all(head.as_bytes()).expect("head");
+                stream.write_all(query).expect("body");
+            }
+            1 => {
+                assert!(line.starts_with("POST /mora_data?speaker=1 "));
+                let sent: Value = serde_json::from_slice(body).expect("phrases");
+                assert_eq!(sent[0]["accent"].as_u64(), Some(2));
+                let updated = r#"[{"moras":[{"text":"ツ","vowel":"u","vowel_length":0.06,"pitch":5.2},{"text":"ギ","vowel":"i","vowel_length":0.07,"pitch":6.0}],"accent":2,"pause_mora":null,"is_interrogative":false}]"#.as_bytes();
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    updated.len()
+                );
+                stream.write_all(head.as_bytes()).expect("head");
+                stream.write_all(updated).expect("body");
+            }
+            _ => {
+                assert!(line.starts_with("POST /synthesis?speaker=1 "));
+                let sent_query: Value = serde_json::from_slice(body).expect("query");
+                assert_eq!(sent_query["accent_phrases"][0]["accent"].as_u64(), Some(2));
+                assert_eq!(sent_query["outputSamplingRate"].as_u64(), Some(48_000));
+                write_chunked_response(stream, "audio/wav", &wav_for_server);
+            }
+        });
+
+        let mut query = fetch_audio_query(&VoicevoxAudioQueryRequest {
+            port,
+            style_id: 1,
+            text: "次は".to_string(),
+        })
+        .expect("audio_query");
+        query["accent_phrases"][0]["accent"] = Value::from(2_u32);
+        let refreshed = refresh_mora_data(&VoicevoxMoraDataRequest {
+            port,
+            style_id: 1,
+            accent_phrases: query["accent_phrases"].clone(),
+        })
+        .expect("mora_data");
+        query["accent_phrases"] = refreshed;
+        let wav = synthesize_wav_from_query(&VoicevoxQuerySynthesizeRequest {
+            port,
+            style_id: 1,
+            audio_query: query,
+            speed_scale: 1.0,
+            pitch_scale: 0.0,
+            intonation_scale: 1.0,
+            volume_scale: 1.0,
+        })
+        .expect("wav");
+        handle.join().expect("join");
+        assert_eq!(wav, expected_wav);
+    }
+
+    #[test]
     #[ignore = "requires local VOICEVOX Engine running on 127.0.0.1:50021"]
     fn live_voicevox_engine_check_and_synthesize() {
         let status = check_engine(50021).expect("check_engine should succeed");
@@ -917,5 +1060,44 @@ mod tests {
                 wav.len()
             );
         }
+
+        let mut query = fetch_audio_query(&VoicevoxAudioQueryRequest {
+            port: 50021,
+            style_id: style.id,
+            text: "次は、まちばやしえきです。".to_string(),
+        })
+        .expect("fetch_audio_query should succeed");
+        if let Some(phrases) = query
+            .get_mut("accent_phrases")
+            .and_then(|v| v.as_array_mut())
+            && let Some(first) = phrases.first_mut()
+        {
+            let mora_len = first
+                .get("moras")
+                .and_then(|m| m.as_array())
+                .map_or(1, Vec::len);
+            first["accent"] = Value::from(mora_len.min(2));
+        }
+        let refreshed = refresh_mora_data(&VoicevoxMoraDataRequest {
+            port: 50021,
+            style_id: style.id,
+            accent_phrases: query["accent_phrases"].clone(),
+        })
+        .expect("refresh_mora_data should succeed");
+        assert!(refreshed.is_array(), "mora_data should return array");
+        query["accent_phrases"] = refreshed;
+
+        let refined_wav = synthesize_wav_from_query(&VoicevoxQuerySynthesizeRequest {
+            port: 50021,
+            style_id: style.id,
+            audio_query: query,
+            speed_scale: 1.0,
+            pitch_scale: 0.0,
+            intonation_scale: 1.0,
+            volume_scale: 1.0,
+        })
+        .expect("synthesize_wav_from_query should succeed");
+        assert!(refined_wav.len() > 10_000);
+        assert_eq!(&refined_wav[0..4], b"RIFF");
     }
 }

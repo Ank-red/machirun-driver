@@ -2,6 +2,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { IS_TAURI, readStorageJson, writeStorageJson } from "./platform.ts";
 import type { AssetCredit, PresetCredit, RoutePreset } from "./types.ts";
+import type { PublicAccentDictionary } from "./voicevoxAccentDict.ts";
+import { refineVoicevoxAudioQuery } from "./voicevoxProsody.ts";
+import type { StopPronunciationHint } from "./voicevoxProsody.ts";
 
 /** VOICEVOX Engine の既定ポート番号 */
 const DEFAULT_VOICEVOX_PORT = 50021;
@@ -71,6 +74,12 @@ export interface VoicevoxSynthesizeParams {
   intonationScale: number;
   /** 音量倍率（0.0〜2.0） */
   volumeScale: number;
+  /** 公開アクセント辞書＋車内放送プロソディ規則＋/mora_data 再計算を適用するかどうか */
+  naturalIntonation?: boolean;
+  /** 停留所名・路線名などの読み・表層形ヒント一覧 */
+  stopHints?: readonly StopPronunciationHint[];
+  /** ロード済みの公開ピッチアクセント辞書 */
+  publicDict?: PublicAccentDictionary | null;
 }
 
 /** 一括生成時の上書き保護ポリシー */
@@ -95,6 +104,8 @@ export interface VoicevoxPreferences {
   intonationScale: number;
   /** 音量倍率 */
   volumeScale: number;
+  /** 公開アクセント辞書と放送語彙規則で自然なイントネーションに自動補正するかどうか */
+  naturalIntonation: boolean;
   /** 通常停留所案内テンプレート */
   announceTemplate: string;
   /** 終点案内テンプレート */
@@ -176,6 +187,7 @@ function createDefaultVoicevoxPreferences(): VoicevoxPreferences {
     pitchScale: 0.0,
     intonationScale: 1.0,
     volumeScale: 1.0,
+    naturalIntonation: true,
     announceTemplate: DEFAULT_ANNOUNCE_TEMPLATE,
     terminalTemplate: DEFAULT_TERMINAL_TEMPLATE,
     overwritePolicy: "voicevox_and_unassigned",
@@ -214,6 +226,10 @@ export function loadVoicevoxPreferences(): VoicevoxPreferences {
       defaults.intonationScale,
     ),
     volumeScale: clampFinite(obj.volumeScale, 0.0, 2.0, defaults.volumeScale),
+    naturalIntonation:
+      typeof obj.naturalIntonation === "boolean"
+        ? obj.naturalIntonation
+        : defaults.naturalIntonation,
     announceTemplate: normalizeTemplate(
       obj.announceTemplate,
       defaults.announceTemplate,
@@ -246,6 +262,7 @@ export function saveVoicevoxPreferences(prefs: VoicevoxPreferences): void {
     pitchScale: clampFinite(prefs.pitchScale, -0.15, 0.15, 0.0),
     intonationScale: clampFinite(prefs.intonationScale, 0.0, 2.0, 1.0),
     volumeScale: clampFinite(prefs.volumeScale, 0.0, 2.0, 1.0),
+    naturalIntonation: prefs.naturalIntonation !== false,
     announceTemplate: prefs.announceTemplate,
     terminalTemplate: prefs.terminalTemplate,
     overwritePolicy: prefs.overwritePolicy,
@@ -382,6 +399,92 @@ function normalizeRawWavBytes(
   return new Uint8Array(raw);
 }
 
+async function fetchVoicevoxAudioQuery(
+  port: number,
+  styleId: number,
+  text: string,
+): Promise<Record<string, unknown>> {
+  if (IS_TAURI) {
+    return invoke<Record<string, unknown>>("fetch_voicevox_audio_query", {
+      request: { port, styleId, text },
+    });
+  }
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const queryRes = await fetch(
+    `${baseUrl}/audio_query?speaker=${styleId}&text=${encodeURIComponent(text)}`,
+    { method: "POST", signal: AbortSignal.timeout(45_000) },
+  );
+  if (!queryRes.ok) {
+    throw new Error(
+      `VOICEVOX /audio_query が失敗しました (${queryRes.status})`,
+    );
+  }
+  return (await queryRes.json()) as Record<string, unknown>;
+}
+
+async function refreshVoicevoxMoraData(
+  port: number,
+  styleId: number,
+  accentPhrases: unknown,
+): Promise<unknown> {
+  if (IS_TAURI) {
+    return invoke<unknown>("refresh_voicevox_mora_data", {
+      request: { port, styleId, accentPhrases },
+    });
+  }
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const moraRes = await fetch(`${baseUrl}/mora_data?speaker=${styleId}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(accentPhrases),
+    signal: AbortSignal.timeout(45_000),
+  });
+  if (!moraRes.ok) {
+    throw new Error(`VOICEVOX /mora_data が失敗しました (${moraRes.status})`);
+  }
+  return moraRes.json();
+}
+
+async function synthesizeVoicevoxQueryWav(request: {
+  port: number;
+  styleId: number;
+  audioQuery: Record<string, unknown>;
+  speedScale: number;
+  pitchScale: number;
+  intonationScale: number;
+  volumeScale: number;
+}): Promise<Uint8Array> {
+  if (IS_TAURI) {
+    const raw = await invoke<ArrayBuffer | Uint8Array | number[]>(
+      "synthesize_voicevox_query_wav",
+      { request },
+    );
+    return normalizeRawWavBytes(raw);
+  }
+  const patchedQuery: Record<string, unknown> = {
+    ...request.audioQuery,
+    speedScale: request.speedScale,
+    pitchScale: request.pitchScale,
+    intonationScale: request.intonationScale,
+    volumeScale: request.volumeScale,
+    outputSamplingRate: 48_000,
+  };
+  const baseUrl = `http://127.0.0.1:${request.port}`;
+  const synthRes = await fetch(
+    `${baseUrl}/synthesis?speaker=${request.styleId}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patchedQuery),
+      signal: AbortSignal.timeout(60_000),
+    },
+  );
+  if (!synthRes.ok) {
+    throw new Error(`VOICEVOX /synthesis が失敗しました (${synthRes.status})`);
+  }
+  return new Uint8Array(await synthRes.arrayBuffer());
+}
+
 /**
  * VOICEVOX Engine でテキストを音声合成し、48kHz WAV バイト列を返す
  */
@@ -393,14 +496,48 @@ export async function synthesizeVoicevoxWav(
   if (!text) {
     throw new Error("読み上げるテキストを入力してください");
   }
-  const request = {
-    port,
-    styleId: params.styleId,
-    text,
+  const scales = {
     speedScale: clampFinite(params.speedScale, 0.5, 2.0, 1.0),
     pitchScale: clampFinite(params.pitchScale, -0.15, 0.15, 0.0),
     intonationScale: clampFinite(params.intonationScale, 0.0, 2.0, 1.0),
     volumeScale: clampFinite(params.volumeScale, 0.0, 2.0, 1.0),
+  };
+
+  if (params.naturalIntonation) {
+    const rawQuery = await fetchVoicevoxAudioQuery(port, params.styleId, text);
+    const refined = refineVoicevoxAudioQuery(rawQuery, {
+      originalText: text,
+      stopHints: params.stopHints,
+      publicDict: params.publicDict,
+    });
+    let finalQuery = refined.audioQuery;
+    if (refined.modified) {
+      try {
+        const refreshed = await refreshVoicevoxMoraData(
+          port,
+          params.styleId,
+          finalQuery.accent_phrases,
+        );
+        if (Array.isArray(refreshed)) {
+          finalQuery = { ...finalQuery, accent_phrases: refreshed };
+        }
+      } catch {
+        finalQuery = rawQuery;
+      }
+    }
+    return synthesizeVoicevoxQueryWav({
+      port,
+      styleId: params.styleId,
+      audioQuery: finalQuery,
+      ...scales,
+    });
+  }
+
+  const request = {
+    port,
+    styleId: params.styleId,
+    text,
+    ...scales,
   };
 
   if (IS_TAURI) {
@@ -411,36 +548,13 @@ export async function synthesizeVoicevoxWav(
     return normalizeRawWavBytes(raw);
   }
 
-  const baseUrl = `http://127.0.0.1:${port}`;
-  const queryRes = await fetch(
-    `${baseUrl}/audio_query?speaker=${request.styleId}&text=${encodeURIComponent(text)}`,
-    { method: "POST", signal: AbortSignal.timeout(45_000) },
-  );
-  if (!queryRes.ok) {
-    throw new Error(
-      `VOICEVOX /audio_query が失敗しました (${queryRes.status})`,
-    );
-  }
-  const audioQuery = (await queryRes.json()) as Record<string, unknown>;
-  audioQuery.speedScale = request.speedScale;
-  audioQuery.pitchScale = request.pitchScale;
-  audioQuery.intonationScale = request.intonationScale;
-  audioQuery.volumeScale = request.volumeScale;
-  audioQuery.outputSamplingRate = 48_000;
-
-  const synthRes = await fetch(
-    `${baseUrl}/synthesis?speaker=${request.styleId}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(audioQuery),
-      signal: AbortSignal.timeout(60_000),
-    },
-  );
-  if (!synthRes.ok) {
-    throw new Error(`VOICEVOX /synthesis が失敗しました (${synthRes.status})`);
-  }
-  return new Uint8Array(await synthRes.arrayBuffer());
+  const audioQuery = await fetchVoicevoxAudioQuery(port, request.styleId, text);
+  return synthesizeVoicevoxQueryWav({
+    port,
+    styleId: request.styleId,
+    audioQuery,
+    ...scales,
+  });
 }
 
 /**

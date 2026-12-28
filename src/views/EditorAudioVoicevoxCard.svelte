@@ -218,6 +218,78 @@
 
     <div class="small-space"></div>
 
+    <!-- 公開アクセント辞書・自然なイントネーション自動補正 -->
+    <div class="surface-container round small-padding vv-block">
+      <div class="row wrap vv-header-row">
+        <label class="switch max">
+          <input
+            id="vv-natural-intonation"
+            name="voicevoxNaturalIntonation"
+            type="checkbox"
+            bind:checked={vv.prefs.naturalIntonation}
+            onchange={() => {
+              vv.savePrefs();
+              if (
+                vv.prefs.naturalIntonation &&
+                vv.accentDictStatus.state === "idle"
+              ) {
+                void vv.refreshPublicAccentDict(false, false);
+              }
+            }}
+          />
+          <span class="small-text bold">
+            自然なイントネーション自動補正（公開アクセント辞書＋放送規則）
+          </span>
+        </label>
+
+        {#if vv.accentDictStatus.state === "ready"}
+          <span class="chip tiny primary no-margin mono-num">
+            <i>menu_book</i>
+            <span>
+              公開辞書 {vv.accentDictStatus.entryCount.toLocaleString("ja-JP")} 語
+            </span>
+          </span>
+        {:else if vv.accentDictStatus.state === "loading"}
+          <span class="chip tiny border no-margin">
+            <i>sync</i>
+            <span>辞書取得中...</span>
+          </span>
+        {:else if vv.accentDictStatus.state === "error"}
+          <span class="chip tiny border no-margin">
+            <i>info</i>
+            <span>内蔵規則のみ</span>
+          </span>
+        {:else}
+          <span class="chip tiny border no-margin">
+            <i>cloud_download</i>
+            <span>公開辞書 未取得</span>
+          </span>
+        {/if}
+
+        <button
+          type="button"
+          class="border small no-margin"
+          disabled={isBusy || vv.accentDictStatus.state === "loading"}
+          onclick={() => void vv.refreshPublicAccentDict(true, true)}
+        >
+          <i>download</i>
+          <span>
+            {vv.accentDictStatus.state === "ready"
+              ? "辞書を更新"
+              : "公開辞書を取得"}
+          </span>
+        </button>
+      </div>
+
+      <p class="small-text muted-text no-margin vv-wrap">
+        複合駅名・停留所名のフレーズ結合とアクセント核推定、VOICEVOX
+        モーラピッチ再計算に加え、公開アクセントデータをローカルキャッシュして自然な抑揚へ補正します（出典:
+        {vv.accentDictCredit}）。
+      </p>
+    </div>
+
+    <div class="small-space"></div>
+
     <!-- 一括自動生成 + クレジット広告放送連結 -->
     <div class="surface-container round small-padding vv-block">
       <div class="row wrap">

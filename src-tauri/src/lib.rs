@@ -99,6 +99,9 @@ pub fn run() {
             commands::telemetry::stop_osc_pose_listener,
             commands::telemetry::get_osc_pose_status,
             commands::voicevox::check_voicevox_engine,
+            commands::voicevox::fetch_voicevox_audio_query,
+            commands::voicevox::refresh_voicevox_mora_data,
+            commands::voicevox::synthesize_voicevox_query_wav,
             commands::voicevox::synthesize_voicevox_wav
         ])
         .run(tauri::generate_context!())
