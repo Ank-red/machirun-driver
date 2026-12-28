@@ -2,6 +2,11 @@
   // --- Imports ---
 
   import { onDestroy } from "svelte";
+  import { computeSnappedBounds } from "../core/lcdLayoutAssist.ts";
+  import type {
+    LcdAlignMargins,
+    LcdSnapGuideLine,
+  } from "../core/lcdLayoutAssist.ts";
   import {
     isLcdElementRenderable,
     LcdImageCache,
@@ -28,6 +33,9 @@
     direction = "outbound",
     selectedElementId = "",
     interactive = true,
+    snapEnabled = true,
+    showMarginGuide = false,
+    margins = { top: 24, right: 24, bottom: 24, left: 24 },
     onselectelement,
     onupdatebounds,
   }: {
@@ -39,6 +47,9 @@
     direction?: DirectionId;
     selectedElementId?: string;
     interactive?: boolean;
+    snapEnabled?: boolean;
+    showMarginGuide?: boolean;
+    margins?: LcdAlignMargins;
     onselectelement?: (id: string) => void;
     onupdatebounds?: (
       id: string,
@@ -65,6 +76,7 @@
   let stageEl = $state<HTMLDivElement | null>(null);
   let imageCacheRev = $state(1);
   let dragSession = $state<DragSession | null>(null);
+  let activeSnapGuides = $state<LcdSnapGuideLine[]>([]);
 
   const imageCache = new LcdImageCache(() => {
     imageCacheRev = imageCache.getRevision();
@@ -97,6 +109,30 @@
         }
       : null,
   );
+
+  let marginRectPct = $derived.by(() => {
+    const hasAny =
+      margins.top > 0 ||
+      margins.right > 0 ||
+      margins.bottom > 0 ||
+      margins.left > 0;
+    if (!hasAny) return null;
+    const w = Math.max(0, LCD_VIRTUAL_WIDTH - margins.left - margins.right);
+    const h = Math.max(0, LCD_VIRTUAL_HEIGHT - margins.top - margins.bottom);
+    const isUniform =
+      margins.top === margins.right &&
+      margins.right === margins.bottom &&
+      margins.bottom === margins.left;
+    return {
+      left: (margins.left / LCD_VIRTUAL_WIDTH) * 100,
+      top: (margins.top / LCD_VIRTUAL_HEIGHT) * 100,
+      width: (w / LCD_VIRTUAL_WIDTH) * 100,
+      height: (h / LCD_VIRTUAL_HEIGHT) * 100,
+      label: isUniform
+        ? `端マージン ${margins.left}px`
+        : `端マージン 上${margins.top} 右${margins.right} 下${margins.bottom} 左${margins.left}`,
+    };
+  });
 
   // --- Effects ---
 
@@ -242,16 +278,26 @@
       }
     }
 
-    onupdatebounds?.(dragSession.elementId, {
-      x: nextX,
-      y: nextY,
-      width: nextW,
-      height: nextH,
+    const snapped = computeSnappedBounds({
+      mode: dragSession.mode,
+      rawRect: {
+        x: nextX,
+        y: nextY,
+        width: nextW,
+        height: nextH,
+      },
+      elementId: dragSession.elementId,
+      elements: slide?.elements ?? [],
+      margins,
+      snapEnabled: snapEnabled && !e.altKey,
     });
+    activeSnapGuides = snapped.guides;
+    onupdatebounds?.(dragSession.elementId, snapped.rect);
   }
 
   function handlePointerUp(): void {
     dragSession = null;
+    activeSnapGuides = [];
   }
 </script>
 
@@ -270,6 +316,49 @@
     onpointerdown={handleCanvasPointerDown}
   ></canvas>
 
+  {#if interactive && showMarginGuide && marginRectPct}
+    <div
+      class="margin-guide-box"
+      style:left={`${marginRectPct.left}%`}
+      style:top={`${marginRectPct.top}%`}
+      style:width={`${marginRectPct.width}%`}
+      style:height={`${marginRectPct.height}%`}
+      aria-hidden="true"
+    >
+      <span class="guide-badge margin-badge mono-num">
+        {marginRectPct.label}
+      </span>
+    </div>
+  {/if}
+
+  {#if interactive && activeSnapGuides.length > 0}
+    {#each activeSnapGuides as guide, gIdx (`${guide.axis}-${guide.position}-${gIdx}`)}
+      {#if guide.axis === "x"}
+        <div
+          class={`snap-line snap-line-x snap-kind-${guide.kind}`}
+          style:left={`${(guide.position / LCD_VIRTUAL_WIDTH) * 100}%`}
+          aria-hidden="true"
+        >
+          <span class="guide-badge snap-badge mono-num">
+            X:{guide.position}
+            {guide.label}
+          </span>
+        </div>
+      {:else}
+        <div
+          class={`snap-line snap-line-y snap-kind-${guide.kind}`}
+          style:top={`${(guide.position / LCD_VIRTUAL_HEIGHT) * 100}%`}
+          aria-hidden="true"
+        >
+          <span class="guide-badge snap-badge mono-num">
+            Y:{guide.position}
+            {guide.label}
+          </span>
+        </div>
+      {/if}
+    {/each}
+  {/if}
+
   {#if interactive && selectedElement && selectedElement.visible && selectedRectPct}
     <div
       class={["selection-box", selectedElement.locked && "locked"]}
@@ -278,6 +367,11 @@
       style:width={`${selectedRectPct.width}%`}
       style:height={`${selectedRectPct.height}%`}
     >
+      {#if dragSession}
+        <span class="drag-coords-hud mono-num" aria-hidden="true">
+          {selectedElement.x}, {selectedElement.y} ({selectedElement.width}×{selectedElement.height})
+        </span>
+      {/if}
       {#if !selectedElement.locked}
         {#each resizeHandles as handle (handle)}
           <div
@@ -381,5 +475,104 @@
   .selection-box.locked {
     border-color: #f59e0b;
     border-style: dashed;
+  }
+
+  .margin-guide-box {
+    border: 1.5px dashed rgb(56 189 248 / 82%);
+    box-shadow: 0 0 0 9999px rgb(14 165 233 / 7%);
+    box-sizing: border-box;
+    pointer-events: none;
+    position: absolute;
+  }
+
+  .guide-badge {
+    border-radius: 4px;
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1.2;
+    padding: 0.12rem 0.35rem;
+    pointer-events: none;
+    position: absolute;
+    white-space: nowrap;
+  }
+
+  .margin-badge {
+    background-color: rgb(2 132 199 / 90%);
+    left: 4px;
+    top: 4px;
+  }
+
+  .snap-line {
+    pointer-events: none;
+    position: absolute;
+  }
+
+  .snap-line-x {
+    border-left: 1.5px solid #f43f5e;
+    bottom: 0;
+    top: 0;
+    width: 0;
+  }
+
+  .snap-line-y {
+    border-top: 1.5px solid #f43f5e;
+    height: 0;
+    left: 0;
+    right: 0;
+  }
+
+  .snap-kind-screen.snap-line-x {
+    border-left-color: #f59e0b;
+  }
+
+  .snap-kind-screen.snap-line-y {
+    border-top-color: #f59e0b;
+  }
+
+  .snap-kind-margin.snap-line-x {
+    border-left-color: #38bdf8;
+  }
+
+  .snap-kind-margin.snap-line-y {
+    border-top-color: #38bdf8;
+  }
+
+  .snap-badge {
+    background-color: rgb(225 29 72 / 92%);
+  }
+
+  .snap-kind-screen .snap-badge {
+    background-color: rgb(217 119 6 / 92%);
+  }
+
+  .snap-kind-margin .snap-badge {
+    background-color: rgb(2 132 199 / 92%);
+  }
+
+  .snap-line-x .snap-badge {
+    left: 4px;
+    top: 6px;
+  }
+
+  .snap-line-y .snap-badge {
+    left: 6px;
+    top: 4px;
+  }
+
+  .drag-coords-hud {
+    background-color: rgb(15 23 42 / 88%);
+    border: 1px solid rgb(34 197 94 / 75%);
+    border-radius: 4px;
+    color: #f8fafc;
+    font-size: 0.7rem;
+    font-weight: 700;
+    left: 0;
+    line-height: 1.2;
+    padding: 0.14rem 0.38rem;
+    pointer-events: none;
+    position: absolute;
+    top: -1.45rem;
+    white-space: nowrap;
   }
 </style>
