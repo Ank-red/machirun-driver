@@ -85,7 +85,12 @@ export function playDriverStepAudio(
     prependAudioId,
   });
   if (fileNames.length > 0 || urls.length > 0) {
-    host.driverAudioPlayer.playUrls(urls);
+    // RTMP 配信中は PC スピーカー出力を止め、配信（および有効時はマイク割り込み）のみへ出力する
+    if (host.broadcast.streamStatus.isStreaming) {
+      host.driverAudioPlayer.stop();
+    } else {
+      host.driverAudioPlayer.playUrls(urls);
+    }
     host.currentPlayingAudioFiles = fileNames;
     if (fileNames.length > 0) {
       host.audioNonce++;
@@ -211,7 +216,11 @@ export function triggerDriverInterruptByKey(
     host.clampLcdSlideIndex();
   }
   if (res.urls.length > 0 || res.fileNames.length > 0) {
-    host.driverAudioPlayer.playUrls(res.urls);
+    if (host.broadcast.streamStatus.isStreaming) {
+      host.driverAudioPlayer.stop();
+    } else {
+      host.driverAudioPlayer.playUrls(res.urls);
+    }
     host.currentPlayingAudioFiles = res.fileNames;
     if (res.fileNames.length > 0) {
       host.audioNonce++;

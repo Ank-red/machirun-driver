@@ -334,28 +334,31 @@
           </label>
         </div>
 
-        {#if IS_TAURI}
-          <div class="row preset-color-row fill round">
-            <div class="max min-zero">
-              <div class="small-text bold">グローバルキー監視</div>
-              <div class="small-text muted">
-                OFF 時は前面表示中のみショートカットに反応
-              </div>
+        <div class="row preset-color-row fill round">
+          <div class="max min-zero">
+            <div class="small-text bold">
+              グローバルキーボードショートカット
             </div>
-            <label class="switch">
-              <input
-                id="driver-global-keys-toggle"
-                name="globalKeysEnabled"
-                type="checkbox"
-                aria-label="グローバルキー監視のON/OFF"
-                checked={globalKeysEnabled}
-                onchange={(e) =>
-                  onsetglobalkeysenabled?.(e.currentTarget.checked)}
-              />
-              <span></span>
-            </label>
+            <div class="small-text muted">
+              {IS_TAURI
+                ? "ON 時は他アプリ操作中も矢印・割り込みキーが反応します（OFF 時は前面表示中のみ）"
+                : "デスクトップ版専用（ブラウザ表示では画面フォーカス中のみ有効）"}
+            </div>
           </div>
-        {/if}
+          <label class="switch">
+            <input
+              id="driver-global-keys-toggle"
+              name="globalKeysEnabled"
+              type="checkbox"
+              aria-label="グローバルキーボードショートカットのON/OFF"
+              checked={IS_TAURI ? globalKeysEnabled : false}
+              disabled={!IS_TAURI}
+              onchange={(e) =>
+                onsetglobalkeysenabled?.(e.currentTarget.checked)}
+            />
+            <span></span>
+          </label>
+        </div>
       </div>
     {:else if category.id === "audio"}
       <SettingsMicInjectCard

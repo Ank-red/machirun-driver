@@ -17,6 +17,16 @@ export interface DriverBroadcastDeps {
   onNotice: (message: string) => void;
 }
 
+async function tryWriteClipboardText(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 直接 RTMP 配信・マイク割り込み放送（Windows VB-Cable / Linux PipeWire）の
  * 設定・稼働ステータス・定期ポーリングを一元管理するスライス
@@ -144,9 +154,15 @@ export class DriverBroadcastState {
         await LcdSyncService.registerAudioBlobs(this.deps.getAudioBlobs());
         await this.deps.syncLcdFrameForce();
         this.streamStatus = await StreamService.start(this.streamSettings);
-        this.deps.onNotice(
-          "配信を開始しました。視聴URLをVRChatの動画プレイヤーに貼り付けてください。",
-        );
+        if (this.streamStatus.isStreaming) {
+          const watchUrl = StreamService.buildWatchUrl(this.streamSettings);
+          const copied = await tryWriteClipboardText(watchUrl);
+          this.deps.onNotice(
+            copied
+              ? "配信を開始し、視聴URLをコピーしました。VRChatの動画プレイヤーに貼り付けてください。"
+              : "配信を開始しました。視聴URLをVRChatの動画プレイヤーに貼り付けてください。",
+          );
+        }
       }
     } catch (err) {
       this.deps.onNotice(`配信エラー: ${String(err)}`);
@@ -161,10 +177,10 @@ export class DriverBroadcastState {
    */
   async copyWatchUrl(): Promise<void> {
     const url = StreamService.buildWatchUrl(this.streamSettings);
-    try {
-      await navigator.clipboard.writeText(url);
+    const copied = await tryWriteClipboardText(url);
+    if (copied) {
       this.deps.onNotice("VRChat視聴用URLをコピーしました");
-    } catch {
+    } else {
       this.deps.onNotice(
         `クリップボードへのコピーに失敗しました (URL: ${url})`,
       );

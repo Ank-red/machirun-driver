@@ -145,6 +145,15 @@
     void driver.syncLcdFrame(false);
   });
 
+  // RTMP 配信中は車載器のローカルスピーカー出力を自動停止し、配信出力のみに限定する
+  $effect(() => {
+    const streaming = driver.streamStatus.isStreaming;
+    driver.driverAudioPlayer.setMuted(streaming);
+    if (streaming) {
+      driver.driverAudioPlayer.stop();
+    }
+  });
+
   $effect(() => {
     ArchiveService.syncUnsavedState(driver.hasAnyDirtyPreset);
   });
@@ -405,17 +414,6 @@
         </button>
         <button
           type="button"
-          class={`${driver.globalKeysHeaderBadge.buttonClass} toolbar-btn`}
-          aria-label={driver.globalKeysHeaderBadge.tooltip}
-          aria-pressed={IS_TAURI ? driver.globalKeysEnabled : undefined}
-          onclick={() => driver.toggleGlobalKeys()}
-          title={driver.globalKeysHeaderBadge.tooltip}
-        >
-          <i>{driver.globalKeysHeaderBadge.icon}</i>
-          <span class="toolbar-btn-label">キー</span>
-        </button>
-        <button
-          type="button"
           class={`${driver.micInjectHeaderBadge.buttonClass} circle toolbar-icon-btn`}
           aria-label={driver.micInjectHeaderBadge.tooltip}
           aria-pressed={driver.micInjectStatus.isActive}
@@ -424,18 +422,6 @@
           title={driver.micInjectHeaderBadge.tooltip}
         >
           <i>{driver.micInjectHeaderBadge.icon}</i>
-        </button>
-        <button
-          type="button"
-          class={driver.isMuted
-            ? "border circle small toolbar-icon-btn"
-            : "primary circle small toolbar-icon-btn"}
-          aria-label={driver.isMuted ? "消音中" : "モニター音 ON"}
-          aria-pressed={!driver.isMuted}
-          onclick={() => driver.toggleMute()}
-          title={driver.isMuted ? "消音中" : "モニター音 ON"}
-        >
-          <i>{driver.isMuted ? "volume_off" : "volume_up"}</i>
         </button>
         <button
           type="button"
@@ -519,7 +505,6 @@
               bind:imageUrls={driver.activeItem.imageUrls}
               bind:audioBlobs={driver.activeItem.audioBlobs}
               bind:audioUrls={driver.activeItem.audioUrls}
-              isMuted={driver.isMuted}
               onnotice={(msg) => driver.showNotice(msg)}
             />
           {/key}
