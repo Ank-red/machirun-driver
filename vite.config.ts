@@ -18,6 +18,9 @@ export default defineConfig(() => {
 
   return {
     root: import.meta.dirname,
+    css: {
+      transformer: "lightningcss" as const,
+    },
     publicDir: resolve(import.meta.dirname, "public"),
     define: createAppDefines({
       packageJson,

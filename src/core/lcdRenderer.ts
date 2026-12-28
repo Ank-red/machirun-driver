@@ -37,13 +37,11 @@ export interface LcdRenderContext {
   activeLayerIndices: Record<string, LayerOperationValue>;
   /** 現在の運行方向 */
   direction: DirectionId;
-  /** hashId → デコード済み画像ソースの解決関数 */
+  /** HashId → デコード済み画像ソースの解決関数 */
   getImage: (hashId: string) => LcdDrawableImage | null;
 }
 
-/**
- * 待機画面・未選択時用の不透明黒 RGBA フレーム（1280×720）を生成する
- */
+/** 待機画面・未選択時用の不透明黒 RGBA フレーム（1280×720）を生成する */
 export function createBlackLcdFrameBytes(): Uint8Array {
   const buf = new Uint8Array(LCD_FRAME_BYTE_LEN);
   for (let i = 3; i < buf.length; i += 4) {
@@ -53,8 +51,8 @@ export function createBlackLcdFrameBytes(): Uint8Array {
 }
 
 /**
- * ウィンドウ背面化・最小化時でも動作するオフスクリーン描画サーフェスを生成する
- * (`requestAnimationFrame` を使用せず、`OffscreenCanvas` 優先・非対応環境では DOM 非接続 `<canvas>` にフォールバック)
+ * ウィンドウ背面化・最小化時でも動作するオフスクリーン描画サーフェスを生成する (`requestAnimationFrame`
+ * を使用せず、`OffscreenCanvas` 優先・非対応環境では DOM 非接続 `<canvas>` にフォールバック)
  */
 function createOffscreenLcdSurface(): {
   canvas: OffscreenCanvas | HTMLCanvasElement;
@@ -72,9 +70,7 @@ function createOffscreenLcdSurface(): {
   return { canvas, ctx };
 }
 
-/**
- * 画像要素が現在表示すべき画像ハッシュIDを解決する
- */
+/** 画像要素が現在表示すべき画像ハッシュIDを解決する */
 function resolveImageElementHash(
   element: LcdImageElement,
   layerSlots: Record<string, LayerSlot>,
@@ -94,9 +90,7 @@ function resolveImageElementHash(
   return PresetService.resolveLayerImageHash(slot, activeIdx, direction);
 }
 
-/**
- * 要素が現在描画対象かどうか（visible / opacity / hideWhenEmptyVar）を判定する
- */
+/** 要素が現在描画対象かどうか（visible / opacity / hideWhenEmptyVar）を判定する */
 export function isLcdElementRenderable(
   element: LcdElement,
   variables: LcdVariableMap,
@@ -113,8 +107,8 @@ export function isLcdElementRenderable(
 }
 
 /**
- * スライド内で参照されている動的変数キー集合を収集する
- * （未使用変数 — 特に `{current_time}` 等 — の変化による不要なフレーム再送出を抑制する）
+ * スライド内で参照されている動的変数キー集合を収集する （未使用変数 — 特に `{current_time}` 等 —
+ * の変化による不要なフレーム再送出を抑制する）
  */
 function collectSlideReferencedVariables(
   slide: LcdSlide | undefined,
@@ -150,10 +144,7 @@ function collectSlideReferencedVariables(
   return keys;
 }
 
-/**
- * イベント駆動フレーム同期用の決定論的「描画状態キー」を算出する
- * （スライド定義＋実際に使用される解決済み変数＋解決済み画像ハッシュ＋画像リビジョン）
- */
+/** イベント駆動フレーム同期用の決定論的「描画状態キー」を算出する （スライド定義＋実際に使用される解決済み変数＋解決済み画像ハッシュ＋画像リビジョン） */
 export function computeLcdRenderStateKey(params: {
   isStandby: boolean;
   slide: LcdSlide | undefined;
@@ -197,9 +188,7 @@ export function computeLcdRenderStateKey(params: {
   });
 }
 
-/**
- * 角丸長方形パスを描画する
- */
+/** 角丸長方形パスを描画する */
 function traceRoundedRect(
   ctx: LcdCanvas2DContext,
   rect: { x: number; y: number; w: number; h: number },
@@ -220,9 +209,7 @@ function traceRoundedRect(
   ctx.closePath();
 }
 
-/**
- * 図形要素（rect / ellipse / line）を描画する
- */
+/** 図形要素（rect / ellipse / line）を描画する */
 function drawShapeElement(
   ctx: LcdCanvas2DContext,
   el: LcdShapeElement,
@@ -275,9 +262,7 @@ function drawShapeElement(
   }
 }
 
-/**
- * 画像要素（contain / cover / fill）を描画する
- */
+/** 画像要素（contain / cover / fill）を描画する */
 function drawImageElement(
   ctx: LcdCanvas2DContext,
   el: LcdImageElement,
@@ -337,9 +322,7 @@ function drawImageElement(
   ctx.restore();
 }
 
-/**
- * テキストを枠幅に合わせて三点リーダー省略する
- */
+/** テキストを枠幅に合わせて三点リーダー省略する */
 function truncateTextToWidth(
   ctx: LcdCanvas2DContext,
   text: string,
@@ -362,9 +345,7 @@ function truncateTextToWidth(
   return low > 0 ? `${chars.slice(0, low).join("")}${ellipsis}` : ellipsis;
 }
 
-/**
- * テキストを枠幅に合わせて文字単位で折り返す
- */
+/** テキストを枠幅に合わせて文字単位で折り返す */
 function wrapTextToLines(
   ctx: LcdCanvas2DContext,
   text: string,
@@ -391,9 +372,7 @@ function wrapTextToLines(
   return result;
 }
 
-/**
- * テキスト要素（変数展開・shrink 横縮小 / truncate / wrap・縁取り対応）を描画する
- */
+/** テキスト要素（変数展開・shrink 横縮小 / truncate / wrap・縁取り対応）を描画する */
 function drawTextElement(
   ctx: LcdCanvas2DContext,
   el: LcdTextElement,
@@ -478,8 +457,8 @@ function drawTextElement(
 }
 
 /**
- * 1280×720 の純粋 Canvas 2D コンテキストへ LCD スライドを 100% WYSIWYG 描画する
- * （エディタのプレビュー Canvas と RTMP 配信用 OffscreenCanvas の双方から同一ロジックを呼び出す）
+ * 1280×720 の純粋 Canvas 2D コンテキストへ LCD スライドを 100% WYSIWYG 描画する （エディタのプレビュー Canvas
+ * と RTMP 配信用 OffscreenCanvas の双方から同一ロジックを呼び出す）
  */
 export function renderLcdSlideToContext(
   ctx: LcdCanvas2DContext,
@@ -523,10 +502,7 @@ export function renderLcdSlideToContext(
   ctx.restore();
 }
 
-/**
- * 画像 Object URL マップを非同期デコードしてキャッシュし、
- * Canvas 2D 描画エンジンへ即座に供給するマネージャクラス
- */
+/** 画像 Object URL マップを非同期デコードしてキャッシュし、 Canvas 2D 描画エンジンへ即座に供給するマネージャクラス */
 export class LcdImageCache {
   private readonly loaded = new Map<string, LcdDrawableImage>();
   private readonly urlByHash = new Map<string, string>();
@@ -548,9 +524,7 @@ export class LcdImageCache {
     return this.loaded.get(hashId) ?? null;
   }
 
-  /**
-   * 現在の画像 URL マップと同期し、未読込・変更分を非同期ロードする
-   */
+  /** 現在の画像 URL マップと同期し、未読込・変更分を非同期ロードする */
   syncUrls(imageUrls: Record<string, string>): void {
     const currentKeys = new Set(Object.keys(imageUrls));
 
@@ -631,8 +605,8 @@ export class LcdImageCache {
 }
 
 /**
- * RTMP 配信用のオフスクリーン Canvas レンダラ（`requestAnimationFrame` 非依存）
- * 状態変化イベント時のみ 1280×720 RGBA バイト列（3,686,400 bytes）を生成する
+ * RTMP 配信用のオフスクリーン Canvas レンダラ（`requestAnimationFrame` 非依存） 状態変化イベント時のみ
+ * 1280×720 RGBA バイト列（3,686,400 bytes）を生成する
  */
 export class OffscreenLcdRasterizer {
   private ctx: LcdCanvas2DContext | null = null;
@@ -648,8 +622,8 @@ export class OffscreenLcdRasterizer {
   }
 
   /**
-   * 現在のスライドを描画し、Rust Raw IPC (`push_lcd_frame`) へそのまま送れる
-   * 1280×720 RGBA バイト列（3,686,400 bytes）を返す
+   * 現在のスライドを描画し、Rust Raw IPC (`push_lcd_frame`) へそのまま送れる 1280×720 RGBA
+   * バイト列（3,686,400 bytes）を返す
    */
   rasterize(
     slide: LcdSlide | undefined,

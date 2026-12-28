@@ -140,11 +140,11 @@
   }
 
   .section-heading {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
     font-size: 1rem;
     font-weight: 700;
-    gap: 0.45rem;
     line-height: 1.35;
   }
 

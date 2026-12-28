@@ -405,11 +405,11 @@
   }
 
   .card-header {
-    align-items: center;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.65rem 0.75rem;
     justify-content: space-between;
+    align-items: center;
+    gap: 0.65rem 0.75rem;
   }
 
   .compact-row {
@@ -422,14 +422,14 @@
   }
 
   .error-banner {
-    background-color: var(--error-container);
-    border: 1px solid var(--error);
-    color: var(--on-error-container);
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
-    line-height: 1.5;
     padding: 0.85rem 1rem;
+    line-height: 1.5;
+    color: var(--on-error-container);
+    background-color: var(--error-container);
+    border: 1px solid var(--error);
   }
 
   .error-banner-head i {
@@ -437,9 +437,9 @@
   }
 
   .header-controls {
-    align-items: center;
     display: inline-flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 0.6rem;
   }
 
@@ -466,8 +466,8 @@
 
   .port-fields-grid {
     display: grid;
-    gap: 0.65rem;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr));
+    gap: 0.65rem;
   }
 
   .port-form {
@@ -481,34 +481,34 @@
   }
 
   .section-heading {
-    align-items: center;
     display: inline-flex;
     flex: 1 1 13.5rem;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
     font-size: 1.05rem;
     font-weight: 700;
-    gap: 0.5rem;
     line-height: 1.35;
-    min-width: 0;
   }
 
   .status-badge {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
     gap: 0.3rem;
   }
 
   .status-detail {
-    align-items: flex-start;
-    color: var(--primary);
     display: flex;
+    align-items: flex-start;
     gap: 0.35rem;
     line-height: 1.45;
+    color: var(--primary);
   }
 
   .status-detail i {
     flex-shrink: 0;
-    font-size: 1rem;
     margin-top: 0.12rem;
+    font-size: 1rem;
   }
 
   .top-margin {

@@ -49,15 +49,13 @@ export {
 };
 export type { ZipImportLimits };
 
-/** localStorage に保持する読み込み済みファイルパス一覧のキー */
+/** LocalStorage に保持する読み込み済みファイルパス一覧のキー */
 const RECENT_PATHS_STORAGE_KEY = "machirun_recent_mchrn_paths";
 
-/** localStorage に保持する最後に使用したディレクトリパスのキー */
+/** LocalStorage に保持する最後に使用したディレクトリパスのキー */
 const LAST_DIR_STORAGE_KEY = "machirun_last_directory";
 
-/**
- * 非 Tauri ブラウザ環境向けに `<dialog>` 要素を用いた未保存破棄確認ダイアログを表示する
- */
+/** 非 Tauri ブラウザ環境向けに `<dialog>` 要素を用いた未保存破棄確認ダイアログを表示する */
 function confirmWithDialogElement(message: string): Promise<boolean> {
   if (typeof document === "undefined") {
     return Promise.resolve(false);
@@ -110,9 +108,7 @@ function confirmWithDialogElement(message: string): Promise<boolean> {
   });
 }
 
-/**
- * Uint8Arrayをブラウザ標準のBlobオブジェクトへ変換する
- */
+/** Uint8Arrayをブラウザ標準のBlobオブジェクトへ変換する */
 function toBlob(bytes: Uint8Array, type?: string): Blob {
   return new Blob([bytes as BlobPart], type ? { type } : undefined);
 }
@@ -159,12 +155,11 @@ function importAssetSectionFromZip(params: {
   }
 }
 
-/**
- * アセットのAVIF/Opus変換および `.mchrn` アーカイブの入出力を担うサービス
- */
+/** アセットのAVIF/Opus変換および `.mchrn` アーカイブの入出力を担うサービス */
 export const ArchiveService = {
   /**
    * アセット用の16文字のランダムハッシュIDを生成する
+   *
    * @returns 16文字の英数字ID
    */
   generateAssetId(): string {
@@ -173,6 +168,7 @@ export const ArchiveService = {
 
   /**
    * 任意の画像ファイルを透過維持のままAVIFへ変換し、アセット情報とバイナリを返す
+   *
    * @param file 入力画像ファイル
    * @param existingHashId 差し替え時に維持する既存ハッシュID（省略時は新規発行）
    * @returns 変換後の画像アセット結果
@@ -219,6 +215,7 @@ export const ArchiveService = {
 
   /**
    * 任意の音声ファイルをOgg Opusへ変換し、アセット情報とバイナリを返す
+   *
    * @param file 入力音声ファイル
    * @param existingHashId 差し替え時に維持する既存ハッシュID（省略時は新規発行）
    * @param credit 音声合成等のクレジット表記情報（省略時は未付与）
@@ -328,6 +325,7 @@ export const ArchiveService = {
 
   /**
    * 未保存変更（Dirty状態）を検知するための状態スナップショット文字列を生成する
+   *
    * @param preset 対象のプリセット
    * @param timetableCsv ダイヤグラムCSV文字列
    * @returns 比較用のJSON文字列
@@ -338,6 +336,7 @@ export const ArchiveService = {
 
   /**
    * 未保存変更の有無をRust側（ウィンドウ終了ガード用）へ同期する
+   *
    * @param dirty 未保存の変更がある場合はtrue
    */
   async syncUnsavedState(dirty: boolean): Promise<void> {
@@ -351,6 +350,7 @@ export const ArchiveService = {
 
   /**
    * 読み込み済みファイルのフルパス一覧を localStorage へ保存する
+   *
    * @param paths ファイルパスの配列
    */
   saveRecentPaths(paths: (string | undefined)[]): void {
@@ -361,7 +361,8 @@ export const ArchiveService = {
   },
 
   /**
-   * localStorage から前回保存されたファイルパス一覧を取得する
+   * LocalStorage から前回保存されたファイルパス一覧を取得する
+   *
    * @returns ファイルパスの配列
    */
   loadRecentPaths(): string[] {
@@ -371,6 +372,7 @@ export const ArchiveService = {
 
   /**
    * 未保存の変更がある場合に確認ダイアログを表示する
+   *
    * @param message 確認メッセージ
    * @returns 破棄して続行する場合はtrue
    */
@@ -385,6 +387,7 @@ export const ArchiveService = {
 
   /**
    * ファイルのフルパスから親ディレクトリパスを抽出して localStorage に記憶する（Windows / Linux 両対応）
+   *
    * @param filePath ファイルのフルパス
    */
   rememberDirectoryFromFile(filePath?: string): void {
@@ -401,6 +404,7 @@ export const ArchiveService = {
 
   /**
    * 前回記憶したディレクトリパスを取得する
+   *
    * @returns ディレクトリパス（未記憶時は undefined）
    */
   getLastDirectory(): string | undefined {
@@ -409,6 +413,7 @@ export const ArchiveService = {
 
   /**
    * ネイティブダイアログを開いて `.mchrn` ファイルを読み込む（Tauri専用）
+   *
    * @returns 読み込まれた生ファイルデータの配列
    */
   async openFilesNative(): Promise<RawFilePayload[]> {
@@ -425,6 +430,7 @@ export const ArchiveService = {
 
   /**
    * 指定されたパス配列から `.mchrn` ファイルを読み込む（起動時の自動復元用）
+   *
    * @param paths ファイルパスの配列
    * @returns 読み込めたファイル配列と、移動・削除されたパス配列
    */
@@ -438,6 +444,7 @@ export const ArchiveService = {
   /**
    * プリセットデータ一式を `.mchrn` として圧縮し、上書き保存または名前をつけて保存する
    * （上書き保存時に元フォルダが移動・削除されていた場合は保存ダイアログへ自動フォールバック）
+   *
    * @param data 保存対象のプリセット・CSV・画像/音声バイナリ
    * @param targetPath 上書き保存先のフルパス（省略時は「名前をつけて保存」ダイアログを表示）
    * @returns 保存されたファイルパス（Web時はファイル名）、キャンセル・失敗時は null
@@ -534,8 +541,9 @@ export const ArchiveService = {
   },
 
   /**
-   * バイト配列（Uint8Array）からアーカイブをストリーミング展開する
-   * （Zip Slip / 偽装ヘッダ Zip Bomb 対策として毎チャンク実展開バイト数・エントリ数・パス・JSONスキーマを厳格検証し、途中例外時は生成済み Object URL を確実に解放する）
+   * バイト配列（Uint8Array）からアーカイブをストリーミング展開する （Zip Slip / 偽装ヘッダ Zip Bomb
+   * 対策として毎チャンク実展開バイト数・エントリ数・パス・JSONスキーマを厳格検証し、途中例外時は生成済み Object URL を確実に解放する）
+   *
    * @param buffer ZIP/mchrn のバイナリ配列
    * @param limits 上限オーバーライド（テスト・境界検証用）
    * @returns 展開されたプリセット・CSV・バイナリ・Object URL一式

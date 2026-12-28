@@ -35,30 +35,30 @@
 
 <style>
   .app-header {
-    box-sizing: border-box;
+    z-index: var(--ank-z-header, 20);
     flex: 0 0 auto;
+    box-sizing: border-box;
     inline-size: 100%;
     padding: 0.45rem 0.75rem 0.35rem;
-    z-index: var(--ank-z-header, 20);
   }
 
   .app-toolbar {
-    align-items: center;
-    block-size: auto;
     flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
     gap: 0.4rem;
     inline-size: 100%;
-    justify-content: space-between;
     max-inline-size: none;
-    min-block-size: 3.15rem;
     min-width: 0;
+    block-size: auto;
+    min-block-size: 3.15rem;
     padding: 0.35rem 0.7rem;
   }
 
   .title-label {
-    align-items: center;
     display: inline-flex;
     flex-shrink: 0;
+    align-items: center;
     user-select: none;
   }
 

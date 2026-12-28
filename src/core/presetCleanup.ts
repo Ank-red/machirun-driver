@@ -29,9 +29,7 @@ function visitDirectionAudioRefs(
   }
 }
 
-/**
- * プリセット内のすべての音声ターゲット参照（group 定義内アイテムは別扱い）を走査する
- */
+/** プリセット内のすべての音声ターゲット参照（group 定義内アイテムは別扱い）を走査する */
 function visitAudioRefs(
   preset: RoutePreset,
   visitTarget: (targetId: string | undefined) => void,
@@ -67,9 +65,7 @@ function visitAudioRefs(
   }
 }
 
-/**
- * プリセット内で現在参照されている全画像ハッシュIDの集合を返す
- */
+/** プリセット内で現在参照されている全画像ハッシュIDの集合を返す */
 export function collectUsedImageIds(preset: RoutePreset): Set<string> {
   const used = new Set<string>();
 
@@ -98,9 +94,7 @@ export function collectUsedImageIds(preset: RoutePreset): Set<string> {
   return used;
 }
 
-/**
- * プリセット内で現在参照されている全音声ハッシュIDの集合を返す
- */
+/** プリセット内で現在参照されている全音声ハッシュIDの集合を返す */
 export function collectUsedAudioIds(preset: RoutePreset): Set<string> {
   const used = new Set<string>();
   const addTarget = (targetId?: string): void => {
@@ -119,9 +113,7 @@ export function collectUsedAudioIds(preset: RoutePreset): Set<string> {
   return used;
 }
 
-/**
- * 指定した音声ハッシュIDがプリセット内で何箇所から参照されているかを数える
- */
+/** 指定した音声ハッシュIDがプリセット内で何箇所から参照されているかを数える */
 export function countAudioReferences(
   preset: RoutePreset,
   audioId: string,
@@ -134,9 +126,7 @@ export function countAudioReferences(
   return count;
 }
 
-/**
- * 現在のマスター停留所数に対して範囲外となったレイヤー連動データ件数を集計する
- */
+/** 現在のマスター停留所数に対して範囲外となったレイヤー連動データ件数を集計する */
 export function countOutOfRangeStopData(
   preset: RoutePreset,
   direction: DirectionId = "outbound",
@@ -174,9 +164,7 @@ export function countOutOfRangeStopData(
   };
 }
 
-/**
- * 現在のマスター停留所数に対して範囲外となったレイヤー連動データを一括削除する
- */
+/** 現在のマスター停留所数に対して範囲外となったレイヤー連動データを一括削除する */
 export function cleanupOutOfRangeStopData(
   preset: RoutePreset,
   direction: DirectionId = "outbound",
@@ -201,9 +189,7 @@ export function cleanupOutOfRangeStopData(
   return summary;
 }
 
-/**
- * 停留所連動マップ（数値文字列キー）の 2 つのインデックスを入れ替える
- */
+/** 停留所連動マップ（数値文字列キー）の 2 つのインデックスを入れ替える */
 function swapIndexKeysInRecord(
   map: Record<string, string>,
   idxA: number,
@@ -222,9 +208,7 @@ function swapIndexKeysInRecord(
   else delete map[keyB];
 }
 
-/**
- * 停留所連動マップ（数値文字列キー）から指定インデックスを削除し、後続キーを 1 つ詰める
- */
+/** 停留所連動マップ（数値文字列キー）から指定インデックスを削除し、後続キーを 1 つ詰める */
 function removeIndexKeyInRecord(
   map: Record<string, string>,
   removedIdx: number,
@@ -291,10 +275,7 @@ export function swapMasterStopOrder(
   return true;
 }
 
-/**
- * 指定方向のマスター停留所を削除し、同一方向の運行便 `masterIndex` と
- * 停留所連動レイヤースロットのインデックス参照を同時に追従更新する
- */
+/** 指定方向のマスター停留所を削除し、同一方向の運行便 `masterIndex` と 停留所連動レイヤースロットのインデックス参照を同時に追従更新する */
 export function removeMasterStopAt(
   preset: RoutePreset,
   direction: DirectionId,

@@ -2,9 +2,7 @@
 import { NATURAL_NAME_COLLATOR } from "./presetDefaults.ts";
 import type { AudioGroup, AudioGroupItem, RoutePreset } from "./types.ts";
 
-/**
- * 連番キーを持つレコードを数値昇順で整列したエントリ配列を返す
- */
+/** 連番キーを持つレコードを数値昇順で整列したエントリ配列を返す */
 export function getSortedGroupEntries<T>(
   record: Record<string, T> | undefined,
 ): [string, T][] {
@@ -20,9 +18,7 @@ export function getSortedGroupEntries<T>(
   });
 }
 
-/**
- * 画像・音声アセット辞書を `originalName` の自然順（例: 1, 2, 10）でソートした配列として返す
- */
+/** 画像・音声アセット辞書を `originalName` の自然順（例: 1, 2, 10）でソートした配列として返す */
 export function sortAssetEntries<T extends { originalName: string }>(
   assets: Record<string, T> | undefined,
 ): [string, T][] {
@@ -32,9 +28,7 @@ export function sortAssetEntries<T extends { originalName: string }>(
   });
 }
 
-/**
- * 連番キーを持つレコードから次に割り当てる番号文字列を算出する
- */
+/** 連番キーを持つレコードから次に割り当てる番号文字列を算出する */
 export function getNextGroupNumber(record: Record<string, unknown>): string {
   const nums = Object.keys(record)
     .map(Number)
@@ -42,9 +36,7 @@ export function getNextGroupNumber(record: Record<string, unknown>): string {
   return String((nums.length > 0 ? Math.max(...nums) : 0) + 1);
 }
 
-/**
- * 連番キーを持つ辞書を指定順で 1 から再採番する共通ヘルパー
- */
+/** 連番キーを持つ辞書を指定順で 1 から再採番する共通ヘルパー */
 function reorderNumberedRecord<T>(
   record: Record<string, T> | undefined,
   orderedGroupNos: string[],
@@ -99,9 +91,7 @@ function remapStopPhaseOverrides<
   }
 }
 
-/**
- * プリセット内の全 LCD グループ番号参照を一括変換する共通ヘルパー
- */
+/** プリセット内の全 LCD グループ番号参照を一括変換する共通ヘルパー */
 function remapAllLcdGroupNoRefs(
   preset: RoutePreset,
   transform: (oldVal: number | undefined) => number | undefined,
@@ -182,9 +172,7 @@ function remapAudioSlotsAndInterruptsRefs(
   }
 }
 
-/**
- * プリセット内の全音声ターゲットID参照を一括変換する共通ヘルパー
- */
+/** プリセット内の全音声ターゲットID参照を一括変換する共通ヘルパー */
 function remapAllAudioTargetRefs(
   preset: RoutePreset,
   transform: (oldVal: string | undefined) => string | undefined,
@@ -223,9 +211,7 @@ function remapAllAudioTargetRefs(
   remapAudioSlotsAndInterruptsRefs(preset, transform);
 }
 
-/**
- * LCDグループの並び順を変更して 1 からの連番へ再採番し、全参照番号を自動リマップする
- */
+/** LCDグループの並び順を変更して 1 からの連番へ再採番し、全参照番号を自動リマップする */
 export function reorderLcdGroups(
   preset: RoutePreset,
   orderedGroupNos: string[],
@@ -243,9 +229,7 @@ export function reorderLcdGroups(
   return remap;
 }
 
-/**
- * 指定したLCDグループを1つ前または後ろへ移動し、参照番号を自動リマップする
- */
+/** 指定したLCDグループを1つ前または後ろへ移動し、参照番号を自動リマップする */
 export function moveLcdGroup(
   preset: RoutePreset,
   groupNo: string,
@@ -265,9 +249,7 @@ export function moveLcdGroup(
   return reorderLcdGroups(preset, nextOrder);
 }
 
-/**
- * 音声グループの並び順を変更して 1 からの連番へ再採番し、全 `"group:<番号>"` 参照を自動リマップする
- */
+/** 音声グループの並び順を変更して 1 からの連番へ再採番し、全 `"group:<番号>"` 参照を自動リマップする */
 export function reorderAudioGroups(
   preset: RoutePreset,
   orderedGroupNos: string[],
@@ -291,9 +273,7 @@ export function reorderAudioGroups(
   return remap;
 }
 
-/**
- * 指定した音声グループを1つ前または後ろへ移動し、全 `"group:<番号>"` 参照を自動リマップする
- */
+/** 指定した音声グループを1つ前または後ろへ移動し、全 `"group:<番号>"` 参照を自動リマップする */
 export function moveAudioGroup(
   preset: RoutePreset,
   groupNo: string,
@@ -313,9 +293,7 @@ export function moveAudioGroup(
   return reorderAudioGroups(preset, nextOrder);
 }
 
-/**
- * 連続再生グループから方向フィルタ付きの正規化済みアイテム配列を取得する（旧 audioIds のみのデータにも後方互換）
- */
+/** 連続再生グループから方向フィルタ付きの正規化済みアイテム配列を取得する（旧 audioIds のみのデータにも後方互換） */
 export function getAudioGroupItems(
   group: AudioGroup | undefined,
 ): AudioGroupItem[] {
@@ -336,9 +314,7 @@ export function getAudioGroupItems(
     .map((audioId) => ({ audioId, direction: "both" as const }));
 }
 
-/**
- * 連続再生グループの `items` と後方互換用 `audioIds` を同期更新する
- */
+/** 連続再生グループの `items` と後方互換用 `audioIds` を同期更新する */
 export function syncAudioGroupItems(
   group: AudioGroup,
   items: AudioGroupItem[],
@@ -356,9 +332,7 @@ export function syncAudioGroupItems(
   group.audioIds = normalized.map((it) => it.audioId);
 }
 
-/**
- * 画像レイヤースロットを削除し、全スライドの画像要素・例外ステップから孤立参照を解除する
- */
+/** 画像レイヤースロットを削除し、全スライドの画像要素・例外ステップから孤立参照を解除する */
 export function removeLayerSlot(preset: RoutePreset, slotKey: string): void {
   delete preset.layerSlots[slotKey];
   for (const group of Object.values(preset.lcdGroups)) {
@@ -390,9 +364,7 @@ export function removeLayerSlot(preset: RoutePreset, slotKey: string): void {
   }
 }
 
-/**
- * 音声グループを削除し、プリセット内の全 `"group:<番号>"` 参照を解除する
- */
+/** 音声グループを削除し、プリセット内の全 `"group:<番号>"` 参照を解除する */
 export function removeAudioGroup(preset: RoutePreset, groupNo: string): void {
   if (!preset.audioGroups) return;
   delete preset.audioGroups[groupNo];
@@ -404,9 +376,7 @@ export function removeAudioGroup(preset: RoutePreset, groupNo: string): void {
   );
 }
 
-/**
- * LCDグループを削除し、共通設定・停留所上書き・例外ステップ・割り込みの参照を解除する
- */
+/** LCDグループを削除し、共通設定・停留所上書き・例外ステップ・割り込みの参照を解除する */
 export function removeLcdGroup(preset: RoutePreset, groupNo: string): void {
   delete preset.lcdGroups[groupNo];
   const targetNum = Number(groupNo);
@@ -415,9 +385,7 @@ export function removeLcdGroup(preset: RoutePreset, groupNo: string): void {
   );
 }
 
-/**
- * 文字列配列に対するチェックボックスON/OFFを切り替える共通ヘルパー
- */
+/** 文字列配列に対するチェックボックスON/OFFを切り替える共通ヘルパー */
 export function toggleKeyInList(
   list: string[] | undefined,
   key: string,

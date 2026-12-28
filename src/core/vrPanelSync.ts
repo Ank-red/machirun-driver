@@ -2,14 +2,12 @@
 
 // --- 内部モジュール import ---
 
-import { VrMiniMapRendererCache } from "./vrMiniMapSync.ts";
-
-// --- 型インポート ---
-
 import type { PositionSnapshot, RoutePlan } from "@ankred/toolkit-machirun";
+// --- 型インポート ---
 import type { DriverRouteGuideSnapshot } from "./driverRouteGuide.ts";
 import type { DriverVrPanelState } from "./types.ts";
 import type { PanelPlacement, VrOverlayStatus } from "./typesRuntime.ts";
+import { VrMiniMapRendererCache } from "./vrMiniMapSync.ts";
 import type { VrMiniMapRgbaFrame } from "./vrMiniMapSync.ts";
 
 // --- 型・インターフェース定義 ---
@@ -62,10 +60,7 @@ export interface VrPanelSyncDeps {
 
 // --- 公開クラス ---
 
-/**
- * 可視ゲート・静止ヒステリシス・450ms スロットル・直列 IPC 順序保証を統合した
- * VR パネル／ミニマップ同期コントローラ
- */
+/** 可視ゲート・静止ヒステリシス・450ms スロットル・直列 IPC 順序保証を統合した VR パネル／ミニマップ同期コントローラ */
 export class VrPanelSyncController {
   private readonly deps: VrPanelSyncDeps;
   private readonly miniMapCache: VrMiniMapRendererCache;
@@ -91,9 +86,7 @@ export class VrPanelSyncController {
     this.clearTimeoutFn = deps.clearTimeoutFn ?? clearTimeout;
   }
 
-  /**
-   * 現在の VR オーバーレイ表示状態またはプレビュー状態から、ミニマップ描画が必要か判定する
-   */
+  /** 現在の VR オーバーレイ表示状態またはプレビュー状態から、ミニマップ描画が必要か判定する */
   shouldRenderMiniMapNow(): boolean {
     if (this.deps.isPreviewVisible()) return true;
     const status = this.deps.getStatus();
@@ -106,6 +99,7 @@ export class VrPanelSyncController {
 
   /**
    * 車載器の最新状態と自動ズームミニマップを Rust 側へ同期する
+   *
    * @param panel 最新の車載器パネル状態
    * @param options 経路案内・位置・プレビュー表示フラグ
    * @param nowMs 現在時刻（Unix ミリ秒、テスト差し替え用）
@@ -235,6 +229,7 @@ export class VrPanelSyncController {
 
   /**
    * 直近同期済みのベースパネル・オプションで再同期する（設定切替・可視化復帰時用）
+   *
    * @param nowMs 現在時刻（Unix ミリ秒、テスト差し替え用）
    */
   resyncLast(nowMs?: number): void {
@@ -242,9 +237,7 @@ export class VrPanelSyncController {
     this.sync(this.lastBasePanel, this.lastSyncOptions ?? undefined, nowMs);
   }
 
-  /**
-   * ミニマップ描画キャッシュおよび予約タイマーをクリアする
-   */
+  /** ミニマップ描画キャッシュおよび予約タイマーをクリアする */
   clearMiniMapCache(): void {
     if (this.throttleTimer !== null) {
       this.clearTimeoutFn(this.throttleTimer);
@@ -253,9 +246,7 @@ export class VrPanelSyncController {
     this.miniMapCache.clear();
   }
 
-  /**
-   * 進行中タイマーを破棄する（アンマウント時クリーンアップ）
-   */
+  /** 進行中タイマーを破棄する（アンマウント時クリーンアップ） */
   dispose(): void {
     if (this.throttleTimer !== null) {
       this.clearTimeoutFn(this.throttleTimer);

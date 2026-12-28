@@ -698,7 +698,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.11",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -4345,8 +4345,8 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "toolkit-machirun"
-version = "1.1.1"
-source = "git+https://github.com/Ank-red/toolkit-machirun.git?branch=develop#b93bd8dcda0f5596f7c757cff79d22148f5e785f"
+version = "1.1.2-pre.1"
+source = "git+https://github.com/Ank-red/toolkit-machirun.git?branch=prime#8f5950e6f36154efd45a80756464da5bbb60cd3a"
 dependencies = [
  "getrandom 0.2.17",
  "rosc",

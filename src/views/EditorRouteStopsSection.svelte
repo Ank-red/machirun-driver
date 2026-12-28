@@ -580,11 +580,11 @@
   }
 
   .section-heading {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
     font-size: 1rem;
     font-weight: 700;
-    gap: 0.45rem;
     line-height: 1.35;
   }
 
@@ -598,12 +598,12 @@
   }
 
   .stop-child-panel {
-    border-top: 1px solid rgba(128, 128, 128, 0.25);
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
     margin-top: 0.5rem;
     padding-top: 0.6rem;
+    border-top: 1px solid rgba(128, 128, 128, 0.25);
   }
 
   .stop-list {

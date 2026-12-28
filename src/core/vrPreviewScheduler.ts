@@ -62,9 +62,7 @@ export class VrPreviewScheduler {
     this.throttleMs = options.throttleMs ?? PREVIEW_REFRESH_THROTTLE_MS;
   }
 
-  /**
-   * 現在のプレビュー可視状態を返す
-   */
+  /** 現在のプレビュー可視状態を返す */
   isVisible(): boolean {
     return this.visible;
   }
@@ -74,6 +72,7 @@ export class VrPreviewScheduler {
    *
    * - `false` に遷移した際は予約中の自動更新タイマーを即座に破棄する。
    * - `true` に遷移した際は 1 回だけ最新プレビュー更新を予約（または即時実行）する。
+   *
    * @param visible プレビューが表示中であれば true
    */
   setVisible(visible: boolean): void {
@@ -89,8 +88,7 @@ export class VrPreviewScheduler {
   /**
    * 自動プレビュー更新を要求する
    *
-   * 非表示時・無効時は何もしない（0 Hz）。
-   * 表示中でスロットル間隔が経過していれば即時実行し、未経過なら残り時間後に 1 回だけ実行する。
+   * 非表示時・無効時は何もしない（0 Hz）。 表示中でスロットル間隔が経過していれば即時実行し、未経過なら残り時間後に 1 回だけ実行する。
    */
   scheduleRefresh(): void {
     if (!this.isEnabled() || !this.visible) return;
@@ -112,7 +110,8 @@ export class VrPreviewScheduler {
 
   /**
    * 手動更新ボタンや設定変更時に即時プレビュー更新を実行する
-   * @param onlyIfVisible true の場合、非表示時はスキップする（既定 false）
+   *
+   * @param onlyIfVisible True の場合、非表示時はスキップする（既定 false）
    */
   refreshNow(onlyIfVisible = false): void {
     if (!this.isEnabled()) return;
@@ -121,9 +120,7 @@ export class VrPreviewScheduler {
     this.executeRefresh(this.nowMs());
   }
 
-  /**
-   * 予約中タイマーを破棄し、非表示状態へリセットする
-   */
+  /** 予約中タイマーを破棄し、非表示状態へリセットする */
   dispose(): void {
     this.visible = false;
     this.cancelTimer();

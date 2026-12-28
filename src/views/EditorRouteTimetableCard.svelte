@@ -177,18 +177,18 @@
   }
 
   .optdia-route-btn {
-    align-items: center;
     display: flex;
-    gap: 0.5rem;
     justify-content: flex-start;
+    align-items: center;
+    gap: 0.5rem;
     width: 100%;
   }
 
   .optdia-route-dot {
-    border-radius: 50%;
     flex-shrink: 0;
-    height: 0.75rem;
     width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 50%;
   }
 
   .optdia-route-list {
@@ -217,11 +217,11 @@
   }
 
   .section-heading {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
     font-size: 1rem;
     font-weight: 700;
-    gap: 0.45rem;
     line-height: 1.35;
   }
 

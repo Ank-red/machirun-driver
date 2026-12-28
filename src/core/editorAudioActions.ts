@@ -7,7 +7,6 @@ import {
   removeUnusedAudioAsset,
   setAudioGroupItemDirection,
 } from "./editorAudioCatalog.ts";
-import type { MediaRegisterDeps } from "./editorSlideBounds.ts";
 import { moveAudioGroupItem } from "./editorLcdStudio.ts";
 import {
   pruneUnusedAssets,
@@ -18,9 +17,10 @@ import type {
   CommonAudioSlotKey,
   CommonLcdSlotKey,
 } from "./editorPresetModel.ts";
+import type { MediaRegisterDeps } from "./editorSlideBounds.ts";
 import { PresetService } from "./preset.ts";
-import { syncPresetVoiceCredits } from "./voicevox.ts";
 import type { AudioDirectionFilter, DirectionId } from "./types.ts";
+import { syncPresetVoiceCredits } from "./voicevox.ts";
 
 /** 音声・アセット整理アクションが参照・更新する EditorState ホスト境界 */
 export interface EditorAudioActionsHost {

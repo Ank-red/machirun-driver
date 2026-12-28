@@ -29,15 +29,14 @@
 
   // --- Handlers & Methods ---
 
-  /**
-   * 隠しファイル入力要素のクリックイベントを発火させる
-   */
+  /** 隠しファイル入力要素のクリックイベントを発火させる */
   function triggerSelect(): void {
     fileInput?.click();
   }
 
   /**
    * ファイル選択時に親コンポーネントへFileListを渡し、入力値をリセットする
+   *
    * @param event ファイル入力のchangeイベント
    */
   function handleChange(event: Event): void {

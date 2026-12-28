@@ -607,8 +607,8 @@
 <style>
   .asset-list {
     display: grid;
-    gap: 0.55rem;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+    gap: 0.55rem;
   }
 
   .audio-asset-card {
@@ -619,8 +619,8 @@
 
   .common-audio-grid {
     display: grid;
-    gap: 0.65rem;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 0.65rem;
   }
 
   .common-card,
@@ -640,9 +640,9 @@
   }
 
   .dir-filter-group {
-    align-items: center;
     display: inline-flex;
     flex-shrink: 0;
+    align-items: center;
     gap: 0.2rem;
   }
 
@@ -679,17 +679,17 @@
   }
 
   .scope-switch-group {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
     gap: 0.25rem;
   }
 
   .section-heading {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
     font-size: 1rem;
     font-weight: 700;
-    gap: 0.45rem;
     line-height: 1.35;
   }
 

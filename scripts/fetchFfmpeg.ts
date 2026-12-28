@@ -105,6 +105,7 @@ const PLATFORM_SPECS: Record<"win32" | "linux", PlatformFfmpegSpec> = {
 
 /**
  * 指定プラットフォームに対応する FFmpeg 取得仕様を返す
+ *
  * @param platform 対象プラットフォーム（省略時は `process.platform`）
  * @returns プラットフォーム仕様
  */
@@ -121,8 +122,9 @@ export function getPlatformSpec(
 }
 
 /**
- * アセット名が対象プラットフォームの定期安定版 GPL 静的ビルド形式に一致するか検証し、バージョン情報を抽出する
- * `master` 開発版、`lgpl`、`shared`、`arm64` 等の非対象アセットは `null` で除外する
+ * アセット名が対象プラットフォームの定期安定版 GPL 静的ビルド形式に一致するか検証し、バージョン情報を抽出する `master`
+ * 開発版、`lgpl`、`shared`、`arm64` 等の非対象アセットは `null` で除外する
+ *
  * @param name GitHub Releases のアセットファイル名
  * @param platform 対象プラットフォーム（省略時は `process.platform`）
  * @returns 一致時はバージョン情報、不一致時は `null`
@@ -162,6 +164,7 @@ export function parseStableGplAssetName(
 
 /**
  * GitHub API の `digest` 値、または `checksums.sha256` 本文から対象アセットの SHA-256 ハッシュを抽出する
+ *
  * @param digest GitHub Release アセットの `digest` フィールド
  * @param assetName 対象アセットのファイル名
  * @param checksumsText `checksums.sha256` のテキスト本文（任意）
@@ -192,8 +195,9 @@ export function parseSha256FromDigestOrChecksums(
 }
 
 /**
- * GitHub Release JSON から対象プラットフォーム向けの最高バージョン定期安定版 GPL アセットを選定する
- * ダウンロード URL が許可プレフィックスで始まらない候補は除外する
+ * GitHub Release JSON から対象プラットフォーム向けの最高バージョン定期安定版 GPL アセットを選定する ダウンロード URL
+ * が許可プレフィックスで始まらない候補は除外する
+ *
  * @param releaseJson GitHub Releases API の単一リリース JSON
  * @param platform 対象プラットフォーム（省略時は `process.platform`）
  * @param checksumsText 同リリースの `checksums.sha256` 本文（任意）
@@ -283,6 +287,7 @@ export function selectBestStableFfmpegAsset(
 
 /**
  * バイト列の SHA-256 ハッシュを算出し、期待値と一致することを検証する
+ *
  * @param bytes 検証対象のバイト列
  * @param expected 期待される SHA-256 ハッシュ（16 進 64 文字）
  * @returns 算出された小文字 SHA-256 ハッシュ文字列
@@ -310,9 +315,10 @@ export function verifySha256Hex(
 }
 
 /**
- * GitHub Releases API から最新の定期安定版 GPL FFmpeg アセットと SHA-256 を解決する
- * `tags/latest` を優先し、解決不能時のみ `releases?per_page=20` を順に走査する
- * SHA-256 が確定できない場合は例外を送出する（Fail-Closed）
+ * GitHub Releases API から最新の定期安定版 GPL FFmpeg アセットと SHA-256 を解決する `tags/latest`
+ * を優先し、解決不能時のみ `releases?per_page=20` を順に走査する SHA-256
+ * が確定できない場合は例外を送出する（Fail-Closed）
+ *
  * @param platform 対象プラットフォーム（省略時は `process.platform`）
  * @param fetchFn HTTP 取得関数（単体テストで差し替え可能）
  * @returns SHA-256 確定済みのダウンロード対象情報
@@ -363,9 +369,7 @@ export async function resolveStableFfmpegTarget(
   );
 }
 
-/**
- * releases 一覧 API から SHA-256 検証可能な定期安定版 GPL アセットを探索する
- */
+/** Releases 一覧 API から SHA-256 検証可能な定期安定版 GPL アセットを探索する */
 async function resolveFromReleaseList(
   platform: NodeJS.Platform,
   fetchFn: typeof fetch,
@@ -402,9 +406,7 @@ async function resolveFromReleaseList(
   }
 }
 
-/**
- * FFmpeg の GPL 静的ビルドを定期安定版から自動解決し、SHA-256 検証後に `src-tauri/binaries/` へ配置する
- */
+/** FFmpeg の GPL 静的ビルドを定期安定版から自動解決し、SHA-256 検証後に `src-tauri/binaries/` へ配置する */
 export async function main(): Promise<void> {
   const spec = getPlatformSpec();
   const destPath = path.join(BIN_DIR, spec.outName);

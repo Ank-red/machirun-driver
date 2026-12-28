@@ -898,10 +898,10 @@
   }
 
   .pane-column {
-    max-block-size: calc(100vh - 12.5rem);
     min-width: 0;
-    overflow: hidden;
+    max-block-size: calc(100vh - 12.5rem);
     padding: 0.85rem;
+    overflow: hidden;
   }
 
   .pane-scroll {
@@ -909,20 +909,20 @@
     flex-direction: column;
     gap: 0.55rem;
     max-block-size: calc(100vh - 14.5rem);
-    overflow-y: auto;
     padding: 0.1rem 0.25rem 0.25rem 0.1rem;
+    overflow-y: auto;
   }
 
   .prop-grid-2 {
     display: grid;
-    gap: 0.45rem;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
   }
 
   .prop-grid-4 {
     display: grid;
-    gap: 0.35rem;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem;
   }
 
   .layout-assist-box {
@@ -944,8 +944,8 @@
 
   .align-btn-group {
     display: grid;
-    gap: 0.28rem;
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.28rem;
   }
 
   .align-icon-btn {
@@ -960,11 +960,11 @@
   }
 
   .formula-preview-chip {
-    background-color: color-mix(in srgb, var(--primary) 16%, transparent);
-    border: 1px solid color-mix(in srgb, var(--primary) 50%, transparent);
+    padding: 0.25rem 0.5rem;
     font-size: 0.8rem;
     font-weight: 700;
-    padding: 0.25rem 0.5rem;
+    background-color: color-mix(in srgb, var(--primary) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--primary) 50%, transparent);
   }
 
   .formula-preview-chip.invalid {

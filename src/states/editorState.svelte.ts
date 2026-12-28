@@ -1,6 +1,26 @@
 /** 3 ワークスペース構成エディタの状態管理・アセット変換・Canvas 編集・プレビュー検証 */
 import { AudioPlayerService } from "../core/audioPlayer.ts";
 import {
+  addEditorAudioGroup,
+  appendExistingEditorAudioToGroup,
+  appendFileEditorAudioToGroup,
+  assignEditorCommonAudioFile,
+  getEditorScopedCommonAudio,
+  getEditorScopedCommonLcd,
+  hasEditorDirectionalCommonOverride,
+  importEditorAudioFilesBatch,
+  moveEditorAudioGroup,
+  moveEditorGroupAudio,
+  pruneEditorUnusedAudios,
+  pruneEditorUnusedImages,
+  removeEditorAudioAsset,
+  removeEditorAudioGroup,
+  removeEditorGroupAudioAt,
+  setEditorGroupAudioDirection,
+  setEditorScopedCommonAudio,
+  setEditorScopedCommonLcd,
+} from "../core/editorAudioActions.ts";
+import {
   applyImageHashToElement,
   buildAudioTargetOptions,
   buildImageOptions,
@@ -9,21 +29,6 @@ import {
   buildSingleAudioOptions,
 } from "../core/editorAudioCatalog.ts";
 import type { SelectOption } from "../core/editorAudioCatalog.ts";
-import {
-  addLayerSlotToPreset,
-  convertAndRegisterMedia,
-  EDITOR_SHORTCUT_KEY_OPTIONS,
-  updateElementBoundsInSlide,
-} from "../core/editorSlideBounds.ts";
-import type { MediaRegisterDeps } from "../core/editorSlideBounds.ts";
-import {
-  computeAlignedElementBounds,
-  normalizeLcdMarginValue,
-} from "../core/lcdLayoutAssist.ts";
-import type {
-  LcdAlignMargins,
-  LcdElementAlignAction,
-} from "../core/lcdLayoutAssist.ts";
 import {
   addLcdGroupToPreset,
   duplicateElementInSlide,
@@ -49,6 +54,21 @@ import {
   resolvePreferredDirectionForTrips,
   togglePatternDayInPreset,
 } from "../core/editorRouteModel.ts";
+import {
+  addLayerSlotToPreset,
+  convertAndRegisterMedia,
+  EDITOR_SHORTCUT_KEY_OPTIONS,
+  updateElementBoundsInSlide,
+} from "../core/editorSlideBounds.ts";
+import type { MediaRegisterDeps } from "../core/editorSlideBounds.ts";
+import {
+  computeAlignedElementBounds,
+  normalizeLcdMarginValue,
+} from "../core/lcdLayoutAssist.ts";
+import type {
+  LcdAlignMargins,
+  LcdElementAlignAction,
+} from "../core/lcdLayoutAssist.ts";
 import type { OptDiaRouteOption } from "../core/optdiaParser.ts";
 import { createShortId, PresetService } from "../core/preset.ts";
 import type { OutOfRangeStopDataSummary } from "../core/preset.ts";
@@ -68,26 +88,6 @@ import type {
   StandardPhaseId,
   StopExceptionStep,
 } from "../core/types.ts";
-import {
-  addEditorAudioGroup,
-  appendExistingEditorAudioToGroup,
-  appendFileEditorAudioToGroup,
-  assignEditorCommonAudioFile,
-  getEditorScopedCommonAudio,
-  getEditorScopedCommonLcd,
-  hasEditorDirectionalCommonOverride,
-  importEditorAudioFilesBatch,
-  moveEditorAudioGroup,
-  moveEditorGroupAudio,
-  pruneEditorUnusedAudios,
-  pruneEditorUnusedImages,
-  removeEditorAudioAsset,
-  removeEditorAudioGroup,
-  removeEditorGroupAudioAt,
-  setEditorGroupAudioDirection,
-  setEditorScopedCommonAudio,
-  setEditorScopedCommonLcd,
-} from "../core/editorAudioActions.ts";
 import { ensureCreditTextElementOnSlide } from "../core/voicevoxSynthesis.ts";
 import { EditorPreviewState } from "./editorPreviewState.svelte.ts";
 import type { LcdMobilePane } from "./editorPreviewState.svelte.ts";
@@ -102,8 +102,8 @@ export type { LcdMobilePane };
 export type EditorDeps = MediaRegisterDeps;
 
 /**
- * 3 ワークスペース構成エディタ（運行・ダイヤ / LCD Studio / 音声）の
- * 状態管理・アセット変換・Canvas 編集・プレビュー検証を一元管理するクラス
+ * 3 ワークスペース構成エディタ（運行・ダイヤ / LCD Studio / 音声）の 状態管理・アセット変換・Canvas
+ * 編集・プレビュー検証を一元管理するクラス
  */
 export class EditorState {
   /** エディタ試聴用の音声プレイヤー */

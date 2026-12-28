@@ -14,9 +14,7 @@ export interface SelectOption {
   label: string;
 }
 
-/**
- * 登録済み画像アセットの選択肢配列を生成する
- */
+/** 登録済み画像アセットの選択肢配列を生成する */
 export function buildImageOptions(
   sortedImageAssets: [string, { fileName: string; originalName: string }][],
 ): SelectOption[] {
@@ -29,9 +27,7 @@ export function buildImageOptions(
   ];
 }
 
-/**
- * レイヤースロットの選択肢配列を生成する
- */
+/** レイヤースロットの選択肢配列を生成する */
 export function buildLayerSlotOptions(preset: RoutePreset): SelectOption[] {
   return [
     { value: "", label: "未選択" },
@@ -42,9 +38,7 @@ export function buildLayerSlotOptions(preset: RoutePreset): SelectOption[] {
   ];
 }
 
-/**
- * 単体音声アセットの選択肢配列を生成する
- */
+/** 単体音声アセットの選択肢配列を生成する */
 export function buildSingleAudioOptions(
   sortedAudioAssets: [string, { fileName: string; originalName: string }][],
 ): SelectOption[] {
@@ -57,9 +51,7 @@ export function buildSingleAudioOptions(
   ];
 }
 
-/**
- * 音声・音声グループ・無音化の統合選択肢配列を生成する
- */
+/** 音声・音声グループ・無音化の統合選択肢配列を生成する */
 export function buildAudioTargetOptions(
   sortedAudioGroups: [string, { name: string; audioIds: string[] }][],
   sortedAudioAssets: [string, { fileName: string; originalName: string }][],
@@ -78,9 +70,7 @@ export function buildAudioTargetOptions(
   ];
 }
 
-/**
- * LCD グループ選択用の選択肢配列を生成する
- */
+/** LCD グループ選択用の選択肢配列を生成する */
 export function buildLcdGroupOptions(
   sortedLcdGroups: [string, LcdGroup][],
 ): SelectOption[] {
@@ -93,9 +83,7 @@ export function buildLcdGroupOptions(
   ];
 }
 
-/**
- * 選択中の画像要素（固定画像またはスロット連動画像）へ新しい画像ハッシュを割り当てる
- */
+/** 選択中の画像要素（固定画像またはスロット連動画像）へ新しい画像ハッシュを割り当てる */
 export function applyImageHashToElement(params: {
   preset: RoutePreset;
   el: LcdElement;
@@ -129,9 +117,7 @@ export function applyImageHashToElement(params: {
   }
 }
 
-/**
- * 音声グループ内の指定インデックスの方向フィルタを更新する
- */
+/** 音声グループ内の指定インデックスの方向フィルタを更新する */
 export function setAudioGroupItemDirection(
   preset: RoutePreset,
   groupNo: string,
@@ -146,9 +132,7 @@ export function setAudioGroupItemDirection(
   PresetService.syncAudioGroupItems(grp, items);
 }
 
-/**
- * 音声グループ内の指定インデックスを削除する
- */
+/** 音声グループ内の指定インデックスを削除する */
 export function removeAudioGroupItemAt(
   preset: RoutePreset,
   groupNo: string,
@@ -162,9 +146,7 @@ export function removeAudioGroupItemAt(
   PresetService.syncAudioGroupItems(grp, items);
 }
 
-/**
- * 音声アセットの削除可否を判定し、未使用なら辞書・バイナリ・URL から削除する
- */
+/** 音声アセットの削除可否を判定し、未使用なら辞書・バイナリ・URL から削除する */
 export function removeUnusedAudioAsset(
   preset: RoutePreset,
   hashId: string,
@@ -200,9 +182,7 @@ export function removeUnusedAudioAsset(
   return { deleted: true, nextBlobs, nextUrls };
 }
 
-/**
- * 音声グループを新規追加する
- */
+/** 音声グループを新規追加する */
 export function addAudioGroupToPreset(preset: RoutePreset): void {
   const nextNo = PresetService.getNextGroupNumber(preset.audioGroups);
   preset.audioGroups[nextNo] = {
@@ -212,9 +192,7 @@ export function addAudioGroupToPreset(preset: RoutePreset): void {
   };
 }
 
-/**
- * 音声グループへ指定音声 ID 配列（方向は both）を末尾追加する
- */
+/** 音声グループへ指定音声 ID 配列（方向は both）を末尾追加する */
 export function appendAudiosToGroupInPreset(
   preset: RoutePreset,
   groupNo: string,
@@ -229,9 +207,7 @@ export function appendAudiosToGroupInPreset(
   ]);
 }
 
-/**
- * 音声グループ番号リマップ結果に合わせて一時選択マップのキーを追従させる
- */
+/** 音声グループ番号リマップ結果に合わせて一時選択マップのキーを追従させる */
 export function remapPendingGroupAudioMap(
   current: Record<string, string>,
   remap: Record<string, string>,

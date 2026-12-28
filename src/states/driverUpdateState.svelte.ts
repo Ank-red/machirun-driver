@@ -13,9 +13,7 @@ export interface DriverUpdateDeps {
   onNotice: (message: string) => void;
 }
 
-/**
- * 同一メジャー優先更新・メジャー引き上げ大型アップデートの状態と適用処理を一元管理するスライス
- */
+/** 同一メジャー優先更新・メジャー引き上げ大型アップデートの状態と適用処理を一元管理するスライス */
 export class DriverUpdateState {
   private readonly deps: DriverUpdateDeps;
 
@@ -38,9 +36,7 @@ export class DriverUpdateState {
     this.deps = deps;
   }
 
-  /**
-   * 起動時の自動アップデート確認を実行する
-   */
+  /** 起動時の自動アップデート確認を実行する */
   checkOnStartup(): void {
     void checkAllUpdates().then(({ summary, stale }) => {
       if (stale) return;
@@ -49,9 +45,7 @@ export class DriverUpdateState {
     });
   }
 
-  /**
-   * 検出された通常アップデート（同一メジャー内のパッチ・マイナー更新）を適用する
-   */
+  /** 検出された通常アップデート（同一メジャー内のパッチ・マイナー更新）を適用する */
   async applySameMajorUpdate(): Promise<void> {
     if (!this.availableUpdate || this.isUpdating) return;
     if (this.deps.hasAnyDirtyPreset()) {
@@ -63,9 +57,7 @@ export class DriverUpdateState {
     await this.runInstall("same-major", "アップデート");
   }
 
-  /**
-   * 検出された大型アップデート（メジャーバージョン引き上げ）を確認ダイアログ経由で適用する
-   */
+  /** 検出された大型アップデート（メジャーバージョン引き上げ）を確認ダイアログ経由で適用する */
   async applyMajorUpdate(): Promise<void> {
     if (!this.availableMajorUpdate || this.isUpdating) return;
     if (this.availableUpdate) {

@@ -30,18 +30,18 @@ function buildStreamRtmpUrl(settings: StreamSettings): string {
   return key ? `${base}/${key}` : base;
 }
 
-/**
- * FFmpeg による直接 RTMP 配信の設定管理および Rust 連携を担うサービス
- */
+/** FFmpeg による直接 RTMP 配信の設定管理および Rust 連携を担うサービス */
 export const StreamService = {
   /**
    * ランダムなストリームキーを生成する
+   *
    * @returns 生成されたストリームキー文字列
    */
   generateStreamKey,
 
   /**
    * 保存済みの配信設定を取得する（初回時はランダムキーを自動生成して保存）
+   *
    * @returns 配信設定オブジェクト
    */
   loadSettings(): StreamSettings {
@@ -67,12 +67,14 @@ export const StreamService = {
 
   /**
    * 配信設定を localStorage へ保存する
+   *
    * @param settings 保存する配信設定
    */
   saveSettings: saveStreamSettings,
 
   /**
    * 配信先RTMPフルURLを組み立てる
+   *
    * @param settings 配信設定
    * @returns RTMPフルURL
    */
@@ -80,6 +82,7 @@ export const StreamService = {
 
   /**
    * VRChat動画プレイヤーへ貼り付ける視聴用URLを組み立てる
+   *
    * @param settings 配信設定
    * @returns 視聴用フルURL
    */
@@ -91,6 +94,7 @@ export const StreamService = {
 
   /**
    * 現在の配信ステータスをRust側から取得する
+   *
    * @returns 配信ステータス
    */
   async getStatus(): Promise<StreamStatus> {
@@ -107,6 +111,7 @@ export const StreamService = {
 
   /**
    * RTMP直接配信を開始する
+   *
    * @param settings 配信設定
    * @returns 開始後の配信ステータス
    */
@@ -120,6 +125,7 @@ export const StreamService = {
 
   /**
    * 実行中のRTMP直接配信を停止する
+   *
    * @returns 停止後の配信ステータス
    */
   async stop(): Promise<StreamStatus> {
@@ -129,9 +135,7 @@ export const StreamService = {
     return invoke<StreamStatus>("stop_rtmp_stream");
   },
 
-  /**
-   * RTMP配信およびマイク割り込み双方の放送音声キューと進行中デコードを一括停止・クリアする
-   */
+  /** RTMP配信およびマイク割り込み双方の放送音声キューと進行中デコードを一括停止・クリアする */
   clearAudio(): Promise<void> {
     return LcdSyncService.clearBroadcastAudio();
   },

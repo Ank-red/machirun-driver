@@ -142,6 +142,7 @@
 
   /**
    * 視界固定時の設定を 1 項目変更して反映する
+   *
    * @param apply 設定を書き換える処理
    */
   function updateHeadLocked(apply: () => void): void {
@@ -557,11 +558,11 @@
   }
 
   .conflict-box {
-    background-color: rgba(180, 83, 9, 0.22);
-    border: 1px solid rgba(251, 191, 36, 0.45);
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
+    background-color: rgba(180, 83, 9, 0.22);
+    border: 1px solid rgba(251, 191, 36, 0.45);
   }
 
   .control-group {
@@ -584,10 +585,10 @@
   }
 
   .diag-summary {
-    font-size: 0.72rem;
-    line-height: 1.4;
     max-block-size: 8rem;
     overflow: auto;
+    font-size: 0.72rem;
+    line-height: 1.4;
     white-space: pre-wrap;
     word-break: break-word;
   }
@@ -616,8 +617,8 @@
 
   .overlay-layout {
     display: grid;
-    gap: 1rem;
     grid-template-columns: 14.5rem minmax(0, 1fr);
+    gap: 1rem;
   }
 
   .peer-chips {
@@ -631,21 +632,21 @@
   }
 
   .preset-btn {
-    align-items: flex-start;
-    block-size: auto;
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     gap: 0.1rem;
-    margin: 0;
+    block-size: auto;
     min-block-size: 3.1rem;
+    margin: 0;
     padding: 0.45rem 0.65rem;
     text-align: left;
   }
 
   .preset-grid {
     display: grid;
-    gap: 0.5rem;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
   }
 
   .preset-hint {
@@ -672,29 +673,29 @@
   }
 
   .preview-frame {
-    align-items: center;
-    aspect-ratio: 4 / 5;
     display: flex;
     justify-content: center;
-    overflow: hidden;
+    align-items: center;
+    aspect-ratio: 4 / 5;
     padding: 0.35rem;
+    overflow: hidden;
   }
 
   .hud-frame {
     aspect-ratio: auto;
-    max-block-size: 22rem;
     min-block-size: 12rem;
+    max-block-size: 22rem;
   }
 
   .option-grid {
     display: grid;
-    gap: 0.5rem;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
   }
 
   .preview-image {
-    block-size: 100%;
     inline-size: 100%;
+    block-size: 100%;
     object-fit: contain;
   }
 
@@ -708,18 +709,18 @@
   }
 
   .section-heading {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
     font-size: 1.05rem;
     font-weight: 700;
-    gap: 0.5rem;
     line-height: 1.35;
-    min-width: 0;
   }
 
   .status-panel {
-    line-height: 1.5;
     padding: 0.95rem 1.15rem;
+    line-height: 1.5;
   }
 
   .truncate {
@@ -739,8 +740,8 @@
     }
 
     .preview-frame {
-      margin: 0 auto;
       max-inline-size: 15rem;
+      margin: 0 auto;
     }
   }
 </style>

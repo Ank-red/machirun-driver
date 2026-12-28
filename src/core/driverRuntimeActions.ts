@@ -1,7 +1,9 @@
+import type { PositionSnapshot, WorldBounds3D } from "@ankred/toolkit-machirun";
 /** DriverState のマウント・ルート案内・OSC 接続設定・通知・VR パネル生成ランタイム補助 */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isShortcutBlockedByUi } from "./driverFiles.ts";
+import { buildDriverTelemetryValidBounds } from "./driverPresetActions.ts";
 import { loadDriverCloudMapBundle } from "./driverRouteGuide.ts";
 import type {
   CachedDirectionRouteData,
@@ -22,7 +24,6 @@ import type {
   OscBindMode,
   OscConnectionConfigInput,
 } from "./telemetry.ts";
-import type { PositionSnapshot, WorldBounds3D } from "@ankred/toolkit-machirun";
 import type {
   ActionStep,
   BusTrip,
@@ -32,7 +33,6 @@ import type {
   RoutePreset,
 } from "./types.ts";
 import type { DriverControlState } from "./typesRuntime.ts";
-import { buildDriverTelemetryValidBounds } from "./driverPresetActions.ts";
 
 /** ランタイム補助が参照する配信・マイク割り込み状態の最小契約 */
 export interface DriverRuntimeBroadcastLike {

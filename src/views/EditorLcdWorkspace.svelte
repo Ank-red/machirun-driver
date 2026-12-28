@@ -588,8 +588,8 @@
 <style>
   .add-element-bar {
     display: grid;
-    gap: 0.35rem;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.35rem;
   }
 
   .add-element-bar button {
@@ -600,8 +600,8 @@
 
   .canvas-card {
     inline-size: 100%;
-    margin-inline: auto;
     max-inline-size: calc((100vh - 18rem) * 16 / 9);
+    margin-inline: auto;
     overflow: hidden;
   }
 
@@ -624,11 +624,11 @@
 
   .group-item,
   .layer-row {
-    align-items: center;
-    border-left: 3px solid transparent;
     display: flex;
+    align-items: center;
     gap: 0.15rem;
     padding: 0.12rem 0.25rem;
+    border-left: 3px solid transparent;
   }
 
   .group-item.selected,
@@ -660,16 +660,16 @@
   }
 
   .item-name-btn {
-    block-size: auto;
     flex: 1 1 auto;
-    font-size: 0.95rem;
-    gap: 0.45rem;
     justify-content: flex-start;
-    line-height: 1.35;
-    margin: 0;
-    min-block-size: 2.3rem;
+    gap: 0.45rem;
     min-width: 0;
+    block-size: auto;
+    min-block-size: 2.3rem;
+    margin: 0;
     padding: 0.32rem 0.45rem;
+    font-size: 0.95rem;
+    line-height: 1.35;
   }
 
   .item-name-text {
@@ -679,8 +679,8 @@
 
   .layer-action-bar {
     display: grid;
-    gap: 0.3rem;
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.3rem;
   }
 
   .layer-action-bar button {
@@ -690,9 +690,9 @@
   }
 
   .layer-icon-btn {
-    block-size: 1.9rem;
     flex-shrink: 0;
     inline-size: 1.9rem;
+    block-size: 1.9rem;
     margin: 0;
     padding: 0;
   }
@@ -709,14 +709,14 @@
   }
 
   .lcd-three-pane {
-    align-items: start;
     display: grid;
-    gap: 0.75rem;
     grid-template-columns: clamp(20rem, 24vw, 32rem) minmax(0, 1fr) clamp(
         19.5rem,
         23vw,
         30rem
       );
+    align-items: start;
+    gap: 0.75rem;
   }
 
   .mobile-pane-tabs {
@@ -729,10 +729,10 @@
   }
 
   .pane-column {
-    max-block-size: calc(100vh - 12.5rem);
     min-width: 0;
-    overflow: hidden;
+    max-block-size: calc(100vh - 12.5rem);
     padding: 0.85rem;
+    overflow: hidden;
   }
 
   .pane-scroll {
@@ -740,8 +740,8 @@
     flex-direction: column;
     gap: 0.55rem;
     max-block-size: calc(100vh - 14.5rem);
-    overflow-y: auto;
     padding: 0.1rem 0.25rem 0.25rem 0.1rem;
+    overflow-y: auto;
   }
 
   .preview-bar-row {
@@ -765,11 +765,11 @@
   }
 
   .step-controls {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
     gap: 0.35rem;
-    margin-inline-start: auto;
     min-width: 0;
+    margin-inline-start: auto;
   }
 
   .truncate {
@@ -780,9 +780,9 @@
   }
 
   .var-preview-strip {
-    align-items: center;
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 0.35rem;
   }
 

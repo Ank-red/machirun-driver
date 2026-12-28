@@ -8,6 +8,7 @@ export type UiShortcutAction = "toggle-settings" | "close-overlay" | null;
 
 /**
  * 対象要素または現在フォーカス中の要素がテキスト入力・選択欄か判定する
+ *
  * @param target キーイベントの発生元要素（省略時は `document.activeElement` のみ参照）
  */
 function isEditableElementFocused(target?: EventTarget | null): boolean {
@@ -36,9 +37,7 @@ function isEditableElementFocused(target?: EventTarget | null): boolean {
   return false;
 }
 
-/**
- * カスタムドロップダウンまたはタイトルバーメニューが展開中か判定する
- */
+/** カスタムドロップダウンまたはタイトルバーメニューが展開中か判定する */
 function isUiDropdownOpen(): boolean {
   if (typeof document === "undefined") return false;
   return Boolean(
@@ -48,9 +47,7 @@ function isUiDropdownOpen(): boolean {
   );
 }
 
-/**
- * 入力欄・ドロップダウン・別ダイアログが開いているためショートカットをブロックすべきか判定する
- */
+/** 入力欄・ドロップダウン・別ダイアログが開いているためショートカットをブロックすべきか判定する */
 export function isShortcutBlockedByUi(): boolean {
   if (typeof document === "undefined") return false;
   if (
@@ -66,6 +63,7 @@ export function isShortcutBlockedByUi(): boolean {
 
 /**
  * グローバル UI ショートカット（`Ctrl+,` / `Meta+,`・`Escape`）の実行アクションを判定する
+ *
  * @param event キーボードイベント相当の入力情報
  * @param context ドロップダウン展開中かなどのUI状態（省略時は DOM から自動判定）
  * @returns 実行すべきアクション種別。入力欄フォーカス中・誤爆防止条件該当時は `null`
@@ -109,6 +107,7 @@ export function resolveGlobalUiShortcutAction(
 
 /**
  * 開いているルートマッププレビュー等のサブパネルを安全に 1 件閉じる
+ *
  * @param root 探索対象のルートノード（省略時は `document`）
  * @returns サブパネルを閉じた場合は `true`
  */
@@ -126,9 +125,7 @@ export function closeTopmostSubPanel(
   return false;
 }
 
-/**
- * プリセットが保持する画像・音声 Object URL をすべて解放する
- */
+/** プリセットが保持する画像・音声 Object URL をすべて解放する */
 function revokePresetObjectUrls(
   item: Pick<LoadedPresetItem, "imageUrls" | "audioUrls">,
 ): void {
@@ -140,9 +137,7 @@ function revokePresetObjectUrls(
   }
 }
 
-/**
- * 空の新規プリセットアイテムを生成する
- */
+/** 空の新規プリセットアイテムを生成する */
 export function createEmptyLoadedPresetItem(): LoadedPresetItem {
   const presetData = PresetService.createDefault();
   return {
@@ -159,9 +154,7 @@ export function createEmptyLoadedPresetItem(): LoadedPresetItem {
   };
 }
 
-/**
- * 生ファイル配列を解析してプリセット一覧へ反映する
- */
+/** 生ファイル配列を解析してプリセット一覧へ反映する */
 export function mergeRawFilesIntoPresets(params: {
   rawFiles: { path: string; fileName: string; data: Uint8Array | number[] }[];
   loadedPresets: LoadedPresetItem[];

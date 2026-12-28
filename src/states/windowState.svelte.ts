@@ -1,9 +1,9 @@
+import { createTauriWindowAdapter } from "@ankred/toolkit-ui/tauri";
 /** ボーダーレスウィンドウ操作・カラーモード・テーマアクセントカラーの状態管理 */
 import {
   applyBeerCssColorMode,
   applyBeerCssThemeColor,
 } from "@ankred/toolkit-ui/theme";
-import { createTauriWindowAdapter } from "@ankred/toolkit-ui/tauri";
 import type { TitlebarWindowAdapter } from "@ankred/toolkit-ui/types";
 import { readStorageString, writeStorageString } from "../core/platform.ts";
 import { DEFAULT_CUSTOM_COLOR, PresetService } from "../core/preset.ts";
@@ -11,9 +11,7 @@ import { DEFAULT_CUSTOM_COLOR, PresetService } from "../core/preset.ts";
 /** カラーモードを永続化する localStorage キー */
 const COLOR_MODE_STORAGE_KEY = "machirun_driver_color_mode";
 
-/**
- * ボーダーレスウィンドウ操作アダプタ・カラーモード・テーマアクセントカラーを管理する状態クラス
- */
+/** ボーダーレスウィンドウ操作アダプタ・カラーモード・テーマアクセントカラーを管理する状態クラス */
 export class WindowState {
   // --- State ---
 
@@ -33,6 +31,7 @@ export class WindowState {
 
   /**
    * カラーモード復元および最大化状態の同期を開始する
+   *
    * @returns アンマウント時に実行するクリーンアップ関数
    */
   mount(): () => void {

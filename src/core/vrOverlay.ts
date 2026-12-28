@@ -3,10 +3,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import {
-  packVrMiniMapClearPayload,
-  packVrMiniMapRawPayload,
-} from "./vrMiniMapSync.ts";
-import {
   IS_TAURI,
   readStorageBoolean,
   readStorageJson,
@@ -27,6 +23,10 @@ import type {
   VrOverlayStatus,
   VrTouchConfig,
 } from "./typesRuntime.ts";
+import {
+  packVrMiniMapClearPayload,
+  packVrMiniMapRawPayload,
+} from "./vrMiniMapSync.ts";
 
 /** VR オーバーレイ設定を永続化する localStorage キー */
 const OVERLAY_CONFIG_STORAGE_KEY = "machirun_driver_vr_overlay_config";
@@ -283,9 +283,7 @@ function normalizeVrConfig(parsed: Partial<VrOverlayConfig>): VrOverlayConfig {
   };
 }
 
-/**
- * SteamVR / OpenVR オーバーレイ（手首・視界固定）の Tauri 通信・設定永続化を担うサービス
- */
+/** SteamVR / OpenVR オーバーレイ（手首・視界固定）の Tauri 通信・設定永続化を担うサービス */
 export const VrOverlayService = {
   /** VR オーバーレイの既定設定を生成する */
   defaultConfig: defaultVrConfig,
@@ -301,7 +299,8 @@ export const VrOverlayService = {
   normalizeTouch: normalizeVrTouch,
 
   /**
-   * localStorage から保存済みオーバーレイ設定を読み込み、不足項目を既定値で補完する
+   * LocalStorage から保存済みオーバーレイ設定を読み込み、不足項目を既定値で補完する
+   *
    * @returns 補完済みオーバーレイ設定
    */
   loadConfig(): VrOverlayConfig {

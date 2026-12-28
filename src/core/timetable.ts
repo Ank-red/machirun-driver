@@ -6,6 +6,11 @@ import {
   isOptDiaProjectBytes,
   parseOptDiaProjectBytes,
 } from "./optdiaParser.ts";
+import type {
+  OptDiaRouteOption,
+  OptDiaStopMeta,
+  ParsedOptDiaProject,
+} from "./optdiaParser.ts";
 import {
   decodeTimetableBytes,
   isLegacyOuDiaFormat,
@@ -13,16 +18,9 @@ import {
   LEGACY_OUDIA_UNSUPPORTED_MESSAGE,
   parseOuDiaText,
 } from "./oudiaParser.ts";
-import { parseSpreadsheetTimetableBytes } from "./spreadsheetTimetableParser.ts";
-
 // --- 型インポート ---
-
-import type {
-  OptDiaRouteOption,
-  OptDiaStopMeta,
-  ParsedOptDiaProject,
-} from "./optdiaParser.ts";
 import type { ParsedOuDiaResult } from "./oudiaParser.ts";
+import { parseSpreadsheetTimetableBytes } from "./spreadsheetTimetableParser.ts";
 import type { BusTrip, DirectionId, ServicePattern } from "./types.ts";
 
 // --- 定数 ---
@@ -163,9 +161,7 @@ function parseServiceDayMinutes(raw: string | null | undefined): number | null {
 
 // --- 公開サービス ---
 
-/**
- * 運行ダイヤ（OptDia `.optd` / OuDiaSecond `.oud2`）の解析・営業日パターン解決・連続次便検索を行うサービス
- */
+/** 運行ダイヤ（OptDia `.optd` / OuDiaSecond `.oud2`）の解析・営業日パターン解決・連続次便検索を行うサービス */
 function findNextTripByOperationNumber(
   samePatternOthers: BusTrip[],
   currentTrip: BusTrip,
@@ -208,6 +204,7 @@ export const TimetableService = {
   /**
    * バイト列が OptDia プロジェクト形式（`.optd` gzip または未圧縮 JSON）であれば
    * スキーマバージョン検証のうえ全路線候補を返す。他形式の場合は null を返す。
+   *
    * @param bytes ファイル生バイト列
    * @param fileName ファイル名（任意）
    */
@@ -215,13 +212,15 @@ export const TimetableService = {
 
   /**
    * OptDia プロジェクト内の選択済み 1 路線を統一取り込みデータへ変換する
+   *
    * @param route 選択された路線データ
    */
   toImportedTimetableFromOptDiaRoute,
 
   /**
-   * ダイヤファイル生バイト列（`.optd` / `.oud2`）を自動判別のうえ統一構造へパースする
-   * 旧 `.oud` および `.csv` の新規読込は明快な非対応メッセージで拒否する
+   * ダイヤファイル生バイト列（`.optd` / `.oud2`）を自動判別のうえ統一構造へパースする 旧 `.oud` および `.csv`
+   * の新規読込は明快な非対応メッセージで拒否する
+   *
    * @param bytes ファイルのバイト列
    * @param fileName ファイル名（形式判別に使用）
    * @param options OptDia の対象路線 ID 指定（任意）
@@ -296,6 +295,7 @@ export const TimetableService = {
 
   /**
    * 営業日ルール（午前4時未満は前日扱い）に基づき、指定日時に自動選択すべき運行パターンIDを返す
+   *
    * @param patterns 運行パターン一覧
    * @param now 判定基準日時（省略時は現在時刻）
    * @returns 選択された運行パターンID（パターンが空の場合は空文字）
@@ -315,23 +315,23 @@ export const TimetableService = {
   },
 
   /**
-   * ダイヤの時刻文字列（`H:MM` / `HH:MM` / `HH:MM:SS` / `HMM` / `HHMM` / `HHMMSS`）を
-   * 0 時からの分数（0〜1439）へ変換する。24 時以降の表記は翌日として丸める。
+   * ダイヤの時刻文字列（`H:MM` / `HH:MM` / `HH:MM:SS` / `HMM` / `HHMM` / `HHMMSS`）を 0
+   * 時からの分数（0〜1439）へ変換する。24 時以降の表記は翌日として丸める。
    */
   parseClockMinutes,
 
   /**
-   * 時刻文字列を営業日（午前 4:00 = 0 分、翌日 03:59 = 1439 分）基準の分数へ変換する
-   * 深夜 00:00〜03:59 や 24:00〜27:59 の折り返し時刻比較で日付またぎ逆転を防ぐ
+   * 時刻文字列を営業日（午前 4:00 = 0 分、翌日 03:59 = 1439 分）基準の分数へ変換する 深夜 00:00〜03:59 や
+   * 24:00〜27:59 の折り返し時刻比較で日付またぎ逆転を防ぐ
    */
   parseServiceDayMinutes,
 
   /**
-   * 終点到達時に同一運行パターン内（逆方向を含む）から次に担当する連続便を自動検索する
-   * 優先順位:
+   * 終点到達時に同一運行パターン内（逆方向を含む）から次に担当する連続便を自動検索する 優先順位:
+   *
    * 1. 現在便に `nextTripNumber`（連続する列車）が明示されている場合、その便番号に合致する便
-   * 2. 現在便の `operationNumber`（運用番号）が空でなく、同じ運用番号を持ち、
-   *    始発発車時刻が現在便の終着時刻以降で最も早い便
+   * 2. 現在便の `operationNumber`（運用番号）が空でなく、同じ運用番号を持ち、 始発発車時刻が現在便の終着時刻以降で最も早い便
+   *
    * @param trips プリセット内の全運行便配列
    * @param currentTrip 現在運行完了した便
    * @returns 該当する次便（見つからない場合は null）
@@ -367,8 +367,8 @@ export const TimetableService = {
   },
 
   /**
-   * 現在時刻と停留所の予定時刻（発車優先、無ければ到着）の差を算出する。
-   * VR オーバーレイ（`vr_overlay_panel.rs`）と同一基準で日付またぎも処理する。
+   * 現在時刻と停留所の予定時刻（発車優先、無ければ到着）の差を算出する。 VR
+   * オーバーレイ（`vr_overlay_panel.rs`）と同一基準で日付またぎも処理する。
    */
   computeScheduleDiff(
     now: Date,

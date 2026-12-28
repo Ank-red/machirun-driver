@@ -43,8 +43,7 @@ export interface PreviousStopTransition {
 /**
  * 現在の扉状態から相互排他の単一扉開閉トグルボタン仕様を解決する
  *
- * 扉が開いている場合、または開扉不可かつ閉扉のみ可能な停留所では「扉を閉める」を表示し、
- * それ以外では「扉を開ける」を表示する。
+ * 扉が開いている場合、または開扉不可かつ閉扉のみ可能な停留所では「扉を閉める」を表示し、 それ以外では「扉を開ける」を表示する。
  */
 export function resolveDoorToggleAction(
   controlState: Pick<
@@ -144,9 +143,7 @@ export function resolvePreviousStopTransition(params: {
   };
 }
 
-/**
- * ショートカットキーに対応する全割り込みアクションを評価して音声・LCD 切替指示を返す
- */
+/** ショートカットキーに対応する全割り込みアクションを評価して音声・LCD 切替指示を返す */
 export function resolveInterruptExecution(params: {
   preset: RoutePreset;
   audioUrls: Record<string, string>;
@@ -204,9 +201,7 @@ export function resolveInterruptExecution(params: {
   return { urls, fileNames, nextLcdGroupNo, anyExplicitMute };
 }
 
-/**
- * 初期リセット時の運行方向・LCD グループ・レイヤー初期値を算出する
- */
+/** 初期リセット時の運行方向・LCD グループ・レイヤー初期値を算出する */
 export function resolveDriverResetState(
   preset: RoutePreset,
   activePatternId: string,
@@ -234,9 +229,7 @@ export function resolveDriverResetState(
   };
 }
 
-/**
- * 次に循環切替すべきプリセットを返す
- */
+/** 次に循環切替すべきプリセットを返す */
 export function resolveNextCyclePreset(
   loadedPresets: LoadedPresetItem[],
   activePresetId: string,
@@ -250,9 +243,7 @@ export function resolveNextCyclePreset(
   );
 }
 
-/**
- * 運行ステップインデックス適用後の状態遷移を算出する
- */
+/** 運行ステップインデックス適用後の状態遷移を算出する */
 export function resolveStepTransition(params: {
   preset: RoutePreset;
   effectiveActions: ActionStep[];

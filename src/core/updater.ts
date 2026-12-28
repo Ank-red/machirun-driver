@@ -45,9 +45,7 @@ const GITHUB_RELEASES_API =
 /** Rust 側から構造化進捗イベントを受信するイベント名 */
 const EVENT_UPDATE_PROGRESS = "machirun://update-progress";
 
-/**
- * 共通ヘッドレス更新コントローラ（`@ankred/toolkit-ui/updater`）のアプリインスタンス
- */
+/** 共通ヘッドレス更新コントローラ（`@ankred/toolkit-ui/updater`）のアプリインスタンス */
 const updaterController: UpdateController = createUpdateController({
   appVersion:
     typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0-test",

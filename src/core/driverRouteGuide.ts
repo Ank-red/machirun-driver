@@ -2,17 +2,6 @@
 
 // --- 外部・標準モジュール import ---
 
-import { fetchCloudMapBundle } from "@ankred/toolkit-machirun/cloud";
-import {
-  buildSequentialStopsRoute,
-  composeActiveMultiStopRoute,
-  evaluateRouteProgress,
-  resolveStopSequenceWorldPoints,
-} from "@ankred/toolkit-machirun/routing";
-import { buildNextGuidanceText } from "./routeMapPreview.ts";
-
-// --- 型インポート ---
-
 import type {
   PositionSnapshot,
   RouteGuidanceManeuver,
@@ -21,12 +10,21 @@ import type {
   RouteProgress,
   WorldPoint,
 } from "@ankred/toolkit-machirun";
+import { fetchCloudMapBundle } from "@ankred/toolkit-machirun/cloud";
 import type { CloudMapBundle } from "@ankred/toolkit-machirun/cloud";
+// --- 型インポート ---
+import {
+  buildSequentialStopsRoute,
+  composeActiveMultiStopRoute,
+  evaluateRouteProgress,
+  resolveStopSequenceWorldPoints,
+} from "@ankred/toolkit-machirun/routing";
 import type {
   ResolvedStopWorldPoint,
   SequentialStopsRoute,
   StopSequenceInput,
 } from "@ankred/toolkit-machirun/routing";
+import { buildNextGuidanceText } from "./routeMapPreview.ts";
 import type {
   BusTrip,
   DirectionConfig,
@@ -152,9 +150,10 @@ let inFlightCloudBundlePromise: Promise<CloudMapBundle | null> | null = null;
 /**
  * クラウドベクター地図バンドルを非同期読込・メモリキャッシュする
  *
- * オフライン・通信エラー・検証失敗時は例外を投げず `null` を返し、運行操作を一切ブロックしない。
- * 通常読込では `toolkit-machirun` による自動 `?v=<dataVersion>` キャッシュ制御を利用し、
- * 手動リフレッシュ（`bustCache: true` または `forceRefresh: true`）時のみキャッシュを無視する。
+ * オフライン・通信エラー・検証失敗時は例外を投げず `null` を返し、運行操作を一切ブロックしない。 通常読込では `toolkit-machirun`
+ * による自動 `?v=<dataVersion>` キャッシュ制御を利用し、 手動リフレッシュ（`bustCache: true` または
+ * `forceRefresh: true`）時のみキャッシュを無視する。
+ *
  * @param options 取得先カタログ URL・`fetch` 差し替え・強制再取得／キャッシュ無効化フラグ
  * @returns 取得済みバンドル（失敗時は null）
  */
@@ -198,9 +197,7 @@ export async function loadDriverCloudMapBundle(options?: {
   return promise;
 }
 
-/**
- * クラウド地図バンドルのメモリキャッシュを破棄する（テスト・再読込用）
- */
+/** クラウド地図バンドルのメモリキャッシュを破棄する（テスト・再読込用） */
 export function clearDriverCloudMapBundleCache(): void {
   cachedCloudBundle = null;
   inFlightCloudBundlePromise = null;
@@ -212,6 +209,7 @@ export function clearDriverCloudMapBundleCache(): void {
  * - 始発前（`currentActionIdx < 0`）: `0`
  * - 終着完了（`isAtTerminalComplete`）または停留所 0 件: `null`
  * - 運行中（`currentActionIdx >= 0`）:
+ *
  *   - ドア開閉ありで案内中（`phaseId === "announce"`、向かっている最中）は `currentStopIdx`
  *   - 開扉停車中・閉扉後などは `nextSkipStopIdx`（無い場合は `currentStopIdx`）
  */
@@ -244,6 +242,7 @@ export function resolveTargetStopIndex(params: {
 
 /**
  * 経路進行評価結果（またはオフライン時の簡易距離）から VR 案内文を生成する
+ *
  * @param params 経路計画・進捗・目標停留所名・フォールバック座標情報
  * @returns `nextGuidanceText`・`mapCaption`・右左折距離およびラベル・残距離
  */
@@ -330,8 +329,8 @@ export function buildDriverGuidanceTexts(params: {
 }
 
 /**
- * プリセットから対象方向の停留所アンカー・ポリラインのみをプレーン抽出する
- * （LCD・音声・他便を含むプリセット全体のディープコピーを避けるため `$derived` と併用する）
+ * プリセットから対象方向の停留所アンカー・ポリラインのみをプレーン抽出する （LCD・音声・他便を含むプリセット全体のディープコピーを避けるため
+ * `$derived` と併用する）
  */
 export function extractDirectionRouteAnchors(
   presetId: string,
@@ -362,9 +361,7 @@ export function extractDirectionRouteAnchors(
   };
 }
 
-/**
- * 初期状態の空 `DriverRouteGuideSnapshot` を返す
- */
+/** 初期状態の空 `DriverRouteGuideSnapshot` を返す */
 export function createEmptyRouteGuideSnapshot(): DriverRouteGuideSnapshot {
   return {
     cloudMapBundle: null,
@@ -386,9 +383,7 @@ export function createEmptyRouteGuideSnapshot(): DriverRouteGuideSnapshot {
 
 // --- 公開クラス ---
 
-/**
- * プリセット停留所列の静的区間キャッシュ・動的巡回合成・進行評価・連続逸脱リルートを担う案内エンジン
- */
+/** プリセット停留所列の静的区間キャッシュ・動的巡回合成・進行評価・連続逸脱リルートを担う案内エンジン */
 export class DriverRouteGuide {
   private cloudMapBundle: CloudMapBundle | null = null;
   private cacheKey = "";
@@ -408,6 +403,7 @@ export class DriverRouteGuide {
 
   /**
    * クラウド地図バンドルを差し替え、次回更新で停留所照合・静的ルートを再構築させる
+   *
    * @param bundle 取得済みバンドル（オフライン時は null）
    */
   setCloudMapBundle(bundle: CloudMapBundle | null): void {
@@ -416,15 +412,14 @@ export class DriverRouteGuide {
     this.resetRouteCache();
   }
 
-  /**
-   * 現在の最新スナップショットを取得する
-   */
+  /** 現在の最新スナップショットを取得する */
   getSnapshot(): DriverRouteGuideSnapshot {
     return this.snapshot;
   }
 
   /**
    * 運行状態と現在位置からルート案内を更新し、最新スナップショットを返す
+   *
    * @param ctx プリセット・方向・便・進行状態・現在位置
    * @returns 更新後のスナップショット
    */

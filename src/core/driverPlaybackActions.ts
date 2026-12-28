@@ -1,13 +1,13 @@
-/** DriverState の音声再生・ステップ進行・割り込み実行アクション群 */
-import { PresetService } from "./preset.ts";
+import type { AudioPlayerService } from "./audioPlayer.ts";
 import {
   resolveInterruptExecution,
   resolveNextCyclePreset,
   resolveStepTransition,
 } from "./driverStepEngine.ts";
-import { StreamService } from "./stream.ts";
-import type { AudioPlayerService } from "./audioPlayer.ts";
 import type { PreviousStopTransition } from "./driverStepEngine.ts";
+/** DriverState の音声再生・ステップ進行・割り込み実行アクション群 */
+import { PresetService } from "./preset.ts";
+import { StreamService } from "./stream.ts";
 import type {
   ActionStep,
   BusTrip,

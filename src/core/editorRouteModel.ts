@@ -2,12 +2,10 @@
 
 // --- 外部・標準モジュール import ---
 
-import { createShortId, PresetService } from "./preset.ts";
-import { TimetableService } from "./timetable.ts";
-
-// --- 型インポート ---
-
 import type { OptDiaRouteOption } from "./optdiaParser.ts";
+import { createShortId, PresetService } from "./preset.ts";
+// --- 型インポート ---
+import { TimetableService } from "./timetable.ts";
 import type { BusTrip, DirectionId, RoutePreset } from "./types.ts";
 
 // --- 型・インターフェース定義 ---
@@ -29,9 +27,7 @@ function formatTimetableSourceLabel(
   return "OuDiaSecond";
 }
 
-/**
- * ダイヤファイル（.optd / .oud2 / .xlsx / .ods）を解析し、単一路線ならプリセットへ即時適用する
- */
+/** ダイヤファイル（.optd / .oud2 / .xlsx / .ods）を解析し、単一路線ならプリセットへ即時適用する */
 export async function importTimetableFileIntoPreset(
   preset: RoutePreset,
   file: File,
@@ -90,8 +86,9 @@ export async function importTimetableFileIntoPreset(
 }
 
 /**
- * 便分布に基づき、空方向の選択を避けるための推奨方向を返す
- * 対象パターン（未指定時は全便）で `current` 方向の便数が 0 かつ逆方向の便数が 1 件以上なら逆方向を返す
+ * 便分布に基づき、空方向の選択を避けるための推奨方向を返す 対象パターン（未指定時は全便）で `current` 方向の便数が 0 かつ逆方向の便数が 1
+ * 件以上なら逆方向を返す
+ *
  * @param trips 判定対象の運行便一覧
  * @param current 現在選択中の方向
  * @param patternId 絞り込む運行パターン ID（任意）
@@ -116,9 +113,7 @@ export function resolvePreferredDirectionForTrips(
   return currentCount === 0 && oppositeCount > 0 ? opposite : current;
 }
 
-/**
- * 複数路線 OptDia プロジェクトから選択された 1 路線をプリセットへ適用する
- */
+/** 複数路線 OptDia プロジェクトから選択された 1 路線をプリセットへ適用する */
 export function applyOptDiaRouteIntoPreset(
   preset: RoutePreset,
   route: OptDiaRouteOption,
@@ -145,9 +140,7 @@ export function applyOptDiaRouteIntoPreset(
   };
 }
 
-/**
- * 運行パターンの曜日自動マッチ設定を切り替える
- */
+/** 運行パターンの曜日自動マッチ設定を切り替える */
 export function togglePatternDayInPreset(
   preset: RoutePreset,
   patternId: string,
@@ -166,9 +159,7 @@ export function togglePatternDayInPreset(
   }
 }
 
-/**
- * 運行パターンを削除する（最低 1 件は保持）
- */
+/** 運行パターンを削除する（最低 1 件は保持） */
 export function removeServicePatternFromPreset(
   preset: RoutePreset,
   patternId: string,
@@ -180,9 +171,7 @@ export function removeServicePatternFromPreset(
   preset.trips = preset.trips.filter((t) => t.patternId !== patternId);
 }
 
-/**
- * 新規運行パターンを追加する
- */
+/** 新規運行パターンを追加する */
 export function addServicePatternToPreset(
   preset: RoutePreset,
   rawName: string,
@@ -196,9 +185,7 @@ export function addServicePatternToPreset(
   });
 }
 
-/**
- * 指定方向のマスター停留所を末尾に追加する
- */
+/** 指定方向のマスター停留所を末尾に追加する */
 export function addMasterStopToPreset(
   preset: RoutePreset,
   direction: DirectionId,
@@ -212,9 +199,7 @@ export function addMasterStopToPreset(
   });
 }
 
-/**
- * 割り込みアクションを末尾に追加する
- */
+/** 割り込みアクションを末尾に追加する */
 export function addInterruptToPreset(preset: RoutePreset): void {
   preset.interrupts.push({
     id: createShortId("intr"),

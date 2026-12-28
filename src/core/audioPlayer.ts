@@ -11,9 +11,8 @@ export const DEFAULT_INTER_AUDIO_GAP_MS = 500;
 /**
  * 車載器およびエディタで共通利用する音声シーケンス再生管理クラス
  *
- * Web Audio API（共有 AudioContext + GainNode）を優先使用することで、
- * WebView2 / Chromium 上でチャイム＋停留所案内などの複数音声を連続再生する際の
- * Autoplay 制限や `<audio>` 要素の終了イベント取りこぼしを回避する。
+ * Web Audio API（共有 AudioContext + GainNode）を優先使用することで、 WebView2 / Chromium
+ * 上でチャイム＋停留所案内などの複数音声を連続再生する際の Autoplay 制限や `<audio>` 要素の終了イベント取りこぼしを回避する。
  * `AudioContext` 非対応環境では単一 `HTMLAudioElement` の再利用へフォールバックする。
  */
 export class AudioPlayerService {
@@ -33,9 +32,7 @@ export class AudioPlayerService {
     this.interAudioGapMs = Math.max(0, interAudioGapMs);
   }
 
-  /**
-   * 進行中の曲間待機タイマーをキャンセルし、待機 Promise を解放する
-   */
+  /** 進行中の曲間待機タイマーをキャンセルし、待機 Promise を解放する */
   private clearGapTimer(): void {
     if (this.gapTimerId !== null) {
       clearTimeout(this.gapTimerId);
@@ -48,9 +45,7 @@ export class AudioPlayerService {
     }
   }
 
-  /**
-   * 連続再生の曲間として指定ミリ秒だけ待機する（途中で stop された場合は即時終了）
-   */
+  /** 連続再生の曲間として指定ミリ秒だけ待機する（途中で stop された場合は即時終了） */
   private waitInterAudioGap(generation: number): Promise<void> {
     if (this.interAudioGapMs <= 0 || generation !== this.playGeneration) {
       return Promise.resolve();
@@ -70,9 +65,7 @@ export class AudioPlayerService {
     });
   }
 
-  /**
-   * 共有 AudioContext とミュート制御用 GainNode を遅延初期化する
-   */
+  /** 共有 AudioContext とミュート制御用 GainNode を遅延初期化する */
   private ensureAudioContext(): {
     ctx: AudioContext;
     gain: GainNode;
@@ -99,9 +92,7 @@ export class AudioPlayerService {
     }
   }
 
-  /**
-   * 指定 URL の音声をデコードしてキャッシュ付きで返す（失敗時は null）
-   */
+  /** 指定 URL の音声をデコードしてキャッシュ付きで返す（失敗時は null） */
   private decodeAudioUrl(
     ctx: AudioContext,
     url: string,
@@ -136,9 +127,7 @@ export class AudioPlayerService {
     return promise;
   }
 
-  /**
-   * Web Audio API を用いて複数 URL を曲間 0.5 秒空けて順番に再生する
-   */
+  /** Web Audio API を用いて複数 URL を曲間 0.5 秒空けて順番に再生する */
   private async playSequenceWithWebAudio(
     ctx: AudioContext,
     gain: GainNode,
@@ -204,9 +193,7 @@ export class AudioPlayerService {
     }
   }
 
-  /**
-   * `AudioContext` 非対応環境向けフォールバック（単一 HTMLAudioElement 再利用）
-   */
+  /** `AudioContext` 非対応環境向けフォールバック（単一 HTMLAudioElement 再利用） */
   private playSequenceWithHtmlAudio(urls: string[], generation: number): void {
     const AudioCtor = (globalThis as { Audio?: typeof Audio }).Audio;
     if (typeof AudioCtor !== "function") return;
@@ -253,9 +240,7 @@ export class AudioPlayerService {
     playNext();
   }
 
-  /**
-   * 現在進行中の音声再生を即座に停止・破棄する
-   */
+  /** 現在進行中の音声再生を即座に停止・破棄する */
   stop(): void {
     this.playGeneration += 1;
     this.clearGapTimer();
@@ -288,9 +273,7 @@ export class AudioPlayerService {
     }
   }
 
-  /**
-   * 進行中の音声再生を停止し、デコードキャッシュと共有 AudioContext を解放する
-   */
+  /** 進行中の音声再生を停止し、デコードキャッシュと共有 AudioContext を解放する */
   dispose(): void {
     this.stop();
     this.bufferCache.clear();
@@ -308,6 +291,7 @@ export class AudioPlayerService {
 
   /**
    * ミュート状態を更新し、再生中の音声があれば即座に反映する
+   *
    * @param isMuted ミュートにする場合はtrue
    */
   setMuted(isMuted: boolean): void {
@@ -322,6 +306,7 @@ export class AudioPlayerService {
 
   /**
    * 複数の音声URLを曲間 0.5 秒空けて順番に連続再生する
+   *
    * @param urls 再生するObject URLの配列
    */
   playUrls(urls: string[]): void {
@@ -353,6 +338,7 @@ export class AudioPlayerService {
 
   /**
    * ステップや割り込みの音声スロット配列（および直接指定ID）を解決して連続再生する
+   *
    * @param params 音声解決コンテキスト
    * @returns 解決された音声ファイル名配列（配信・マイク割り込みの同期トリガー用）
    */

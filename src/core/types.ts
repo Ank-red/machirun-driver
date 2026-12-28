@@ -115,7 +115,7 @@ export interface AudioSlot {
   inheritPrevious?: boolean;
   /** 全停留所共通または初期値となる AudioAsset ID または "group:<番号>" */
   defaultItemId?: string;
-  /** 停留所番号から AudioAsset ID または "group:<番号>" へのマップ（"__NONE__" で明示的に無音化） */
+  /** 停留所番号から AudioAsset ID または "group:<番号>" へのマップ（"**NONE**" で明示的に無音化） */
   items: Record<string, string>;
 }
 
@@ -166,9 +166,9 @@ export interface LcdShapeElement extends LcdElementBase {
 export interface LcdImageElement extends LcdElementBase {
   type: "image";
   sourceMode: "static" | "slot";
-  /** sourceMode === "static" 時の画像ハッシュID */
+  /** SourceMode === "static" 時の画像ハッシュID */
   imageId?: string;
-  /** sourceMode === "slot" 時の LayerSlot キー */
+  /** SourceMode === "slot" 時の LayerSlot キー */
   layerSlotKey?: string;
   /** スライド固定のレイヤー番号（未指定・null の場合は運行状態に連動） */
   slotFixedIndex?: number | null;
@@ -228,7 +228,7 @@ export interface LcdGroup {
 export interface StopPhaseOverride {
   /** この停留所で当該フェーズを実行するか（undefined = 標準サイクル継承） */
   enabled?: boolean;
-  /** 再生音声上書き（"" / undefined = 継承, "__NONE__" = 無音化, audioId または "group:<番号>"） */
+  /** 再生音声上書き（"" / undefined = 継承, "**NONE**" = 無音化, audioId または "group:<番号>"） */
   audioTargetId?: string;
   /** 切替先 LCD グループ番号の上書き（undefined = 既定継承） */
   lcdGroupNo?: number;
@@ -240,7 +240,7 @@ export interface StopExceptionStep {
   id: string;
   /** 車載器上に表示するステップラベル */
   label: string;
-  /** 再生する音声IDまたは "group:<番号>" / "__NONE__" */
+  /** 再生する音声IDまたは "group:<番号>" / "**NONE**" */
   playAudioId?: string;
   /** 切り替える LCD グループ番号 */
   setLcdGroupNo?: number;
@@ -268,7 +268,7 @@ export interface MasterStop {
   location?: StopLocation;
   /** 停留所ナンバリング・駅番号（OptDia の station_number 等、v2.0 オプショナル） */
   stationNumber?: string;
-  /** 停留所行から直接割り当てる基本の「次停留所案内音声」（"" / "__NONE__" / audioId / "group:<番号>"） */
+  /** 停留所行から直接割り当てる基本の「次停留所案内音声」（"" / "**NONE**" / audioId / "group:<番号>"） */
   announceAudioId?: string;
   /** 必要時のみ設定するフェーズ別上書き・例外差し込みステップ */
   override?: StopBehaviorOverride;
@@ -334,11 +334,11 @@ export interface BusTrip {
 
 /** 方向別の共通音・既定LCD上書き設定（未指定項目は共通設定を継承） */
 export interface DirectionalCommonAudioOverride {
-  /** 標準の到着・開扉音（audioId または "group:<番号>" / "__NONE__"） */
+  /** 標準の到着・開扉音（audioId または "group:<番号>" / "**NONE**"） */
   arriveOpenAudioId?: string;
-  /** 標準の発車・閉扉音（audioId または "group:<番号>" / "__NONE__"） */
+  /** 標準の発車・閉扉音（audioId または "group:<番号>" / "**NONE**"） */
   departCloseAudioId?: string;
-  /** 停留所案内の前に自動挿入する共通チャイム音（audioId または "group:<番号>" / "__NONE__"） */
+  /** 停留所案内の前に自動挿入する共通チャイム音（audioId または "group:<番号>" / "**NONE**"） */
   chimeAudioId?: string;
   /** 案内フェーズの既定 LCD グループ番号 */
   defaultAnnounceLcdGroupNo?: number;
@@ -376,7 +376,7 @@ export interface ActionStep {
   playAudioSlots?: string[];
   /** このステップの先頭で前置再生する音声ID / "group:<番号>"（共通チャイム用） */
   prependAudioId?: string;
-  /** 単体音声ID / "group:<番号>" / "__NONE__" */
+  /** 単体音声ID / "group:<番号>" / "**NONE**" */
   playAudioId?: string;
   /** 切り替える LcdGroup の番号 */
   setLcdGroupNo?: number;
@@ -394,7 +394,7 @@ export interface InterruptAction {
   lcdGroupNo?: number;
   /** 割り込み時に再生する音声スロットキー配列（旧互換） */
   playAudioSlots: string[];
-  /** 直接指定の音声IDまたは "group:<番号>" / "__NONE__" */
+  /** 直接指定の音声IDまたは "group:<番号>" / "**NONE**" */
   playAudioId?: string;
   /** 発動対象方向（省略時および "both" は上下両方） */
   direction?: AudioDirectionFilter;
@@ -482,15 +482,15 @@ export interface ResolvedActionState {
 /** メモリ上に保持する展開済みアーカイブデータ */
 export interface LoadedArchive {
   preset: RoutePreset;
-  /** v1 互換用に保持する生 CSV 文字列（v2 では原則空文字） */
+  /** V1 互換用に保持する生 CSV 文字列（v2 では原則空文字） */
   timetableCsv: string;
-  /** fileName ("xxx.avif") から画像バイナリへのマップ */
+  /** FileName ("xxx.avif") から画像バイナリへのマップ */
   imageBlobs: Record<string, Uint8Array>;
-  /** hashId からプレビュー・描画用 Object URL へのマップ */
+  /** HashId からプレビュー・描画用 Object URL へのマップ */
   imageUrls: Record<string, string>;
-  /** fileName ("xxx.opus") から音声バイナリへのマップ */
+  /** FileName ("xxx.opus") から音声バイナリへのマップ */
   audioBlobs: Record<string, Uint8Array>;
-  /** hashId から再生用 Object URL へのマップ */
+  /** HashId から再生用 Object URL へのマップ */
   audioUrls: Record<string, string>;
 }
 

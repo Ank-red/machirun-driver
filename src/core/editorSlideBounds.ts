@@ -34,9 +34,7 @@ export interface MediaRegisterDeps {
   onNotice?: (message: string) => void;
 }
 
-/**
- * 画像または音声ファイルを AVIF / Opus へ変換してプリセット・バイナリ・URL マップへ登録する
- */
+/** 画像または音声ファイルを AVIF / Opus へ変換してプリセット・バイナリ・URL マップへ登録する */
 export async function convertAndRegisterMedia(
   deps: MediaRegisterDeps,
   file: File,
@@ -77,9 +75,7 @@ export async function convertAndRegisterMedia(
   }
 }
 
-/**
- * 音声ファイルをオプション（差し替えID・クレジット）付きで 48kHz Opus 変換して登録する
- */
+/** 音声ファイルをオプション（差し替えID・クレジット）付きで 48kHz Opus 変換して登録する */
 export async function registerAudioFileWithOptions(
   deps: MediaRegisterDeps,
   file: File,
@@ -116,9 +112,7 @@ export async function registerAudioFileWithOptions(
   }
 }
 
-/**
- * 新規画像レイヤースロットをプリセットへ追加する
- */
+/** 新規画像レイヤースロットをプリセットへ追加する */
 export function addLayerSlotToPreset(
   preset: RoutePreset,
   rawName: string,
@@ -134,9 +128,7 @@ export function addLayerSlotToPreset(
   };
 }
 
-/**
- * スライド内要素の位置・サイズを更新する（ロック中は無視）
- */
+/** スライド内要素の位置・サイズを更新する（ロック中は無視） */
 export function updateElementBoundsInSlide(
   slide: LcdSlide | undefined,
   elementId: string,

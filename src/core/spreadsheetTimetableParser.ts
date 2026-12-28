@@ -709,10 +709,7 @@ function collectTripsFromSheet(params: {
   }
 }
 
-/**
- * バイト列が `.ods` または `.xlsx` ダイヤファイルであれば統一構造へ変換して返す。
- * 対象外形式の場合は `null` を返す。
- */
+/** バイト列が `.ods` または `.xlsx` ダイヤファイルであれば統一構造へ変換して返す。 対象外形式の場合は `null` を返す。 */
 export function parseSpreadsheetTimetableBytes(
   bytes: Uint8Array,
   fileName: string = "",

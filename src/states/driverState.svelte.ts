@@ -1,11 +1,51 @@
+import type { PositionSnapshot, WorldBounds3D } from "@ankred/toolkit-machirun";
 /** 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri 連携 */
 import { ArchiveService } from "../core/archive.ts";
 import { AudioPlayerService } from "../core/audioPlayer.ts";
+import {
+  applyDriverStepAt,
+  cycleDriverPreset,
+  playDriverStepAudio,
+  skipDriverToNextStop,
+  stopDriverBroadcastAudio,
+  triggerDriverInterruptByKey,
+  triggerDriverPrimaryNext,
+} from "../core/driverPlaybackActions.ts";
+import {
+  changeDriverPreset,
+  changeDriverView,
+  clampDriverLcdSlideIndex,
+  clampDriverOperationState,
+  createNewDriverPreset,
+  openDriverBrowserFiles,
+  openDriverNativeFiles,
+  registerDriverRawFiles,
+  reloadDriverApp,
+  resetDriverOperationState,
+  restoreDriverRecentPresets,
+  saveDriverActivePreset,
+} from "../core/driverPresetActions.ts";
 import {
   createEmptyRouteGuideSnapshot,
   DriverRouteGuide,
   extractDirectionRouteAnchors,
 } from "../core/driverRouteGuide.ts";
+import type { DriverRouteGuideSnapshot } from "../core/driverRouteGuide.ts";
+import {
+  applyDriverOscConfig,
+  applyDriverOscPosePort,
+  buildDriverVrPanelStateFromHost,
+  continueDriverToNextTrip,
+  GLOBAL_KEYS_STORAGE_KEY,
+  mountDriverRuntime,
+  resetDriverOscConfig,
+  selectDriverOscBindMode,
+  selectDriverServicePattern,
+  showDriverNotice,
+  syncDriverGlobalKeysToRust,
+  syncDriverRouteGuide,
+  toggleDriverOscEnabled,
+} from "../core/driverRuntimeActions.ts";
 import { resolvePreviousStopTransition } from "../core/driverStepEngine.ts";
 import {
   buildDirectionOptions,
@@ -36,8 +76,6 @@ import type {
   OscPoseStatus,
 } from "../core/telemetry.ts";
 import { TimetableService } from "../core/timetable.ts";
-import type { PositionSnapshot, WorldBounds3D } from "@ankred/toolkit-machirun";
-import type { DriverRouteGuideSnapshot } from "../core/driverRouteGuide.ts";
 import type {
   AvailableUpdateInfo,
   DirectionId,
@@ -54,50 +92,12 @@ import type {
   StreamStatus,
 } from "../core/typesRuntime.ts";
 import { DriverBroadcastState } from "./driverBroadcastState.svelte.ts";
-import {
-  applyDriverStepAt,
-  cycleDriverPreset,
-  playDriverStepAudio,
-  skipDriverToNextStop,
-  stopDriverBroadcastAudio,
-  triggerDriverInterruptByKey,
-  triggerDriverPrimaryNext,
-} from "../core/driverPlaybackActions.ts";
-import {
-  changeDriverPreset,
-  changeDriverView,
-  clampDriverLcdSlideIndex,
-  clampDriverOperationState,
-  createNewDriverPreset,
-  openDriverBrowserFiles,
-  openDriverNativeFiles,
-  registerDriverRawFiles,
-  reloadDriverApp,
-  resetDriverOperationState,
-  restoreDriverRecentPresets,
-  saveDriverActivePreset,
-} from "../core/driverPresetActions.ts";
-import {
-  applyDriverOscConfig,
-  applyDriverOscPosePort,
-  buildDriverVrPanelStateFromHost,
-  continueDriverToNextTrip,
-  GLOBAL_KEYS_STORAGE_KEY,
-  mountDriverRuntime,
-  resetDriverOscConfig,
-  selectDriverOscBindMode,
-  selectDriverServicePattern,
-  showDriverNotice,
-  syncDriverGlobalKeysToRust,
-  syncDriverRouteGuide,
-  toggleDriverOscEnabled,
-} from "../core/driverRuntimeActions.ts";
 import { DriverUpdateState } from "./driverUpdateState.svelte.ts";
 
 /** 車載器アプリの表示ビュー種別 */
 export type DriverViewMode = "driver" | "editor";
 
-/** localStorage からグローバルキー監視の初期設定を読み込む（未設定時は ON） */
+/** LocalStorage からグローバルキー監視の初期設定を読み込む（未設定時は ON） */
 function loadGlobalKeysEnabled(): boolean {
   return readStorageBoolean(GLOBAL_KEYS_STORAGE_KEY, true);
 }
@@ -110,9 +110,7 @@ function isPresetItemDirty(item: LoadedPresetItem): boolean {
   );
 }
 
-/**
- * 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri 連携を担うクラス
- */
+/** 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri 連携を担うクラス */
 export class DriverState {
   readonly driverAudioPlayer = new AudioPlayerService();
   private readonly lcdImageCache = new LcdImageCache(() => {

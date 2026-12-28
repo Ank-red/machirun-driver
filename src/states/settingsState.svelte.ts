@@ -1,3 +1,4 @@
+import type { PositionSample, WorldBounds3D } from "@ankred/toolkit-machirun";
 /** 設定画面（外観・配信・オーディオ・VRオーバーレイ・単一送信調停付きテレメトリ）の状態管理 */
 import {
   IS_TAURI,
@@ -13,7 +14,6 @@ import {
   syncDriverTelemetryOwnership,
 } from "../core/telemetry.ts";
 import type { TelemetryOwnerRole } from "../core/telemetry.ts";
-import type { PositionSample, WorldBounds3D } from "@ankred/toolkit-machirun";
 import type { StreamSettings } from "../core/typesRuntime.ts";
 
 /** アプリ既定テーマカラーを永続化する localStorage キー */
@@ -25,9 +25,7 @@ const USE_PRESET_COLOR_STORAGE_KEY = "machirun_driver_use_preset_color";
 /** プロセス間テレメトリ単一送信オーナー調停の定期同期・ハートビート周期（ミリ秒） */
 const TELEMETRY_OWNERSHIP_POLL_INTERVAL_MS = 2_000;
 
-/**
- * 設定画面（外観・配信・オーディオ・VRオーバーレイ連携）の状態管理クラス
- */
+/** 設定画面（外観・配信・オーディオ・VRオーバーレイ連携）の状態管理クラス */
 export class SettingsState {
   /** アプリ全体の既定テーマカラー */
   defaultThemeColor = $state<string>(SettingsState.loadDefaultThemeColor());
@@ -84,8 +82,8 @@ export class SettingsState {
   });
 
   /**
-   * 起動時に保存済みオプトイン状態が true の場合のみ単一送信オーナー調停・未送信件数同期を開始し、
-   * 終了／`beforeunload` 時はオプトイン中かつ自アプリがオーナーで未送信があればベストエフォート送信してから破棄する
+   * 起動時に保存済みオプトイン状態が true の場合のみ単一送信オーナー調停・未送信件数同期を開始し、 終了／`beforeunload`
+   * 時はオプトイン中かつ自アプリがオーナーで未送信があればベストエフォート送信してから破棄する
    */
   mountTelemetry(): () => void {
     this.telemetryBufferedCount = this.telemetry.bufferedCount;
@@ -115,9 +113,7 @@ export class SettingsState {
     };
   }
 
-  /**
-   * プロセス間のテレメトリ単一送信オーナー権を即時同期し、他アプリが代表送信中の場合は待機状態へ切り替える
-   */
+  /** プロセス間のテレメトリ単一送信オーナー権を即時同期し、他アプリが代表送信中の場合は待機状態へ切り替える */
   async refreshTelemetryOwnership(): Promise<void> {
     if (!IS_TAURI) return;
     try {
@@ -135,23 +131,19 @@ export class SettingsState {
   }
 
   /**
-   * ローカル OSC 追跡から転送された位置スナップショット／サンプルをテレメトリ送信器へ渡す
-   * （未同意時・待機中は Fail-Closed で完全 No-Op）
+   * ローカル OSC 追跡から転送された位置スナップショット／サンプルをテレメトリ送信器へ渡す （未同意時・待機中は Fail-Closed で完全
+   * No-Op）
    */
   recordTelemetrySample(sample: PositionSample): boolean {
     return this.telemetry.recordSample(sample);
   }
 
-  /**
-   * 記録許可 3D ワールド空間境界を設定する
-   */
+  /** 記録許可 3D ワールド空間境界を設定する */
   setTelemetryValidBounds(bounds: WorldBounds3D | null): void {
     this.telemetry.setValidBounds(bounds);
   }
 
-  /**
-   * 未送信の匿名走行データを手動で即時送信する（成功時はエラー表示を自動クリア）
-   */
+  /** 未送信の匿名走行データを手動で即時送信する（成功時はエラー表示を自動クリア） */
   async flushTelemetryNow(): Promise<boolean> {
     if (
       !this.telemetryOptIn ||
@@ -187,9 +179,7 @@ export class SettingsState {
     }
   }
 
-  /**
-   * 匿名走行データ収集・クラウド自動送信のオプトインを切り替え、単一送信オーナー調停を更新する
-   */
+  /** 匿名走行データ収集・クラウド自動送信のオプトインを切り替え、単一送信オーナー調停を更新する */
   async setTelemetryOptIn(enabled: boolean): Promise<void> {
     this.telemetryError = "";
     this.telemetryNotice = "";
@@ -217,9 +207,7 @@ export class SettingsState {
     }
   }
 
-  /**
-   * 単一送信オーナー調停のハートビート送信および未送信バッファ件数の UI 同期タイマーを開始する
-   */
+  /** 単一送信オーナー調停のハートビート送信および未送信バッファ件数の UI 同期タイマーを開始する */
   private startTelemetryPoll(): void {
     this.stopTelemetryPoll();
     this.telemetryPollTimer = setInterval(() => {
@@ -233,9 +221,7 @@ export class SettingsState {
     }, TELEMETRY_OWNERSHIP_POLL_INTERVAL_MS);
   }
 
-  /**
-   * ハートビート・未送信バッファ件数の UI 同期タイマーを停止する
-   */
+  /** ハートビート・未送信バッファ件数の UI 同期タイマーを停止する */
   private stopTelemetryPoll(): void {
     if (this.telemetryPollTimer !== null) {
       clearInterval(this.telemetryPollTimer);
@@ -243,24 +229,18 @@ export class SettingsState {
     }
   }
 
-  /**
-   * 保存済みのアプリ既定テーマカラーを読み込む
-   */
+  /** 保存済みのアプリ既定テーマカラーを読み込む */
   private static loadDefaultThemeColor(): string {
     const saved = readStorageString(DEFAULT_THEME_COLOR_STORAGE_KEY);
     return PresetService.normalizeHexColor(saved, DEFAULT_CUSTOM_COLOR);
   }
 
-  /**
-   * 保存済みのプリセットカスタムカラー適用フラグを読み込む
-   */
+  /** 保存済みのプリセットカスタムカラー適用フラグを読み込む */
   private static loadUsePresetCustomColor(): boolean {
     return readStorageBoolean(USE_PRESET_COLOR_STORAGE_KEY, true);
   }
 
-  /**
-   * アプリ全体の既定テーマカラーを更新して保存する
-   */
+  /** アプリ全体の既定テーマカラーを更新して保存する */
   setDefaultThemeColor(color: string): void {
     this.defaultThemeColor = PresetService.normalizeHexColor(
       color,
@@ -269,31 +249,23 @@ export class SettingsState {
     writeStorageString(DEFAULT_THEME_COLOR_STORAGE_KEY, this.defaultThemeColor);
   }
 
-  /**
-   * アプリ全体の既定テーマカラーを初期色（#40804b）へ戻す
-   */
+  /** アプリ全体の既定テーマカラーを初期色（#40804b）へ戻す */
   resetDefaultThemeColor(): void {
     this.setDefaultThemeColor(DEFAULT_CUSTOM_COLOR);
   }
 
-  /**
-   * プリセットカスタムカラーの優先適用設定を更新して保存する
-   */
+  /** プリセットカスタムカラーの優先適用設定を更新して保存する */
   setUsePresetCustomColor(enabled: boolean): void {
     this.usePresetCustomColor = enabled;
     writeStorageBoolean(USE_PRESET_COLOR_STORAGE_KEY, enabled);
   }
 
-  /**
-   * 配信設定からVRChat動画プレイヤー用の視聴URLを組み立てる
-   */
+  /** 配信設定からVRChat動画プレイヤー用の視聴URLを組み立てる */
   getWatchUrl(settings: StreamSettings): string {
     return this.streamService.buildWatchUrl(settings);
   }
 
-  /**
-   * VRChat視聴用URLをクリップボードへコピーする
-   */
+  /** VRChat視聴用URLをクリップボードへコピーする */
   async copyWatchUrl(settings: StreamSettings): Promise<boolean> {
     try {
       await navigator.clipboard.writeText(this.getWatchUrl(settings));
@@ -307,9 +279,7 @@ export class SettingsState {
     }
   }
 
-  /**
-   * ストリームキーをランダムに再生成する
-   */
+  /** ストリームキーをランダムに再生成する */
   regenerateStreamKey(settings: StreamSettings, onSave?: () => void): void {
     settings.streamKey = this.streamService.generateStreamKey();
     onSave?.();

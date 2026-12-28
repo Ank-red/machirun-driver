@@ -2,6 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { isLcdElementRenderable } from "../src/core/lcdRenderer.ts";
 import { createDefaultLcdElements, PresetService } from "../src/core/preset.ts";
+import type { MasterStop } from "../src/core/types.ts";
 import {
   AUTO_VOICE_CREDIT_ROLE,
   createVoicevoxAssetCredit,
@@ -11,7 +12,6 @@ import {
   parseManualAssetCredit,
   syncPresetVoiceCredits,
 } from "../src/core/voicevox.ts";
-import type { MasterStop } from "../src/core/types.ts";
 import {
   applySynthesizedStopAnnouncement,
   buildCreditAdOriginalName,

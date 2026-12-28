@@ -1,6 +1,11 @@
 /** ルートマッププレビュー・次案内テキスト・Fail-Closed クラウドテレメトリの単体テスト */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { worldToGeo } from "@ankred/toolkit-machirun";
+import type {
+  EncryptedTelemetryEnvelope,
+  PlainTelemetryBatchV1,
+  WorldCoordinateTransform,
+} from "@ankred/toolkit-machirun";
 import {
   decryptTelemetryBatch,
   generateTelemetryKeyPair,
@@ -30,12 +35,6 @@ import {
   TELEMETRY_OPT_IN_STORAGE_KEY,
 } from "../src/core/telemetry.ts";
 import type { OscPoseStatus } from "../src/core/telemetry.ts";
-
-import type {
-  EncryptedTelemetryEnvelope,
-  PlainTelemetryBatchV1,
-  WorldCoordinateTransform,
-} from "@ankred/toolkit-machirun";
 
 function clearTelemetryStorage(): void {
   try {

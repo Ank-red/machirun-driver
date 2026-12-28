@@ -70,8 +70,9 @@ export interface ParsedOuDiaResult {
 // --- 公開関数 ---
 
 /**
- * OuDiaSecond (.oud2) バイト列を UTF-8（BOM あり／なし）で厳密デコードする
- * UTF-8 として不正な場合に限り旧 Shift_JIS `.oud` ヘッダを確認し、明快な非対応メッセージで拒否する
+ * OuDiaSecond (.oud2) バイト列を UTF-8（BOM あり／なし）で厳密デコードする UTF-8 として不正な場合に限り旧
+ * Shift_JIS `.oud` ヘッダを確認し、明快な非対応メッセージで拒否する
+ *
  * @param bytes 入力ファイルの生バイト列
  * @returns BOM を除去した UTF-8 テキスト
  * @throws 旧 OuDia 形式または UTF-8 以外のバイト列である場合
@@ -105,6 +106,7 @@ export function decodeTimetableBytes(bytes: Uint8Array): string {
 
 /**
  * テキストまたはファイル名が旧 OuDia（.oud）形式かどうかを判定する
+ *
  * @param text デコード済みテキスト
  * @param fileName ファイル名（任意）
  */
@@ -121,6 +123,7 @@ export function isLegacyOuDiaFormat(
 
 /**
  * テキストまたはファイル名が OuDiaSecond（.oud2）形式かどうかを判定する
+ *
  * @param text デコード済みテキスト
  * @param fileName ファイル名（任意）
  */
@@ -135,6 +138,7 @@ export function isOuDiaFormat(text: string, fileName: string = ""): boolean {
 
 /**
  * Win32 COLORREF 文字列（`00BBGGRR` または `BBGGRR`）を `#rrggbb` 形式へ変換する
+ *
  * @param raw Win32 色文字列
  * @returns 小文字 6 桁 HEX 色文字列（不正値は undefined）
  */
@@ -156,6 +160,7 @@ export function convertWin32ColorToHex(raw: string): string | undefined {
 
 /**
  * 備考（Bikou / note）文字列から `行先表記:<名称>` の明示行き先を抽出する
+ *
  * @param remarks 備考文字列
  * @returns 抽出した行き先表示名（該当なしは空文字）
  */
@@ -168,6 +173,7 @@ export function extractDestinationFromRemarks(remarks: string): string {
 /**
  * OuDiaSecond の時刻表記（`HMM` / `HHMM` / `HMMSS` / `HHMMSS` / `H:MM` / `HH:MM`）を
  * `HH:MM` 形式へ正規化する
+ *
  * @param raw 元の時刻文字列
  * @returns `HH:MM` 形式（空欄または不正時は null）
  */
@@ -217,6 +223,7 @@ export function normalizeOuDiaClock(raw: string): string | null {
 
 /**
  * 運行パターン名（DiaName / 運転日）から初期曜日自動選択ルールを推定する
+ *
  * @param patternName パターン名
  * @param totalPatternCount ダイヤ全体のパターン数（単一ダイヤで特段キーワードが無い場合は毎日扱い）
  * @returns 曜日配列 (0=日〜6=土)
@@ -252,6 +259,7 @@ export function inferAutoMatchDays(
 
 /**
  * OuDiaSecond（`.oud2`）テキストを検証・解析し、v2 ダイヤ構造へ変換する
+ *
  * @param text デコード済み OuDiaSecond テキスト（BOM あり／なし）
  * @returns 路線名・上下マスター停留所・運行パターン・全運行便
  * @throws 旧 OuDia 形式・非対応 FileType・EkiJikoku 駅数不一致の場合
@@ -354,6 +362,7 @@ export function parseOuDiaText(text: string): ParsedOuDiaResult {
 
 /**
  * OuDiaSecond（`.oud2`）バイト列を UTF-8 検証付きで解析する
+ *
  * @param bytes ファイル生バイト列（UTF-8 BOM あり／なし）
  * @returns 解析結果
  */

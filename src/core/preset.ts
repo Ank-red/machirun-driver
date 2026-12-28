@@ -50,8 +50,8 @@ import {
   moveAudioGroup,
   moveLcdGroup,
   removeAudioGroup,
-  removeLcdGroup,
   removeLayerSlot,
+  removeLcdGroup,
   reorderAudioGroups,
   reorderLcdGroups,
   sortAssetEntries,
@@ -75,9 +75,7 @@ export {
 };
 export type { OutOfRangeStopDataSummary };
 
-/**
- * プリセットの生成・v1→v2 非破壊マイグレーション・動的変数解決・ステップ構築・編集操作を一元管理するファサード
- */
+/** プリセットの生成・v1→v2 非破壊マイグレーション・動的変数解決・ステップ構築・編集操作を一元管理するファサード */
 export const PresetService = {
   normalizeSlideDurationSec,
   normalizeHexColor,

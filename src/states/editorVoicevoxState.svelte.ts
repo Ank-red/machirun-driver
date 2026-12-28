@@ -3,6 +3,11 @@ import { AudioPlayerService } from "../core/audioPlayer.ts";
 import { appendAudiosToGroupInPreset } from "../core/editorAudioCatalog.ts";
 import type { MediaRegisterDeps } from "../core/editorSlideBounds.ts";
 import { registerAudioFileWithOptions } from "../core/editorSlideBounds.ts";
+import type {
+  DirectionId,
+  MasterStop,
+  StopExceptionStep,
+} from "../core/types.ts";
 import {
   buildVoicevoxStyleOptions,
   checkVoicevoxEngine,
@@ -40,11 +45,6 @@ import {
   resolveCreditAdStopIndices,
   shouldSynthesizeStopByPolicy,
 } from "../core/voicevoxSynthesis.ts";
-import type {
-  DirectionId,
-  MasterStop,
-  StopExceptionStep,
-} from "../core/types.ts";
 
 /** 一括生成の対象方向指定 */
 export type VoicevoxBatchDirection = "both" | DirectionId;
@@ -70,9 +70,7 @@ function wavBytesToFile(wavBytes: Uint8Array, fileName: string): File {
   return new File([copy.buffer], fileName, { type: "audio/wav" });
 }
 
-/**
- * エディタでの VOICEVOX 接続・手動セリフ合成・クレジット広告自動生成・一括合成を管理する状態クラス
- */
+/** エディタでの VOICEVOX 接続・手動セリフ合成・クレジット広告自動生成・一括合成を管理する状態クラス */
 export class EditorVoicevoxState {
   private readonly deps: MediaRegisterDeps;
   private readonly previewAudio = new AudioPlayerService();

@@ -2,22 +2,6 @@
 
 // --- 外部・標準モジュール import ---
 
-import {
-  CameraPoseMotionDetector,
-  PositionTracker,
-} from "@ankred/toolkit-machirun/position";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import {
-  IS_TAURI,
-  readStorageBoolean,
-  readStorageString,
-  writeStorageBoolean,
-  writeStorageString,
-} from "./platform.ts";
-
-// --- 型インポート ---
-
 import type {
   OscBindMode,
   PositionSample,
@@ -25,8 +9,22 @@ import type {
   SharedOscConfig,
   WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
+import {
+  CameraPoseMotionDetector,
+  PositionTracker,
+} from "@ankred/toolkit-machirun/position";
 import type { PositionListener } from "@ankred/toolkit-machirun/position";
+import { invoke } from "@tauri-apps/api/core";
+// --- 型インポート ---
+import { listen } from "@tauri-apps/api/event";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+import {
+  IS_TAURI,
+  readStorageBoolean,
+  readStorageString,
+  writeStorageBoolean,
+  writeStorageString,
+} from "./platform.ts";
 
 export type { OscBindMode };
 
@@ -143,6 +141,7 @@ export interface DriverLocalPoseServiceOptions {
 
 /**
  * ポート入力文字列または数値を厳格検証する（1〜65535 の整数のみ許可）
+ *
  * @param raw 入力値
  * @returns 有効なポート番号（不正時は `null`）
  */
@@ -172,6 +171,7 @@ export function parseOscPosePortInput(raw: string | number): number | null {
 
 /**
  * 任意の値を安全な OSC 受信ポート番号へ正規化する（範囲外・不正時は既定値）
+ *
  * @param raw 検証対象の値
  * @param fallback 不正時のフォールバック値（既定 `9001`）
  */
@@ -188,6 +188,7 @@ export function normalizeOscPosePort(
 
 /**
  * 任意の値を安全な OSC ポート割当方式（`"auto"` / `"manual"`）へ正規化する
+ *
  * @param raw 検証対象の値
  * @param fallback 不正時のフォールバック値（既定 `"auto"`）
  */
@@ -201,6 +202,7 @@ export function normalizeOscBindMode(
 
 /**
  * ループバック限定ホスト入力を検証・正規化する（`127.0.0.1` / `localhost` / `::1` のみ許可）
+ *
  * @param raw 入力ホスト文字列
  * @returns 正規化済みホスト文字列（非ループバックや空文字は `null`）
  */
@@ -218,6 +220,7 @@ export function parseOscLoopbackHost(raw: string): string | null {
 
 /**
  * 任意の値を安全なループバックホスト文字列へ正規化する
+ *
  * @param raw 検証対象の値
  * @param fallback 不正時のフォールバック値（既定 `"127.0.0.1"`）
  */
@@ -232,9 +235,7 @@ export function normalizeOscLoopbackHost(
   return fallback;
 }
 
-/**
- * 停止状態の `OscPoseStatus` を生成する
- */
+/** 停止状態の `OscPoseStatus` を生成する */
 export function createStoppedOscPoseStatus(options?: {
   readonly bindMode?: OscBindMode;
   readonly host?: string;
@@ -257,7 +258,8 @@ export function createStoppedOscPoseStatus(options?: {
 
 /**
  * ローカルループバック OSC（`OSCQuery` 動的空きポートまたは共有リレー、外部通信ゼロ）の受信状態と、
- * `@ankred/toolkit-machirun/position` の `PositionTracker`（速度ベクトル方位自動補正付き）を管理するサービス
+ * `@ankred/toolkit-machirun/position` の
+ * `PositionTracker`（速度ベクトル方位自動補正付き）を管理するサービス
  *
  * テレメトリ送信の ON/OFF とは完全に分離されており、アプリ終了または明示停止時のみ解放する。
  */
@@ -282,15 +284,14 @@ export class DriverLocalPoseService {
   private status: OscPoseStatus;
   private disposed = false;
 
-  /**
-   * 保存済みの OSC 受信ポート番号を読み込む（未保存・不正時は既定 `9001`）
-   */
+  /** 保存済みの OSC 受信ポート番号を読み込む（未保存・不正時は既定 `9001`） */
   static loadPort(): number {
     return normalizeOscPosePort(readStorageString(OSC_POSE_PORT_STORAGE_KEY));
   }
 
   /**
    * OSC 受信ポート番号を検証して localStorage へ保存する
+   *
    * @param port 保存するポート番号（1〜65535）
    * @returns 保存したポート番号
    */
@@ -305,36 +306,28 @@ export class DriverLocalPoseService {
     return valid;
   }
 
-  /**
-   * 保存済みの OSC ポート割当方式を読み込む（未保存・不正時は既定 `"auto"`）
-   */
+  /** 保存済みの OSC ポート割当方式を読み込む（未保存・不正時は既定 `"auto"`） */
   static loadBindMode(): OscBindMode {
     return normalizeOscBindMode(
       readStorageString(OSC_POSE_BIND_MODE_STORAGE_KEY),
     );
   }
 
-  /**
-   * OSC ポート割当方式を localStorage へ保存する
-   */
+  /** OSC ポート割当方式を localStorage へ保存する */
   static saveBindMode(mode: OscBindMode): OscBindMode {
     const valid = normalizeOscBindMode(mode);
     writeStorageString(OSC_POSE_BIND_MODE_STORAGE_KEY, valid);
     return valid;
   }
 
-  /**
-   * 保存済みの OSC ループバックホストを読み込む（未保存・不正時は既定 `"127.0.0.1"`）
-   */
+  /** 保存済みの OSC ループバックホストを読み込む（未保存・不正時は既定 `"127.0.0.1"`） */
   static loadHost(): string {
     return normalizeOscLoopbackHost(
       readStorageString(OSC_POSE_HOST_STORAGE_KEY),
     );
   }
 
-  /**
-   * OSC ループバックホストを検証して localStorage へ保存する
-   */
+  /** OSC ループバックホストを検証して localStorage へ保存する */
   static saveHost(host: string): string {
     const valid = parseOscLoopbackHost(host);
     if (valid === null) {
@@ -346,16 +339,12 @@ export class DriverLocalPoseService {
     return valid;
   }
 
-  /**
-   * 保存済みの OSC 受信有効フラグを読み込む（未保存時は既定 `true`）
-   */
+  /** 保存済みの OSC 受信有効フラグを読み込む（未保存時は既定 `true`） */
   static loadEnabled(): boolean {
     return readStorageBoolean(OSC_POSE_ENABLED_STORAGE_KEY, true);
   }
 
-  /**
-   * OSC 受信有効フラグを localStorage へ保存する
-   */
+  /** OSC 受信有効フラグを localStorage へ保存する */
   static saveEnabled(enabled: boolean): boolean {
     const valid = enabled === true;
     writeStorageBoolean(OSC_POSE_ENABLED_STORAGE_KEY, valid);
@@ -364,6 +353,7 @@ export class DriverLocalPoseService {
 
   /**
    * ローカル位置追跡サービスを初期化する
+   *
    * @param options 座標変換・スナップショット転送・状態変化通知・エラー通知オプション
    */
   constructor(options?: DriverLocalPoseServiceOptions) {
@@ -391,44 +381,32 @@ export class DriverLocalPoseService {
     this.tracker = this.createTracker();
   }
 
-  /**
-   * 現在設定されている受信ポート番号を返す
-   */
+  /** 現在設定されている受信ポート番号を返す */
   getPort(): number {
     return this.status.port;
   }
 
-  /**
-   * 現在設定されているポート割当方式を返す
-   */
+  /** 現在設定されているポート割当方式を返す */
   getBindMode(): OscBindMode {
     return this.bindMode;
   }
 
-  /**
-   * 現在設定されているループバックホストを返す
-   */
+  /** 現在設定されているループバックホストを返す */
   getHost(): string {
     return this.host;
   }
 
-  /**
-   * OSC 受信が有効に設定されているかを返す
-   */
+  /** OSC 受信が有効に設定されているかを返す */
   isEnabled(): boolean {
     return this.enabled;
   }
 
-  /**
-   * 現在の OSC 受信リレー状態スナップショットを返す
-   */
+  /** 現在の OSC 受信リレー状態スナップショットを返す */
   getStatus(): OscPoseStatus {
     return { ...this.status };
   }
 
-  /**
-   * Tauri 環境でアプリ間共有 OSC 設定ファイルを読み込み、ローカル設定へ同期する
-   */
+  /** Tauri 環境でアプリ間共有 OSC 設定ファイルを読み込み、ローカル設定へ同期する */
   async syncSharedConfig(): Promise<void> {
     if (!IS_TAURI || this.disposed) return;
     try {
@@ -463,6 +441,7 @@ export class DriverLocalPoseService {
 
   /**
    * OSC 受信リレー状態の変化を購読する
+   *
    * @param listener 状態通知先コールバック
    * @param emitImmediately 登録直後に現在状態を即通知するか（既定 `true`）
    * @returns 購読解除関数
@@ -482,6 +461,7 @@ export class DriverLocalPoseService {
 
   /**
    * 平滑化・速度算出・自動方位補正済み `PositionSnapshot` の転送先コールバックを設定・差し替える
+   *
    * @param handler 転送先コールバック（`null` / `undefined` で解除）
    */
   setSnapshotHandler(
@@ -492,6 +472,7 @@ export class DriverLocalPoseService {
 
   /**
    * 座標変換パラメータを設定し、真北基準の自動方位補正を最新化する
+   *
    * @param transform クラウド地図等から取得した座標変換パラメータ
    */
   setCoordinateTransform(transform?: WorldCoordinateTransform): void {
@@ -519,15 +500,14 @@ export class DriverLocalPoseService {
     }
   }
 
-  /**
-   * 最新の平滑化・方位補正済み位置スナップショットを取得する（未受信時は `null`）
-   */
+  /** 最新の平滑化・方位補正済み位置スナップショットを取得する（未受信時は `null`） */
   getSnapshot(): PositionSnapshot | null {
     return this.tracker.getSnapshot();
   }
 
   /**
    * 位置スナップショット更新の購読を開始する
+   *
    * @param listener 通知先コールバック
    * @param emitImmediately 登録直後に現在値を即通知するか（既定 `true`）
    * @returns 購読解除関数
@@ -545,6 +525,7 @@ export class DriverLocalPoseService {
   /**
    * OSC `/usercamera/Pose` 受信ペイロードをトラッカーへ投入し、
    * 平滑化・速度算出・自動方位補正済みのスナップショットをシンクへ転送する
+   *
    * @param payload 受信座標ペイロード
    * @returns 更新後のスナップショット（破棄済み・非有限値時は `null`）
    */
@@ -596,6 +577,7 @@ export class DriverLocalPoseService {
 
   /**
    * Tauri 環境でループバック限定 OSC `/usercamera/Pose` 受信を開始する
+   *
    * @param port 受信ポート（省略時は保存済みポート / 既定 9001）
    */
   async start(port?: number): Promise<void> {
@@ -633,6 +615,7 @@ export class DriverLocalPoseService {
 
   /**
    * 指定ポート（省略時は現在ポート）で OSC 受信を再接続する
+   *
    * @param port 再接続先ポート番号（1〜65535）
    */
   async restart(port?: number): Promise<void> {
@@ -671,6 +654,7 @@ export class DriverLocalPoseService {
 
   /**
    * OSC 受信ポート番号を検証・永続化し、有効時は即座に再バインド／再購読を実行する
+   *
    * @param port 新しい受信ポート番号（1〜65535）
    * @returns 保存・適用対象の正規化ポート番号
    */
@@ -685,9 +669,7 @@ export class DriverLocalPoseService {
     return valid;
   }
 
-  /**
-   * OSC ポート割当方式（自動空きポート／固定ポート共有）を永続化し、有効時は再接続する
-   */
+  /** OSC ポート割当方式（自動空きポート／固定ポート共有）を永続化し、有効時は再接続する */
   async setBindMode(mode: OscBindMode): Promise<OscBindMode> {
     const valid = DriverLocalPoseService.saveBindMode(mode);
     this.bindMode = valid;
@@ -702,9 +684,7 @@ export class DriverLocalPoseService {
     return valid;
   }
 
-  /**
-   * OSC 接続設定（方式・ホスト・ポート）を一括検証・永続化し、有効時は再接続する
-   */
+  /** OSC 接続設定（方式・ホスト・ポート）を一括検証・永続化し、有効時は再接続する */
   async applyConnectionConfig(
     input: OscConnectionConfigInput,
   ): Promise<OscConnectionConfigInput> {
@@ -728,9 +708,7 @@ export class DriverLocalPoseService {
     };
   }
 
-  /**
-   * OSC 受信の有効／無効を切り替えて永続化し、待受を開始または停止する
-   */
+  /** OSC 受信の有効／無効を切り替えて永続化し、待受を開始または停止する */
   async setEnabled(enabled: boolean): Promise<boolean> {
     const nextEnabled = DriverLocalPoseService.saveEnabled(enabled);
     this.enabled = nextEnabled;
@@ -760,9 +738,7 @@ export class DriverLocalPoseService {
     return true;
   }
 
-  /**
-   * ループバック限定 OSC 受信を停止し、イベント購読を解除する
-   */
+  /** ループバック限定 OSC 受信を停止し、イベント購読を解除する */
   async stop(): Promise<void> {
     const run = async (): Promise<void> => {
       await this.stopInternal();
@@ -772,9 +748,7 @@ export class DriverLocalPoseService {
     await next;
   }
 
-  /**
-   * トラッカー・購読・OSC 受信をすべて解放して終了する
-   */
+  /** トラッカー・購読・OSC 受信をすべて解放して終了する */
   dispose(): void {
     this.disposed = true;
     this.trackerUnsubscribe?.();

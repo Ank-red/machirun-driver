@@ -664,20 +664,20 @@
   }
 
   .color-swatch {
+    position: relative;
     flex-shrink: 0;
     margin: 0;
-    overflow: hidden;
     padding: 0;
-    position: relative;
+    overflow: hidden;
   }
 
   .color-swatch input[type="color"] {
-    cursor: pointer;
-    height: 100%;
-    inset: 0;
-    opacity: 0;
     position: absolute;
+    inset: 0;
     width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
   }
 
   .compact-row {
@@ -718,17 +718,17 @@
   }
 
   .release-summary {
-    align-items: center;
-    cursor: pointer;
     display: flex;
+    align-items: center;
     gap: 0.75rem;
     padding: 0.8rem 1rem;
+    cursor: pointer;
     user-select: none;
   }
 
   .status-panel {
-    line-height: 1.5;
     padding: 0.85rem 1rem;
+    line-height: 1.5;
   }
 
   .stream-details {
@@ -741,8 +741,8 @@
 
   .theme-grid {
     display: grid;
-    gap: 0.85rem;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 0.85rem;
   }
 
   .top-margin {

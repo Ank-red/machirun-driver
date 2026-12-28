@@ -7,10 +7,10 @@ import type { AudioDispatchPayload } from "./types.ts";
 const UTF8_ENCODER = new TextEncoder();
 
 /**
- * Blob 差分同期用の Raw IPC バイナリペイロードを構築する
- * 形式（Little-Endian）:
- *   `[keepCount: u32][keepNameLen: u32, keepNameUtf8]...`
- *   `[upsertCount: u32][nameLen: u32, nameUtf8, dataLen: u32, dataBytes]...`
+ * Blob 差分同期用の Raw IPC バイナリペイロードを構築する 形式（Little-Endian）: `[keepCount:
+ * u32][keepNameLen: u32, keepNameUtf8]...` `[upsertCount: u32][nameLen: u32,
+ * nameUtf8, dataLen: u32, dataBytes]...`
+ *
  * @param keepNames Rust 側キャッシュに残すファイル名一覧
  * @param upserts 新規登録または更新する `[ファイル名, バイナリ]` の配列
  * @returns Tauri Raw IPC でそのまま送信できる `Uint8Array`
@@ -71,21 +71,18 @@ let lastPushedFrameKey = "";
 /** 音声登録・フレーム送出・音声トリガーの順序を保証する単一直列キュー */
 let syncQueue: Promise<void> = Promise.resolve();
 
-/**
- * 同期タスクを単一キューへ直列投入する（前段エラーでも後続を詰まらせない）
- */
+/** 同期タスクを単一キューへ直列投入する（前段エラーでも後続を詰まらせない） */
 function enqueueLcdSyncTask(task: () => Promise<void>): Promise<void> {
   const next = syncQueue.then(task, task);
   syncQueue = next;
   return next;
 }
 
-/**
- * Rust 側（RTMP 配信・マイク割り込み放送）への RGBA フレーム送出および音声同期を担うサービス
- */
+/** Rust 側（RTMP 配信・マイク割り込み放送）への RGBA フレーム送出および音声同期を担うサービス */
 export const LcdSyncService = {
   /**
    * 音声バイナリ一式を Rust 側のキャッシュへ差分登録する（直列キュー経由）
+   *
    * @param audioBlobs ファイル名から Opus バイナリへのマップ
    */
   registerAudioBlobs(audioBlobs: Record<string, Uint8Array>): Promise<void> {
@@ -131,8 +128,9 @@ export const LcdSyncService = {
   },
 
   /**
-   * 描画状態キーが前回送出分から変化した場合のみ、
-   * 1280×720 RGBA 生バイト列（3,686,400 bytes）を Raw IPC (`push_lcd_frame`) で Rust 側へ送出する
+   * 描画状態キーが前回送出分から変化した場合のみ、 1280×720 RGBA 生バイト列（3,686,400 bytes）を Raw IPC
+   * (`push_lcd_frame`) で Rust 側へ送出する
+   *
    * @param renderKey 解決済みの描画状態キー
    * @param produceRgbaBytes キー変化時のみ呼び出される RGBA ラスタライズ関数
    * @param force 配信開始直前など、同一キーでも強制再送したい場合は true
@@ -172,6 +170,7 @@ export const LcdSyncService = {
 
   /**
    * 放送音声トリガーを Rust 側（RTMP 配信・マイク割り込み共通 PCM 供給）へ送出する
+   *
    * @param payload 再生音声ファイル名配列と単調増加ノンス
    */
   dispatchBroadcastAudio(payload: AudioDispatchPayload): Promise<void> {
@@ -189,9 +188,7 @@ export const LcdSyncService = {
     });
   },
 
-  /**
-   * RTMP 配信およびマイク割り込み双方の放送音声キューと進行中デコードを一括停止・クリアする（直列キュー経由）
-   */
+  /** RTMP 配信およびマイク割り込み双方の放送音声キューと進行中デコードを一括停止・クリアする（直列キュー経由） */
   clearBroadcastAudio(): Promise<void> {
     if (!IS_TAURI) return Promise.resolve();
     return enqueueLcdSyncTask(async () => {
@@ -203,9 +200,7 @@ export const LcdSyncService = {
     });
   },
 
-  /**
-   * フロントエンド側の送信済みキャッシュ記録をクリアする（テスト・再同期用）
-   */
+  /** フロントエンド側の送信済みキャッシュ記録をクリアする（テスト・再同期用） */
   resetSyncCache(): void {
     syncedAudios.clear();
     lastPushedFrameKey = "";

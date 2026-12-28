@@ -1,5 +1,6 @@
 /** VR プレビューゲート・ミニマップ静止ヒステリシス・Raw RGBA パックの単体テスト */
 import { describe, expect, test } from "bun:test";
+import type { RenderNavigationMiniMapOptions } from "@ankred/toolkit-machirun/vr-minimap";
 import {
   DriverRouteGuide,
   extractDirectionRouteAnchors,
@@ -18,7 +19,6 @@ import {
   PREVIEW_REFRESH_THROTTLE_MS,
   VrPreviewScheduler,
 } from "../src/core/vrPreviewScheduler.ts";
-import type { RenderNavigationMiniMapOptions } from "@ankred/toolkit-machirun/vr-minimap";
 import {
   createManyLayerBundle,
   makePose,

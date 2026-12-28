@@ -3,9 +3,7 @@
 // --- 外部・標準モジュール import ---
 
 import { inferAutoMatchDays, normalizeOuDiaClock } from "./oudiaParser.ts";
-
 // --- 型インポート ---
-
 import type { BusTrip, ServicePattern, StopSchedule } from "./types.ts";
 
 // --- 定数 ---
@@ -211,8 +209,8 @@ function buildLegacyCsvColumnTrip(params: {
 }
 
 /**
- * 旧 v1 `.mchrn` アーカイブ同梱の `timetable.csv` を移行専用に変換する内部関数
- * 新規ダイヤ取込 UI からは呼び出さない
+ * 旧 v1 `.mchrn` アーカイブ同梱の `timetable.csv` を移行専用に変換する内部関数 新規ダイヤ取込 UI からは呼び出さない
+ *
  * @param csvText 旧 v1 同梱の CSV テキスト
  * @returns 下り方向向けの停留所名一覧・運行パターン一覧・運行便配列
  */

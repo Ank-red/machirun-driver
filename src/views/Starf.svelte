@@ -362,9 +362,9 @@
   }
 
   .action-nav {
-    align-items: stretch;
     display: flex;
     flex-wrap: wrap;
+    align-items: stretch;
     gap: clamp(0.6rem, 1.5vmin, 1.15rem);
     inline-size: 100%;
     margin: 0;
@@ -389,17 +389,17 @@
   }
 
   .console-action-btn {
-    align-items: center;
-    block-size: auto;
     display: inline-flex;
-    font-size: clamp(1.15rem, 2.7vmin, 2.15rem);
-    font-weight: 700;
-    gap: 0.45rem;
     justify-content: center;
-    margin: 0;
+    align-items: center;
+    gap: 0.45rem;
+    block-size: auto;
     min-block-size: clamp(4rem, 11.5vh, 7.25rem);
+    margin: 0;
     padding-block: clamp(0.65rem, 1.6vh, 1.35rem);
     padding-inline: clamp(0.9rem, 2.2vw, 1.85rem);
+    font-size: clamp(1.15rem, 2.7vmin, 2.15rem);
+    font-weight: 700;
   }
 
   .console-action-btn i {
@@ -411,11 +411,11 @@
   }
 
   .console-meta-bar {
-    align-items: center;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.55rem;
     justify-content: center;
+    align-items: center;
+    gap: 0.55rem;
   }
 
   .diff-danger {
@@ -451,10 +451,10 @@
   }
 
   .dir-btn {
-    font-size: clamp(0.9rem, 1.5vmin, 1.1rem);
     gap: 0.35rem;
     margin: 0;
     padding-inline: 0.85rem;
+    font-size: clamp(0.9rem, 1.5vmin, 1.1rem);
   }
 
   .dir-count {
@@ -463,8 +463,8 @@
   }
 
   .direction-switch {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
     gap: 0.3rem;
   }
 
@@ -480,14 +480,14 @@
   }
 
   .driver-console-card {
-    box-sizing: border-box;
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
     gap: clamp(0.65rem, 1.5vh, 1.15rem);
+    box-sizing: border-box;
     inline-size: 100%;
-    margin: 0;
     min-block-size: 0;
+    margin: 0;
     padding: 0.35rem 0.75rem 1rem;
   }
 
@@ -498,27 +498,27 @@
   }
 
   .driver-route-map-frame {
-    block-size: 15rem;
     position: relative;
+    block-size: 15rem;
   }
 
   .driver-route-map-summary {
-    align-items: center;
-    cursor: pointer;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
     justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
     padding: 0.55rem 0.9rem;
+    cursor: pointer;
     user-select: none;
   }
 
   .empty-state-panel {
-    align-items: center;
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
     justify-content: center;
+    align-items: center;
     margin: 0;
     padding: clamp(1.5rem, 4vmin, 3rem);
   }
@@ -535,53 +535,53 @@
   }
 
   .route-banner {
-    align-items: center;
     display: inline-flex;
-    gap: 0.5rem;
     justify-content: center;
+    align-items: center;
+    gap: 0.5rem;
     max-inline-size: 100%;
     min-width: 0;
   }
 
   .route-chip {
+    max-inline-size: 100%;
+    margin: 0;
+    overflow: hidden;
     font-size: clamp(0.95rem, 1.6vmin, 1.15rem);
     font-weight: 700;
-    margin: 0;
-    max-inline-size: 100%;
-    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .route-color-bar {
-    block-size: 1.15rem;
-    border-radius: 9999px;
     flex-shrink: 0;
     inline-size: 0.4rem;
+    block-size: 1.15rem;
+    border-radius: 9999px;
   }
 
   .route-map-summary-title {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
     gap: 0.4rem;
   }
 
   .schedule-card {
-    box-sizing: border-box;
     display: flex;
     flex: 1 1 11rem;
     flex-direction: column;
     gap: clamp(0.15rem, 0.6vh, 0.45rem);
-    margin: 0;
+    box-sizing: border-box;
     min-block-size: clamp(4.75rem, 13vh, 11rem);
+    margin: 0;
     padding: clamp(0.75rem, 1.8vmin, 1.5rem);
   }
 
   .schedule-cards-row {
-    align-items: stretch;
     display: flex;
     flex: 1 1 auto;
     flex-wrap: wrap;
+    align-items: stretch;
     gap: clamp(0.6rem, 1.5vmin, 1.15rem);
     inline-size: 100%;
   }
@@ -603,9 +603,9 @@
   }
 
   .status-badge-chip {
-    font-size: clamp(1rem, 2vmin, 1.55rem);
     margin: 0;
     padding: 0.3rem 1.05rem;
+    font-size: clamp(1rem, 2vmin, 1.55rem);
   }
 
   .status-badge-text {
@@ -614,18 +614,18 @@
   }
 
   .state-heading {
+    margin: 0;
     font-size: 1.15rem;
     font-weight: 700;
     line-height: 1.35;
-    margin: 0;
   }
 
   .step-status-row {
-    align-items: center;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.55rem;
     justify-content: center;
+    align-items: center;
+    gap: 0.55rem;
   }
 
   .stop-clock-card {
@@ -634,14 +634,14 @@
   }
 
   .stop-console-panel {
-    box-sizing: border-box;
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: clamp(0.7rem, 1.7vh, 1.35rem);
     justify-content: space-between;
-    margin: 0;
+    gap: clamp(0.7rem, 1.7vh, 1.35rem);
+    box-sizing: border-box;
     min-block-size: 0;
+    margin: 0;
     padding: clamp(0.95rem, 2.2vmin, 2rem);
   }
 
@@ -651,31 +651,31 @@
   }
 
   .stop-header-row {
-    align-items: stretch;
     display: grid;
-    gap: clamp(0.65rem, 1.6vmin, 1.25rem);
     grid-template-columns:
       minmax(6.5rem, clamp(8.5rem, 14vw, 14rem))
       minmax(12rem, 1fr)
       minmax(8.5rem, clamp(11rem, 18vw, 17rem));
+    align-items: stretch;
+    gap: clamp(0.65rem, 1.6vmin, 1.25rem);
   }
 
   .stop-name-heading {
     align-self: center;
+    min-width: 0;
+    margin: 0;
     font-size: clamp(1.85rem, 5.2vmin, 5rem);
     line-height: 1.2;
-    margin: 0;
-    min-width: 0;
-    overflow-wrap: break-word;
     word-break: keep-all;
+    overflow-wrap: break-word;
   }
 
   .stop-side-card {
-    align-items: center;
     display: flex;
     justify-content: center;
-    margin: 0;
+    align-items: center;
     min-width: 0;
+    margin: 0;
     padding: clamp(0.6rem, 1.6vmin, 1.25rem);
     white-space: nowrap;
   }
@@ -686,11 +686,11 @@
   }
 
   .trip-static-chip {
+    max-inline-size: 100%;
+    margin: 0;
+    overflow: hidden;
     font-size: clamp(0.95rem, 1.6vmin, 1.15rem);
     font-weight: 700;
-    margin: 0;
-    max-inline-size: 100%;
-    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -711,19 +711,19 @@
     }
 
     .stop-name-heading {
-      grid-column: 1 / -1;
       grid-row: 1;
+      grid-column: 1 / -1;
       padding-block: 0.25rem;
     }
 
     .stop-count-card {
-      grid-column: 1;
       grid-row: 2;
+      grid-column: 1;
     }
 
     .stop-clock-card {
-      grid-column: 2;
       grid-row: 2;
+      grid-column: 2;
     }
   }
 </style>

@@ -2,10 +2,20 @@
 
 // --- 外部・標準モジュール import ---
 
+import type {
+  CloudTelemetryPublicKeyResponse,
+  PositionSample,
+  TelemetryCollectorOptions,
+  TelemetryOwnerRole,
+  TelemetryOwnershipStatus,
+  WorldBounds3D,
+} from "@ankred/toolkit-machirun";
 import { CloudTelemetrySender } from "@ankred/toolkit-machirun/cloud";
 import { CameraPoseMotionDetector } from "@ankred/toolkit-machirun/position";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
+// --- 型インポート ---
 import {
   createStoppedOscPoseStatus,
   DEFAULT_OSC_BIND_MODE,
@@ -25,23 +35,6 @@ import {
   parseOscLoopbackHost,
   parseOscPosePortInput,
 } from "./oscPose.ts";
-import {
-  IS_TAURI,
-  readStorageBoolean,
-  writeStorageBoolean,
-} from "./platform.ts";
-
-// --- 型インポート ---
-
-import type {
-  CloudTelemetryPublicKeyResponse,
-  PositionSample,
-  TelemetryCollectorOptions,
-  TelemetryOwnerRole,
-  TelemetryOwnershipStatus,
-  WorldBounds3D,
-} from "@ankred/toolkit-machirun";
-import type { UnlistenFn } from "@tauri-apps/api/event";
 import type {
   OscBindMode,
   OscConnectionConfigInput,
@@ -49,6 +42,11 @@ import type {
   OscPoseStatus,
   OscRelayMode,
 } from "./oscPose.ts";
+import {
+  IS_TAURI,
+  readStorageBoolean,
+  writeStorageBoolean,
+} from "./platform.ts";
 
 export {
   createStoppedOscPoseStatus,
@@ -97,6 +95,7 @@ const DEFAULT_TELEMETRY_FLUSH_INTERVAL_MS = 60_000;
 
 /**
  * Rust 側の `TelemetryCoordinator` とプロセス間のテレメトリ単一送信オーナー権を同期する
+ *
  * @param optedIn 現在のテレメトリ送信オプトイン状態
  * @returns 最新のオーナー調停状態（ブラウザ環境時は `null`）
  */
@@ -140,27 +139,24 @@ export interface DriverTelemetryServiceOptions {
   /** 未送信バッファ件数の変化通知コールバック（省略可） */
   readonly onBufferChange?: (count: number) => void;
   /**
-   * オプトイン切替時に `DriverTelemetryService` 自身がループバック OSC 受信を開始／停止するか
-   * （既定 `true`、ローカル位置追跡サービスが OSC を一元管理する場合は `false` を指定）
+   * オプトイン切替時に `DriverTelemetryService` 自身がループバック OSC 受信を開始／停止するか （既定
+   * `true`、ローカル位置追跡サービスが OSC を一元管理する場合は `false` を指定）
    */
   readonly manageOscListener?: boolean;
 }
 
 /** `DriverTelemetryService.dispose` の終了時オプション */
 export interface DriverTelemetryDisposeOptions {
-  /**
-   * 終了時にオプトイン中かつ未送信バッファが残っていれば、
-   * ベストエフォートで送信完了を待ってからタイマー停止・破棄を行うか（既定 `false`）
-   */
+  /** 終了時にオプトイン中かつ未送信バッファが残っていれば、 ベストエフォートで送信完了を待ってからタイマー停止・破棄を行うか（既定 `false`） */
   readonly flushPending?: boolean;
 }
 
 // --- 公開クラス ---
 
 /**
- * `@ankred/toolkit-machirun/cloud` の `CloudTelemetrySender` を用い、
- * 既定 OFF（Fail-Closed）で VRChat ループバック OSC 座標の匿名収集および
- * E2EE クラウド定期送信（複数アプリ起動時の単一オーナー待機対応）を行うサービス
+ * `@ankred/toolkit-machirun/cloud` の `CloudTelemetrySender` を用い、 既定
+ * OFF（Fail-Closed）で VRChat ループバック OSC 座標の匿名収集および E2EE
+ * クラウド定期送信（複数アプリ起動時の単一オーナー待機対応）を行うサービス
  */
 export class DriverTelemetryService {
   private readonly sender: CloudTelemetrySender;
@@ -172,9 +168,7 @@ export class DriverTelemetryService {
   private disposed = false;
   private activeFlushPromise: Promise<boolean> | null = null;
 
-  /**
-   * サービスを初期化する（保存済みオプトイン設定が true の場合のみ送信器を有効化）
-   */
+  /** サービスを初期化する（保存済みオプトイン設定が true の場合のみ送信器を有効化） */
   constructor(options?: DriverTelemetryServiceOptions) {
     const initialOptIn = DriverTelemetryService.loadOptIn();
     this.onBufferChange = options?.onBufferChange;
@@ -198,43 +192,34 @@ export class DriverTelemetryService {
     }
   }
 
-  /**
-   * 保存済みのオプトイン設定を読み込む（未設定時は必ず false）
-   */
+  /** 保存済みのオプトイン設定を読み込む（未設定時は必ず false） */
   static loadOptIn(): boolean {
     return readStorageBoolean(TELEMETRY_OPT_IN_STORAGE_KEY, false);
   }
 
-  /**
-   * 現在のオプトイン同意状態を返す
-   */
+  /** 現在のオプトイン同意状態を返す */
   get optedIn(): boolean {
     return !this.disposed && this.sender.enabled;
   }
 
-  /**
-   * 他プロセスが送信オーナーを担当しているため重複送信を自動待機中かどうかを返す
-   */
+  /** 他プロセスが送信オーナーを担当しているため重複送信を自動待機中かどうかを返す */
   get suspendedByPeer(): boolean {
     return this.sender.suspendedByPeer;
   }
 
-  /**
-   * メモリバッファ内の未送信匿名サンプル件数を返す
-   */
+  /** メモリバッファ内の未送信匿名サンプル件数を返す */
   get bufferedCount(): number {
     return this.sender.bufferedCount;
   }
 
-  /**
-   * 現在クラウド送信処理を実行中かどうかを返す
-   */
+  /** 現在クラウド送信処理を実行中かどうかを返す */
   get isFlushing(): boolean {
     return this.activeFlushPromise !== null;
   }
 
   /**
    * 他プロセスが送信オーナーを担当している場合に、重複収集・送信の待機状態を切り替える
+   *
    * @param suspended 他アプリがオーナーのため待機する場合は `true`
    */
   setSuspendedByPeer(suspended: boolean): void {
@@ -244,8 +229,8 @@ export class DriverTelemetryService {
   }
 
   /**
-   * オプトイン状態を変更・永続化し、定期クラウド送信および
-   * Tauri 環境でのループバック限定 OSC 受信の開始／停止を連動する
+   * オプトイン状態を変更・永続化し、定期クラウド送信および Tauri 環境でのループバック限定 OSC 受信の開始／停止を連動する
+   *
    * @param enabled 収集・送信を有効化する場合は true
    * @param port 受信ポート（既定 9001、127.0.0.1 固定）
    */
@@ -275,15 +260,14 @@ export class DriverTelemetryService {
     }
   }
 
-  /**
-   * 記録許可 3D ワールド空間境界を動的に設定する
-   */
+  /** 記録許可 3D ワールド空間境界を動的に設定する */
   setValidBounds(bounds: WorldBounds3D | null): void {
     this.sender.setValidBounds(bounds);
   }
 
   /**
    * 位置サンプルを手動投入する（未同意時・待機中・破棄済み時は Fail-Closed で完全 No-Op）
+   *
    * @param sample 投入する位置サンプル（`PositionSnapshot` もそのまま指定可能）
    * @returns 記録された場合は true
    */
@@ -294,6 +278,7 @@ export class DriverTelemetryService {
 
   /**
    * 未送信匿名サンプルを公開鍵の有無に応じて E2EE 封筒または `plain-v1` で送信する
+   *
    * @returns 送信を実行して全バッチ完了した場合は true、未同意・待機中・バッファ空・破棄済み・失敗時は false
    */
   async flush(): Promise<boolean> {
@@ -301,9 +286,7 @@ export class DriverTelemetryService {
     return await this.flushCore();
   }
 
-  /**
-   * 未送信バッファと揮発セッション ID を即時破棄する（同意状態は維持）
-   */
+  /** 未送信バッファと揮発セッション ID を即時破棄する（同意状態は維持） */
   clear(): void {
     this.motionDetector.reset();
     const wasEnabled = this.sender.enabled;
@@ -318,8 +301,8 @@ export class DriverTelemetryService {
    * 定期送信タイマー停止・OSC 受信停止・バッファ解放を行い終了する
    *
    * `options.flushPending` が `true` かつオプトイン中かつ未送信バッファがある場合は、
-   * 新規記録・再開を拒否しつつベストエフォート送信を実行し、完了（または失敗）後に破棄する。
-   * 省略時または `false` の場合は未送信バッファを即時破棄する。
+   * 新規記録・再開を拒否しつつベストエフォート送信を実行し、完了（または失敗）後に破棄する。 省略時または `false`
+   * の場合は未送信バッファを即時破棄する。
    */
   dispose(options?: DriverTelemetryDisposeOptions): void {
     if (this.disposed) return;
@@ -364,9 +347,7 @@ export class DriverTelemetryService {
     return promise;
   }
 
-  /**
-   * ループバック限定 OSC `/usercamera/Pose` 受信およびイベント購読を開始する
-   */
+  /** ループバック限定 OSC `/usercamera/Pose` 受信およびイベント購読を開始する */
   async startOscPoseListener(
     port: number = DEFAULT_OSC_POSE_PORT,
   ): Promise<void> {
@@ -422,9 +403,7 @@ export class DriverTelemetryService {
     }
   }
 
-  /**
-   * ループバック限定 OSC 受信およびイベント購読を停止する
-   */
+  /** ループバック限定 OSC 受信およびイベント購読を停止する */
   async stopOscPoseListener(): Promise<void> {
     this.unlistenPose?.();
     this.unlistenPose = null;

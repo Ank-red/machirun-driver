@@ -115,8 +115,7 @@ VRChat ワールド「町林市 - ドライブ＆フライト」のバス運転�
 
 ビルド手順、FFmpeg サイドカーの取得、検証ゲート、リリース運用などの開発者向け情報は以下へ分離しています。
 
-- [開発ガイド (README/DEVELOPMENT.md)](./README/DEVELOPMENT.md)
-- [コーディング規約 (README/CODING_STANDARDS.md)](./README/CODING_STANDARDS.md)
+- [開発規約・検証ゲート (AGENTS.md)](./AGENTS.md)
 - [変更履歴 (README/CHANGELOG.md)](./README/CHANGELOG.md)
 
 ---
