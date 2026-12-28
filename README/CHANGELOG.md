@@ -1,5 +1,17 @@
 # 更新履歴
 
+## [2.1.0-pre.2] - 2026-12-28
+
+### ✨ 追加
+
+- 公開アクセント辞書と放送語彙規則を用いたVOICEVOX音声の自然な抑揚補正を追加 ([`85cc441`](https://github.com/Ank-red/machirun-driver/commit/85cc441))
+- 車内画面エディタに端マージン基準の整列・要素スナップ・計算式での位置指定を追加 ([`4bea8b2`](https://github.com/Ank-red/machirun-driver/commit/4bea8b2))
+- 表計算ファイル（Excel・ODS形式）からのダイヤ読み込みに対応 ([`ff41a57`](https://github.com/Ank-red/machirun-driver/commit/ff41a57))
+
+### 🛠️ 変更・改善
+
+- 配信中の放送音声出力限定と視聴URL自動コピーに対応しキー設定を設定画面へ移動 ([`41b17ba`](https://github.com/Ank-red/machirun-driver/commit/41b17ba))
+
 ## [2.1.0-pre.1] - 2026-12-28
 
 ### ✨ 追加
