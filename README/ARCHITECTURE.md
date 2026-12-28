@@ -4,33 +4,34 @@
 
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
-- 解析対象モジュール数: **106**
-- 総行数: **34,443** 行
-- 800 行超ファイル数: **6**
+- 解析対象モジュール数: **111**
+- 総行数: **38,491** 行
+- 800 行超ファイル数: **9**
 - doc 未記載の公開要素数: **0**
 
 | レイヤー        | ファイル                                              | 行数 | 要約                                                                                                            |
 | :-------------- | :---------------------------------------------------- | ---: | :-------------------------------------------------------------------------------------------------------------- |
 | `scripts`       | `scripts/buildMigrationManifest.ts`                   |  364 | 旧リポジトリ (Ank-red/machirun) 向け 橋渡し latest.json 生成スクリプト                                          |
 | `scripts`       | `scripts/fetchFfmpeg.ts`                              |  540 | 定期安定版（n<major>.<minor>）自動解決・SHA-256 厳格検証付きで OS 別 FFmpeg サイドカーを取得するスクリプト      |
-| `src`           | `src/app.d.ts`                                        |    7 | アプリ全体のグローバル型宣言（@ankred/toolkit-dev/env および BeerCSS）                                          |
+| `src`           | `src/app.d.ts`                                        |   11 | アプリ全体のグローバル型宣言（@ankred/toolkit-dev/env・Svelte・BeerCSS）                                        |
 | `src/core`      | `src/core/archive.ts`                                 |  612 | .mchrn アーカイブの読み書き・検証・画像/音声アセット変換サービス                                                |
 | `src/core`      | `src/core/archiveValidation.ts`                       |  470 | .mchrn アーカイブの安全性検証・ストリーミング展開・バイナリパッキング補助                                       |
 | `src/core`      | `src/core/audioPlayer.ts`                             |  374 | Web Audio API / HTMLAudioElement による順次音声再生プレイヤー                                                   |
 | `src/core`      | `src/core/changelog.ts`                               |    6 | ビルド時注入の変更履歴リリース配列を共通設定画面向けへ整形するヘルパー（`@ankred/toolkit-ui/changelog` へ委譲） |
 | `src/core`      | `src/core/driverFiles.ts`                             |  236 | 車載器のファイル読込・URL 解放・新規プリセット生成・UI ショートカット判定ヘルパー                               |
-| `src/core`      | `src/core/driverPlaybackActions.ts`                   |  229 | DriverState の音声再生・ステップ進行・割り込み実行アクション群                                                  |
+| `src/core`      | `src/core/driverPlaybackActions.ts`                   |  238 | DriverState の音声再生・ステップ進行・割り込み実行アクション群                                                  |
 | `src/core`      | `src/core/driverPresetActions.ts`                     |  379 | DriverState のプリセット読込・保存・画面切替・テレメトリ 3D 境界算出・状態クランプ群                            |
 | `src/core`      | `src/core/driverRouteGuide.ts`                        |  841 | プリセット停留所巡回の自動ルート案内・クラウド地図キャッシュ管理エンジン                                        |
-| `src/core`      | `src/core/driverRuntimeActions.ts`                    |  420 | DriverState のマウント・ルート案内・OSC ポート・通知・VR パネル生成ランタイム補助                               |
+| `src/core`      | `src/core/driverRuntimeActions.ts`                    |  399 | DriverState のマウント・ルート案内・OSC ポート・通知・VR パネル生成ランタイム補助                               |
 | `src/core`      | `src/core/driverStepEngine.ts`                        |  342 | 車載器のステップ適用・割り込み解決・プリセット循環・クランプ計算ヘルパー                                        |
-| `src/core`      | `src/core/driverViewModels.ts`                        |  235 | 車載器ヘッダーバッジ・選択肢・次便ラベル・VR オーバーレイ表示モデルの純粋ビルダー                               |
+| `src/core`      | `src/core/driverViewModels.ts`                        |  209 | 車載器ヘッダーバッジ・選択肢・次便ラベル・VR オーバーレイ表示モデルの純粋ビルダー                               |
 | `src/core`      | `src/core/editorAudioActions.ts`                      |  270 | EditorState の音声ライブラリ・共通音・音声グループ・未使用アセット整理アクション群                              |
 | `src/core`      | `src/core/editorAudioCatalog.ts`                      |  245 | エディタのドロップダウン選択肢ビルダーおよびアセット・音声グループ操作                                          |
 | `src/core`      | `src/core/editorLcdStudio.ts`                         |  125 | エディタ Workspace 2（LCD Studio）の純粋データ操作関数                                                          |
 | `src/core`      | `src/core/editorPresetModel.ts`                       |  206 | エディタのプリセット編集操作（要素生成・方向別共通設定・未使用アセット整理・停留所上書き）                      |
-| `src/core`      | `src/core/editorRouteModel.ts`                        |  218 | エディタ Workspace 1（運行・ダイヤ・停留所・割り込み）の純粋データ操作関数                                      |
+| `src/core`      | `src/core/editorRouteModel.ts`                        |  228 | エディタ Workspace 1（運行・ダイヤ・停留所・割り込み）の純粋データ操作関数                                      |
 | `src/core`      | `src/core/editorSlideBounds.ts`                       |  152 | エディタのメディア変換登録およびスライド要素境界・レイヤースロット操作                                          |
+| `src/core`      | `src/core/lcdLayoutAssist.ts`                         |  766 | LCD Studio のマージン整列・スマートスナップ・安全な数式座標評価ロジック                                         |
 | `src/core`      | `src/core/lcdRenderer.ts`                             |  679 | 1280×720 仮想 LCD キャンバスの描画キー生成および OffscreenCanvas ラスタライザ                                   |
 | `src/core`      | `src/core/lcdSync.ts`                                 |  214 | Rust 側への LCD RGBA フレーム送出および放送音声差分同期サービス                                                 |
 | `src/core`      | `src/core/micInject.ts`                               |  189 | VRChat 向けマイク割り込み放送（補助モード）の設定管理と Rust 連携サービス                                       |
@@ -50,25 +51,29 @@
 | `src/core`      | `src/core/presetMigrationLegacyCsv.ts`                |  270 | 旧 v1 .mchrn アーカイブ移行専用の内部 CSV 変換ヘルパー（新規取込 UI では使用しない）                            |
 | `src/core`      | `src/core/presetMigrationV2Fields.ts`                 |  161 | .mchrn v2.0 拡張オプショナルフィールドの正規化ヘルパー                                                          |
 | `src/core`      | `src/core/routeMapPreview.ts`                         |  820 | `@ankred/toolkit-machirun` を用いたルートマッププレビュー・路線上ルート案内・次案内生成アダプタ                 |
+| `src/core`      | `src/core/spreadsheetTimetableParser.ts`              |  807 | ODS (.ods) / Excel (.xlsx) スプレッドシートからのダイヤ自動判別・変換パーサー                                   |
+| `src/core`      | `src/core/spreadsheetWorkbook.ts`                     |  811 | Excel (.xlsx) および OpenDocument Spreadsheet (.ods) ワークブックの安全な展開・シート復元パーサー               |
 | `src/core`      | `src/core/stream.ts`                                  |  139 | FFmpeg による直接 RTMP 配信の設定管理および Rust 連携サービス                                                   |
 | `src/core`      | `src/core/telemetry.ts`                               |  368 | オプトイン式・E2EE クラウド匿名移動ログ収集サービス（Navigator と完全同一形式）                                 |
-| `src/core`      | `src/core/timetable.ts`                               |  403 | ダイヤファイル自動判別取込（.optd / .oud2）・営業日パターン選択・次便継続検索サービス                           |
+| `src/core`      | `src/core/timetable.ts`                               |  416 | ダイヤファイル自動判別取込（.optd / .oud2 / .xlsx / .ods）・営業日パターン選択・次便継続検索サービス            |
 | `src/core`      | `src/core/types.ts`                                   |  622 | 路線プリセット（.mchrn v2）・アーカイブ・更新情報のドメイン型定義                                               |
 | `src/core`      | `src/core/typesRuntime.ts`                            |  280 | 配信・マイク割り込み・VR オーバーレイ・車載器操作状態の型定義                                                   |
 | `src/core`      | `src/core/updater.ts`                                 |  155 | デスクトップアプリ向けソフトウェア自動更新アダプタ（@ankred/toolkit-ui/updater 利用）                           |
-| `src/core`      | `src/core/voicevox.ts`                                |  542 | VOICEVOX Engine 連携クライアント・設定永続化・クレジット同期ユーティリティ                                      |
+| `src/core`      | `src/core/voicevox.ts`                                |  656 | VOICEVOX Engine 連携クライアント・設定永続化・クレジット同期ユーティリティ                                      |
+| `src/core`      | `src/core/voicevoxAccentDict.ts`                      |  332 | 公開日本語ピッチアクセント辞書（Kanjium CC BY-SA 4.0）の取得・解析・IndexedDB キャッシュ管理                    |
+| `src/core`      | `src/core/voicevoxProsody.ts`                         |  783 | 公開アクセント辞書・車内放送語彙・複合停留所名規則を用いた VOICEVOX AudioQuery プロソディ補正                   |
 | `src/core`      | `src/core/voicevoxSynthesis.ts`                       |  349 | VOICEVOX 一括生成・上書き保護・クレジット広告放送連結の純粋ドメインロジック                                     |
 | `src/core`      | `src/core/vrMiniMapSync.ts`                           |  487 | VR オーバーレイ向け自動ズームミニマップの Raw RGBA 描画・静止ヒステリシス・スロットル制御                       |
 | `src/core`      | `src/core/vrOverlay.ts`                               |  473 | OpenVR 手首・視界固定オーバーレイの設定管理および Tauri IPC 連携サービス                                        |
 | `src/core`      | `src/core/vrPanelSync.ts`                             |  303 | VR オーバーレイへのパネル状態・Raw RGBA ミニマップ直列同期コントローラ                                          |
 | `src/core`      | `src/core/vrPreviewScheduler.ts`                      |  144 | VR オーバーレイライブプレビューの表示ゲートおよび固定間隔スロットル制御                                         |
 | `src`           | `src/main.ts`                                         |   18 | デスクトップアプリの起動エントリポイント（フォント・テーマ・マウント）                                          |
-| `src/states`    | `src/states/driverBroadcastState.svelte.ts`           |  283 | 車載器の直接 RTMP 配信およびマイク割り込み放送の状態管理スライス                                                |
-| `src/states`    | `src/states/driverState.svelte.ts`                    |  711 | 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri 連携                         |
+| `src/states`    | `src/states/driverBroadcastState.svelte.ts`           |  299 | 車載器の直接 RTMP 配信およびマイク割り込み放送の状態管理スライス                                                |
+| `src/states`    | `src/states/driverState.svelte.ts`                    |  698 | 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri 連携                         |
 | `src/states`    | `src/states/driverUpdateState.svelte.ts`              |  112 | 車載器の自動アップデート確認・ダウンロード進捗・適用状態スライス                                                |
-| `src/states`    | `src/states/editorPreviewState.svelte.ts`             |  219 | エディタ Workspace 2（LCD Studio）の選択・プレビュー検証バー状態スライス                                        |
-| `src/states`    | `src/states/editorState.svelte.ts`                    |  820 | 3 ワークスペース構成エディタの状態管理・アセット変換・Canvas 編集・プレビュー検証                               |
-| `src/states`    | `src/states/editorVoicevoxState.svelte.ts`            |  794 | エディタ内の VOICEVOX 連携・手動音声合成・クレジット広告連結・クレジット編集状態管理                            |
+| `src/states`    | `src/states/editorPreviewState.svelte.ts`             |  237 | エディタ Workspace 2（LCD Studio）の選択・プレビュー検証バー状態スライス                                        |
+| `src/states`    | `src/states/editorState.svelte.ts`                    |  867 | 3 ワークスペース構成エディタの状態管理・アセット変換・Canvas 編集・プレビュー検証                               |
+| `src/states`    | `src/states/editorVoicevoxState.svelte.ts`            |  900 | エディタ内の VOICEVOX 連携・手動音声合成・クレジット広告連結・クレジット編集状態管理                            |
 | `src/states`    | `src/states/infoState.svelte.ts`                      |  237 | ソフトウェア情報画面の状態管理・アップデート確認・変更履歴整形                                                  |
 | `src/states`    | `src/states/settingsState.svelte.ts`                  |  274 | 設定画面（外観・配信・オーディオ・VRオーバーレイ連携）の状態管理                                                |
 | `src/states`    | `src/states/vrOverlayState.svelte.ts`                 |  621 | VR オーバーレイ（手首・視界固定パネル）の状態管理                                                               |
@@ -82,15 +87,15 @@
 | `src-tauri/src` | `src-tauri/src/commands/stream.rs`                    |   22 | 直接 RTMP 配信の Tauri コマンド窓口                                                                             |
 | `src-tauri/src` | `src-tauri/src/commands/telemetry.rs`                 |   27 | ループバック OSC 受信・Machirun アプリ間共有リレーの Tauri コマンド窓口。                                       |
 | `src-tauri/src` | `src-tauri/src/commands/updater.rs`                   |   24 | 自動アップデート確認・適用の Tauri コマンド窓口                                                                 |
-| `src-tauri/src` | `src-tauri/src/commands/voicevox.rs`                  |   28 | VOICEVOX Engine 連携の Tauri コマンド窓口。                                                                     |
+| `src-tauri/src` | `src-tauri/src/commands/voicevox.rs`                  |   70 | VOICEVOX Engine 連携の Tauri コマンド窓口。                                                                     |
 | `src-tauri/src` | `src-tauri/src/commands/vr_overlay.rs`                |   66 | VR オーバーレイ制御・プレビュー描画の Tauri コマンド窓口                                                        |
 | `src-tauri/src` | `src-tauri/src/error.rs`                              |   65 | アプリ共通のエラー型。                                                                                          |
-| `src-tauri/src` | `src-tauri/src/lib.rs`                                |  109 | Machirun Driver のネイティブ処理。                                                                              |
+| `src-tauri/src` | `src-tauri/src/lib.rs`                                |  112 | Machirun Driver のネイティブ処理。                                                                              |
 | `src-tauri/src` | `src-tauri/src/main.rs`                               |    8 | デスクトップアプリ実行バイナリのエントリポイント                                                                |
 | `src-tauri/src` | `src-tauri/src/models/file.rs`                        |   20 | .mchrn ファイル入出力用 DTO モデル                                                                              |
 | `src-tauri/src` | `src-tauri/src/models/lcd.rs`                         |   15 | LCD 同期・放送音声トリガー用 DTO モデル                                                                         |
 | `src-tauri/src` | `src-tauri/src/models/mod.rs`                         |    6 | フロントエンドとやり取りするデータ構造。                                                                        |
-| `src-tauri/src` | `src-tauri/src/models/voicevox.rs`                    |   62 | VOICEVOX Engine 連携用 DTO モデル。                                                                             |
+| `src-tauri/src` | `src-tauri/src/models/voicevox.rs`                    |  107 | VOICEVOX Engine 連携用 DTO モデル。                                                                             |
 | `src-tauri/src` | `src-tauri/src/services/global_keys.rs`               |  171 | 矢印キーおよび割り込みショートカットキーのグローバル入力監視。                                                  |
 | `src-tauri/src` | `src-tauri/src/services/lcd_sync.rs`                  |  258 | フロントエンドから届く 1280×720 RGBA フレームおよび放送音声の保持・供給。                                       |
 | `src-tauri/src` | `src-tauri/src/services/mchrn_file.rs`                |  589 | `.mchrn` 路線プリセットファイルの保存・読み込み。                                                               |
@@ -110,7 +115,7 @@
 | `src-tauri/src` | `src-tauri/src/services/stream/tests.rs`              |  232 | `stream` モジュールのユニットテスト                                                                             |
 | `src-tauri/src` | `src-tauri/src/services/unsaved.rs`                   |   55 | 未保存の変更の管理と、確認ダイアログの表示。                                                                    |
 | `src-tauri/src` | `src-tauri/src/services/updater.rs`                   |  256 | ソフトウェア自動更新（`tauri-plugin-updater`）モジュール。                                                      |
-| `src-tauri/src` | `src-tauri/src/services/voicevox.rs`                  |  922 | ローカルループバック限定（`127.0.0.1`）の VOICEVOX Engine HTTP/1.1 クライアント。                               |
+| `src-tauri/src` | `src-tauri/src/services/voicevox.rs`                  | 1104 | ローカルループバック限定（`127.0.0.1`）の VOICEVOX Engine HTTP/1.1 クライアント。                               |
 | `src-tauri/src` | `src-tauri/src/services/vr_overlay/mod.rs`            |  418 | Machirun Driver 向け `SteamVR` / `OpenVR` オーバーレイ統合サービス。                                            |
 | `src-tauri/src` | `src-tauri/src/services/vr_overlay/panel.rs`          |  544 | VR オーバーレイのパネルレイアウト・時刻差分バッジ・Raw RGBA フレーム検証・ボタン定義                            |
 | `src-tauri/src` | `src-tauri/src/services/vr_overlay/tests.rs`          |  673 | `vr_overlay` モジュールのユニットテスト                                                                         |
@@ -129,7 +134,7 @@ flowchart LR
   n_src["src (2)"]
   n_src_tauri["src-tauri (1)"]
   n_src_tauri_src["src-tauri/src (42)"]
-  n_src_core["src/core (48)"]
+  n_src_core["src/core (53)"]
   n_src_states["src/states (10)"]
   n_src_states --> n_src_core
 ```
@@ -167,6 +172,13 @@ flowchart LR
 | `type`                | `CommonLcdSlotKey`               | `src/core/editorPresetModel.ts`                       | 方向別共通 LCD スロットキー                                                                                  |
 | `discriminated-union` | `TimetableImportOutcome`         | `src/core/editorRouteModel.ts`                        | ダイヤ取込の解析結果（単一路線即時適用／複数路線選択待ち／失敗）                                             |
 | `interface`           | `MediaRegisterDeps`              | `src/core/editorSlideBounds.ts`                       | メディアファイル変換・登録時に必要な最小依存コールバック                                                     |
+| `interface`           | `LcdAlignMargins`                | `src/core/lcdLayoutAssist.ts`                         | 画面端からの上下左右マージン（仮想 px）                                                                      |
+| `interface`           | `LcdLayoutAssistPrefs`           | `src/core/lcdLayoutAssist.ts`                         | 永続化される LCD 配置補助設定                                                                                |
+| `type`                | `LcdElementAlignAction`          | `src/core/lcdLayoutAssist.ts`                         | 要素整列アクション種別                                                                                       |
+| `type`                | `LcdDragMode`                    | `src/core/lcdLayoutAssist.ts`                         | ドラッグ・リサイズモード種別                                                                                 |
+| `interface`           | `LcdRectBounds`                  | `src/core/lcdLayoutAssist.ts`                         | 要素矩形                                                                                                     |
+| `interface`           | `LcdSnapGuideLine`               | `src/core/lcdLayoutAssist.ts`                         | キャンバス上に視覚描画するスナップガイド線情報                                                               |
+| `interface`           | `LcdExpressionContext`           | `src/core/lcdLayoutAssist.ts`                         | 数式評価時の参照コンテキスト                                                                                 |
 | `type`                | `LcdCanvas2DContext`             | `src/core/lcdRenderer.ts`                             | Canvas 2D コンテキスト共通型（HTMLCanvasElement / OffscreenCanvas 両対応）                                   |
 | `type`                | `LcdDrawableImage`               | `src/core/lcdRenderer.ts`                             | 描画可能なキャッシュ済み画像ソース型                                                                         |
 | `interface`           | `LcdRenderContext`               | `src/core/lcdRenderer.ts`                             | スライド描画に必要なコンテキスト入力                                                                         |
@@ -196,12 +208,15 @@ flowchart LR
 | `interface`           | `ActiveRouteGuideGeometry`       | `src/core/routeMapPreview.ts`                         | 現在地から次停留所・終点へ続く路線上ルート案内ジオメトリ                                                     |
 | `interface`           | `RouteMapPreviewOptions`         | `src/core/routeMapPreview.ts`                         | ルートマッププレビュー生成の追加オプション                                                                   |
 | `interface`           | `RouteMapPreviewData`            | `src/core/routeMapPreview.ts`                         | ルートマッププレビュー生成結果                                                                               |
+| `type`                | `SpreadsheetFormat`              | `src/core/spreadsheetWorkbook.ts`                     | スプレッドシート形式種別                                                                                     |
+| `interface`           | `SpreadsheetSheet`               | `src/core/spreadsheetWorkbook.ts`                     | 復元された 1 シート分の表データ                                                                              |
+| `interface`           | `ParsedSpreadsheetWorkbook`      | `src/core/spreadsheetWorkbook.ts`                     | 復元されたワークブック全体                                                                                   |
 | `interface`           | `DriverTelemetryServiceOptions`  | `src/core/telemetry.ts`                               | `DriverTelemetryService` の初期化オプション                                                                  |
 | `interface`           | `DriverTelemetryDisposeOptions`  | `src/core/telemetry.ts`                               | `DriverTelemetryService.dispose` の終了時オプション                                                          |
 | `class`               | `DriverTelemetryService`         | `src/core/telemetry.ts`                               | `@ankred/toolkit-machirun/cloud` の `CloudTelemetrySender` を用い、                                          |
 | `type`                | `ScheduleDiffTone`               | `src/core/timetable.ts`                               | 予定時刻との差（遅延・早着）の色調種別                                                                       |
 | `interface`           | `ScheduleDiffInfo`               | `src/core/timetable.ts`                               | 予定時刻との差（遅延・早着）の表示情報                                                                       |
-| `interface`           | `ImportedTimetableData`          | `src/core/timetable.ts`                               | ダイヤファイル取り込み結果（OuDiaSecond / OptDia プロジェクト共通）                                          |
+| `interface`           | `ImportedTimetableData`          | `src/core/timetable.ts`                               | ダイヤファイル取り込み結果（OuDiaSecond / OptDia / Excel / ODS 共通）                                        |
 | `interface`           | `AssetCredit`                    | `src/core/types.ts`                                   | アーカイブ内アセットの生成元・著作権クレジット情報                                                           |
 | `interface`           | `PresetCredit`                   | `src/core/types.ts`                                   | プリセット全体のクレジット表記エントリ                                                                       |
 | `interface`           | `StopLocation`                   | `src/core/types.ts`                                   | 停留所の 3D ワールド座標および地理座標                                                                       |
@@ -283,6 +298,14 @@ flowchart LR
 | `type`                | `VoicevoxOverwritePolicy`        | `src/core/voicevox.ts`                                | 一括生成時の上書き保護ポリシー                                                                               |
 | `type`                | `VoicevoxCreditAdPlacement`      | `src/core/voicevox.ts`                                | クレジット広告放送の連結対象                                                                                 |
 | `interface`           | `VoicevoxPreferences`            | `src/core/voicevox.ts`                                | 利用者が永続化する VOICEVOX 設定                                                                             |
+| `interface`           | `SurfaceAccentEntry`             | `src/core/voicevoxAccentDict.ts`                      | 表層形単体インデックスの保持値                                                                               |
+| `interface`           | `PublicAccentDictionary`         | `src/core/voicevoxAccentDict.ts`                      | メモリ上に展開された公開ピッチアクセント辞書                                                                 |
+| `interface`           | `AccentDictStatus`               | `src/core/voicevoxAccentDict.ts`                      | UI 表示用の公開アクセント辞書ロード状態                                                                      |
+| `interface`           | `StopPronunciationHint`          | `src/core/voicevoxProsody.ts`                         | 停留所や路線名などの固有名詞読みヒント                                                                       |
+| `interface`           | `VoicevoxMora`                   | `src/core/voicevoxProsody.ts`                         | VOICEVOX AudioQuery 内の単一モーラ構造                                                                       |
+| `interface`           | `VoicevoxAccentPhrase`           | `src/core/voicevoxProsody.ts`                         | VOICEVOX AudioQuery 内のアクセント句構造                                                                     |
+| `interface`           | `RefineAudioQueryOptions`        | `src/core/voicevoxProsody.ts`                         | AudioQuery プロソディ補正の入力オプション                                                                    |
+| `interface`           | `RefineAudioQueryResult`         | `src/core/voicevoxProsody.ts`                         | AudioQuery プロソディ補正の結果                                                                              |
 | `type`                | `MiniMapSpeedBucket`             | `src/core/vrMiniMapSync.ts`                           | 速度バケット値型（0 / 6 / 13 / 22 m/s）                                                                      |
 | `interface`           | `VrMiniMapRgbaFrame`             | `src/core/vrMiniMapSync.ts`                           | Raw RGBA ミニマップ描画フレーム                                                                              |
 | `interface`           | `VrMiniMapInput`                 | `src/core/vrMiniMapSync.ts`                           | ミニマップ描画に用いる入力スナップショット                                                                   |
@@ -385,7 +408,6 @@ flowchart LR
 | `function` | `export function continueDriverToNextTrip(host: DriverRuntimeHost): void`                                                                                                       | `src/core/driverRuntimeActions.ts`                    | 終着完了後に次の連続便へ継続する                                                                                     |
 | `function` | `export async function applyDriverOscPosePort( host: DriverRuntimeHost, port: number, ): Promise<boolean>`                                                                      | `src/core/driverRuntimeActions.ts`                    | OSC 受信ポートを保存し、ローカル受信・共有リレーへ再接続する                                                         |
 | `function` | `export async function syncDriverGlobalKeysToRust( enabled: boolean, ): Promise<void>`                                                                                          | `src/core/driverRuntimeActions.ts`                    | グローバルキー監視状態を Rust 側へ同期する                                                                           |
-| `function` | `export function toggleDriverGlobalKeys(host: DriverRuntimeHost): void`                                                                                                         | `src/core/driverRuntimeActions.ts`                    | グローバルキー監視の ON/OFF を切り替える                                                                             |
 | `function` | `export function mountDriverRuntime(host: DriverRuntimeHost): () => void`                                                                                                       | `src/core/driverRuntimeActions.ts`                    | アプリ起動時のリスナー・タイマー・OSC・クラウド地図読込をマウントする                                                |
 | `function` | `export function resolveDoorToggleAction( controlState: Pick< DriverControlState, "isDoorOpen" \| "canDoorOpen" \| "canDoorClose" >,`                                           | `src/core/driverStepEngine.ts`                        | 現在の扉状態から相互排他の単一扉開閉トグルボタン仕様を解決する                                                       |
 | `function` | `export function resolvePreviousStopTransition(params:`                                                                                                                         | `src/core/driverStepEngine.ts`                        | 「前の停留所へ戻る」操作時の遷移先ステップインデックスと音声再再生要否を算出する                                     |
@@ -399,7 +421,6 @@ flowchart LR
 | `function` | `export function buildDirectionOptions( preset: RoutePreset, activePatternId: string, ):`                                                                                       | `src/core/driverViewModels.ts`                        | 方向タブの選択肢配列を構築する                                                                                       |
 | `function` | `export function buildTripOptions( activeTrips: BusTrip[], ):`                                                                                                                  | `src/core/driverViewModels.ts`                        | 運行便セレクトの選択肢配列を構築する                                                                                 |
 | `function` | `export function buildPresetOptions( loadedPresets: LoadedPresetItem[], isDirtyFn: (item: LoadedPresetItem) => boolean, ):`                                                     | `src/core/driverViewModels.ts`                        | 読み込み済みプリセットの選択肢配列を構築する                                                                         |
-| `function` | `export function buildGlobalKeysHeaderBadge( globalKeysEnabled: boolean, ): HeaderBadgeModel`                                                                                   | `src/core/driverViewModels.ts`                        | グローバルキー監視ヘッダーボタン表示情報を構築する                                                                   |
 | `function` | `export function buildMicInjectHeaderBadge( status: MicInjectStatus, ): HeaderBadgeModel`                                                                                       | `src/core/driverViewModels.ts`                        | マイク割り込み放送ヘッダーボタン表示情報を構築する                                                                   |
 | `function` | `export function formatNextContinuousTripLabels( preset: RoutePreset, next: BusTrip \| null, ):`                                                                                | `src/core/driverViewModels.ts`                        | 次便継続案内用の長短ラベルを生成する                                                                                 |
 | `function` | `export function buildDriverVrPanelState(params:`                                                                                                                               | `src/core/driverViewModels.ts`                        | VR オーバーレイ描画へ渡す車載器パネル状態スナップショットを構築する                                                  |
@@ -442,7 +463,7 @@ flowchart LR
 | `function` | `export function createNewLcdElement( kind: "shape" \| "text" \| "image", defaultImageId: string, ): LcdElement`                                                                | `src/core/editorPresetModel.ts`                       | 新規 LCD 要素の既定インスタンスを生成する                                                                            |
 | `function` | `export function applyStopPhaseOverride( stop: MasterStop, phaseId: StandardPhaseId, patch:`                                                                                    | `src/core/editorPresetModel.ts`                       | 停留所フェーズ別オーバーライドをマージ更新する（空になった場合はキーを削除）                                         |
 | `function` | `export function pruneUnusedAssets<T extends StoredAsset>( assets: Record<string, T>, usedIds: Set<string>, blobs: Record<string, Uint8Array>, urls: Record<string, string>,`   | `src/core/editorPresetModel.ts`                       | 未使用アセット（画像または音声）を辞書・バイナリ・Object URL から一括削除する共通ヘルパー                            |
-| `function` | `export async function importTimetableFileIntoPreset( preset: RoutePreset, file: File, ): Promise<TimetableImportOutcome>`                                                      | `src/core/editorRouteModel.ts`                        | ダイヤファイル（.optd / .oud2）を解析し、単一路線ならプリセットへ即時適用する                                        |
+| `function` | `export async function importTimetableFileIntoPreset( preset: RoutePreset, file: File, ): Promise<TimetableImportOutcome>`                                                      | `src/core/editorRouteModel.ts`                        | ダイヤファイル（.optd / .oud2 / .xlsx / .ods）を解析し、単一路線ならプリセットへ即時適用する                         |
 | `function` | `export function resolvePreferredDirectionForTrips( trips: readonly BusTrip[], current: DirectionId, patternId?: string, ): DirectionId`                                        | `src/core/editorRouteModel.ts`                        | 便分布に基づき、空方向の選択を避けるための推奨方向を返す                                                             |
 | `function` | `export function applyOptDiaRouteIntoPreset( preset: RoutePreset, route: OptDiaRouteOption, fileName: string, ): TimetableImportOutcome`                                        | `src/core/editorRouteModel.ts`                        | 複数路線 OptDia プロジェクトから選択された 1 路線をプリセットへ適用する                                              |
 | `function` | `export function togglePatternDayInPreset( preset: RoutePreset, patternId: string, dayOfWeek: number, ): void`                                                                  | `src/core/editorRouteModel.ts`                        | 運行パターンの曜日自動マッチ設定を切り替える                                                                         |
@@ -454,6 +475,13 @@ flowchart LR
 | `function` | `export async function registerAudioFileWithOptions( deps: MediaRegisterDeps, file: File, options?:`                                                                            | `src/core/editorSlideBounds.ts`                       | 音声ファイルをオプション（差し替えID・クレジット）付きで 48kHz Opus 変換して登録する                                 |
 | `function` | `export function addLayerSlotToPreset( preset: RoutePreset, rawName: string, ): void`                                                                                           | `src/core/editorSlideBounds.ts`                       | 新規画像レイヤースロットをプリセットへ追加する                                                                       |
 | `function` | `export function updateElementBoundsInSlide( slide: LcdSlide \| undefined, elementId: string, rect:`                                                                            | `src/core/editorSlideBounds.ts`                       | スライド内要素の位置・サイズを更新する（ロック中は無視）                                                             |
+| `function` | `export function normalizeLcdMarginValue( raw: unknown, fallback: number = 24, ): number`                                                                                       | `src/core/lcdLayoutAssist.ts`                         | マージン値を `0..MAX_LCD_MARGIN_PX` の整数へ正規化する                                                               |
+| `function` | `export function loadLcdLayoutAssistPrefs(): LcdLayoutAssistPrefs`                                                                                                              | `src/core/lcdLayoutAssist.ts`                         | localStorage から LCD 配置補助設定を読み込む                                                                         |
+| `function` | `export function saveLcdLayoutAssistPrefs(prefs: LcdLayoutAssistPrefs): void`                                                                                                   | `src/core/lcdLayoutAssist.ts`                         | LCD 配置補助設定を localStorage へ保存する                                                                           |
+| `function` | `export function isCompoundLayoutExpression(rawInput: string): boolean`                                                                                                         | `src/core/lcdLayoutAssist.ts`                         | 入力文字列が単なる数値リテラルではなく計算式・変数・`%` を含むかどうか判定する                                       |
+| `function` | `export function evaluateLayoutExpression( rawInput: string, context: LcdExpressionContext =`                                                                                   | `src/core/lcdLayoutAssist.ts`                         | 座標・サイズ・マージン用の四則演算式を安全に評価する（不正時は `null`）                                              |
+| `function` | `export function computeAlignedElementBounds( rect: LcdRectBounds, action: LcdElementAlignAction, margins: LcdAlignMargins, ): LcdRectBounds`                                   | `src/core/lcdLayoutAssist.ts`                         | 画面端マージンを基準として、要素の整列後の矩形を計算する                                                             |
+| `function` | `export function computeSnappedBounds(params:`                                                                                                                                  | `src/core/lcdLayoutAssist.ts`                         | ドラッグ移動またはリサイズ中の候補矩形に対して、他要素の中心・角・辺および                                           |
 | `function` | `export function createBlackLcdFrameBytes(): Uint8Array`                                                                                                                        | `src/core/lcdRenderer.ts`                             | 待機画面・未選択時用の不透明黒 RGBA フレーム（1280×720）を生成する                                                   |
 | `function` | `export function isLcdElementRenderable( element: LcdElement, variables: LcdVariableMap, ): boolean`                                                                            | `src/core/lcdRenderer.ts`                             | 要素が現在描画対象かどうか（visible / opacity / hideWhenEmptyVar）を判定する                                         |
 | `function` | `export function computeLcdRenderStateKey(params:`                                                                                                                              | `src/core/lcdRenderer.ts`                             | イベント駆動フレーム同期用の決定論的「描画状態キー」を算出する                                                       |
@@ -545,6 +573,10 @@ flowchart LR
 | `function` | `export function buildRoutePlanFromGuideGeometry( guide: ActiveRouteGuideGeometry, ): RoutePlan`                                                                                | `src/core/routeMapPreview.ts`                         | 路線上案内ジオメトリから `@ankred/toolkit-machirun` のミニマップ描画互換 `RoutePlan` を生成する                      |
 | `function` | `export function buildRouteMapPreview( preset: RoutePreset, direction: DirectionId, options?: RouteMapPreviewOptions, ): RouteMapPreviewData`                                   | `src/core/routeMapPreview.ts`                         | プリセットの指定方向データ（`routeMap.polyline`・`stops[].location`）と任意の現在地情報から                          |
 | `function` | `export function buildNextGuidanceText(params:`                                                                                                                                 | `src/core/routeMapPreview.ts`                         | 現在の停車停留所・次停留所・距離から VR オーバーレイ表示用の短い 1 行案内文を生成する                                |
+| `function` | `export function parseSpreadsheetTimetableBytes( bytes: Uint8Array, fileName: string = "", ): (ImportedTimetableData &`                                                         | `src/core/spreadsheetTimetableParser.ts`              | バイト列が `.ods` または `.xlsx` ダイヤファイルであれば統一構造へ変換して返す。                                      |
+| `function` | `export function isLegacyXlsBytes( bytes: Uint8Array, fileName: string = "", ): boolean`                                                                                        | `src/core/spreadsheetWorkbook.ts`                     | バイト列またはファイル名が旧バイナリ Excel (`.xls` / OLE2 Compound Document) か判定する                              |
+| `function` | `export function formatExcelSerialTime(serial: number): string`                                                                                                                 | `src/core/spreadsheetWorkbook.ts`                     | Excel の時刻シリアル値（1日 = 1.0）を秒切り捨て・誤差補正付きで `HH:MM` 文字列へ変換する                             |
+| `function` | `export function parseSpreadsheetWorkbookBytes( bytes: Uint8Array, fileName: string = "", ): ParsedSpreadsheetWorkbook \| null`                                                 | `src/core/spreadsheetWorkbook.ts`                     | バイト列が `.xlsx` または `.ods` ワークブックであればシート群を復元して返す。                                        |
 | `function` | `export function getUpdateChannel(): UpdateChannel`                                                                                                                             | `src/core/updater.ts`                                 | 現在のアップデートチャンネルを取得する                                                                               |
 | `function` | `export function setUpdateChannel(channel: UpdateChannel): void`                                                                                                                | `src/core/updater.ts`                                 | アップデートチャンネルを保存し、保留中の更新候補をリセットする                                                       |
 | `function` | `export function getLastUpdateCheckNotice(): string`                                                                                                                            | `src/core/updater.ts`                                 | 直近の更新確認で発生した案内メッセージを取得する                                                                     |
@@ -560,6 +592,17 @@ flowchart LR
 | `function` | `export function createVoicevoxAssetCredit(speakerName: string): AssetCredit`                                                                                                   | `src/core/voicevox.ts`                                | VOICEVOX 利用規約準拠のアセットクレジット情報を生成する（キャラクター名単位）                                        |
 | `function` | `export function parseManualAssetCredit( rawLabel: string, ): AssetCredit \| undefined`                                                                                         | `src/core/voicevox.ts`                                | 手動入力されたクレジット表記文字列を `AssetCredit` へ正規化する（空文字は undefined）                                |
 | `function` | `export function syncPresetVoiceCredits(preset: RoutePreset): void`                                                                                                             | `src/core/voicevox.ts`                                | 手動追加クレジットを保持しつつ、登録済みアセット由来のクレジットを `preset.meta.credits` へ重複なく同期する          |
+| `function` | `export function hiraganaToKatakana(text: string): string`                                                                                                                      | `src/core/voicevoxAccentDict.ts`                      | ひらがな（ぁ〜ゖ）をカタカナ（ァ〜ヶ）へ正規化する                                                                   |
+| `function` | `export function parseAccentSpecNumber(spec: string): number \| null`                                                                                                           | `src/core/voicevoxAccentDict.ts`                      | Kanjium アクセント列（例: `"0"`, `"4,0"`, `"(副)0,(名)3"`）から代表アクセント核番号を抽出する                        |
+| `function` | `export function parseKanjiumAccentTsv( tsvText: string, updatedAt: string = new Date().toISOString(), ): PublicAccentDictionary`                                               | `src/core/voicevoxAccentDict.ts`                      | Kanjium の 3 列 TSV（`表層形\t読み\tアクセント`）を解析してメモリ辞書を構築する                                      |
+| `function` | `export function getLoadedPublicAccentDict(): PublicAccentDictionary \| null`                                                                                                   | `src/core/voicevoxAccentDict.ts`                      | メモリ上にロード済みの公開アクセント辞書を同期取得する（未ロード時は null）                                          |
+| `function` | `export async function loadCachedPublicAccentDict(): Promise<PublicAccentDictionary \| null>`                                                                                   | `src/core/voicevoxAccentDict.ts`                      | IndexedDB に永続キャッシュ済みの公開アクセント辞書があればメモリへ展開して返す                                       |
+| `function` | `export async function fetchAndCachePublicAccentDict( forceNetwork: boolean = false, ): Promise<`                                                                               | `src/core/voicevoxAccentDict.ts`                      | 公開アクセント辞書をキャッシュ復元または HTTPS 取得してメモリと IndexedDB へ保存する                                 |
+| `function` | `export function splitKatakanaMoras(text: string): string[]`                                                                                                                    | `src/core/voicevoxProsody.ts`                         | ひらがな・カタカナ文字列をモーラ単位のカタカナ配列へ分割する                                                         |
+| `function` | `export function toLongVowelKey( kataOrMoras: string \| readonly string[], ): string`                                                                                           | `src/core/voicevoxProsody.ts`                         | モーラ配列または読み文字列を、連母音（`オウ` / `エイ` 等）と長音 `ー` の揺れを吸収した照合キーへ変換する             |
+| `function` | `export function inferCompoundStopAccent( moras: readonly string[], ): number \| null`                                                                                          | `src/core/voicevoxProsody.ts`                         | 複合駅名・停留所名・施設名のモーラ列から標準的な日本語複合語アクセント核（0 = 平板、1..N = 核位置）を推定する        |
+| `function` | `export function resolveVoicevoxPhraseAccent( dictAccent: number, totalMoras: number, particleKind: ParticleKind, ): number`                                                    | `src/core/voicevoxProsody.ts`                         | 辞書アクセント値（0 = 平板、1..N = 起伏核）を VOICEVOX AccentPhrase.accent（1..=totalMoras）へ変換する               |
+| `function` | `export function refineVoicevoxAudioQuery( rawQuery: Record<string, unknown>, options: RefineAudioQueryOptions, ): RefineAudioQueryResult`                                      | `src/core/voicevoxProsody.ts`                         | VOICEVOX の `AudioQuery` に対し、公開アクセント辞書・車内放送語彙・複合停留所名規則を適用して                        |
 | `function` | `export function buildCreditAdOriginalName(speakerName: string): string`                                                                                                        | `src/core/voicevoxSynthesis.ts`                       | 話者名からクレジット広告放送アセットの表示名を生成する                                                               |
 | `function` | `export function resolveStopSpokenText(stop: MasterStop): string`                                                                                                               | `src/core/voicevoxSynthesis.ts`                       | 停留所の読み上げ用名称を取得する（読み仮名優先、未設定時は表示名）                                                   |
 | `function` | `export function expandStopAnnouncementTemplate( template: string, params:`                                                                                                     | `src/core/voicevoxSynthesis.ts`                       | 停留所案内テンプレートを展開する（`{stop}` は読み仮名優先）                                                          |
@@ -644,12 +687,15 @@ flowchart LR
 
 ### 800 行超ファイル警告
 
-- `src-tauri/src/services/voicevox.rs`: **922** 行
+- `src-tauri/src/services/voicevox.rs`: **1104** 行
 - `src/core/presetActions.ts`: **922** 行
+- `src/states/editorVoicevoxState.svelte.ts`: **900** 行
+- `src/states/editorState.svelte.ts`: **867** 行
 - `src/core/driverRouteGuide.ts`: **841** 行
 - `src/core/routeMapPreview.ts`: **820** 行
-- `src/states/editorState.svelte.ts`: **820** 行
 - `src/core/presetMigration.ts`: **817** 行
+- `src/core/spreadsheetWorkbook.ts`: **811** 行
+- `src/core/spreadsheetTimetableParser.ts`: **807** 行
 
 ### doc 未記載の公開要素
 
