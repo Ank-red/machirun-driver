@@ -68,9 +68,9 @@
 
 <style>
   .map-preview-frame {
+    position: relative;
     block-size: 16rem;
     overflow: hidden;
-    position: relative;
   }
 
   .muted-text {
@@ -78,11 +78,11 @@
   }
 
   .section-heading {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
     font-size: 1rem;
     font-weight: 700;
-    gap: 0.45rem;
     line-height: 1.35;
   }
 </style>

@@ -436,14 +436,14 @@
   }
 
   .settings-summary {
-    cursor: pointer;
     padding: 0.7rem 0.9rem;
+    cursor: pointer;
   }
 
   .tune-grid {
     display: grid;
-    gap: 0.65rem;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: 0.65rem;
   }
 
   .vr-details-body {

@@ -12,19 +12,17 @@ import {
   isRecord,
   resolveNextStopMasterIndex,
 } from "./optdiaSegmentIndex.ts";
-import {
-  extractDestinationFromRemarks,
-  inferAutoMatchDays,
-  normalizeOuDiaClock,
-} from "./oudiaParser.ts";
-
-// --- 型インポート ---
-
 import type {
   ForwardSegmentEntry,
   RawOptDiaLine,
   RawOptDiaLineSegment,
 } from "./optdiaSegmentIndex.ts";
+// --- 型インポート ---
+import {
+  extractDestinationFromRemarks,
+  inferAutoMatchDays,
+  normalizeOuDiaClock,
+} from "./oudiaParser.ts";
 import type {
   BusTrip,
   DirectionId,
@@ -38,7 +36,7 @@ import type {
 /** 現行サポート対象の OptDia プロジェクトスキーマバージョン */
 export const SUPPORTED_OPTDIA_SCHEMA_VERSION = "2026.11.001";
 
-/** gzip 展開時の既定上限バイト数（64 MiB、gzip bomb 対策） */
+/** Gzip 展開時の既定上限バイト数（64 MiB、gzip bomb 対策） */
 const MAX_OPTDIA_DECOMPRESSED_BYTES = 64 * 1024 * 1024;
 
 const WEEKDAY_KEYS = [
@@ -159,10 +157,7 @@ interface RawOptDiaDiagram {
 
 // --- バージョン分岐アダプタレジストリ ---
 
-/**
- * スキーマバージョン `2026.11.001` 向けアダプタ
- * 将来のスキーマ改訂時は本レジストリへ 1 エントリ追加するだけで吸収する
- */
+/** スキーマバージョン `2026.11.001` 向けアダプタ 将来のスキーマ改訂時は本レジストリへ 1 エントリ追加するだけで吸収する */
 const adapter202611001: OptDiaSchemaAdapter = {
   schemaVersion: SUPPORTED_OPTDIA_SCHEMA_VERSION,
   parse: parseOptDiaV202611001,
@@ -177,16 +172,12 @@ export const OPTDIA_SCHEMA_ADAPTERS: Readonly<
 
 // --- 公開関数 ---
 
-/**
- * バイト列先頭が gzip マジックバイト（`0x1f 0x8b`）かどうかを判定する
- */
+/** バイト列先頭が gzip マジックバイト（`0x1f 0x8b`）かどうかを判定する */
 export function isGzipBytes(bytes: Uint8Array): boolean {
   return bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
 }
 
-/**
- * バイト列およびファイル名から OptDia プロジェクト形式（`.optd` / `.optdia` gzip または未圧縮 JSON）かどうかを判定する
- */
+/** バイト列およびファイル名から OptDia プロジェクト形式（`.optd` / `.optdia` gzip または未圧縮 JSON）かどうかを判定する */
 export function isOptDiaProjectBytes(
   bytes: Uint8Array,
   fileName: string = "",
@@ -212,9 +203,7 @@ export function isOptDiaProjectBytes(
   );
 }
 
-/**
- * gzip バイト列を上限バイト数チェック付きでストリーミング展開する（gzip bomb 対策）
- */
+/** Gzip バイト列を上限バイト数チェック付きでストリーミング展開する（gzip bomb 対策） */
 export function gunzipWithLimit(
   bytes: Uint8Array,
   maxBytes: number = MAX_OPTDIA_DECOMPRESSED_BYTES,

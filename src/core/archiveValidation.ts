@@ -47,9 +47,7 @@ export interface ZipImportLimits {
   maxEntries?: number;
 }
 
-/**
- * 制御文字または NUL バイトを含む文字列かどうかを判定する
- */
+/** 制御文字または NUL バイトを含む文字列かどうかを判定する */
 function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
@@ -60,18 +58,14 @@ function hasControlChar(value: string): boolean {
   return false;
 }
 
-/**
- * 値がプレーンオブジェクト（非 null・非配列の object）かどうかを判定する
- */
+/** 値がプレーンオブジェクト（非 null・非配列の object）かどうかを判定する */
 export function isPlainObject(
   value: unknown,
 ): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/**
- * OS 禁止文字・制御文字を除去して安全な `.mchrn` 保存用ファイル名を生成する
- */
+/** OS 禁止文字・制御文字を除去して安全な `.mchrn` 保存用ファイル名を生成する */
 export function sanitizeMchrnFileName(rawName: string): string {
   const withoutExt = rawName.replace(/\.mchrn$/i, "");
   let cleaned = "";
@@ -97,9 +91,7 @@ export function sanitizeMchrnFileName(rawName: string): string {
   return `${cleaned}.mchrn`;
 }
 
-/**
- * ZIPエントリパスが Zip Slip / 不正パスを含まない安全な相対パスかを検証する
- */
+/** ZIPエントリパスが Zip Slip / 不正パスを含まない安全な相対パスかを検証する */
 export function validateZipEntryPath(entryPath: string): boolean {
   if (!entryPath || hasControlChar(entryPath)) return false;
   if (entryPath.startsWith("/") || entryPath.startsWith("\\")) return false;
@@ -118,9 +110,7 @@ export function validateZipEntryPath(entryPath: string): boolean {
   return true;
 }
 
-/**
- * プリセット内アセットの単一ファイル名として安全かを検証する
- */
+/** プリセット内アセットの単一ファイル名として安全かを検証する */
 export function validateSafeAssetFileName(fileName: string): boolean {
   if (!fileName || fileName === "." || fileName === "..") return false;
   if (hasControlChar(fileName)) return false;
@@ -135,9 +125,7 @@ export function validateSafeAssetFileName(fileName: string): boolean {
   return true;
 }
 
-/**
- * `preset.json` のパース結果が有効なオブジェクト構造であることを基本検証する
- */
+/** `preset.json` のパース結果が有効なオブジェクト構造であることを基本検証する */
 export function validateParsedPresetRoot(raw: unknown): Partial<RoutePreset> {
   if (!isPlainObject(raw)) {
     throw new Error(
@@ -205,9 +193,7 @@ export function validateParsedPresetRoot(raw: unknown): Partial<RoutePreset> {
   return raw;
 }
 
-/**
- * チャンク配列を 1 本の Uint8Array へ結合する
- */
+/** チャンク配列を 1 本の Uint8Array へ結合する */
 function mergeChunks(chunks: Uint8Array[], totalBytes: number): Uint8Array {
   if (chunks.length === 0) return new Uint8Array(0);
   if (chunks.length === 1) return chunks[0];
@@ -220,9 +206,7 @@ function mergeChunks(chunks: Uint8Array[], totalBytes: number): Uint8Array {
   return merged;
 }
 
-/**
- * エントリの宣言メタデータを上限・安全性チェックする
- */
+/** エントリの宣言メタデータを上限・安全性チェックする */
 function validateEntryHeader(
   fileName: string,
   originalSize: number | undefined,
@@ -408,9 +392,7 @@ export function streamUnzipWithLimits(
   return unzipped;
 }
 
-/**
- * バイト列が Ogg コンテナ内の Opus (`OpusHead`) ストリームかどうかをヘッダ検証する
- */
+/** バイト列が Ogg コンテナ内の Opus (`OpusHead`) ストリームかどうかをヘッダ検証する */
 export function isOggOpusBytes(bytes: Uint8Array): boolean {
   if (bytes.byteLength < 36) return false;
 
@@ -453,7 +435,8 @@ export function isOggOpusBytes(bytes: Uint8Array): boolean {
 }
 
 /**
- * JSON メタデータと生バイナリを Tauri Raw IPC 用フレーム `[metaLen: u32 LE][metaJsonUtf8][binary]` へパックする
+ * JSON メタデータと生バイナリを Tauri Raw IPC 用フレーム `[metaLen: u32
+ * LE][metaJsonUtf8][binary]` へパックする
  */
 export function packFramedBinaryPayload(
   meta: Record<string, unknown>,

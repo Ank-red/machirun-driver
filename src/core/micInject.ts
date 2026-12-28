@@ -17,9 +17,7 @@ export const MIC_INJECT_NO_MIC_ID = "__NONE__";
 /** VB-Audio Virtual Cable 公式ダウンロードページ URL */
 export const VB_CABLE_DOWNLOAD_URL = "https://vb-audio.com/Cable/";
 
-/**
- * 初期状態のステータスオブジェクトを生成する
- */
+/** 初期状態のステータスオブジェクトを生成する */
 function createInitialMicInjectStatus(): MicInjectStatus {
   return {
     platform: "unsupported",
@@ -34,18 +32,18 @@ function createInitialMicInjectStatus(): MicInjectStatus {
   };
 }
 
-/**
- * VRChat 向けマイク割り込み放送（補助モード）の設定管理と Rust 連携を担うサービス
- */
+/** VRChat 向けマイク割り込み放送（補助モード）の設定管理と Rust 連携を担うサービス */
 export const MicInjectService = {
   /**
    * 初期状態のステータスオブジェクトを生成する
+   *
    * @returns 初期ステータス
    */
   createInitialStatus: createInitialMicInjectStatus,
 
   /**
    * 保存済みのマイク割り込み設定を取得する
+   *
    * @returns マイク割り込み設定オブジェクト
    */
   loadSettings(): MicInjectSettings {
@@ -87,6 +85,7 @@ export const MicInjectService = {
 
   /**
    * マイク割り込み設定を localStorage へ保存する
+   *
    * @param settings 保存する設定
    */
   saveSettings(settings: MicInjectSettings): void {
@@ -95,6 +94,7 @@ export const MicInjectService = {
 
   /**
    * 現在のマイク割り込みステータスを Rust 側から取得する
+   *
    * @returns ステータス情報
    */
   async getStatus(): Promise<MicInjectStatus> {
@@ -106,6 +106,7 @@ export const MicInjectService = {
 
   /**
    * OS に応じたターゲット一覧（Windows: 物理マイク / Linux: PipeWire 入力ノード）を取得する
+   *
    * @returns ターゲット選択肢の配列
    */
   async listTargets(): Promise<MicInjectDeviceOption[]> {
@@ -115,6 +116,7 @@ export const MicInjectService = {
 
   /**
    * マイク割り込み放送を開始する
+   *
    * @param settings 開始設定
    * @returns 開始後のステータス情報
    */
@@ -136,6 +138,7 @@ export const MicInjectService = {
 
   /**
    * マイク割り込み放送を停止する
+   *
    * @returns 停止後のステータス情報
    */
   async stop(): Promise<MicInjectStatus> {
@@ -149,6 +152,7 @@ export const MicInjectService = {
 
   /**
    * 放送音量・物理マイク音量およびダッキングモードをリアルタイムに Rust 側へ反映する
+   *
    * @param broadcastVolume 放送音声の音量倍率 (0.0〜2.0)
    * @param micVolume 物理マイクの音量倍率 (0.0〜2.0)
    * @param duckingMode 放送中の物理マイク自動ダッキングモード
@@ -166,9 +170,7 @@ export const MicInjectService = {
     });
   },
 
-  /**
-   * 動作確認用のテストチャイム音をマイク割り込みへ送出する
-   */
+  /** 動作確認用のテストチャイム音をマイク割り込みへ送出する */
   async playTestTone(): Promise<void> {
     if (!IS_TAURI) {
       throw new Error(
@@ -178,9 +180,7 @@ export const MicInjectService = {
     await invoke("play_mic_inject_test_tone");
   },
 
-  /**
-   * マイク割り込み側で再生中の放送音声キューを停止・クリアする
-   */
+  /** マイク割り込み側で再生中の放送音声キューを停止・クリアする */
   async clearAudio(): Promise<void> {
     if (!IS_TAURI) return;
     await invoke("clear_mic_inject_audio");

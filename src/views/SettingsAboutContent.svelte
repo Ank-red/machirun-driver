@@ -56,8 +56,8 @@
   );
 
   /**
-   * 内蔵 README およびリンクの外部遷移を OS 既定ブラウザ（openUrl）へ委譲し、
-   * WebView 内遷移でアプリ画面が失われるのを防ぐアタッチメント
+   * 内蔵 README およびリンクの外部遷移を OS 既定ブラウザ（openUrl）へ委譲し、 WebView
+   * 内遷移でアプリ画面が失われるのを防ぐアタッチメント
    */
   function delegateExternalLinks(node: HTMLElement): () => void {
     const handleClick = (event: MouseEvent): void => {
@@ -333,9 +333,9 @@
   }
 
   .channel-controls {
-    align-items: center;
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 0.45rem;
   }
 
@@ -352,28 +352,28 @@
   }
 
   .major-apply-btn {
+    color: #fff;
     background-color: #d97706;
     border-color: #d97706;
-    color: #fff;
   }
 
   .major-badge {
+    color: inherit;
     background-color: rgb(245 158 11 / 22%);
     border: 1px solid rgb(245 158 11 / 65%);
-    color: inherit;
   }
 
   .major-update-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.85rem 1rem;
     background-color: color-mix(
       in srgb,
       #f59e0b 10%,
       var(--surface-container, transparent)
     );
     border: 1px solid rgb(245 158 11 / 55%);
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-    padding: 0.85rem 1rem;
   }
 
   .major-warning-icon {
@@ -389,92 +389,92 @@
   }
 
   .readme-content {
+    padding: 0.25rem 1rem 1rem;
     line-height: 1.65;
     overflow-wrap: anywhere;
-    padding: 0.25rem 1rem 1rem;
   }
 
   .readme-content :global(h1),
   .readme-content :global(h2),
   .readme-content :global(h3),
   .readme-content :global(h4) {
+    margin: 1rem 0 0.45rem;
     font-weight: 700;
     line-height: 1.35;
-    margin: 1rem 0 0.45rem;
   }
 
   .readme-content :global(h1) {
-    font-size: 1.15rem;
     margin-top: 0;
+    font-size: 1.15rem;
   }
 
   .readme-content :global(h2) {
-    border-bottom: 1px solid rgb(128 128 128 / 25%);
-    font-size: 1rem;
     padding-bottom: 0.2rem;
+    font-size: 1rem;
+    border-bottom: 1px solid rgb(128 128 128 / 25%);
   }
 
   .readme-content :global(img) {
-    border-radius: 0.5rem;
     display: block;
+    max-width: 100%;
     height: auto;
     margin: 0.65rem 0;
-    max-width: 100%;
+    border-radius: 0.5rem;
   }
 
   .readme-content :global(pre) {
+    padding: 0.75rem 0.9rem;
+    overflow-x: auto;
     background-color: rgb(0 0 0 / 22%);
     border-radius: 0.5rem;
-    overflow-x: auto;
-    padding: 0.75rem 0.9rem;
   }
 
   .readme-content :global(table) {
-    border-collapse: collapse;
     display: block;
-    margin: 0.65rem 0;
     max-width: 100%;
+    margin: 0.65rem 0;
     overflow-x: auto;
+    border-collapse: collapse;
   }
 
   .readme-content :global(th),
   .readme-content :global(td) {
-    border: 1px solid rgb(128 128 128 / 28%);
     padding: 0.35rem 0.6rem;
     text-align: left;
+    border: 1px solid rgb(128 128 128 / 28%);
   }
 
   .readme-summary {
-    align-items: center;
-    cursor: pointer;
     display: inline-flex;
+    align-items: center;
     gap: 0.5rem;
     padding: 0.75rem 1rem;
+    cursor: pointer;
     user-select: none;
   }
 
   .release-notes {
-    background-color: rgb(0 0 0 / 22%);
-    border-radius: 0.45rem;
-    line-height: 1.45;
-    margin: 0;
     max-block-size: 12rem;
-    overflow: auto;
+    margin: 0;
     padding: 0.7rem 0.85rem;
+    overflow: auto;
+    line-height: 1.45;
     white-space: pre-wrap;
     word-break: break-word;
+    background-color: rgb(0 0 0 / 22%);
+    border-radius: 0.45rem;
   }
 
   .status-panel {
-    align-items: center;
     display: flex;
+    align-items: center;
     gap: 0.5rem;
     padding: 0.75rem 0.9rem;
   }
 
   .status-row {
-    align-items: center;
     display: flex;
+    align-items: center;
     gap: 0.5rem;
   }
 
@@ -494,16 +494,16 @@
   }
 
   .update-header {
-    align-items: center;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.65rem;
     justify-content: space-between;
+    align-items: center;
+    gap: 0.65rem;
   }
 
   .update-heading {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
     gap: 0.45rem;
   }
 

@@ -295,9 +295,7 @@ const VOWEL_ROW_BY_LAST_KANA = new Map<string, "a" | "i" | "u" | "e" | "o">([
     .map((c): [string, "o"] => [c, "o"]),
 ]);
 
-/**
- * ひらがな・カタカナ文字列をモーラ単位のカタカナ配列へ分割する
- */
+/** ひらがな・カタカナ文字列をモーラ単位のカタカナ配列へ分割する */
 export function splitKatakanaMoras(text: string): string[] {
   const kata = hiraganaToKatakana(text);
   const moras: string[] = [];
@@ -347,9 +345,7 @@ function normalizeSingleMoraConfusable(mora: string): string {
   return mora;
 }
 
-/**
- * モーラ配列または読み文字列を、連母音（`オウ` / `エイ` 等）と長音 `ー` の揺れを吸収した照合キーへ変換する
- */
+/** モーラ配列または読み文字列を、連母音（`オウ` / `エイ` 等）と長音 `ー` の揺れを吸収した照合キーへ変換する */
 export function toLongVowelKey(
   kataOrMoras: string | readonly string[],
 ): string {
@@ -391,9 +387,7 @@ function shiftOffSpecialMora(
   return clamped;
 }
 
-/**
- * 複合駅名・停留所名・施設名のモーラ列から標準的な日本語複合語アクセント核（0 = 平板、1..N = 核位置）を推定する
- */
+/** 複合駅名・停留所名・施設名のモーラ列から標準的な日本語複合語アクセント核（0 = 平板、1..N = 核位置）を推定する */
 export function inferCompoundStopAccent(
   moras: readonly string[],
 ): number | null {
@@ -416,7 +410,8 @@ export function inferCompoundStopAccent(
 }
 
 /**
- * 辞書アクセント値（0 = 平板、1..N = 起伏核）を VOICEVOX AccentPhrase.accent（1..=totalMoras）へ変換する
+ * 辞書アクセント値（0 = 平板、1..N = 起伏核）を VOICEVOX
+ * AccentPhrase.accent（1..=totalMoras）へ変換する
  */
 export function resolveVoicevoxPhraseAccent(
   dictAccent: number,
@@ -536,9 +531,7 @@ function mergePhraseRange(
   };
 }
 
-/**
- * ひらがな読み展開等によって複数フレーズに分断された停留所名・路線名を 1 つのアクセント句へ結合する
- */
+/** ひらがな読み展開等によって複数フレーズに分断された停留所名・路線名を 1 つのアクセント句へ結合する */
 function mergeSplitHintPhrases(
   phrases: readonly VoicevoxAccentPhrase[],
   hints: readonly NormalizedHint[],

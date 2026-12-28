@@ -138,11 +138,11 @@
   }
 
   .preset-title {
+    max-inline-size: 16rem;
+    margin: 0;
     font-size: 1rem;
     font-weight: 700;
     line-height: 1.3;
-    margin: 0;
-    max-inline-size: 16rem;
   }
 
   .truncate {
@@ -153,11 +153,11 @@
   }
 
   .workspace-bar {
-    align-items: center;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
     justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
     padding: 0.45rem 0.65rem;
   }
 
@@ -166,22 +166,22 @@
   }
 
   .workspace-meta {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
     gap: 0.5rem;
     min-width: 0;
   }
 
   .workspace-tabs {
-    align-items: center;
     display: inline-flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 0.35rem;
   }
 
   .ws-tab-btn {
-    font-size: 0.95rem;
     margin: 0;
     padding-inline: 1rem;
+    font-size: 0.95rem;
   }
 </style>

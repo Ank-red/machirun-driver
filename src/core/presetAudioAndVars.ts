@@ -40,9 +40,7 @@ export interface LcdVariableContext {
   > | null;
 }
 
-/**
- * 単体音声IDまたは音声グループID("group:番号")から再生対象のObject URL配列とファイル名配列を解決する
- */
+/** 単体音声IDまたは音声グループID("group:番号")から再生対象のObject URL配列とファイル名配列を解決する */
 export function resolveAudioSequence(
   preset: RoutePreset,
   audioUrls: Record<string, string>,
@@ -98,10 +96,7 @@ export interface ResolveStepAudiosParams {
   prependAudioId?: string;
 }
 
-/**
- * ステップまたは割り込みで指定された音声スロット配列および直接指定IDから、
- * 再生URL配列とファイル名配列を解決する
- */
+/** ステップまたは割り込みで指定された音声スロット配列および直接指定IDから、 再生URL配列とファイル名配列を解決する */
 export function resolveStepAudios(params: ResolveStepAudiosParams): {
   urls: string[];
   fileNames: string[];
@@ -251,9 +246,7 @@ function appendUniqueLabel(
   labels.push(trimmed);
 }
 
-/**
- * プリセット全体で使用中（未参照時は登録済み）のアセットとメタ情報のクレジット表記を重複なく連結する
- */
+/** プリセット全体で使用中（未参照時は登録済み）のアセットとメタ情報のクレジット表記を重複なく連結する */
 function resolvePresetOverallCredit(preset: RoutePreset): string {
   const usedAudioIds = collectUsedAudioIds(preset);
   const usedImageIds = collectUsedImageIds(preset);
@@ -280,9 +273,7 @@ function resolvePresetOverallCredit(preset: RoutePreset): string {
   return labels.join(" / ");
 }
 
-/**
- * 現在再生中（またはアクティブステップで再生予定）の音声に紐づくクレジット表記を重複なく連結する
- */
+/** 現在再生中（またはアクティブステップで再生予定）の音声に紐づくクレジット表記を重複なく連結する */
 function resolveActiveAudioCredit(ctx: LcdVariableContext): string {
   let fileNames: readonly string[] = [];
   if (ctx.playingAudioFileNames !== undefined) {
@@ -315,9 +306,7 @@ function resolveActiveAudioCredit(ctx: LcdVariableContext): string {
   return labels.join(" / ");
 }
 
-/**
- * 現在の運行コンテキストから LCD キャンバス用の全動的変数を解決する
- */
+/** 現在の運行コンテキストから LCD キャンバス用の全動的変数を解決する */
 export function resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
   const { preset, direction, pattern, trip } = ctx;
   const dirConfig = preset.directions[direction];
@@ -364,9 +353,7 @@ export function resolveLcdVariables(ctx: LcdVariableContext): LcdVariableMap {
   };
 }
 
-/**
- * テンプレート文字列内の `{variable}` を動的変数マップで一括展開する
- */
+/** テンプレート文字列内の `{variable}` を動的変数マップで一括展開する */
 export function expandLcdTemplate(
   template: string,
   vars: LcdVariableMap,
@@ -380,9 +367,7 @@ export function expandLcdTemplate(
   });
 }
 
-/**
- * 色指定文字列内の `{route_color}` / `{custom_color}` を HEX 色へ解決する
- */
+/** 色指定文字列内の `{route_color}` / `{custom_color}` を HEX 色へ解決する */
 export function resolveColorVariable(
   rawColor: string,
   vars: LcdVariableMap,
@@ -394,9 +379,7 @@ export function resolveColorVariable(
   return expandLcdTemplate(trimmed, vars);
 }
 
-/**
- * `hideWhenEmptyVar` で指定された動的変数が空文字かどうかを判定する
- */
+/** `hideWhenEmptyVar` で指定された動的変数が空文字かどうかを判定する */
 export function isLcdVariableEmpty(
   vars: LcdVariableMap,
   varExpr: string | undefined,

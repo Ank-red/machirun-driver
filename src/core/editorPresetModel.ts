@@ -26,9 +26,7 @@ export type CommonLcdSlotKey =
   | "defaultArriveLcdGroupNo"
   | "defaultDepartLcdGroupNo";
 
-/**
- * 新規 LCD 要素の既定インスタンスを生成する
- */
+/** 新規 LCD 要素の既定インスタンスを生成する */
 export function createNewLcdElement(
   kind: "shape" | "text" | "image",
   defaultImageId: string,
@@ -98,9 +96,7 @@ export function createNewLcdElement(
   return img;
 }
 
-/**
- * 停留所フェーズ別オーバーライドをマージ更新する（空になった場合はキーを削除）
- */
+/** 停留所フェーズ別オーバーライドをマージ更新する（空になった場合はキーを削除） */
 export function applyStopPhaseOverride(
   stop: MasterStop,
   phaseId: StandardPhaseId,
@@ -125,9 +121,7 @@ export function applyStopPhaseOverride(
   }
 }
 
-/**
- * 方向スコープ付きの共通設定値を読み込む
- */
+/** 方向スコープ付きの共通設定値を読み込む */
 export function readScopedCommonField<
   K extends CommonAudioSlotKey | CommonLcdSlotKey,
 >(
@@ -140,9 +134,7 @@ export function readScopedCommonField<
   return common.byDirection?.[scope]?.[slot];
 }
 
-/**
- * 方向スコープ付きの共通設定値を書き込む（空値時は方向別オーバーライドを削除）
- */
+/** 方向スコープ付きの共通設定値を書き込む（空値時は方向別オーバーライドを削除） */
 export function writeScopedCommonField<
   K extends CommonAudioSlotKey | CommonLcdSlotKey,
 >(
@@ -173,9 +165,7 @@ export function writeScopedCommonField<
   }
 }
 
-/**
- * 未使用アセット（画像または音声）を辞書・バイナリ・Object URL から一括削除する共通ヘルパー
- */
+/** 未使用アセット（画像または音声）を辞書・バイナリ・Object URL から一括削除する共通ヘルパー */
 export function pruneUnusedAssets<T extends StoredAsset>(
   assets: Record<string, T>,
   usedIds: Set<string>,

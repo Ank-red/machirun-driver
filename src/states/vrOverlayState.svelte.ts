@@ -25,9 +25,7 @@ export interface VrOverlayStateDeps {
   onAction: (action: VrOverlayActionId) => void;
 }
 
-/**
- * SteamVR / OpenVR 腕時計型オーバーレイの状態管理・イベント購読・ライブプレビューを担うクラス
- */
+/** SteamVR / OpenVR 腕時計型オーバーレイの状態管理・イベント購読・ライブプレビューを担うクラス */
 export class VrOverlayState {
   // --- Config & Runtime State ---
 
@@ -161,6 +159,7 @@ export class VrOverlayState {
 
   /**
    * 初期ステータス・プレビュー取得および Tauri イベント購読を開始する
+   *
    * @returns アンマウント時のクリーンアップ関数
    */
   mount(): () => void {
@@ -247,6 +246,7 @@ export class VrOverlayState {
 
   /**
    * 設定画面の VR プレビュー表示状態を更新する（非表示時は自動更新 0 Hz）
+   *
    * @param visible プレビューが表示中であれば true
    */
   setPreviewVisible(visible: boolean): void {
@@ -257,9 +257,7 @@ export class VrOverlayState {
     }
   }
 
-  /**
-   * バックエンドの現在状態同期と初回プレビュー描画（表示中のみ）を行う
-   */
+  /** バックエンドの現在状態同期と初回プレビュー描画（表示中のみ）を行う */
   private async initialize(): Promise<void> {
     try {
       this.status = await VrOverlayService.getStatus(this.config);
@@ -277,6 +275,7 @@ export class VrOverlayState {
 
   /**
    * VR オーバーレイを開始する（SteamVR 未起動時は強制起動せず起動を待機する）
+   *
    * @param announce 開始した旨を通知する場合は true
    */
   private async startOverlay(announce: boolean): Promise<void> {
@@ -304,6 +303,7 @@ export class VrOverlayState {
 
   /**
    * 車載器の最新状態と自動ズームミニマップを Rust 側の VR パネル描画へ同期する
+   *
    * @param panel 最新の車載器パネル状態
    * @param options ミニマップ描画用の経路案内・位置・プレビュー表示フラグ
    */
@@ -316,16 +316,12 @@ export class VrOverlayState {
 
   // --- Handlers & Methods ---
 
-  /**
-   * ライブ PNG プレビューの更新を予約する（非表示時 0 Hz / 表示時は最大 1 Hz）
-   */
+  /** ライブ PNG プレビューの更新を予約する（非表示時 0 Hz / 表示時は最大 1 Hz） */
   schedulePreviewRefresh(): void {
     this.previewScheduler.scheduleRefresh();
   }
 
-  /**
-   * VR オーバーレイの開始／停止を切り替える
-   */
+  /** VR オーバーレイの開始／停止を切り替える */
   async handleToggleRunning(): Promise<void> {
     if (!IS_TAURI || this.isBusy) return;
     if (!this.status.running) {
@@ -350,6 +346,7 @@ export class VrOverlayState {
 
   /**
    * 装着プリセットを切り替えて保存・即時反映する
+   *
    * @param preset 切替先の装着プリセット
    */
   async handleSelectMountPreset(preset: MountPreset): Promise<void> {
@@ -361,6 +358,7 @@ export class VrOverlayState {
 
   /**
    * パネルの置き場所（手首 / 視界に固定）を切り替えて保存・即時反映する
+   *
    * @param placement 切替先の置き場所
    */
   async handleSelectPlacement(placement: PanelPlacement): Promise<void> {
@@ -370,9 +368,7 @@ export class VrOverlayState {
     );
   }
 
-  /**
-   * 視界固定時の位置・角度・大きさ・透明度を既定値へ戻して反映する
-   */
+  /** 視界固定時の位置・角度・大きさ・透明度を既定値へ戻して反映する */
   async handleResetHeadLocked(): Promise<void> {
     const { side, infoPosition, pointerHand } = this.config.headLocked;
     this.config.headLocked = {
@@ -386,6 +382,7 @@ export class VrOverlayState {
 
   /**
    * 複数対応アプリの共存モードを切り替えて保存・即時反映する
+   *
    * @param mode 切替先の共存モード
    */
   async handleSelectCoexistenceMode(mode: CoexistenceMode): Promise<void> {
@@ -397,6 +394,7 @@ export class VrOverlayState {
 
   /**
    * 腕時計チラ見ジェスチャー連動の ON/OFF を切り替えて反映する
+   *
    * @param enabled チラ見連動を有効にする場合は true
    */
   async handleToggleWatchGesture(enabled: boolean): Promise<void> {
@@ -410,6 +408,7 @@ export class VrOverlayState {
 
   /**
    * 外部オーバーレイ競合時の自動退避の ON/OFF を切り替えて反映する
+   *
    * @param enabled 自動退避を有効にする場合は true
    */
   async handleToggleAutoEvadeExternal(enabled: boolean): Promise<void> {
@@ -423,6 +422,7 @@ export class VrOverlayState {
 
   /**
    * 実機デバッグ診断モードの ON/OFF を切り替えて反映する
+   *
    * @param enabled 診断モードを有効にする場合は true
    */
   async handleToggleDiagnostics(enabled: boolean): Promise<void> {
@@ -436,6 +436,7 @@ export class VrOverlayState {
 
   /**
    * VR パネル内ミニマップ表示の ON/OFF を切り替えて反映する
+   *
    * @param enabled 地図を表示する場合は true
    */
   async handleToggleShowMap(enabled: boolean): Promise<void> {
@@ -450,6 +451,7 @@ export class VrOverlayState {
 
   /**
    * フォーム上の微調整設定を含めて保存・バックエンドへ反映する
+   *
    * @param noticeText 完了時に表示する通知文言（省略時は既定文言）
    */
   async handleApplyConfig(noticeText?: string): Promise<void> {
@@ -473,9 +475,7 @@ export class VrOverlayState {
     }
   }
 
-  /**
-   * XYZ・回転角の微調整オフセットをすべて 0 にリセットして反映する
-   */
+  /** XYZ・回転角の微調整オフセットをすべて 0 にリセットして反映する */
   async handleResetOffset(): Promise<void> {
     this.config.customOffset = {
       xM: 0,
@@ -490,6 +490,7 @@ export class VrOverlayState {
 
   /**
    * 同一手に競合している別の対応アプリへアクティブタブを切り替える
+   *
    * @param targetAppId 切替先アプリ ID
    */
   async handleSwitchPeer(targetAppId: string): Promise<void> {
@@ -529,8 +530,8 @@ export class VrOverlayState {
   }
 
   /**
-   * フォーム入力値を安全な数値範囲へ正規化したスナップショットを構築する
-   * （空欄入力で `null` / `""` になった項目は最小値へ潰さず直前の有効値を維持する）
+   * フォーム入力値を安全な数値範囲へ正規化したスナップショットを構築する （空欄入力で `null` / `""`
+   * になった項目は最小値へ潰さず直前の有効値を維持する）
    */
   private buildNormalizedConfigSnapshot(): VrOverlayConfig {
     const raw = $state.snapshot(this.config);

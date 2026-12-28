@@ -3,6 +3,9 @@
 // --- 外部・標準モジュール import ---
 
 import { describe, expect, test } from "bun:test";
+import type { WorldCoordinateTransform } from "@ankred/toolkit-machirun";
+import type { CloudMapBundle } from "@ankred/toolkit-machirun/cloud";
+import type { RenderNavigationMiniMapOptions } from "@ankred/toolkit-machirun/vr-minimap";
 import { AudioPlayerService } from "../src/core/audioPlayer.ts";
 import { buildAboutChangelogReleases } from "../src/core/changelog.ts";
 import { DriverRouteGuide } from "../src/core/driverRouteGuide.ts";
@@ -11,20 +14,15 @@ import {
   resolvePreviousStopTransition,
   resolveStepTransition,
 } from "../src/core/driverStepEngine.ts";
+// --- 型インポート ---
 import { PresetService } from "../src/core/preset.ts";
 import {
   buildActiveRouteGuideGeometry,
   buildRouteMapPreview,
   buildRoutePlanFromGuideGeometry,
 } from "../src/core/routeMapPreview.ts";
-import { VrMiniMapRendererCache } from "../src/core/vrMiniMapSync.ts";
-
-// --- 型インポート ---
-
-import type { CloudMapBundle } from "@ankred/toolkit-machirun/cloud";
-import type { WorldCoordinateTransform } from "@ankred/toolkit-machirun";
-import type { RenderNavigationMiniMapOptions } from "@ankred/toolkit-machirun/vr-minimap";
 import type { RoutePreset } from "../src/core/types.ts";
+import { VrMiniMapRendererCache } from "../src/core/vrMiniMapSync.ts";
 
 // --- フィクスチャ ---
 

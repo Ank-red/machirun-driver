@@ -7,11 +7,11 @@
   import BarTitle from "./components/BarTitle.svelte";
   import FieldDropdown from "./components/FieldDropdown.svelte";
   import FieldFileButton from "./components/FieldFileButton.svelte";
+  import { ArchiveService } from "./core/archive.ts";
   import {
     closeTopmostSubPanel,
     resolveGlobalUiShortcutAction,
   } from "./core/driverFiles.ts";
-  import { ArchiveService } from "./core/archive.ts";
   import { LcdSyncService } from "./core/lcdSync.ts";
   import { IS_TAURI } from "./core/platform.ts";
   import {
@@ -173,6 +173,14 @@
       position: driver.currentPose,
       previewVisible: settingsOpen && settingsCategoryId === "vr",
     });
+  });
+
+  $effect(() => {
+    const _oscMode = driver.oscPoseStatus.mode;
+    const _oscListening = driver.oscPoseStatus.listening;
+    void _oscMode;
+    void _oscListening;
+    void settings.refreshTelemetryOwnership();
   });
 
   $effect(() => {
@@ -578,6 +586,9 @@
   isSteamVrConnected={vrOverlay.isSteamVrConnected}
   vrStatusBadgeLabel={vrOverlay.statusBadgeLabel}
   hasVrExternalConflicts={vrOverlay.hasExternalConflicts}
+  oscEnabled={driver.oscEnabled}
+  oscBindMode={driver.oscBindMode}
+  oscHost={driver.oscHost}
   oscPosePort={driver.oscPosePort}
   oscPoseStatus={driver.oscPoseStatus}
   isApplyingOscPort={driver.isApplyingOscPort}
@@ -589,8 +600,10 @@
   updateProgressEvent={driver.updateProgressEvent}
   onsetcolormode={(mode) => win.setColorMode(mode)}
   onsetglobalkeysenabled={(enabled) => driver.setGlobalKeysEnabled(enabled)}
-  onapplyoscposeport={(port) => void driver.applyOscPosePort(port)}
-  onresetoscposeport={() => void driver.resetOscPosePort()}
+  ontoggleoscenabled={(enabled) => void driver.toggleOscEnabled(enabled)}
+  onselectoscbindmode={(mode) => void driver.selectOscBindMode(mode)}
+  onapplyoscconfig={(cfg) => void driver.applyOscConfig(cfg)}
+  onresetoscconfig={() => void driver.resetOscConfig()}
   ontogglestream={() => void driver.handleToggleStream()}
   onsavestreamsettings={() => driver.handleSaveStreamSettings()}
   ontogglemicinject={() => void driver.handleToggleMicInject()}
@@ -640,17 +653,17 @@
 
 <style>
   .dirty-header-chip {
-    background-color: rgb(245 158 11 / 20%);
-    border: 1px solid rgb(245 158 11 / 55%);
     flex-shrink: 0;
     margin: 0;
+    background-color: rgb(245 158 11 / 20%);
+    border: 1px solid rgb(245 158 11 / 55%);
   }
 
   .driver-main {
     box-sizing: border-box;
     inline-size: 100%;
-    margin-inline: 0;
     max-inline-size: none;
+    margin-inline: 0;
     padding-block-start: 0.25rem;
   }
 
@@ -674,17 +687,17 @@
   }
 
   .state-heading {
+    margin: 0;
     font-size: 1.15rem;
     font-weight: 700;
     line-height: 1.35;
-    margin: 0;
   }
 
   .toolbar-action-group,
   .toolbar-nav-group {
-    align-items: center;
     display: inline-flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 0.35rem;
   }
 
@@ -709,14 +722,14 @@
   }
 
   .toolbar-right-group {
-    align-items: center;
     display: flex;
     flex: 1 1 auto;
     flex-wrap: wrap;
-    gap: 0.4rem;
     justify-content: flex-end;
-    margin-inline-start: auto;
+    align-items: center;
+    gap: 0.4rem;
     min-width: 0;
+    margin-inline-start: auto;
   }
 
   @media (max-width: 900px) {

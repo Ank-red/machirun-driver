@@ -3,9 +3,7 @@
 // --- 外部・標準モジュール import ---
 
 import { clonePlainObject } from "./presetDefaults.ts";
-
 // --- 型インポート ---
-
 import type {
   AssetCredit,
   DirectionRouteMap,
@@ -15,9 +13,7 @@ import type {
 
 // --- 公開関数 ---
 
-/**
- * 画像・音声アセット辞書の各エントリを安全に複製し、`credit` フィールドを正規化する
- */
+/** 画像・音声アセット辞書の各エントリを安全に複製し、`credit` フィールドを正規化する */
 export function normalizeAssetMap<
   T extends { fileName: string; originalName: string; credit?: AssetCredit },
 >(rawMap: Record<string, T> | undefined): Record<string, T> {
@@ -35,9 +31,7 @@ export function normalizeAssetMap<
   return cloned;
 }
 
-/**
- * プリセット全体のクレジット表記配列を検証・正規化する（`http(s):` 以外の URL を除外）
- */
+/** プリセット全体のクレジット表記配列を検証・正規化する（`http(s):` 以外の URL を除外） */
 export function normalizePresetCredits(rawList: unknown[]): PresetCredit[] {
   const result: PresetCredit[] = [];
   for (const entry of rawList) {
@@ -62,9 +56,7 @@ export function normalizePresetCredits(rawList: unknown[]): PresetCredit[] {
   return result;
 }
 
-/**
- * 停留所座標オブジェクト（ワールド座標および任意で地理座標）を検証・正規化する
- */
+/** 停留所座標オブジェクト（ワールド座標および任意で地理座標）を検証・正規化する */
 export function normalizeStopLocation(raw: unknown): StopLocation | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
   const obj = raw as Record<string, unknown>;
@@ -95,9 +87,7 @@ export function normalizeStopLocation(raw: unknown): StopLocation | undefined {
   };
 }
 
-/**
- * 方向別ルートマップ定義（ポリライン・道路ノード参照・環状方向）を検証・正規化する
- */
+/** 方向別ルートマップ定義（ポリライン・道路ノード参照・環状方向）を検証・正規化する */
 export function normalizeRouteMap(raw: unknown): DirectionRouteMap | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
   const obj = raw as Record<string, unknown>;

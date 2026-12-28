@@ -1,22 +1,20 @@
 /**
  * 旧リポジトリ (Ank-red/machirun) 向け 橋渡し latest.json 生成スクリプト
  *
- * 概要:
- *   v1.3.0 以前の旧 Machirun ユーザーを新 Machirun Driver (v1.3.1) へ
- *   自動アップデートで移行させるため、Ank-red/machirun-driver で公開済みの
- *   v1.3.1 インストーラ群を取得し、旧秘密鍵で再署名した latest.json を生成します。
+ * 概要: v1.3.0 以前の旧 Machirun ユーザーを新 Machirun Driver (v1.3.1) へ
+ * 自動アップデートで移行させるため、Ank-red/machirun-driver で公開済みの v1.3.1 インストーラ群を取得し、旧秘密鍵で再署名した
+ * latest.json を生成します。
  *
- *   生成された latest.json（数 KB・1 ファイルのみ）を Ank-red/machirun の
- *   安定版 Release（例: v1.3.1）にアップロードするだけで、バイナリ実体は
- *   Ank-red/machirun-driver 側から直接ダウンロードされます。
+ * 生成された latest.json（数 KB・1 ファイルのみ）を Ank-red/machirun の 安定版 Release（例:
+ * v1.3.1）にアップロードするだけで、バイナリ実体は Ank-red/machirun-driver 側から直接ダウンロードされます。
  *
- * 使い方:
- *   bun run build:migration -- --tag v1.3.1 [--key ~/.tauri/machirun.key] [--out dist-migration/latest.json]
- *   bun run build:migration -- --key-rotation --tag <TAG> --key "$HOME\.tauri\machirun-driver.key"
+ * 使い方: bun run build:migration -- --tag v1.3.1 [--key ~/.tauri/machirun.key]
+ * [--out dist-migration/latest.json] bun run build:migration -- --key-rotation
+ * --tag <TAG> --key "$HOME.tauri\machirun-driver.key"
  *
- * 環境変数（任意）:
- *   LEGACY_TAURI_SIGNING_PRIVATE_KEY_PATH     旧秘密鍵ファイルパス（既定: ~/.tauri/machirun.key）
- *   LEGACY_TAURI_SIGNING_PRIVATE_KEY_PASSWORD 旧秘密鍵パスワード（未設定時は空として署名）
+ * 環境変数（任意）: LEGACY_TAURI_SIGNING_PRIVATE_KEY_PATH 旧秘密鍵ファイルパス（既定:
+ * ~/.tauri/machirun.key） LEGACY_TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+ * 旧秘密鍵パスワード（未設定時は空として署名）
  */
 
 import { copyFile, mkdir, rm } from "node:fs/promises";
@@ -73,6 +71,7 @@ export interface MigrationCliOptions {
 
 /**
  * CLI 引数配列から橋渡し・鍵更新用 `latest.json` 生成オプションを解析する
+ *
  * @param argv 解析対象の引数配列（既定: `Bun.argv.slice(2)`）
  * @returns 正規化済みの CLI オプション
  */
@@ -133,6 +132,7 @@ export function parseCliOptions(
 
 /**
  * 移行モードに応じた `latest.json` のリリースノート文面を組み立てる
+ *
  * @param originalNotes 取得元 `latest.json` の `notes` 本文（未指定可）
  * @param keyRotation 同一リポジトリ内の署名鍵更新モードか（`true` 時は旧独立案内を付けない）
  * @returns 出力用 `latest.json` に設定する `notes` 文字列
@@ -159,9 +159,7 @@ function getArgValue(
   return args[idx + 1];
 }
 
-/**
- * ダウンロードしたインストーラファイルを旧秘密鍵で署名し、.sig の内容を返す
- */
+/** ダウンロードしたインストーラファイルを旧秘密鍵で署名し、.sig の内容を返す */
 async function signWithLegacyKey(
   filePath: string,
   appVersion: string,

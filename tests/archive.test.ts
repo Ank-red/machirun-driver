@@ -15,8 +15,8 @@ import {
 import { packBlobSyncPayload } from "../src/core/lcdSync.ts";
 
 /**
- * 指定エントリ名の Local File Header / Central Directory Header の uncompressed size を
- * 0 へ書き換えた偽装ヘッダ ZIP バイト列を生成する（Zip Bomb 偽装テスト用）
+ * 指定エントリ名の Local File Header / Central Directory Header の uncompressed size を 0
+ * へ書き換えた偽装ヘッダ ZIP バイト列を生成する（Zip Bomb 偽装テスト用）
  */
 function forgeUncompressedSizeZero(
   source: Uint8Array,

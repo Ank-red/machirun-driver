@@ -86,15 +86,14 @@ export const LCD_VARIABLE_DEFINITIONS: readonly {
   },
 ];
 
-/**
- * 短い一意 ID を生成する
- */
+/** 短い一意 ID を生成する */
 export function createShortId(prefix: string): string {
   return `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`;
 }
 
 /**
  * Svelte 5 `$state` Proxy を含むオブジェクトでも `DataCloneError` を起こさず安全にディープコピーする
+ *
  * @param value 複製元のオブジェクト
  * @returns プレーンな複製オブジェクト
  */
@@ -106,9 +105,7 @@ export function clonePlainObject<T>(value: T): T {
   }
 }
 
-/**
- * スライド表示秒数（durationSec）の入力値を 1〜300 の整数秒へ正規化する
- */
+/** スライド表示秒数（durationSec）の入力値を 1〜300 の整数秒へ正規化する */
 export function normalizeSlideDurationSec(
   raw: unknown,
   fallback: number = DEFAULT_SLIDE_DURATION_SEC,
@@ -123,9 +120,7 @@ export function normalizeSlideDurationSec(
   return Math.min(300, Math.max(1, Math.round(num)));
 }
 
-/**
- * HEX カラー文字列（#RRGGBB / #RGB）を小文字 6 桁 HEX へ正規化する
- */
+/** HEX カラー文字列（#RRGGBB / #RGB）を小文字 6 桁 HEX へ正規化する */
 export function normalizeHexColor(raw: unknown, fallback: string): string {
   if (typeof raw !== "string") return fallback;
   const trimmed = raw.trim();
@@ -141,9 +136,7 @@ export function normalizeHexColor(raw: unknown, fallback: string): string {
   return fallback;
 }
 
-/**
- * 数値を安全な範囲に丸める
- */
+/** 数値を安全な範囲に丸める */
 function clampNumber(
   raw: unknown,
   min: number,
@@ -155,9 +148,7 @@ function clampNumber(
   return Math.min(max, Math.max(min, n));
 }
 
-/**
- * v1 の進行フェーズIDを v2 の標準フェーズIDへ変換する
- */
+/** V1 の進行フェーズIDを v2 の標準フェーズIDへ変換する */
 export function mapLegacyPhaseId(rawPhaseId: string): StandardPhaseId {
   const lower = rawPhaseId.toLowerCase();
   if (lower.includes("arrive") || lower.includes("open")) return "arrive_open";
@@ -269,9 +260,7 @@ function normalizeTextLcdElement(
   };
 }
 
-/**
- * LcdElement 1 件を安全に正規化する
- */
+/** LcdElement 1 件を安全に正規化する */
 export function normalizeLcdElement(
   raw: unknown,
   fallbackIdx: number,
@@ -500,9 +489,7 @@ function createDefaultStopSummaryLcdElements(): LcdElement[] {
   ];
 }
 
-/**
- * 新規スライド・初期プリセット向けのクレジット表記テキスト要素を生成する
- */
+/** 新規スライド・初期プリセット向けのクレジット表記テキスト要素を生成する */
 export function createDefaultCreditLcdElement(
   id: string = "el_credit_text",
 ): LcdTextElement {
@@ -530,9 +517,7 @@ export function createDefaultCreditLcdElement(
   };
 }
 
-/**
- * 初期スライド用のバス標準 LCD 要素セットを生成する
- */
+/** 初期スライド用のバス標準 LCD 要素セットを生成する */
 export function createDefaultLcdElements(): LcdElement[] {
   return [
     ...createDefaultHeaderLcdElements(),
@@ -541,9 +526,7 @@ export function createDefaultLcdElements(): LcdElement[] {
   ];
 }
 
-/**
- * 初期状態の空 v2 プリセットを生成する
- */
+/** 初期状態の空 v2 プリセットを生成する */
 export function createDefaultPreset(): RoutePreset {
   return {
     schemaVersion: 2,

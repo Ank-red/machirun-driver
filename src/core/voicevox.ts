@@ -165,9 +165,7 @@ function normalizeTemplate(raw: unknown, fallback: string): string {
   return typeof raw === "string" && raw.trim().length > 0 ? raw : fallback;
 }
 
-/**
- * VOICEVOX ポート番号を安全な範囲（1024〜65535 の整数）へ正規化する
- */
+/** VOICEVOX ポート番号を安全な範囲（1024〜65535 の整数）へ正規化する */
 export function normalizeVoicevoxPort(raw: unknown): number {
   const num = Math.round(Number(raw));
   if (!Number.isInteger(num) || num < 1024 || num > 65535) {
@@ -176,9 +174,7 @@ export function normalizeVoicevoxPort(raw: unknown): number {
   return num;
 }
 
-/**
- * VOICEVOX 設定の既定値を返す
- */
+/** VOICEVOX 設定の既定値を返す */
 function createDefaultVoicevoxPreferences(): VoicevoxPreferences {
   return {
     port: DEFAULT_VOICEVOX_PORT,
@@ -197,9 +193,7 @@ function createDefaultVoicevoxPreferences(): VoicevoxPreferences {
   };
 }
 
-/**
- * localStorage から VOICEVOX 設定を読み込んで正規化する
- */
+/** LocalStorage から VOICEVOX 設定を読み込んで正規化する */
 export function loadVoicevoxPreferences(): VoicevoxPreferences {
   const defaults = createDefaultVoicevoxPreferences();
   const raw = readStorageJson(VOICEVOX_PREFS_STORAGE_KEY);
@@ -251,9 +245,7 @@ export function loadVoicevoxPreferences(): VoicevoxPreferences {
   };
 }
 
-/**
- * VOICEVOX 設定を localStorage へ保存する
- */
+/** VOICEVOX 設定を localStorage へ保存する */
 export function saveVoicevoxPreferences(prefs: VoicevoxPreferences): void {
   writeStorageJson(VOICEVOX_PREFS_STORAGE_KEY, {
     port: normalizeVoicevoxPort(prefs.port),
@@ -314,9 +306,7 @@ function parseWebSpeakers(rawList: unknown): VoicevoxSpeaker[] {
   return speakers;
 }
 
-/**
- * 指定ループバックポートの VOICEVOX Engine 稼働状態と話者一覧を確認する
- */
+/** 指定ループバックポートの VOICEVOX Engine 稼働状態と話者一覧を確認する */
 export async function checkVoicevoxEngine(
   port: number,
 ): Promise<VoicevoxEngineStatus> {
@@ -485,9 +475,7 @@ async function synthesizeVoicevoxQueryWav(request: {
   return new Uint8Array(await synthRes.arrayBuffer());
 }
 
-/**
- * VOICEVOX Engine でテキストを音声合成し、48kHz WAV バイト列を返す
- */
+/** VOICEVOX Engine でテキストを音声合成し、48kHz WAV バイト列を返す */
 export async function synthesizeVoicevoxWav(
   params: VoicevoxSynthesizeParams,
 ): Promise<Uint8Array> {
@@ -557,9 +545,7 @@ export async function synthesizeVoicevoxWav(
   });
 }
 
-/**
- * 話者一覧からドロップダウン用の「話者名 / スタイル名」選択肢を構築する
- */
+/** 話者一覧からドロップダウン用の「話者名 / スタイル名」選択肢を構築する */
 export function buildVoicevoxStyleOptions(
   speakers: readonly VoicevoxSpeaker[],
 ): { value: string; label: string }[] {
@@ -575,9 +561,7 @@ export function buildVoicevoxStyleOptions(
   return options;
 }
 
-/**
- * スタイル ID から対応する話者・スタイルを検索する
- */
+/** スタイル ID から対応する話者・スタイルを検索する */
 export function findVoicevoxSpeakerByStyleId(
   speakers: readonly VoicevoxSpeaker[],
   styleId: number | null,
@@ -590,9 +574,7 @@ export function findVoicevoxSpeakerByStyleId(
   return null;
 }
 
-/**
- * VOICEVOX 利用規約準拠のアセットクレジット情報を生成する（キャラクター名単位）
- */
+/** VOICEVOX 利用規約準拠のアセットクレジット情報を生成する（キャラクター名単位） */
 export function createVoicevoxAssetCredit(speakerName: string): AssetCredit {
   const trimmed = speakerName.trim();
   return {
@@ -602,9 +584,7 @@ export function createVoicevoxAssetCredit(speakerName: string): AssetCredit {
   };
 }
 
-/**
- * 手動入力されたクレジット表記文字列を `AssetCredit` へ正規化する（空文字は undefined）
- */
+/** 手動入力されたクレジット表記文字列を `AssetCredit` へ正規化する（空文字は undefined） */
 export function parseManualAssetCredit(
   rawLabel: string,
 ): AssetCredit | undefined {
@@ -623,9 +603,7 @@ export function parseManualAssetCredit(
   };
 }
 
-/**
- * 手動追加クレジットを保持しつつ、登録済みアセット由来のクレジットを `preset.meta.credits` へ重複なく同期する
- */
+/** 手動追加クレジットを保持しつつ、登録済みアセット由来のクレジットを `preset.meta.credits` へ重複なく同期する */
 export function syncPresetVoiceCredits(preset: RoutePreset): void {
   const manualCredits: PresetCredit[] = (preset.meta.credits ?? []).filter(
     (entry) => entry.role !== AUTO_VOICE_CREDIT_ROLE,

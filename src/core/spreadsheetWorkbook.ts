@@ -59,9 +59,7 @@ interface XmlNode {
 /** Excel ビルトイン時刻・日時フォーマット ID セット */
 const BUILTIN_TIME_NUM_FMT_IDS = new Set([18, 19, 20, 21, 22, 45, 46, 47]);
 
-/**
- * バイト列が ZIP アーカイブのマジックバイト (`PK\x03\x04`) で始まるか判定する
- */
+/** バイト列が ZIP アーカイブのマジックバイト (`PK\x03\x04`) で始まるか判定する */
 function isZipArchiveBytes(bytes: Uint8Array): boolean {
   return (
     bytes.byteLength >= 4 &&
@@ -72,9 +70,7 @@ function isZipArchiveBytes(bytes: Uint8Array): boolean {
   );
 }
 
-/**
- * バイト列またはファイル名が旧バイナリ Excel (`.xls` / OLE2 Compound Document) か判定する
- */
+/** バイト列またはファイル名が旧バイナリ Excel (`.xls` / OLE2 Compound Document) か判定する */
 export function isLegacyXlsBytes(
   bytes: Uint8Array,
   fileName: string = "",
@@ -739,8 +735,8 @@ function trimTrailingEmptyGrid(grid: string[][]): string[][] {
 }
 
 /**
- * バイト列が `.xlsx` または `.ods` ワークブックであればシート群を復元して返す。
- * 非スプレッドシート ZIP やテキスト形式の場合は `null` を返す。
+ * バイト列が `.xlsx` または `.ods` ワークブックであればシート群を復元して返す。 非スプレッドシート ZIP やテキスト形式の場合は
+ * `null` を返す。
  */
 export function parseSpreadsheetWorkbookBytes(
   bytes: Uint8Array,

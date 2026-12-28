@@ -387,58 +387,58 @@
 
 <style>
   .handle-e {
-    cursor: ew-resize;
-    right: -5px;
     top: calc(50% - 5px);
+    right: -5px;
+    cursor: ew-resize;
   }
 
   .handle-n {
-    cursor: ns-resize;
-    left: calc(50% - 5px);
     top: -5px;
+    left: calc(50% - 5px);
+    cursor: ns-resize;
   }
 
   .handle-ne {
-    cursor: nesw-resize;
-    right: -5px;
     top: -5px;
+    right: -5px;
+    cursor: nesw-resize;
   }
 
   .handle-nw {
-    cursor: nwse-resize;
-    left: -5px;
     top: -5px;
+    left: -5px;
+    cursor: nwse-resize;
   }
 
   .handle-s {
     bottom: -5px;
-    cursor: ns-resize;
     left: calc(50% - 5px);
+    cursor: ns-resize;
   }
 
   .handle-se {
+    right: -5px;
     bottom: -5px;
     cursor: nwse-resize;
-    right: -5px;
   }
 
   .handle-sw {
     bottom: -5px;
-    cursor: nesw-resize;
     left: -5px;
+    cursor: nesw-resize;
   }
 
   .handle-w {
-    cursor: ew-resize;
-    left: -5px;
     top: calc(50% - 5px);
+    left: -5px;
+    cursor: ew-resize;
   }
 
   .lcd-canvas {
     display: block;
+    width: 100%;
     height: 100%;
     touch-action: none;
-    width: 100%;
   }
 
   .lcd-canvas.interactive {
@@ -446,80 +446,80 @@
   }
 
   .lcd-canvas-stage {
-    aspect-ratio: 16 / 9;
-    background-color: #000;
-    overflow: hidden;
     position: relative;
-    user-select: none;
+    aspect-ratio: 16 / 9;
     width: 100%;
+    overflow: hidden;
+    background-color: #000;
+    user-select: none;
   }
 
   .resize-handle {
+    position: absolute;
+    width: 10px;
+    height: 10px;
     background-color: #ffffff;
     border: 2px solid #22c55e;
     border-radius: 2px;
-    height: 10px;
     pointer-events: auto;
-    position: absolute;
     touch-action: none;
-    width: 10px;
   }
 
   .selection-box {
-    border: 2px solid #22c55e;
-    box-sizing: border-box;
-    pointer-events: none;
     position: absolute;
+    box-sizing: border-box;
+    border: 2px solid #22c55e;
+    pointer-events: none;
   }
 
   .selection-box.locked {
-    border-color: #f59e0b;
     border-style: dashed;
+    border-color: #f59e0b;
   }
 
   .margin-guide-box {
+    position: absolute;
+    box-sizing: border-box;
     border: 1.5px dashed rgb(56 189 248 / 82%);
     box-shadow: 0 0 0 9999px rgb(14 165 233 / 7%);
-    box-sizing: border-box;
     pointer-events: none;
-    position: absolute;
   }
 
   .guide-badge {
-    border-radius: 4px;
-    color: #fff;
+    position: absolute;
+    padding: 0.12rem 0.35rem;
     font-size: 0.68rem;
     font-weight: 700;
     line-height: 1.2;
-    padding: 0.12rem 0.35rem;
-    pointer-events: none;
-    position: absolute;
     white-space: nowrap;
+    color: #fff;
+    border-radius: 4px;
+    pointer-events: none;
   }
 
   .margin-badge {
-    background-color: rgb(2 132 199 / 90%);
-    left: 4px;
     top: 4px;
+    left: 4px;
+    background-color: rgb(2 132 199 / 90%);
   }
 
   .snap-line {
-    pointer-events: none;
     position: absolute;
+    pointer-events: none;
   }
 
   .snap-line-x {
-    border-left: 1.5px solid #f43f5e;
-    bottom: 0;
     top: 0;
+    bottom: 0;
     width: 0;
+    border-left: 1.5px solid #f43f5e;
   }
 
   .snap-line-y {
-    border-top: 1.5px solid #f43f5e;
-    height: 0;
-    left: 0;
     right: 0;
+    left: 0;
+    height: 0;
+    border-top: 1.5px solid #f43f5e;
   }
 
   .snap-kind-screen.snap-line-x {
@@ -551,28 +551,28 @@
   }
 
   .snap-line-x .snap-badge {
-    left: 4px;
     top: 6px;
+    left: 4px;
   }
 
   .snap-line-y .snap-badge {
-    left: 6px;
     top: 4px;
+    left: 6px;
   }
 
   .drag-coords-hud {
+    position: absolute;
+    top: -1.45rem;
+    left: 0;
+    padding: 0.14rem 0.38rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    color: #f8fafc;
     background-color: rgb(15 23 42 / 88%);
     border: 1px solid rgb(34 197 94 / 75%);
     border-radius: 4px;
-    color: #f8fafc;
-    font-size: 0.7rem;
-    font-weight: 700;
-    left: 0;
-    line-height: 1.2;
-    padding: 0.14rem 0.38rem;
     pointer-events: none;
-    position: absolute;
-    top: -1.45rem;
-    white-space: nowrap;
   }
 </style>

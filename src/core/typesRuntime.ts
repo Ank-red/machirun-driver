@@ -39,7 +39,10 @@ export type MicDuckingMode = "off" | "attenuate" | "mute";
 
 /** マイク割り込み放送のユーザー設定 */
 export interface MicInjectSettings {
-  /** Windows: 物理マイクID（"" = 既定マイク, "__NONE__" = 放送音声のみ） / Linux: 接続先ノードID（"" = VRChat自動検出） */
+  /**
+   * Windows: 物理マイクID（"" = 既定マイク, "**NONE**" = 放送音声のみ） / Linux: 接続先ノードID（"" =
+   * VRChat自動検出）
+   */
   targetId: string;
   /** 放送音声の音量倍率 (0.0〜2.0) */
   broadcastVolume: number;

@@ -3,6 +3,12 @@
 // --- 外部・標準モジュール import ---
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import type {
+  PositionSnapshot,
+  RoadGraph,
+  WorldCoordinateTransform,
+} from "@ankred/toolkit-machirun";
+import type { CloudMapBundle } from "@ankred/toolkit-machirun/cloud";
 import {
   buildDriverGuidanceTexts,
   clearDriverCloudMapBundleCache,
@@ -11,25 +17,17 @@ import {
   resolveTargetStopIndex,
 } from "../src/core/driverRouteGuide.ts";
 import { PresetService } from "../src/core/preset.ts";
+// --- 型インポート ---
 import {
   DriverLocalPoseService,
   DriverTelemetryService,
   TELEMETRY_OPT_IN_STORAGE_KEY,
 } from "../src/core/telemetry.ts";
+import type { BusTrip, RoutePreset } from "../src/core/types.ts";
 import {
   getVrMiniMapSize,
   VrMiniMapRendererCache,
 } from "../src/core/vrMiniMapSync.ts";
-
-// --- 型インポート ---
-
-import type { CloudMapBundle } from "@ankred/toolkit-machirun/cloud";
-import type {
-  PositionSnapshot,
-  RoadGraph,
-  WorldCoordinateTransform,
-} from "@ankred/toolkit-machirun";
-import type { BusTrip, RoutePreset } from "../src/core/types.ts";
 
 // --- テスト用フィクスチャ ---
 

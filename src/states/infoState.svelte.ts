@@ -77,9 +77,7 @@ const LICENSE_ATTRIBUTIONS: LicenseAttribution[] = [
   },
 ];
 
-/**
- * ソフトウェア情報画面の状態管理・イベントハンドラを担うクラス
- */
+/** ソフトウェア情報画面の状態管理・イベントハンドラを担うクラス */
 export class InfoState {
   /** アプリケーションタイトル */
   readonly title = __APP_TITLE__;
@@ -154,9 +152,7 @@ export class InfoState {
     this.aboutChangelog = buildAboutChangelogReleases(rawChangelog);
   }
 
-  /**
-   * ダウンロード進捗バイト表記を整形する
-   */
+  /** ダウンロード進捗バイト表記を整形する */
   formatDownloadBytes(progress: UpdateProgressEvent | null): string {
     if (!progress) return "";
     const dl = this.byteFormatter(progress.downloadedBytes);
@@ -166,9 +162,7 @@ export class InfoState {
     return dl;
   }
 
-  /**
-   * 外部 URL を OS 既定のブラウザで開く
-   */
+  /** 外部 URL を OS 既定のブラウザで開く */
   async openExternalUrl(url: string): Promise<void> {
     const trimmed = url.trim();
     if (!trimmed) return;
@@ -179,9 +173,7 @@ export class InfoState {
     }
   }
 
-  /**
-   * アップデートチャンネルを変更して再確認する
-   */
+  /** アップデートチャンネルを変更して再確認する */
   async changeChannel(
     nextChannel: UpdateChannel,
     onResult: (summary: UpdateCheckSummary) => void,
@@ -196,9 +188,7 @@ export class InfoState {
     await this.checkUpdate(onResult, isUpdating);
   }
 
-  /**
-   * 手動で最新アップデートの有無を確認する
-   */
+  /** 手動で最新アップデートの有無を確認する */
   async checkUpdate(
     onResult: (summary: UpdateCheckSummary) => void,
     isUpdating: boolean,

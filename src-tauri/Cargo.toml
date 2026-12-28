@@ -1,6 +1,6 @@
 [package]
 name = "machirun-driver"
-version = "2.1.0-pre.2"
+version = "2.1.0-pre.3"
 description = "VRChatワールド「町林市 - ドライブ＆フライト」バス運転手向け車載器・LCD・放送配信アプリ"
 authors = ["ANKRED"]
 license = "GPL-3.0-only"
@@ -18,18 +18,26 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
+base64 = "0.23"
+device_query = "4.0"
+log = "0.4"
+rfd = "0.18"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 tauri = { version = "2.13", features = [] }
 tauri-plugin-log = "2"
 tauri-plugin-opener = "2"
-tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
-serde_json = "1.0"
-serde = { version = "1.0", features = ["derive"] }
-log = "0.4"
-device_query = "4.0"
-rfd = "0.18"
-base64 = "0.23"
-toolkit-vr = { version = "2.2.1", features = ["osc-relay"] }
+tauri-plugin-updater = "2"
+tokio = { version = "1", features = [
+  "macros",
+  "net",
+  "rt-multi-thread",
+  "sync",
+  "time",
+] }
+toolkit-machirun = { git = "https://github.com/Ank-red/toolkit-machirun.git", branch = "prime" }
+toolkit-vr = "2.2.1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 cpal = "0.18"
@@ -37,15 +45,17 @@ ringbuf = "0.6"
 
 [lints.rust]
 unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
-cognitive_complexity = "warn"
-unwrap_used = "deny"
-expect_used = "deny"
 dbg_macro = "deny"
+expect_used = "deny"
 todo = "deny"
 unimplemented = "deny"
+unwrap_used = "deny"
+cognitive_complexity = "warn"
+undocumented_unsafe_blocks = "warn"
 # 音声 DSP リサンプラ・映像フレーム処理の数値キャストおよび Tauri IPC 値渡し・状態 DTO 特性に伴う警告を抑制
 cast_lossless = "allow"
 cast_possible_truncation = "allow"

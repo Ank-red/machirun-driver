@@ -24,24 +24,18 @@ import type {
 /** クレジット広告放送アセットの共通接頭辞 */
 const CREDIT_AD_NAME_PREFIX = "広告放送_クレジット_VOICEVOX_";
 
-/**
- * 話者名からクレジット広告放送アセットの表示名を生成する
- */
+/** 話者名からクレジット広告放送アセットの表示名を生成する */
 export function buildCreditAdOriginalName(speakerName: string): string {
   const safeName = speakerName.trim().replace(/[/\\:*?"<>|]/g, "_");
   return `${CREDIT_AD_NAME_PREFIX}${safeName}.opus`;
 }
 
-/**
- * 停留所の読み上げ用名称を取得する（読み仮名優先、未設定時は表示名）
- */
+/** 停留所の読み上げ用名称を取得する（読み仮名優先、未設定時は表示名） */
 export function resolveStopSpokenText(stop: MasterStop): string {
   return stop.reading?.trim() || stop.name.trim();
 }
 
-/**
- * 停留所案内テンプレートを展開する（`{stop}` は読み仮名優先）
- */
+/** 停留所案内テンプレートを展開する（`{stop}` は読み仮名優先） */
 export function expandStopAnnouncementTemplate(
   template: string,
   params: { stop: MasterStop; destinationName: string; routeName: string },
@@ -55,9 +49,7 @@ export function expandStopAnnouncementTemplate(
     .trim();
 }
 
-/**
- * クレジット広告放送テンプレートを展開する
- */
+/** クレジット広告放送テンプレートを展開する */
 export function expandCreditAdTemplate(
   template: string,
   params: { speakerName: string; routeName: string },
@@ -70,9 +62,7 @@ export function expandCreditAdTemplate(
     .trim();
 }
 
-/**
- * 指定音声ターゲットが VOICEVOX 生成音声のみで構成されているかを判定する
- */
+/** 指定音声ターゲットが VOICEVOX 生成音声のみで構成されているかを判定する */
 function isVoicevoxOnlyAudioTarget(
   preset: RoutePreset,
   targetId: string | undefined,
@@ -104,9 +94,7 @@ function isAssignedAudioTargetAlive(
   return Boolean(preset.audios?.[targetId]);
 }
 
-/**
- * 上書き保護ポリシーに従い、指定停留所を VOICEVOX で合成・更新すべきか判定する
- */
+/** 上書き保護ポリシーに従い、指定停留所を VOICEVOX で合成・更新すべきか判定する */
 export function shouldSynthesizeStopByPolicy(
   preset: RoutePreset,
   stop: MasterStop,
@@ -122,9 +110,7 @@ export function shouldSynthesizeStopByPolicy(
   return isVoicevoxOnlyAudioTarget(preset, targetId);
 }
 
-/**
- * クレジット広告放送を連結する対象停留所インデックス集合を返す
- */
+/** クレジット広告放送を連結する対象停留所インデックス集合を返す */
 export function resolveCreditAdStopIndices(
   preset: RoutePreset,
   direction: DirectionId,
@@ -158,9 +144,7 @@ export function resolveCreditAdStopIndices(
   return indices;
 }
 
-/**
- * 指定話者の既存 VOICEVOX クレジット広告放送アセット ID を検索する
- */
+/** 指定話者の既存 VOICEVOX クレジット広告放送アセット ID を検索する */
 export function findExistingCreditAdHashId(
   preset: RoutePreset,
   speakerName: string,
@@ -177,9 +161,7 @@ export function findExistingCreditAdHashId(
   return undefined;
 }
 
-/**
- * プリセット内に存在する任意のクレジット広告放送アセット ID を 1 件検索する
- */
+/** プリセット内に存在する任意のクレジット広告放送アセット ID を 1 件検索する */
 export function findAnyCreditAdHashId(preset: RoutePreset): string | undefined {
   for (const [hashId, asset] of Object.entries(preset.audios ?? {})) {
     if (
@@ -249,8 +231,8 @@ function collectReplacedVoicevoxIds(
 }
 
 /**
- * 合成済み停留所音声（および任意のクレジット広告放送連結グループ）を停留所へ反映し、
- * 差し替え前に参照されていた旧 VOICEVOX 音声アセット ID 候補を返す
+ * 合成済み停留所音声（および任意のクレジット広告放送連結グループ）を停留所へ反映し、 差し替え前に参照されていた旧 VOICEVOX 音声アセット ID
+ * 候補を返す
  */
 export function applySynthesizedStopAnnouncement(params: {
   preset: RoutePreset;
@@ -294,9 +276,7 @@ export function applySynthesizedStopAnnouncement(params: {
   return candidateIds;
 }
 
-/**
- * 差し替え対象となった候補 ID のうち、未参照となった VOICEVOX 生成音声のみを安全に削除する
- */
+/** 差し替え対象となった候補 ID のうち、未参照となった VOICEVOX 生成音声のみを安全に削除する */
 export function removeOrphanedReplacedVoicevoxAssets(params: {
   preset: RoutePreset;
   candidateHashIds: Iterable<string>;
@@ -329,9 +309,7 @@ export function removeOrphanedReplacedVoicevoxAssets(params: {
   return { removed, nextBlobs, nextUrls };
 }
 
-/**
- * スライドに `{credit}` または `{audio_credit}` 表示要素がなければ標準配置し、対象要素 ID を返す
- */
+/** スライドに `{credit}` または `{audio_credit}` 表示要素がなければ標準配置し、対象要素 ID を返す */
 export function ensureCreditTextElementOnSlide(slide: LcdSlide): string {
   const existing = slide.elements.find(
     (el) =>

@@ -1,4 +1,5 @@
-/** v1→v2 プリセット自動マイグレーションおよびダイヤ取込反映処理 */
+import { normalizeOuDiaClock } from "./oudiaParser.ts";
+/** V1→v2 プリセット自動マイグレーションおよびダイヤ取込反映処理 */
 import {
   clonePlainObject,
   createDefaultPreset,
@@ -13,7 +14,6 @@ import {
   normalizeSlideDurationSec,
 } from "./presetDefaults.ts";
 import { getAudioGroupItems, syncAudioGroupItems } from "./presetGroups.ts";
-import { normalizeOuDiaClock } from "./oudiaParser.ts";
 import { convertLegacyV1TimetableCsv } from "./presetMigrationLegacyCsv.ts";
 import {
   normalizeAssetMap,
@@ -28,8 +28,8 @@ import type {
   AudioGroup,
   BusTrip,
   CommonAudioConfig,
-  DirectionConfig,
   DirectionalCommonAudioOverride,
+  DirectionConfig,
   DirectionId,
   LayerSlot,
   LcdElement,
@@ -45,7 +45,7 @@ import type {
   StopSchedule,
 } from "./types.ts";
 
-/** v1 レガシープリセット読込用の緩やかな入力型 */
+/** V1 レガシープリセット読込用の緩やかな入力型 */
 interface LegacyV1Slide {
   baseImageId?: string;
   durationSec?: unknown;
@@ -578,9 +578,10 @@ function applyLegacyCsvFallback(params: {
 
 /**
  * 旧 v1 プリセットまたは部分的な v2 プリセットを、非破壊で完全な v2 メモリ構造へ自動マイグレーションする
+ *
  * @param raw 読み込まれたプリセットオブジェクト
  * @param legacyTimetableCsv 旧 v1 アーカイブ同梱の `timetable.csv` テキスト（任意）
- * @returns v2 準拠の RoutePreset
+ * @returns V2 準拠の RoutePreset
  */
 export function ensureMigratedPreset(
   raw: unknown,
@@ -668,8 +669,8 @@ export function ensureMigratedPreset(
 }
 
 /**
- * ダイヤファイル取込結果（OptDia `.optd` / OuDiaSecond `.oud2`）をプリセットへ反映する
- * 同名の既存停留所はキュー先頭から 1 回ずつ消費して設定を引き継ぎ、2 件目以降は新規 ID を採番する
+ * ダイヤファイル取込結果（OptDia `.optd` / OuDiaSecond `.oud2`）をプリセットへ反映する 同名の既存停留所はキュー先頭から
+ * 1 回ずつ消費して設定を引き継ぎ、2 件目以降は新規 ID を採番する
  */
 export function applyImportedTimetableToPreset(
   preset: RoutePreset,

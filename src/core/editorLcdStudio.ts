@@ -9,9 +9,7 @@ import {
 } from "./preset.ts";
 import type { LcdElement, LcdGroup, LcdSlide, RoutePreset } from "./types.ts";
 
-/**
- * 新規 LCD グループを追加し、割り当てた番号を返す
- */
+/** 新規 LCD グループを追加し、割り当てた番号を返す */
 export function addLcdGroupToPreset(preset: RoutePreset): string {
   const nextNo = PresetService.getNextGroupNumber(preset.lcdGroups);
   preset.lcdGroups[nextNo] = {
@@ -28,9 +26,7 @@ export function addLcdGroupToPreset(preset: RoutePreset): string {
   return nextNo;
 }
 
-/**
- * スライドを複製して直後へ挿入し、新しいインデックスを返す
- */
+/** スライドを複製して直後へ挿入し、新しいインデックスを返す */
 export function duplicateSlideInGroup(
   group: LcdGroup,
   slideIndex: number,
@@ -44,9 +40,7 @@ export function duplicateSlideInGroup(
   return slideIndex + 1;
 }
 
-/**
- * 要素を複製して同スライドの末尾へ追加し、新しい要素 ID を返す
- */
+/** 要素を複製して同スライドの末尾へ追加し、新しい要素 ID を返す */
 export function duplicateElementInSlide(
   slide: LcdSlide,
   elementSnapshot: LcdElement,
@@ -60,9 +54,7 @@ export function duplicateElementInSlide(
   return copy.id;
 }
 
-/**
- * スライド内の要素の重なり順を 1 段移動する
- */
+/** スライド内の要素の重なり順を 1 段移動する */
 export function moveElementOrderInSlide(
   slide: LcdSlide,
   elementId: string,
@@ -77,9 +69,7 @@ export function moveElementOrderInSlide(
   list[target] = temp;
 }
 
-/**
- * スライド表示秒数入力を正規化して反映する
- */
+/** スライド表示秒数入力を正規化して反映する */
 export function updateSlideDurationValue(
   slide: LcdSlide,
   rawValue: string,
@@ -105,9 +95,7 @@ export function updateSlideDurationValue(
   slide.durationSec = PresetService.normalizeSlideDurationSec(parsed);
 }
 
-/**
- * 音声グループ内のアイテム並び順を 1 段移動する
- */
+/** 音声グループ内のアイテム並び順を 1 段移動する */
 export function moveAudioGroupItem(
   preset: RoutePreset,
   groupNo: string,

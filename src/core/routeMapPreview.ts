@@ -3,10 +3,6 @@
 // --- 外部・標準モジュール import ---
 
 import { worldToGeo } from "@ankred/toolkit-machirun";
-import { DEFAULT_ROUTE_COLOR, normalizeHexColor } from "./presetDefaults.ts";
-
-// --- 型インポート ---
-
 import type {
   GeoPoint,
   MapFeature,
@@ -15,6 +11,8 @@ import type {
   WorldCoordinateTransform,
   WorldPoint,
 } from "@ankred/toolkit-machirun";
+// --- 型インポート ---
+import { DEFAULT_ROUTE_COLOR, normalizeHexColor } from "./presetDefaults.ts";
 import type { DirectionConfig, DirectionId, RoutePreset } from "./types.ts";
 
 // --- 定数 ---
@@ -184,8 +182,8 @@ function resolveDistanceToNextStop(params: {
 }
 
 /**
- * 現在地が運行路線上（または近傍）にある場合に、
- * 現在地から次停留所・終点へ続くルート案内ポリラインと残距離を算出する
+ * 現在地が運行路線上（または近傍）にある場合に、 現在地から次停留所・終点へ続くルート案内ポリラインと残距離を算出する
+ *
  * @param input プリセット・方向・現在地・目標停留所・クラウド経路
  * @returns 案内ジオメトリ（現在地なし・路線座標不足・閾値外時は null）
  */
@@ -247,6 +245,7 @@ export function buildActiveRouteGuideGeometry(
 
 /**
  * 路線上案内ジオメトリから `@ankred/toolkit-machirun` のミニマップ描画互換 `RoutePlan` を生成する
+ *
  * @param guide 算出済みの案内ジオメトリ
  * @returns ミニマップへそのまま渡せる簡易 `RoutePlan`
  */
@@ -502,6 +501,7 @@ function hasFiniteWorldPosition(
 /**
  * プリセットの指定方向データ（`routeMap.polyline`・`stops[].location`）と任意の現在地情報から
  * `@ankred/toolkit-machirun/svelte` の `MapCanvas` 用プレビューデータを生成する
+ *
  * @param preset 対象プリセット
  * @param direction 対象方向
  * @param options 現在位置・目標停留所・クラウド経路等の追加オプション
@@ -598,6 +598,7 @@ export function buildRouteMapPreview(
 
 /**
  * 現在の停車停留所・次停留所・距離から VR オーバーレイ表示用の短い 1 行案内文を生成する
+ *
  * @param params 現在停留所名・次停留所名・任意で次停留所までの残距離（m）
  * @returns VR パネル向けの 1 行案内文字列（案内不要時は空文字）
  */

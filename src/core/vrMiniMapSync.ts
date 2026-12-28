@@ -2,20 +2,18 @@
 
 // --- 外部・標準モジュール import ---
 
-import {
-  computeAutoZoomMiniMapViewport,
-  filterMiniMapLayers,
-  renderNavigationMiniMapRgba,
-} from "@ankred/toolkit-machirun/vr-minimap";
-
-// --- 型インポート ---
-
 import type {
   MapLayerSource,
   PositionSnapshot,
   RoutePlan,
   WorldPoint,
 } from "@ankred/toolkit-machirun";
+// --- 型インポート ---
+import {
+  computeAutoZoomMiniMapViewport,
+  filterMiniMapLayers,
+  renderNavigationMiniMapRgba,
+} from "@ankred/toolkit-machirun/vr-minimap";
 import type {
   NavigationMiniMapRgbaResult,
   RenderNavigationMiniMapOptions,
@@ -117,6 +115,7 @@ export interface VrMiniMapRendererCacheOptions {
 
 /**
  * パネル置き場所に応じたミニマップ描画解像度を返す
+ *
  * @param placement 手首または視界固定
  * @returns 幅・高さ（CSS px）
  */
@@ -131,6 +130,7 @@ export function getVrMiniMapSize(placement: PanelPlacement): {
 
 /**
  * 速度（m/s）を `0 / 6 / 13 / 22` の離散バケットへ量子化する
+ *
  * @param speedMps 入力速度（m/s、省略・非有限・負値は 0 扱い）
  * @returns バケット化後の代表速度（m/s）
  */
@@ -149,6 +149,7 @@ export function bucketSpeedMps(speedMps?: number): MiniMapSpeedBucket {
 
 /**
  * 2 つの角度（度）の最短差分（0〜180°）を返す
+ *
  * @param aDeg 角度 A（度）
  * @param bDeg 角度 B（度）
  * @returns 最短角度差（度、0〜180）
@@ -161,6 +162,7 @@ export function angularDiffDeg(aDeg: number, bDeg: number): number {
 
 /**
  * ミニマップ描画のベース条件（位置・方位・速度以外のルート・配置等）キーを生成する
+ *
  * @param input 描画入力
  * @returns ベース変化検知キー文字列
  */
@@ -191,6 +193,7 @@ function buildVrMiniMapBaseKey(input: VrMiniMapInput): string {
  * Raw RGBA フレームを Tauri `InvokeBody::Raw` 送信用バイト列へパックする
  *
  * 形式（Little-Endian）: `[width: u32 LE][height: u32 LE][rgba bytes...]`
+ *
  * @param width 画像幅（px、1 以上）
  * @param height 画像高さ（px、1 以上）
  * @param rgba RGBA8888 生バイト列（長さ `width * height * 4`）
@@ -221,9 +224,7 @@ export function packVrMiniMapRawPayload(
   return payload;
 }
 
-/**
- * Rust 側のミニマップ画像をクリアするための 8 バイト Raw ペイロード（`[0, 0]`）を生成する
- */
+/** Rust 側のミニマップ画像をクリアするための 8 バイト Raw ペイロード（`[0, 0]`）を生成する */
 export function packVrMiniMapClearPayload(): Uint8Array {
   return new Uint8Array(MINIMAP_RAW_HEADER_BYTES);
 }
@@ -231,8 +232,8 @@ export function packVrMiniMapClearPayload(): Uint8Array {
 // --- 公開クラス ---
 
 /**
- * 450ms スロットル・静止ヒステリシス（移動 1.5m / 方位 4° / 速度バケット）・
- * レイヤー絞り込みキャッシュを保持する VR ミニマップ Raw RGBA 描画キャッシュ
+ * 450ms スロットル・静止ヒステリシス（移動 1.5m / 方位 4° / 速度バケット）・ レイヤー絞り込みキャッシュを保持する VR ミニマップ
+ * Raw RGBA 描画キャッシュ
  */
 export class VrMiniMapRendererCache {
   private readonly renderRgbaFn: (
@@ -255,6 +256,7 @@ export class VrMiniMapRendererCache {
 
   /**
    * 静止ヒステリシスと 450ms スロットルを評価し、必要時のみオフスクリーン RGBA 描画を実行する
+   *
    * @param input 描画入力
    * @param nowMs 現在時刻（Unix ミリ秒、テスト差し替え用）
    * @returns 未変更・描画完了・スロットル待機のいずれか
@@ -300,6 +302,7 @@ export class VrMiniMapRendererCache {
 
   /**
    * スロットル経過後や設定切替時に即座に再描画してキャッシュを更新する
+   *
    * @param input 描画入力
    * @param baseKey 事前計算済みベースキー（省略時は内部計算）
    * @param nowMs 現在時刻（Unix ミリ秒）
@@ -342,9 +345,7 @@ export class VrMiniMapRendererCache {
     };
   }
 
-  /**
-   * キャッシュキー・基準姿勢・ズーム履歴・時刻をすべてクリアする
-   */
+  /** キャッシュキー・基準姿勢・ズーム履歴・時刻をすべてクリアする */
   clear(): void {
     this.lastBaseKey = "";
     this.lastPose = null;

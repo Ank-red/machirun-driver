@@ -97,9 +97,7 @@ type ExprToken =
   | { kind: "lparen" }
   | { kind: "rparen" };
 
-/**
- * マージン値を `0..MAX_LCD_MARGIN_PX` の整数へ正規化する
- */
+/** マージン値を `0..MAX_LCD_MARGIN_PX` の整数へ正規化する */
 export function normalizeLcdMarginValue(
   raw: unknown,
   fallback: number = 24,
@@ -109,9 +107,7 @@ export function normalizeLcdMarginValue(
   return Math.min(MAX_LCD_MARGIN_PX, Math.max(0, Math.round(num)));
 }
 
-/**
- * 既定の配置補助設定を生成する
- */
+/** 既定の配置補助設定を生成する */
 function createDefaultLcdLayoutAssistPrefs(): LcdLayoutAssistPrefs {
   return {
     snapEnabled: true,
@@ -121,9 +117,7 @@ function createDefaultLcdLayoutAssistPrefs(): LcdLayoutAssistPrefs {
   };
 }
 
-/**
- * localStorage から LCD 配置補助設定を読み込む
- */
+/** LocalStorage から LCD 配置補助設定を読み込む */
 export function loadLcdLayoutAssistPrefs(): LcdLayoutAssistPrefs {
   const defaults = createDefaultLcdLayoutAssistPrefs();
   const raw = readStorageJson(LCD_LAYOUT_PREFS_STORAGE_KEY);
@@ -160,9 +154,7 @@ export function loadLcdLayoutAssistPrefs(): LcdLayoutAssistPrefs {
   };
 }
 
-/**
- * LCD 配置補助設定を localStorage へ保存する
- */
+/** LCD 配置補助設定を localStorage へ保存する */
 export function saveLcdLayoutAssistPrefs(prefs: LcdLayoutAssistPrefs): void {
   writeStorageJson(LCD_LAYOUT_PREFS_STORAGE_KEY, {
     snapEnabled: Boolean(prefs.snapEnabled),
@@ -192,9 +184,7 @@ function normalizeExpressionChars(raw: string): string {
     .replace(/[．]/g, ".");
 }
 
-/**
- * 入力文字列が単なる数値リテラルではなく計算式・変数・`%` を含むかどうか判定する
- */
+/** 入力文字列が単なる数値リテラルではなく計算式・変数・`%` を含むかどうか判定する */
 export function isCompoundLayoutExpression(rawInput: string): boolean {
   const normalized = normalizeExpressionChars(rawInput).trim();
   if (!normalized) return false;
@@ -298,6 +288,7 @@ function resolveExpressionVariable(
  * 座標・サイズ・マージン用の四則演算式を安全に評価する（不正時は `null`）
  *
  * 利用可能な変数:
+ *
  * - `W` / `sw`: 画面幅 (1280)
  * - `H` / `sh`: 画面高さ (720)
  * - `x`, `y`, `w`, `h`: 要素の現在位置・サイズ
@@ -394,9 +385,7 @@ export function evaluateLayoutExpression(
 
 // --- マージン基準の要素整列 ---
 
-/**
- * 画面端マージンを基準として、要素の整列後の矩形を計算する
- */
+/** 画面端マージンを基準として、要素の整列後の矩形を計算する */
 export function computeAlignedElementBounds(
   rect: LcdRectBounds,
   action: LcdElementAlignAction,
@@ -645,10 +634,7 @@ function applyVerticalResizeSnap(params: ResizeSnapAxisParams): {
   return { y, height };
 }
 
-/**
- * ドラッグ移動またはリサイズ中の候補矩形に対して、他要素の中心・角・辺および
- * 画面中心・画面端・指定マージンへのスナップ吸着と視覚ガイド線を計算する
- */
+/** ドラッグ移動またはリサイズ中の候補矩形に対して、他要素の中心・角・辺および 画面中心・画面端・指定マージンへのスナップ吸着と視覚ガイド線を計算する */
 export function computeSnappedBounds(params: {
   mode: LcdDragMode;
   rawRect: LcdRectBounds;

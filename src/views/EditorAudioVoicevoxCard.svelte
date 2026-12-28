@@ -493,11 +493,11 @@
   }
 
   .section-heading {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
     font-size: 1rem;
     font-weight: 700;
-    gap: 0.45rem;
     line-height: 1.35;
   }
 
@@ -514,8 +514,8 @@
   }
 
   .vv-credit-toggle-box {
-    align-items: center;
     display: flex;
+    align-items: center;
     min-width: 0;
   }
 
@@ -536,19 +536,19 @@
   }
 
   .vv-speaker-grid {
-    align-items: center;
     display: grid;
-    gap: 0.5rem;
     grid-template-columns:
       minmax(12rem, 2fr)
       repeat(3, minmax(4.5rem, 0.75fr))
       auto;
+    align-items: center;
+    gap: 0.5rem;
   }
 
   .vv-two-col {
     display: grid;
-    gap: 0.5rem;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 0.5rem;
   }
 
   .vv-wrap {

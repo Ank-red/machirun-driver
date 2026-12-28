@@ -4,9 +4,7 @@ import { createProxyTrapMock } from "@ankred/toolkit-dev/testing";
 import { clonePlainObject, PresetService } from "../src/core/preset.ts";
 import { VrOverlayService } from "../src/core/vrOverlay.ts";
 
-/**
- * 値をプレーンなスナップショットへ変換する（`$state.snapshot()` 相当）
- */
+/** 値をプレーンなスナップショットへ変換する（`$state.snapshot()` 相当） */
 function unwrapProxySnapshot<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }

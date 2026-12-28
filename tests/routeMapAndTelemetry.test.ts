@@ -1,6 +1,11 @@
 /** ルートマッププレビュー・次案内テキスト・Fail-Closed クラウドテレメトリの単体テスト */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { worldToGeo } from "@ankred/toolkit-machirun";
+import type {
+  EncryptedTelemetryEnvelope,
+  PlainTelemetryBatchV1,
+  WorldCoordinateTransform,
+} from "@ankred/toolkit-machirun";
 import {
   decryptTelemetryBatch,
   generateTelemetryKeyPair,
@@ -13,26 +18,31 @@ import {
 import {
   CLOUD_TELEMETRY_ENDPOINT_URL,
   CLOUD_TELEMETRY_PUBKEY_URL,
+  DEFAULT_OSC_BIND_MODE,
+  DEFAULT_OSC_POSE_HOST,
   DEFAULT_OSC_POSE_PORT,
   DriverLocalPoseService,
   DriverTelemetryService,
+  normalizeOscBindMode,
+  normalizeOscLoopbackHost,
   normalizeOscPosePort,
+  OSC_POSE_BIND_MODE_STORAGE_KEY,
+  OSC_POSE_ENABLED_STORAGE_KEY,
+  OSC_POSE_HOST_STORAGE_KEY,
   OSC_POSE_PORT_STORAGE_KEY,
+  parseOscLoopbackHost,
   parseOscPosePortInput,
   TELEMETRY_OPT_IN_STORAGE_KEY,
 } from "../src/core/telemetry.ts";
 import type { OscPoseStatus } from "../src/core/telemetry.ts";
 
-import type {
-  EncryptedTelemetryEnvelope,
-  PlainTelemetryBatchV1,
-  WorldCoordinateTransform,
-} from "@ankred/toolkit-machirun";
-
 function clearTelemetryStorage(): void {
   try {
     localStorage.removeItem(TELEMETRY_OPT_IN_STORAGE_KEY);
     localStorage.removeItem(OSC_POSE_PORT_STORAGE_KEY);
+    localStorage.removeItem(OSC_POSE_BIND_MODE_STORAGE_KEY);
+    localStorage.removeItem(OSC_POSE_HOST_STORAGE_KEY);
+    localStorage.removeItem(OSC_POSE_ENABLED_STORAGE_KEY);
   } catch {
     // 非ブラウザ環境で localStorage が利用不可の場合は無視
   }
@@ -459,6 +469,70 @@ describe("DriverTelemetryService (CloudTelemetrySender 統合・Fail-Closed)", (
     expect(posted).toHaveLength(0);
     expect(service.bufferedCount).toBe(0);
   });
+
+  test("他アプリが送信オーナーの場合（setSuspendedByPeer(true)）は重複蓄積・重複送信を停止し、昇格後に再開する", async () => {
+    const posted: string[] = [];
+    const bufferEvents: number[] = [];
+    const service = new DriverTelemetryService({
+      manageOscListener: false,
+      requireEncryption: false,
+      fetchPubKeyFn: async () => ({ enabled: true, recipientKey: null }),
+      postBatchFn: async (_url, bodyJson) => {
+        posted.push(bodyJson);
+      },
+      onBufferChange: (count) => {
+        bufferEvents.push(count);
+      },
+    });
+
+    try {
+      await service.setOptedIn(true);
+      expect(
+        service.recordSample({
+          timestampMs: 1_700_000_000_000,
+          x: 10,
+          y: 0,
+          z: 20,
+          source: "osc",
+        }),
+      ).toBe(true);
+      expect(service.bufferedCount).toBe(1);
+
+      // 他アプリがオーナーになり待機状態へ移行すると、未送信重複バッファを破棄し新規記録も抑止する
+      service.setSuspendedByPeer(true);
+      expect(service.suspendedByPeer).toBe(true);
+      expect(service.bufferedCount).toBe(0);
+      expect(bufferEvents.at(-1)).toBe(0);
+      expect(
+        service.recordSample({
+          timestampMs: 1_700_000_010_000,
+          x: 30,
+          y: 0,
+          z: 40,
+          source: "osc",
+        }),
+      ).toBe(false);
+      expect(await service.flush()).toBe(false);
+      expect(posted).toHaveLength(0);
+
+      // 他アプリ終了により自アプリがオーナーへ昇格すると再び記録・送信可能になる
+      service.setSuspendedByPeer(false);
+      expect(service.suspendedByPeer).toBe(false);
+      expect(
+        service.recordSample({
+          timestampMs: 1_700_000_020_000,
+          x: 60,
+          y: 0,
+          z: 80,
+          source: "osc",
+        }),
+      ).toBe(true);
+      expect(await service.flush()).toBe(true);
+      expect(posted).toHaveLength(1);
+    } finally {
+      service.dispose();
+    }
+  });
 });
 
 const originalLocalStorageDescriptor = Object.getOwnPropertyDescriptor(
@@ -570,6 +644,56 @@ describe("OSC 受信ポート検証・永続化・DriverLocalPoseService 状態�
 
       await poseService.restart();
       expect(poseService.getPort()).toBe(9123);
+    } finally {
+      poseService.dispose();
+    }
+  });
+
+  test("DriverLocalPoseService が OSCQuery 自動モード・ループバックホスト検証・有効フラグ永続化を管理する", async () => {
+    expect(normalizeOscBindMode("auto")).toBe("auto");
+    expect(normalizeOscBindMode("manual")).toBe("manual");
+    expect(normalizeOscBindMode("unknown")).toBe(DEFAULT_OSC_BIND_MODE);
+
+    expect(parseOscLoopbackHost(" 127.0.0.1 ")).toBe("127.0.0.1");
+    expect(parseOscLoopbackHost("LOCALHOST")).toBe("localhost");
+    expect(parseOscLoopbackHost("::1")).toBe("::1");
+    expect(parseOscLoopbackHost("0.0.0.0")).toBeNull();
+    expect(parseOscLoopbackHost("192.168.1.10")).toBeNull();
+    expect(normalizeOscLoopbackHost("0.0.0.0")).toBe(DEFAULT_OSC_POSE_HOST);
+
+    const poseService = new DriverLocalPoseService();
+    try {
+      expect(poseService.getBindMode()).toBe("auto");
+      expect(poseService.getHost()).toBe("127.0.0.1");
+      expect(poseService.isEnabled()).toBe(true);
+
+      await poseService.setBindMode("manual");
+      expect(poseService.getBindMode()).toBe("manual");
+      expect(store.get(OSC_POSE_BIND_MODE_STORAGE_KEY)).toBe("manual");
+
+      await expect(
+        poseService.applyConnectionConfig({
+          bindMode: "manual",
+          host: "0.0.0.0",
+          port: 9001,
+        }),
+      ).rejects.toThrow("ループバック");
+
+      const applied = await poseService.applyConnectionConfig({
+        bindMode: "auto",
+        host: "::1",
+        port: 9015,
+      });
+      expect(applied).toEqual({
+        bindMode: "auto",
+        host: "::1",
+        port: 9015,
+      });
+      expect(store.get(OSC_POSE_HOST_STORAGE_KEY)).toBe("::1");
+
+      await poseService.setEnabled(false);
+      expect(poseService.isEnabled()).toBe(false);
+      expect(store.get(OSC_POSE_ENABLED_STORAGE_KEY)).toBe("false");
     } finally {
       poseService.dispose();
     }

@@ -67,9 +67,7 @@ let inflightFetch: Promise<{
   fromCache: boolean;
 }> | null = null;
 
-/**
- * ひらがな（ぁ〜ゖ）をカタカナ（ァ〜ヶ）へ正規化する
- */
+/** ひらがな（ぁ〜ゖ）をカタカナ（ァ〜ヶ）へ正規化する */
 export function hiraganaToKatakana(text: string): string {
   let out = "";
   for (let i = 0; i < text.length; i += 1) {
@@ -134,9 +132,7 @@ function registerParsedLine(
   return true;
 }
 
-/**
- * Kanjium の 3 列 TSV（`表層形\t読み\tアクセント`）を解析してメモリ辞書を構築する
- */
+/** Kanjium の 3 列 TSV（`表層形\t読み\tアクセント`）を解析してメモリ辞書を構築する */
 export function parseKanjiumAccentTsv(
   tsvText: string,
   updatedAt: string = new Date().toISOString(),
@@ -252,16 +248,12 @@ async function writeCachedRecordToIdb(
   });
 }
 
-/**
- * メモリ上にロード済みの公開アクセント辞書を同期取得する（未ロード時は null）
- */
+/** メモリ上にロード済みの公開アクセント辞書を同期取得する（未ロード時は null） */
 export function getLoadedPublicAccentDict(): PublicAccentDictionary | null {
   return loadedDictionary;
 }
 
-/**
- * IndexedDB に永続キャッシュ済みの公開アクセント辞書があればメモリへ展開して返す
- */
+/** IndexedDB に永続キャッシュ済みの公開アクセント辞書があればメモリへ展開して返す */
 export async function loadCachedPublicAccentDict(): Promise<PublicAccentDictionary | null> {
   if (loadedDictionary) return loadedDictionary;
   const cached = await readCachedRecordFromIdb();
@@ -293,9 +285,7 @@ async function downloadAccentTsvText(): Promise<string> {
   return text;
 }
 
-/**
- * 公開アクセント辞書をキャッシュ復元または HTTPS 取得してメモリと IndexedDB へ保存する
- */
+/** 公開アクセント辞書をキャッシュ復元または HTTPS 取得してメモリと IndexedDB へ保存する */
 export async function fetchAndCachePublicAccentDict(
   forceNetwork: boolean = false,
 ): Promise<{ dict: PublicAccentDictionary; fromCache: boolean }> {

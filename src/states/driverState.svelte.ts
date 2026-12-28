@@ -1,54 +1,7 @@
+import type { PositionSnapshot, WorldBounds3D } from "@ankred/toolkit-machirun";
 /** 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri 連携 */
 import { ArchiveService } from "../core/archive.ts";
 import { AudioPlayerService } from "../core/audioPlayer.ts";
-import {
-  createEmptyRouteGuideSnapshot,
-  DriverRouteGuide,
-  extractDirectionRouteAnchors,
-} from "../core/driverRouteGuide.ts";
-import { resolvePreviousStopTransition } from "../core/driverStepEngine.ts";
-import {
-  buildDirectionOptions,
-  buildMicInjectHeaderBadge,
-  buildPatternOptions,
-  buildPresetOptions,
-  buildTripOptions,
-  computeBusinessDateKey,
-  formatClockHHMM,
-  formatNextContinuousTripLabels,
-} from "../core/driverViewModels.ts";
-import {
-  computeLcdRenderStateKey,
-  LcdImageCache,
-  OffscreenLcdRasterizer,
-} from "../core/lcdRenderer.ts";
-import { LcdSyncService } from "../core/lcdSync.ts";
-import { readStorageBoolean, writeStorageBoolean } from "../core/platform.ts";
-import { PresetService } from "../core/preset.ts";
-import {
-  DEFAULT_OSC_POSE_PORT,
-  DriverLocalPoseService,
-} from "../core/telemetry.ts";
-import type { OscPoseStatus } from "../core/telemetry.ts";
-import { TimetableService } from "../core/timetable.ts";
-import type { PositionSnapshot, WorldBounds3D } from "@ankred/toolkit-machirun";
-import type { DriverRouteGuideSnapshot } from "../core/driverRouteGuide.ts";
-import type {
-  AvailableUpdateInfo,
-  DirectionId,
-  DriverVrPanelState,
-  LayerOperationValue,
-  LoadedPresetItem,
-  UpdateProgressEvent,
-} from "../core/types.ts";
-import type {
-  MicInjectDeviceOption,
-  MicInjectSettings,
-  MicInjectStatus,
-  StreamSettings,
-  StreamStatus,
-} from "../core/typesRuntime.ts";
-import { DriverBroadcastState } from "./driverBroadcastState.svelte.ts";
 import {
   applyDriverStepAt,
   cycleDriverPreset,
@@ -73,22 +26,78 @@ import {
   saveDriverActivePreset,
 } from "../core/driverPresetActions.ts";
 import {
+  createEmptyRouteGuideSnapshot,
+  DriverRouteGuide,
+  extractDirectionRouteAnchors,
+} from "../core/driverRouteGuide.ts";
+import type { DriverRouteGuideSnapshot } from "../core/driverRouteGuide.ts";
+import {
+  applyDriverOscConfig,
   applyDriverOscPosePort,
   buildDriverVrPanelStateFromHost,
   continueDriverToNextTrip,
   GLOBAL_KEYS_STORAGE_KEY,
   mountDriverRuntime,
+  resetDriverOscConfig,
+  selectDriverOscBindMode,
   selectDriverServicePattern,
   showDriverNotice,
   syncDriverGlobalKeysToRust,
   syncDriverRouteGuide,
+  toggleDriverOscEnabled,
 } from "../core/driverRuntimeActions.ts";
+import { resolvePreviousStopTransition } from "../core/driverStepEngine.ts";
+import {
+  buildDirectionOptions,
+  buildMicInjectHeaderBadge,
+  buildPatternOptions,
+  buildPresetOptions,
+  buildTripOptions,
+  computeBusinessDateKey,
+  formatClockHHMM,
+  formatNextContinuousTripLabels,
+} from "../core/driverViewModels.ts";
+import {
+  computeLcdRenderStateKey,
+  LcdImageCache,
+  OffscreenLcdRasterizer,
+} from "../core/lcdRenderer.ts";
+import { LcdSyncService } from "../core/lcdSync.ts";
+import { readStorageBoolean, writeStorageBoolean } from "../core/platform.ts";
+import { PresetService } from "../core/preset.ts";
+import {
+  createStoppedOscPoseStatus,
+  DEFAULT_OSC_POSE_PORT,
+  DriverLocalPoseService,
+} from "../core/telemetry.ts";
+import type {
+  OscBindMode,
+  OscConnectionConfigInput,
+  OscPoseStatus,
+} from "../core/telemetry.ts";
+import { TimetableService } from "../core/timetable.ts";
+import type {
+  AvailableUpdateInfo,
+  DirectionId,
+  DriverVrPanelState,
+  LayerOperationValue,
+  LoadedPresetItem,
+  UpdateProgressEvent,
+} from "../core/types.ts";
+import type {
+  MicInjectDeviceOption,
+  MicInjectSettings,
+  MicInjectStatus,
+  StreamSettings,
+  StreamStatus,
+} from "../core/typesRuntime.ts";
+import { DriverBroadcastState } from "./driverBroadcastState.svelte.ts";
 import { DriverUpdateState } from "./driverUpdateState.svelte.ts";
 
 /** 車載器アプリの表示ビュー種別 */
 export type DriverViewMode = "driver" | "editor";
 
-/** localStorage からグローバルキー監視の初期設定を読み込む（未設定時は ON） */
+/** LocalStorage からグローバルキー監視の初期設定を読み込む（未設定時は ON） */
 function loadGlobalKeysEnabled(): boolean {
   return readStorageBoolean(GLOBAL_KEYS_STORAGE_KEY, true);
 }
@@ -101,9 +110,7 @@ function isPresetItemDirty(item: LoadedPresetItem): boolean {
   );
 }
 
-/**
- * 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri 連携を担うクラス
- */
+/** 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri 連携を担うクラス */
 export class DriverState {
   readonly driverAudioPlayer = new AudioPlayerService();
   private readonly lcdImageCache = new LcdImageCache(() => {
@@ -114,6 +121,8 @@ export class DriverState {
     onStatusChange: (status) => {
       const prevMode = this.oscPoseStatus.mode;
       this.oscPoseStatus = status;
+      this.oscBindMode = status.bindMode;
+      this.oscHost = status.host;
       this.oscPosePort = status.port;
       this.localPoseError = status.error ?? "";
       if (
@@ -172,14 +181,17 @@ export class DriverState {
   now = $state<Date>(new Date());
   globalKeysEnabled = $state<boolean>(loadGlobalKeysEnabled());
   currentPose = $state<PositionSnapshot | null>(null);
+  oscEnabled = $state<boolean>(DriverLocalPoseService.loadEnabled());
+  oscBindMode = $state<OscBindMode>(DriverLocalPoseService.loadBindMode());
+  oscHost = $state<string>(DriverLocalPoseService.loadHost());
   oscPosePort = $state<number>(DriverLocalPoseService.loadPort());
-  oscPoseStatus = $state<OscPoseStatus>({
-    mode: "stopped",
-    port: DriverLocalPoseService.loadPort(),
-    leaderPort: null,
-    subscriberCount: 0,
-    error: null,
-  });
+  oscPoseStatus = $state<OscPoseStatus>(
+    createStoppedOscPoseStatus({
+      bindMode: DriverLocalPoseService.loadBindMode(),
+      host: DriverLocalPoseService.loadHost(),
+      port: DriverLocalPoseService.loadPort(),
+    }),
+  );
   isApplyingOscPort = $state<boolean>(false);
   localPoseError = $state<string>("");
   routeGuideSnapshot = $state<DriverRouteGuideSnapshot>(
@@ -537,6 +549,18 @@ export class DriverState {
 
   showNotice(message: string, tone: "info" | "error" = "info"): void {
     showDriverNotice(this, message, tone);
+  }
+  toggleOscEnabled(enabled: boolean): Promise<boolean> {
+    return toggleDriverOscEnabled(this, enabled);
+  }
+  selectOscBindMode(bindMode: OscBindMode): Promise<boolean> {
+    return selectDriverOscBindMode(this, bindMode);
+  }
+  applyOscConfig(input: OscConnectionConfigInput): Promise<boolean> {
+    return applyDriverOscConfig(this, input);
+  }
+  resetOscConfig(): Promise<boolean> {
+    return resetDriverOscConfig(this);
   }
   applyOscPosePort(port: number): Promise<boolean> {
     return applyDriverOscPosePort(this, port);

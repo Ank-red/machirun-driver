@@ -71,9 +71,7 @@ export class DriverBroadcastState {
     this.deps = deps;
   }
 
-  /**
-   * 起動時のステータス取得と 3 秒間隔の稼働ポーリングを開始し、停止関数を返す
-   */
+  /** 起動時のステータス取得と 3 秒間隔の稼働ポーリングを開始し、停止関数を返す */
   startPolling(): () => void {
     void StreamService.getStatus().then((s) => {
       this.streamStatus = s;
@@ -133,16 +131,12 @@ export class DriverBroadcastState {
     }
   }
 
-  /**
-   * 配信設定を保存する
-   */
+  /** 配信設定を保存する */
   saveStreamSettings(): void {
     StreamService.saveSettings(this.streamSettings);
   }
 
-  /**
-   * 直接 RTMP 配信を開始または停止する
-   */
+  /** 直接 RTMP 配信を開始または停止する */
   async toggleStream(): Promise<void> {
     if (this.isTogglingStream) return;
     this.isTogglingStream = true;
@@ -172,9 +166,7 @@ export class DriverBroadcastState {
     }
   }
 
-  /**
-   * VRChat 動画プレイヤー用の視聴 URL をクリップボードへコピーする
-   */
+  /** VRChat 動画プレイヤー用の視聴 URL をクリップボードへコピーする */
   async copyWatchUrl(): Promise<void> {
     const url = StreamService.buildWatchUrl(this.streamSettings);
     const copied = await tryWriteClipboardText(url);
@@ -187,9 +179,7 @@ export class DriverBroadcastState {
     }
   }
 
-  /**
-   * マイク割り込み放送のステータスおよび接続候補を再取得する
-   */
+  /** マイク割り込み放送のステータスおよび接続候補を再取得する */
   async refreshMicInjectInfo(): Promise<void> {
     if (this.isRefreshingMicInject) return;
     this.isRefreshingMicInject = true;
@@ -220,9 +210,7 @@ export class DriverBroadcastState {
     }
   }
 
-  /**
-   * マイク割り込み設定を保存する
-   */
+  /** マイク割り込み設定を保存する */
   async saveMicInjectSettings(reconnectIfActive = false): Promise<void> {
     MicInjectService.saveSettings(this.micInjectSettings);
     if (reconnectIfActive && this.micInjectStatus.isActive) {
@@ -237,9 +225,7 @@ export class DriverBroadcastState {
     }
   }
 
-  /**
-   * マイク割り込み放送の音量・ダッキング設定を保存し、Rust 側へ即座に反映する
-   */
+  /** マイク割り込み放送の音量・ダッキング設定を保存し、Rust 側へ即座に反映する */
   updateMicInjectVolumes(): void {
     MicInjectService.saveSettings(this.micInjectSettings);
     void MicInjectService.setVolumes(
@@ -249,9 +235,7 @@ export class DriverBroadcastState {
     );
   }
 
-  /**
-   * マイク割り込み放送を開始または停止する
-   */
+  /** マイク割り込み放送を開始または停止する */
   async toggleMicInject(): Promise<void> {
     if (this.isTogglingMicInject) return;
     this.isTogglingMicInject = true;
@@ -285,9 +269,7 @@ export class DriverBroadcastState {
     }
   }
 
-  /**
-   * マイク割り込み放送へ動作確認用のテストチャイム音を送出する
-   */
+  /** マイク割り込み放送へ動作確認用のテストチャイム音を送出する */
   async playMicInjectTestTone(): Promise<void> {
     try {
       await MicInjectService.playTestTone();

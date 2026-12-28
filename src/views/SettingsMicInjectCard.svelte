@@ -333,13 +333,13 @@
   }
 
   .section-heading {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
     font-size: 1.05rem;
     font-weight: 700;
-    gap: 0.5rem;
     line-height: 1.35;
-    min-width: 0;
   }
 
   .settings-stack {
@@ -352,13 +352,13 @@
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
-    line-height: 1.5;
     padding-left: 1.3rem;
+    line-height: 1.5;
   }
 
   .status-panel {
-    line-height: 1.5;
     padding: 0.95rem 1.15rem;
+    line-height: 1.5;
   }
 
   .top-margin {
@@ -374,14 +374,14 @@
 
   .volume-grid {
     display: grid;
-    gap: 0.75rem;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 0.75rem;
   }
 
   .volume-range {
+    width: 100%;
     accent-color: var(--primary);
     cursor: pointer;
-    width: 100%;
   }
 
   .wrap-anywhere {

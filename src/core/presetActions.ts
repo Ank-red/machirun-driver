@@ -16,9 +16,7 @@ import type {
 } from "./types.ts";
 import type { DriverControlState } from "./typesRuntime.ts";
 
-/**
- * 指定方向に対する実効的な共通音声・既定 LCD 設定を解決する（未指定項目は共通設定を継承）
- */
+/** 指定方向に対する実効的な共通音声・既定 LCD 設定を解決する（未指定項目は共通設定を継承） */
 export function resolveEffectiveCommonAudio(
   preset: RoutePreset,
   direction: DirectionId,
@@ -47,9 +45,7 @@ export function resolveEffectiveCommonAudio(
   };
 }
 
-/**
- * 全画像レイヤースロットを初期番号 0 で埋めたマップを生成する
- */
+/** 全画像レイヤースロットを初期番号 0 で埋めたマップを生成する */
 export function createInitialLayerIndices(
   preset: RoutePreset,
 ): Record<string, number | null> {
@@ -60,9 +56,7 @@ export function createInitialLayerIndices(
   return indices;
 }
 
-/**
- * 数値文字列キーを持つマップから、`numericIdx` 以下で最大のキーに対応する値を検索する共通ヘルパー
- */
+/** 数値文字列キーを持つマップから、`numericIdx` 以下で最大のキーに対応する値を検索する共通ヘルパー */
 function findInheritedNumericItem(
   itemsMap: Record<string, string>,
   numericIdx: number,
@@ -85,9 +79,7 @@ function findInheritedNumericItem(
   return bestVal;
 }
 
-/**
- * 画像レイヤースロットと現在のインデックス（および方向）から、表示すべき画像ハッシュIDを解決する
- */
+/** 画像レイヤースロットと現在のインデックス（および方向）から、表示すべき画像ハッシュIDを解決する */
 export function resolveLayerImageHash(
   slot: LayerSlot | undefined,
   activeIdx: LayerOperationValue | undefined,
@@ -121,10 +113,7 @@ export function resolveLayerImageHash(
   );
 }
 
-/**
- * 指定方向で実行すべき始発前ステップ配列を解決する
- * 上り方向で個別の始発前ステップが未設定の場合は、下り方向の設定を共通設定として継承する
- */
+/** 指定方向で実行すべき始発前ステップ配列を解決する 上り方向で個別の始発前ステップが未設定の場合は、下り方向の設定を共通設定として継承する */
 export function resolvePreStartSteps(
   preset: RoutePreset,
   direction: DirectionId,
@@ -329,10 +318,7 @@ function resolvePhaseAudioId(
   return ph.defaultAudioId || undefined;
 }
 
-/**
- * 指定方向のマスター停留所配列・便別停車リスト・開閉サイクル設定・停留所子階層オーバーライドから、
- * 車載器で実行する全アクションステップ配列を自動構築する
- */
+/** 指定方向のマスター停留所配列・便別停車リスト・開閉サイクル設定・停留所子階層オーバーライドから、 車載器で実行する全アクションステップ配列を自動構築する */
 export function buildEffectiveActions(
   preset: RoutePreset,
   direction: DirectionId = "outbound",
@@ -372,9 +358,7 @@ export function buildEffectiveActions(
   return result;
 }
 
-/**
- * 音声レイヤースロットと現在の停留所インデックスから、再生すべき生ターゲット文字列を返す（`__NONE__` 含む）
- */
+/** 音声レイヤースロットと現在の停留所インデックスから、再生すべき生ターゲット文字列を返す（`__NONE__` 含む） */
 function resolveRawAudioSlotValue(
   slot: AudioSlot | undefined,
   stopIndex: number,
@@ -394,9 +378,7 @@ function resolveRawAudioSlotValue(
   return direct || (slot.defaultItemId ?? "");
 }
 
-/**
- * 音声レイヤースロットと現在の停留所インデックスから、再生すべき音声ID（または "group:番号"）を解決する
- */
+/** 音声レイヤースロットと現在の停留所インデックスから、再生すべき音声ID（または "group:番号"）を解決する */
 export function resolveAudioSlotTargetId(
   slot: AudioSlot | undefined,
   stopIndex: number,
@@ -405,9 +387,7 @@ export function resolveAudioSlotTargetId(
   return raw && raw !== "__NONE__" ? raw : "";
 }
 
-/**
- * ステップまたは割り込みに明示的な無音化（`"__NONE__"`）指定が含まれるか判定する
- */
+/** ステップまたは割り込みに明示的な無音化（`"__NONE__"`）指定が含まれるか判定する */
 export function hasExplicitMuteTarget(
   preset: RoutePreset,
   stopIndex: number,
@@ -440,10 +420,7 @@ function applyStepLayerUpdates(
   }
 }
 
-/**
- * 先頭(0)から指定インデックスまでのアクションステップを順に畳み込み、
- * 停留所インデックス・LCDグループ番号・各レイヤー番号を算出する
- */
+/** 先頭(0)から指定インデックスまでのアクションステップを順に畳み込み、 停留所インデックス・LCDグループ番号・各レイヤー番号を算出する */
 export function resolveStateUpTo(
   preset: RoutePreset,
   targetIdx: number,
@@ -496,9 +473,7 @@ export function resolveStateUpTo(
   return { stopIndex, masterStopIndex, lcdGroupNo, layerIndices };
 }
 
-/**
- * 指定された停留所インデックスへ到達する最初のアクションステップインデックスを算出する
- */
+/** 指定された停留所インデックスへ到達する最初のアクションステップインデックスを算出する */
 export function findFirstActionIndexForStop(
   preset: RoutePreset,
   effectiveActions: ActionStep[],
@@ -539,9 +514,7 @@ export function findFirstActionIndexForStop(
   return -1;
 }
 
-/**
- * 現在の停留所・ステップ位置から、次にスキップ可能な停留所インデックスを返す
- */
+/** 現在の停留所・ステップ位置から、次にスキップ可能な停留所インデックスを返す */
 export function findNextStopIndex(params: {
   preset: RoutePreset;
   effectiveActions: ActionStep[];
@@ -852,9 +825,7 @@ function resolveDoorDisabledControlState(params: {
   };
 }
 
-/**
- * 車載器および VR オーバーレイ向けの操作ボタン状態（ドア開け・閉めの排他制御と次停留所進行先）を算出する
- */
+/** 車載器および VR オーバーレイ向けの操作ボタン状態（ドア開け・閉めの排他制御と次停留所進行先）を算出する */
 export function resolveDriverControlState(params: {
   preset: RoutePreset;
   effectiveActions: ActionStep[];

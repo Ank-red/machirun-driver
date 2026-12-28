@@ -21,9 +21,7 @@ import type {
 /** モバイル幅時の LCD Studio ペイン切替種別 */
 export type LcdMobilePane = "layers" | "canvas" | "inspector";
 
-/**
- * LCD Studio の選択状態・プレビュー運行状態と導出値を管理するスライス
- */
+/** LCD Studio の選択状態・プレビュー運行状態と導出値を管理するスライス */
 export class EditorPreviewState {
   private readonly getPreset: () => RoutePreset;
 
@@ -168,9 +166,7 @@ export class EditorPreviewState {
     );
   }
 
-  /**
-   * 削除・並び替え後に選択中グループ・スライド・要素・ステップ番号を安全な範囲へ補正する
-   */
+  /** 削除・並び替え後に選択中グループ・スライド・要素・ステップ番号を安全な範囲へ補正する */
   clampIndices(): void {
     const preset = this.getPreset();
     const groupKeys = this.sortedLcdGroups.map(([no]) => no);
@@ -208,16 +204,12 @@ export class EditorPreviewState {
     }
   }
 
-  /**
-   * LCD 配置補助設定を永続化する
-   */
+  /** LCD 配置補助設定を永続化する */
   saveLayoutPrefs(): void {
     saveLcdLayoutAssistPrefs($state.snapshot(this.layoutPrefs));
   }
 
-  /**
-   * プレビュー検証ステップを前後へ進め、切り替わった LCD グループへ追従させる
-   */
+  /** プレビュー検証ステップを前後へ進め、切り替わった LCD グループへ追従させる */
   stepPreviewAction(delta: -1 | 1): void {
     const next = this.previewActionIdx + delta;
     if (next < 0 || next >= this.previewActions.length) return;

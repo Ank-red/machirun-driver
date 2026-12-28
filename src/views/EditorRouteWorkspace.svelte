@@ -6,8 +6,8 @@
     DEFAULT_ROUTE_COLOR,
     PresetService,
   } from "../core/preset.ts";
-  import { AUTO_VOICE_CREDIT_ROLE } from "../core/voicevox.ts";
   import type { RoutePreset } from "../core/types.ts";
+  import { AUTO_VOICE_CREDIT_ROLE } from "../core/voicevox.ts";
   import type { EditorState } from "../states/editorState.svelte.ts";
   import EditorRouteInterruptsCard from "./EditorRouteInterruptsCard.svelte";
   import EditorRouteMapCard from "./EditorRouteMapCard.svelte";
@@ -260,21 +260,21 @@
   }
 
   .color-swatch {
+    position: relative;
     flex-shrink: 0;
     margin: 0;
-    overflow: hidden;
     padding: 0;
-    position: relative;
+    overflow: hidden;
   }
 
   .color-swatch input[type="color"] {
-    cursor: pointer;
-    height: 200%;
-    left: -50%;
-    opacity: 0;
     position: absolute;
     top: -50%;
+    left: -50%;
     width: 200%;
+    height: 200%;
+    opacity: 0;
+    cursor: pointer;
   }
 
   .compact-row {
@@ -289,8 +289,8 @@
   }
 
   .credit-chip {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
     gap: 0.2rem;
     max-inline-size: 100%;
     overflow-wrap: anywhere;
@@ -307,8 +307,8 @@
   }
 
   .credit-remove-btn {
-    block-size: 1.25rem;
     inline-size: 1.25rem;
+    block-size: 1.25rem;
     margin: 0;
     padding: 0;
   }
@@ -319,16 +319,16 @@
 
   .meta-grid {
     display: grid;
-    gap: 0.75rem;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: 0.75rem;
   }
 
   .section-heading {
-    align-items: center;
     display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
     font-size: 1rem;
     font-weight: 700;
-    gap: 0.45rem;
     line-height: 1.35;
   }
 

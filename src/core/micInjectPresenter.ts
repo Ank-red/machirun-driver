@@ -13,9 +13,7 @@ export interface MicInjectSelectOption {
   label: string;
 }
 
-/**
- * マイク割り込み設定カードの表示用データ整形ヘルパー
- */
+/** マイク割り込み設定カードの表示用データ整形ヘルパー */
 export const MicInjectCardPresenter = {
   /** VB-Cable 公式ダウンロードページ URL */
   vbCableDownloadUrl: VB_CABLE_DOWNLOAD_URL,
@@ -27,9 +25,7 @@ export const MicInjectCardPresenter = {
     { value: "mute", label: "放送中はマイクをミュート" },
   ] as { value: MicDuckingMode; label: string }[],
 
-  /**
-   * 現在の OS と検出状態からマイク割り込みを開始可能かどうかを判定する
-   */
+  /** 現在の OS と検出状態からマイク割り込みを開始可能かどうかを判定する */
   canStart(status: MicInjectStatus): boolean {
     if (!status.ffmpegAvailable) return false;
     if (status.platform === "windows") {
@@ -41,9 +37,7 @@ export const MicInjectCardPresenter = {
     return false;
   },
 
-  /**
-   * 現在の OS に応じたターゲット選択ドロップダウンの選択肢一覧を組み立てる
-   */
+  /** 現在の OS に応じたターゲット選択ドロップダウンの選択肢一覧を組み立てる */
   buildTargetOptions(
     status: MicInjectStatus,
     targets: MicInjectDeviceOption[],
@@ -96,16 +90,12 @@ export const MicInjectCardPresenter = {
     return [];
   },
 
-  /**
-   * 音量倍率 (0.0〜2.0) をパーセント表記に整形する
-   */
+  /** 音量倍率 (0.0〜2.0) をパーセント表記に整形する */
   formatPercent(volume: number): string {
     return `${Math.round(volume * 100)}%`;
   },
 
-  /**
-   * 現在の設定オブジェクトから放送音量の有効性をチェックしつつ状態バッジ文言を返す
-   */
+  /** 現在の設定オブジェクトから放送音量の有効性をチェックしつつ状態バッジ文言を返す */
   getStatusSummary(
     status: MicInjectStatus,
     settings: MicInjectSettings,

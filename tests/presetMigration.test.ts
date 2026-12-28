@@ -1,4 +1,4 @@
-/** v1→v2/v2.0 非破壊マイグレーション・開閉サイクル・rebuildStops 一意性の単体テスト */
+/** V1→v2/v2.0 非破壊マイグレーション・開閉サイクル・rebuildStops 一意性の単体テスト */
 import { describe, expect, test } from "bun:test";
 import { strToU8, zipSync } from "fflate";
 import { ArchiveService } from "../src/core/archive.ts";

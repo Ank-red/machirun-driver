@@ -1,10 +1,13 @@
 {
   "name": "machirun-driver",
-  "appTitle": "Machirun Driver",
+  "version": "2.1.0-pre.3",
   "private": true,
-  "version": "2.1.0-pre.2",
-  "type": "module",
   "description": "VRChatワールド「町林市 - ドライブ＆フライト」バス運転手向け車載器・LCD・放送配信アプリ",
+  "homepage": "https://machirun.ank.red/download/driver/",
+  "bugs": {
+    "url": "https://github.com/Ank-red/machirun-driver/issues"
+  },
+  "license": "GPL-3.0-only",
   "author": {
     "name": "ANKRED",
     "url": "https://ank.red",
@@ -13,15 +16,11 @@
       "misskey": "https://misskey.io/@Ankred"
     }
   },
-  "homepage": "https://machirun.ank.red/download/driver/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Ank-red/machirun-driver.git"
   },
-  "bugs": {
-    "url": "https://github.com/Ank-red/machirun-driver/issues"
-  },
-  "license": "GPL-3.0-only",
+  "type": "module",
   "scripts": {
     "dev": "bun --bun vite",
     "build": "bun --bun vite build",
@@ -34,21 +33,6 @@
     "changelog": "ank-changelog",
     "release": "ank-release",
     "tauri:build:local": "tauri build --bundles nsis --config \"{\\\"bundle\\\":{\\\"createUpdaterArtifacts\\\":false}}\""
-  },
-  "toolkitDev": {
-    "release": {
-      "changelogFile": "README/CHANGELOG.md",
-      "preflightBefore": [
-        [
-          "bun",
-          "run",
-          "fetch:ffmpeg"
-        ]
-      ]
-    },
-    "releaseNotes": {
-      "intro": "Windows向けおよびLinux向けの Machirun Driver リリースファイルです。"
-    }
   },
   "dependencies": {
     "@ankred/toolkit-machirun": "github:Ank-red/toolkit-machirun#prime",
@@ -78,5 +62,21 @@
     "svelte-check": "^4.8.2",
     "typescript": "^6.0.3",
     "vite": "^8.4.6"
+  },
+  "appTitle": "Machirun Driver",
+  "toolkitDev": {
+    "release": {
+      "changelogFile": "README/CHANGELOG.md",
+      "preflightBefore": [
+        [
+          "bun",
+          "run",
+          "fetch:ffmpeg"
+        ]
+      ]
+    },
+    "releaseNotes": {
+      "intro": "Windows向けおよびLinux向けの Machirun Driver リリースファイルです。"
+    }
   }
 }
