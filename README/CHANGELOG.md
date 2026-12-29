@@ -1,5 +1,16 @@
 # 更新履歴
 
+## [2.1.1] - 2026-12-30
+
+### ✨ 追加
+
+- 他のプリセットファイルから車内画面のデザインのみを取り込む機能を追加 ([`987003c`](https://github.com/Ank-red/machirun-driver/commit/987003c))
+- 車内画面の新標準レイアウトと運賃表の自動生成・停留所別ステージ移行設定を追加 ([`6d74ef8`](https://github.com/Ank-red/machirun-driver/commit/6d74ef8))
+
+### 🛠️ 変更・改善
+
+- 上りまたは下りのみ登録された路線では反対方向の操作欄を非表示にするよう改善 ([`77c841d`](https://github.com/Ank-red/machirun-driver/commit/77c841d))
+
 ## [2.1.0] - 2026-12-30
 
 ### 🐛 修正

@@ -1,6 +1,6 @@
 [package]
 name = "machirun-driver"
-version = "2.1.0"
+version = "2.1.1"
 description = "VRChatワールド「町林市 - ドライブ＆フライト」バス運転手向け車載器・LCD・放送配信アプリ"
 authors = ["ANKRED"]
 publish = false
