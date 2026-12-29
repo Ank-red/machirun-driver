@@ -9,6 +9,7 @@
   import {
     closeTopmostSubPanel,
     resolveGlobalUiShortcutAction,
+    resolveSaveShortcutAction,
   } from "./core/driverFiles.ts";
   import { LcdSyncService } from "./core/lcdSync.ts";
   import { IS_TAURI } from "./core/platform.ts";
@@ -190,6 +191,15 @@
       settings.setTelemetryValidBounds(bounds);
     });
     const handleGlobalUiKeyDown = (e: KeyboardEvent): void => {
+      if (e.defaultPrevented) return;
+      const saveAction = resolveSaveShortcutAction(e);
+      if (saveAction !== null) {
+        e.preventDefault();
+        if (!e.repeat && driver.activeItem) {
+          void driver.handleSaveActivePreset(saveAction === "save-as");
+        }
+        return;
+      }
       const action = resolveGlobalUiShortcutAction(e);
       if (action === "toggle-settings") {
         e.preventDefault();
@@ -221,7 +231,16 @@
 
   // --- Menu & Dialog Action Helpers ---
 
-  function openSettings(categoryId: string = "appearance"): void {
+  function openSettings(categoryId?: string): void {
+    if (categoryId === undefined) {
+      if (settingsOpen) {
+        settingsOpen = false;
+        return;
+      }
+      settingsCategoryId = "appearance";
+      settingsOpen = true;
+      return;
+    }
     settingsCategoryId = categoryId;
     settingsOpen = true;
   }

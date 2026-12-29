@@ -160,6 +160,7 @@ export class DriverState {
   loadedPresets = $state<LoadedPresetItem[]>([]);
   activePresetId = $state<string>("");
   isLoadingPresets = $state<boolean>(false);
+  isSavingPreset = false;
   missingFilesNotice = $state<string>("");
   noticeTone = $state<"info" | "error">("info");
   patternSelectionMode = $state<"auto" | "manual">("auto");

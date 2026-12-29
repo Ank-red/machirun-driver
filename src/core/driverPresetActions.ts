@@ -30,6 +30,7 @@ export interface DriverPresetHost {
   loadedPresets: LoadedPresetItem[];
   activePresetId: string;
   isLoadingPresets: boolean;
+  isSavingPreset?: boolean;
   isReloading: boolean;
   patternSelectionMode: "auto" | "manual";
   selectedDirection: DirectionId;
@@ -277,26 +278,31 @@ export async function saveDriverActivePreset(
   presetSnapshot: RoutePreset,
   forceSaveAs: boolean = false,
 ): Promise<void> {
-  if (!host.activeItem) return;
-  const savedPath = await ArchiveService.saveMchrn(
-    {
-      preset: presetSnapshot,
-      timetableCsv: "",
-      imageBlobs: host.activeItem.imageBlobs,
-      audioBlobs: host.activeItem.audioBlobs,
-    },
-    forceSaveAs ? undefined : host.activeItem.filePath,
-  );
-  if (!savedPath) return;
-  if (IS_TAURI) host.activeItem.filePath = savedPath;
-  host.activeItem.timetableCsv = "";
-  host.activeItem.fileName =
-    savedPath.split(/[/\\]/).pop() ?? host.activeItem.fileName;
-  host.activeItem.savedSnapshot = ArchiveService.createSnapshot(
-    host.activeItem.preset,
-    host.activeItem.timetableCsv,
-  );
-  ArchiveService.saveRecentPaths(host.loadedPresets.map((p) => p.filePath));
+  if (!host.activeItem || host.isSavingPreset) return;
+  host.isSavingPreset = true;
+  try {
+    const savedPath = await ArchiveService.saveMchrn(
+      {
+        preset: presetSnapshot,
+        timetableCsv: "",
+        imageBlobs: host.activeItem.imageBlobs,
+        audioBlobs: host.activeItem.audioBlobs,
+      },
+      forceSaveAs ? undefined : host.activeItem.filePath,
+    );
+    if (!savedPath) return;
+    if (IS_TAURI) host.activeItem.filePath = savedPath;
+    host.activeItem.timetableCsv = "";
+    host.activeItem.fileName =
+      savedPath.split(/[/\\]/).pop() ?? host.activeItem.fileName;
+    host.activeItem.savedSnapshot = ArchiveService.createSnapshot(
+      host.activeItem.preset,
+      host.activeItem.timetableCsv,
+    );
+    ArchiveService.saveRecentPaths(host.loadedPresets.map((p) => p.filePath));
+  } finally {
+    host.isSavingPreset = false;
+  }
 }
 
 /** 画面を安全に切り替える（未保存確認付き） */

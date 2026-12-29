@@ -180,7 +180,8 @@
         id: "save-as",
         label: "名前を付けて保存",
         icon: "save_as",
-        disabled: !hasActivePreset || !isTauri,
+        shortcut: "Ctrl+Shift+S",
+        disabled: !hasActivePreset,
         onSelect: onsaveas,
       },
     ];
@@ -292,7 +293,7 @@
           label: "設定...",
           icon: "settings",
           shortcut: "Ctrl+,",
-          onSelect: () => onopensettings("appearance"),
+          onSelect: () => onopensettings(),
         },
         { kind: "separator" },
         {
