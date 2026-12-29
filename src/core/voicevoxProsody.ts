@@ -300,7 +300,7 @@ export function splitKatakanaMoras(text: string): string[] {
   const kata = hiraganaToKatakana(text);
   const moras: string[] = [];
   for (let i = 0; i < kata.length; i += 1) {
-    const ch = kata[i];
+    const ch = kata[i]!;
     const code = ch.charCodeAt(0);
     const isKata = (code >= 0x30a1 && code <= 0x30f6) || ch === "ー";
     if (!isKata) continue;
@@ -372,7 +372,7 @@ function isSpecialMoraAt(moras: readonly string[], index: number): boolean {
   if (!mora) return false;
   if (mora === "ー" || mora === "ン" || mora === "ッ") return true;
   if (index === 0) return false;
-  const prevRow = getMoraVowelRow(moras[index - 1]);
+  const prevRow = getMoraVowelRow(moras[index - 1]!);
   return isLongVowelContinuation(prevRow, mora);
 }
 
@@ -478,7 +478,7 @@ function stripTrailingParticleMoras(
     }
   }
   if (len < 2) return null;
-  const last1 = moraTexts[len - 1];
+  const last1 = moraTexts[len - 1]!;
   const particleCharMap: Record<string, readonly string[]> = {
     ワ: ["は"],
     ハ: ["は"],
@@ -517,15 +517,16 @@ function mergePhraseRange(
 ): VoicevoxAccentPhrase {
   const mergedMoras: VoicevoxMora[] = [];
   for (let k = startIdx; k <= endIdx; k += 1) {
-    for (const mora of phrases[k].moras) {
+    for (const mora of phrases[k]!.moras) {
       mergedMoras.push({ ...mora });
     }
   }
-  const tail = phrases[endIdx];
+  const head = phrases[startIdx]!;
+  const tail = phrases[endIdx]!;
   return {
-    ...phrases[startIdx],
+    ...head,
     moras: mergedMoras,
-    accent: Math.min(mergedMoras.length, Math.max(1, phrases[startIdx].accent)),
+    accent: Math.min(mergedMoras.length, Math.max(1, head.accent)),
     pause_mora: tail.pause_mora ? { ...tail.pause_mora } : tail.pause_mora,
     is_interrogative: tail.is_interrogative ?? false,
   };
@@ -557,11 +558,13 @@ function mergeSplitHintPhrases(
   while (i < phrases.length) {
     let matchedEnd = -1;
     const maxEnd = Math.min(phrases.length - 1, i + 4);
-    const combinedTexts = [...extractPhraseMoraTexts(phrases[i])];
+    const headPhrase = phrases[i]!;
+    const combinedTexts = [...extractPhraseMoraTexts(headPhrase)];
 
-    if (!phrases[i].pause_mora) {
+    if (!headPhrase.pause_mora) {
       for (let j = i + 1; j <= maxEnd; j += 1) {
-        combinedTexts.push(...extractPhraseMoraTexts(phrases[j]));
+        const nextPhrase = phrases[j]!;
+        combinedTexts.push(...extractPhraseMoraTexts(nextPhrase));
         if (
           matchesHintWithOptionalParticle(
             combinedTexts,
@@ -571,7 +574,7 @@ function mergeSplitHintPhrases(
         ) {
           matchedEnd = j;
         }
-        if (phrases[j].pause_mora) break;
+        if (nextPhrase.pause_mora) break;
       }
     }
 
@@ -580,7 +583,7 @@ function mergeSplitHintPhrases(
       mergedCount += 1;
       i = matchedEnd + 1;
     } else {
-      const cur = phrases[i];
+      const cur = headPhrase;
       out.push({
         ...cur,
         moras: cur.moras.map((m) => ({ ...m })),
@@ -690,7 +693,8 @@ export function refineVoicevoxAudioQuery(
   rawQuery: Record<string, unknown>,
   options: RefineAudioQueryOptions,
 ): RefineAudioQueryResult {
-  if (!isValidAccentPhraseArray(rawQuery.accent_phrases)) {
+  const rawAccentPhrases = rawQuery["accent_phrases"];
+  if (!isValidAccentPhraseArray(rawAccentPhrases)) {
     return { audioQuery: rawQuery, modified: false, appliedCount: 0 };
   }
 
@@ -703,11 +707,7 @@ export function refineVoicevoxAudioQuery(
     options.publicDict,
   );
 
-  const merged = mergeSplitHintPhrases(
-    rawQuery.accent_phrases,
-    hints,
-    originalText,
-  );
+  const merged = mergeSplitHintPhrases(rawAccentPhrases, hints, originalText);
   const phrases = merged.phrases;
   let modified = merged.mergedCount > 0;
   let appliedCount = merged.mergedCount;

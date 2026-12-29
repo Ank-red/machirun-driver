@@ -715,23 +715,24 @@ function projectPointOntoPolyline(
   distanceAlongM: number;
 } | null {
   if (polyline.length === 0) return null;
+  const firstPt = polyline[0]!;
   if (polyline.length === 1) {
     return {
-      snappedPoint: polyline[0],
-      distanceM: horizontalDistance(point, polyline[0]),
+      snappedPoint: firstPt,
+      distanceM: horizontalDistance(point, firstPt),
       segmentIndex: 0,
       distanceAlongM: 0,
     };
   }
   let bestDist = Infinity;
-  let bestPt = polyline[0];
+  let bestPt = firstPt;
   let bestSeg = 0;
   let bestAlong = 0;
   let prefixLen = 0;
 
   for (let i = 0; i < polyline.length - 1; i++) {
-    const a = polyline[i];
-    const b = polyline[i + 1];
+    const a = polyline[i]!;
+    const b = polyline[i + 1]!;
     const dx = b.x - a.x;
     const dz = b.z - a.z;
     const segLenSq = dx * dx + dz * dz;
@@ -776,7 +777,7 @@ function horizontalDistance(a: WorldPoint, b: WorldPoint): number {
 function computePolylineLength(points: readonly WorldPoint[]): number {
   let sum = 0;
   for (let i = 0; i < points.length - 1; i++) {
-    sum += horizontalDistance(points[i], points[i + 1]);
+    sum += horizontalDistance(points[i]!, points[i + 1]!);
   }
   return sum;
 }

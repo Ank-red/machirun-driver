@@ -243,8 +243,8 @@ export function moveLcdGroup(
   }
   const nextOrder = [...keys];
   [nextOrder[idx], nextOrder[targetIdx]] = [
-    nextOrder[targetIdx],
-    nextOrder[idx],
+    nextOrder[targetIdx]!,
+    nextOrder[idx]!,
   ];
   return reorderLcdGroups(preset, nextOrder);
 }
@@ -287,8 +287,8 @@ export function moveAudioGroup(
   }
   const nextOrder = [...keys];
   [nextOrder[idx], nextOrder[targetIdx]] = [
-    nextOrder[targetIdx],
-    nextOrder[idx],
+    nextOrder[targetIdx]!,
+    nextOrder[idx]!,
   ];
   return reorderAudioGroups(preset, nextOrder);
 }

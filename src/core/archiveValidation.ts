@@ -70,7 +70,7 @@ export function sanitizeMchrnFileName(rawName: string): string {
   const withoutExt = rawName.replace(/\.mchrn$/i, "");
   let cleaned = "";
   for (let i = 0; i < withoutExt.length; i++) {
-    const ch = withoutExt[i];
+    const ch = withoutExt[i]!;
     const code = withoutExt.charCodeAt(i);
     if (code < 0x20 || code === 0x7f || '/\\:*?"<>|'.includes(ch)) {
       cleaned += "_";
@@ -171,8 +171,9 @@ export function validateParsedPresetRoot(raw: unknown): Partial<RoutePreset> {
   }
 
   // v2.0 メタ情報のオプショナル枠を基本検証（旧データとの後方互換を維持）
-  if (isPlainObject(raw.meta)) {
-    const { credits, agencyName, agencyUrl } = raw.meta;
+  const rawMeta = raw["meta"];
+  if (isPlainObject(rawMeta)) {
+    const { credits, agencyName, agencyUrl } = rawMeta;
     if (credits !== undefined && !Array.isArray(credits)) {
       throw new Error(
         'preset.json の "meta.credits" フィールドは配列形式である必要があります',
@@ -196,7 +197,7 @@ export function validateParsedPresetRoot(raw: unknown): Partial<RoutePreset> {
 /** チャンク配列を 1 本の Uint8Array へ結合する */
 function mergeChunks(chunks: Uint8Array[], totalBytes: number): Uint8Array {
   if (chunks.length === 0) return new Uint8Array(0);
-  if (chunks.length === 1) return chunks[0];
+  if (chunks.length === 1) return chunks[0]!;
   const merged = new Uint8Array(totalBytes);
   let offset = 0;
   for (const part of chunks) {
@@ -406,7 +407,7 @@ export function isOggOpusBytes(bytes: Uint8Array): boolean {
     return false;
   }
 
-  const pageSegments = bytes[26];
+  const pageSegments = bytes[26]!;
   if (pageSegments === 0) return false;
 
   const payloadOffset = 27 + pageSegments;
@@ -414,7 +415,7 @@ export function isOggOpusBytes(bytes: Uint8Array): boolean {
 
   let firstPacketLen = 0;
   for (let i = 0; i < pageSegments; i++) {
-    const segLen = bytes[27 + i];
+    const segLen = bytes[27 + i]!;
     firstPacketLen += segLen;
     if (segLen < 255) break;
   }

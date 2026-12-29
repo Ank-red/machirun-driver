@@ -279,7 +279,9 @@ export class DriverState {
   readonly audioUrls = $derived(this.activeItem?.audioUrls ?? {});
   private readonly businessDateKey = $derived(computeBusinessDateKey(this.now));
   readonly autoPatternId = $derived.by(() => {
-    const [y, m, d] = this.businessDateKey.split("-").map(Number);
+    const [y = 2026, m = 1, d = 1] = this.businessDateKey
+      .split("-")
+      .map(Number);
     return TimetableService.resolveAutoServicePatternId(
       this.preset.servicePatterns,
       new Date(y, m, d, 12, 0, 0),

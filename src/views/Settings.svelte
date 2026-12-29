@@ -17,7 +17,7 @@
   } from "../core/oscPose.ts";
   import { IS_TAURI } from "../core/platform.ts";
   import { DEFAULT_CUSTOM_COLOR } from "../core/preset.ts";
-  import { StreamService } from "../core/stream";
+  import { StreamService } from "../core/stream.ts";
   import type {
     AvailableUpdateInfo,
     UpdateProgressEvent,
@@ -34,9 +34,9 @@
     VrOverlayConfig,
     VrOverlayStatus,
   } from "../core/typesRuntime.ts";
-  import { VrOverlayService } from "../core/vrOverlay";
+  import { VrOverlayService } from "../core/vrOverlay.ts";
   import type { InfoState } from "../states/infoState.svelte.ts";
-  import type { SettingsState } from "../states/settingsState.svelte";
+  import type { SettingsState } from "../states/settingsState.svelte.ts";
   import SettingsAboutContent from "./SettingsAboutContent.svelte";
   import SettingsMicInjectCard from "./SettingsMicInjectCard.svelte";
   import SettingsOscCard from "./SettingsOscCard.svelte";

@@ -300,8 +300,9 @@ export function removeOrphanedReplacedVoicevoxAssets(params: {
     if (asset.fileName in nextBlobs) {
       delete nextBlobs[asset.fileName];
     }
-    if (hashId in nextUrls) {
-      URL.revokeObjectURL(nextUrls[hashId]);
+    const existingUrl = nextUrls[hashId];
+    if (existingUrl !== undefined) {
+      URL.revokeObjectURL(existingUrl);
       delete nextUrls[hashId];
     }
     removed += 1;

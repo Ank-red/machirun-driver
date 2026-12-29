@@ -94,8 +94,9 @@ export async function registerAudioFileWithOptions(
     if (prevAsset && prevAsset.fileName !== res.asset.fileName) {
       delete nextBlobs[prevAsset.fileName];
     }
-    if (res.hashId in nextUrls && nextUrls[res.hashId] !== res.objectUrl) {
-      URL.revokeObjectURL(nextUrls[res.hashId]);
+    const prevUrl = nextUrls[res.hashId];
+    if (prevUrl !== undefined && prevUrl !== res.objectUrl) {
+      URL.revokeObjectURL(prevUrl);
     }
     preset.audios[res.hashId] = res.asset;
     nextBlobs[res.asset.fileName] = res.binary;

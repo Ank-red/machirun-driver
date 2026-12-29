@@ -596,7 +596,9 @@ function findPendingExceptionActionIndex(
   currentStopIdx: number,
 ): number {
   for (let i = currentActionIdx + 1; i < effectiveActions.length; i++) {
-    if (actionStopIndices[i] > currentStopIdx) break;
+    if ((actionStopIndices[i] ?? Number.POSITIVE_INFINITY) > currentStopIdx) {
+      break;
+    }
     if (!effectiveActions[i]?.phaseId) return i;
   }
   return -1;

@@ -187,8 +187,8 @@ export function normalizeOuDiaClock(raw: string): string | null {
   if (trimmed.includes(":")) {
     const parts = trimmed.split(":");
     if (parts.length < 2) return null;
-    const hStr = parts[0].trim();
-    const mStr = parts[1].trim();
+    const hStr = parts[0]!.trim();
+    const mStr = parts[1]!.trim();
     if (!/^\d+$/.test(hStr) || !/^\d+$/.test(mStr)) return null;
     hours = Number.parseInt(hStr, 10);
     minutes = Number.parseInt(mStr, 10);
@@ -382,7 +382,7 @@ function validateOuDiaSecondHeader(text: string): string {
   if (!match) {
     throw new Error("OuDiaSecond（.oud2）の FileType ヘッダが見つかりません。");
   }
-  const fileType = match[1].trim();
+  const fileType = match[1]!.trim();
   if (/^OuDia\./i.test(fileType)) {
     throw new Error(LEGACY_OUDIA_UNSUPPORTED_MESSAGE);
   }
@@ -402,8 +402,8 @@ function parseClockToMinutes(clock: string | null): number | null {
   if (!clock) return null;
   const parts = clock.split(":");
   if (parts.length !== 2) return null;
-  const h = Number.parseInt(parts[0], 10);
-  const m = Number.parseInt(parts[1], 10);
+  const h = Number.parseInt(parts[0]!, 10);
+  const m = Number.parseInt(parts[1]!, 10);
   if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
   return h * 60 + m;
 }
@@ -450,7 +450,7 @@ function parseOuDiaTree(text: string): OuDiaBlock {
         props: new Map(),
         children: [],
       };
-      stack[stack.length - 1].children.push(child);
+      stack[stack.length - 1]!.children.push(child);
       stack.push(child);
       continue;
     }
@@ -458,7 +458,7 @@ function parseOuDiaTree(text: string): OuDiaBlock {
     if (eqIdx > 0) {
       const key = line.slice(0, eqIdx).trim();
       const val = line.slice(eqIdx + 1);
-      const current = stack[stack.length - 1];
+      const current = stack[stack.length - 1]!;
       const existing = current.props.get(key);
       if (existing) {
         existing.push(val);
@@ -549,7 +549,7 @@ function parseEkiJikoku(
   const stops: StopSchedule[] = [];
 
   for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i].trim();
+    const token = tokens[i]!.trim();
     if (!token) continue;
 
     const semiIdx = token.indexOf(";");
@@ -575,7 +575,7 @@ function parseEkiJikoku(
     }
 
     stops.push({
-      name: ekis[i].name,
+      name: ekis[i]!.name,
       arrival,
       departure,
       masterIndex: i,

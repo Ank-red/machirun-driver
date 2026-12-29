@@ -85,25 +85,29 @@ export function buildDriverTelemetryValidBounds(
 function extractUsableGeoBounds(raw: unknown): GeoBounds | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const obj = raw as Record<string, unknown>;
+  const minLon = obj["minLon"];
+  const minLat = obj["minLat"];
+  const maxLon = obj["maxLon"];
+  const maxLat = obj["maxLat"];
   if (
-    typeof obj.minLon !== "number" ||
-    typeof obj.minLat !== "number" ||
-    typeof obj.maxLon !== "number" ||
-    typeof obj.maxLat !== "number" ||
-    !Number.isFinite(obj.minLon) ||
-    !Number.isFinite(obj.minLat) ||
-    !Number.isFinite(obj.maxLon) ||
-    !Number.isFinite(obj.maxLat) ||
-    obj.minLon >= obj.maxLon ||
-    obj.minLat >= obj.maxLat
+    typeof minLon !== "number" ||
+    typeof minLat !== "number" ||
+    typeof maxLon !== "number" ||
+    typeof maxLat !== "number" ||
+    !Number.isFinite(minLon) ||
+    !Number.isFinite(minLat) ||
+    !Number.isFinite(maxLon) ||
+    !Number.isFinite(maxLat) ||
+    minLon >= maxLon ||
+    minLat >= maxLat
   ) {
     return null;
   }
   return {
-    minLon: obj.minLon,
-    minLat: obj.minLat,
-    maxLon: obj.maxLon,
-    maxLat: obj.maxLat,
+    minLon,
+    minLat,
+    maxLon,
+    maxLat,
   };
 }
 
@@ -150,7 +154,7 @@ export function clampDriverOperationState(host: DriverPresetHost): void {
     ([no]) => no,
   );
   if (keys.length > 0 && !(host.activeLcdGroupNo in host.preset.lcdGroups)) {
-    host.activeLcdGroupNo = keys[0];
+    host.activeLcdGroupNo = keys[0]!;
     host.activeLcdSlideIdx = 0;
   }
   clampDriverLcdSlideIndex(host);

@@ -162,26 +162,30 @@ function normalizeLcdElementBase(
   obj: Record<string, unknown>,
   fallbackIdx: number,
 ) {
+  const rawId = obj["id"];
+  const rawName = obj["name"];
+  const rawVisible = obj["visible"];
+  const rawLocked = obj["locked"];
+  const rawHideWhenEmpty = obj["hideWhenEmptyVar"];
   return {
     id:
-      typeof obj.id === "string" && obj.id.trim().length > 0
-        ? obj.id
+      typeof rawId === "string" && rawId.trim().length > 0
+        ? rawId
         : createShortId("el"),
     name:
-      typeof obj.name === "string" && obj.name.trim().length > 0
-        ? obj.name
+      typeof rawName === "string" && rawName.trim().length > 0
+        ? rawName
         : `要素 ${fallbackIdx + 1}`,
-    visible: typeof obj.visible === "boolean" ? obj.visible : true,
-    locked: typeof obj.locked === "boolean" ? obj.locked : false,
-    x: Math.round(clampNumber(obj.x, -2560, 2560, 0)),
-    y: Math.round(clampNumber(obj.y, -1440, 1440, 0)),
-    width: Math.round(clampNumber(obj.width, 0, 3840, 320)),
-    height: Math.round(clampNumber(obj.height, 0, 2160, 120)),
-    opacity: clampNumber(obj.opacity, 0, 1, 1),
+    visible: typeof rawVisible === "boolean" ? rawVisible : true,
+    locked: typeof rawLocked === "boolean" ? rawLocked : false,
+    x: Math.round(clampNumber(obj["x"], -2560, 2560, 0)),
+    y: Math.round(clampNumber(obj["y"], -1440, 1440, 0)),
+    width: Math.round(clampNumber(obj["width"], 0, 3840, 320)),
+    height: Math.round(clampNumber(obj["height"], 0, 2160, 120)),
+    opacity: clampNumber(obj["opacity"], 0, 1, 1),
     hideWhenEmptyVar:
-      typeof obj.hideWhenEmptyVar === "string" &&
-      obj.hideWhenEmptyVar.trim().length > 0
-        ? obj.hideWhenEmptyVar.trim()
+      typeof rawHideWhenEmpty === "string" && rawHideWhenEmpty.trim().length > 0
+        ? rawHideWhenEmpty.trim()
         : undefined,
   };
 }
@@ -190,20 +194,21 @@ function normalizeShapeLcdElement(
   obj: Record<string, unknown>,
   base: ReturnType<typeof normalizeLcdElementBase>,
 ): LcdShapeElement {
+  const rawShapeKind = obj["shapeKind"];
   const kind =
-    obj.shapeKind === "ellipse" || obj.shapeKind === "line"
-      ? obj.shapeKind
+    rawShapeKind === "ellipse" || rawShapeKind === "line"
+      ? rawShapeKind
       : "rect";
+  const rawFill = obj["fillColor"];
+  const rawStroke = obj["strokeColor"];
   return {
     ...base,
     type: "shape",
     shapeKind: kind,
-    borderRadius: Math.round(clampNumber(obj.borderRadius, 0, 720, 0)),
-    fillColor:
-      typeof obj.fillColor === "string" ? obj.fillColor : "{route_color}",
-    strokeColor:
-      typeof obj.strokeColor === "string" ? obj.strokeColor : "transparent",
-    strokeWidth: Math.round(clampNumber(obj.strokeWidth, 0, 64, 0)),
+    borderRadius: Math.round(clampNumber(obj["borderRadius"], 0, 720, 0)),
+    fillColor: typeof rawFill === "string" ? rawFill : "{route_color}",
+    strokeColor: typeof rawStroke === "string" ? rawStroke : "transparent",
+    strokeWidth: Math.round(clampNumber(obj["strokeWidth"], 0, 64, 0)),
   };
 }
 
@@ -211,18 +216,21 @@ function normalizeImageLcdElement(
   obj: Record<string, unknown>,
   base: ReturnType<typeof normalizeLcdElementBase>,
 ): LcdImageElement {
-  const sourceMode = obj.sourceMode === "slot" ? "slot" : "static";
-  const fit = obj.fit === "cover" || obj.fit === "fill" ? obj.fit : "contain";
+  const sourceMode = obj["sourceMode"] === "slot" ? "slot" : "static";
+  const rawFit = obj["fit"];
+  const fit = rawFit === "cover" || rawFit === "fill" ? rawFit : "contain";
+  const rawImageId = obj["imageId"];
+  const rawSlotKey = obj["layerSlotKey"];
+  const rawFixedIdx = obj["slotFixedIndex"];
   return {
     ...base,
     type: "image",
     sourceMode,
-    imageId: typeof obj.imageId === "string" ? obj.imageId : "",
-    layerSlotKey: typeof obj.layerSlotKey === "string" ? obj.layerSlotKey : "",
+    imageId: typeof rawImageId === "string" ? rawImageId : "",
+    layerSlotKey: typeof rawSlotKey === "string" ? rawSlotKey : "",
     slotFixedIndex:
-      typeof obj.slotFixedIndex === "number" &&
-      Number.isFinite(obj.slotFixedIndex)
-        ? Math.max(0, Math.round(obj.slotFixedIndex))
+      typeof rawFixedIdx === "number" && Number.isFinite(rawFixedIdx)
+        ? Math.max(0, Math.round(rawFixedIdx))
         : null,
     fit,
   };
@@ -232,28 +240,33 @@ function normalizeTextLcdElement(
   obj: Record<string, unknown>,
   base: ReturnType<typeof normalizeLcdElementBase>,
 ): LcdTextElement {
+  const rawFontWeight = obj["fontWeight"];
   const fontWeight =
-    obj.fontWeight === 400 || obj.fontWeight === 900 ? obj.fontWeight : 700;
+    rawFontWeight === 400 || rawFontWeight === 900 ? rawFontWeight : 700;
+  const rawAlign = obj["align"];
   const align =
-    obj.align === "center" || obj.align === "right" ? obj.align : "left";
+    rawAlign === "center" || rawAlign === "right" ? rawAlign : "left";
+  const rawVAlign = obj["verticalAlign"];
   const verticalAlign =
-    obj.verticalAlign === "top" || obj.verticalAlign === "bottom"
-      ? obj.verticalAlign
-      : "middle";
+    rawVAlign === "top" || rawVAlign === "bottom" ? rawVAlign : "middle";
+  const rawOverflow = obj["overflow"];
   const overflow =
-    obj.overflow === "truncate" || obj.overflow === "wrap"
-      ? obj.overflow
+    rawOverflow === "truncate" || rawOverflow === "wrap"
+      ? rawOverflow
       : "shrink";
+  const rawTemplate = obj["template"];
+  const rawColor = obj["color"];
+  const rawStrokeColor = obj["strokeColor"];
   return {
     ...base,
     type: "text",
-    template: typeof obj.template === "string" ? obj.template : "",
-    fontSize: Math.round(clampNumber(obj.fontSize, 8, 300, 48)),
+    template: typeof rawTemplate === "string" ? rawTemplate : "",
+    fontSize: Math.round(clampNumber(obj["fontSize"], 8, 300, 48)),
     fontWeight,
-    color: typeof obj.color === "string" ? obj.color : "#ffffff",
+    color: typeof rawColor === "string" ? rawColor : "#ffffff",
     strokeColor:
-      typeof obj.strokeColor === "string" ? obj.strokeColor : "transparent",
-    strokeWidth: Math.round(clampNumber(obj.strokeWidth, 0, 32, 0)),
+      typeof rawStrokeColor === "string" ? rawStrokeColor : "transparent",
+    strokeWidth: Math.round(clampNumber(obj["strokeWidth"], 0, 32, 0)),
     align,
     verticalAlign,
     overflow,
@@ -267,7 +280,7 @@ export function normalizeLcdElement(
 ): LcdElement | null {
   if (typeof raw !== "object" || raw === null) return null;
   const obj = raw as Record<string, unknown>;
-  const type = obj.type;
+  const type = obj["type"];
   if (type !== "shape" && type !== "image" && type !== "text") return null;
 
   const base = normalizeLcdElementBase(obj, fallbackIdx);

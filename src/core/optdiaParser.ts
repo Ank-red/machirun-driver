@@ -256,11 +256,15 @@ export function parseOptDiaProjectBytes(
     );
   }
 
-  if (!isRecord(root) || !isRecord(root.metadata) || !isRecord(root.entities)) {
+  if (
+    !isRecord(root) ||
+    !isRecord(root["metadata"]) ||
+    !isRecord(root["entities"])
+  ) {
     throw new Error("OptDia プロジェクトの必須構造が見つかりません");
   }
 
-  const rawSchemaVersion = root.metadata.project_schema_version;
+  const rawSchemaVersion = root["metadata"]["project_schema_version"];
   const schemaVersion =
     typeof rawSchemaVersion === "string" ? rawSchemaVersion.trim() : "";
   const adapter = OPTDIA_SCHEMA_ADAPTERS[schemaVersion];
@@ -310,7 +314,7 @@ function extractFirstSubsequentTrainId(raw: unknown): string {
   const first = raw[0];
   if (typeof first === "string") return first.trim();
   if (isRecord(first)) {
-    return asTrimmedString(first.train_id);
+    return asTrimmedString(first["train_id"]);
   }
   return "";
 }
@@ -392,7 +396,7 @@ function collectOperationNumbers(
   if (!Array.isArray(rawOperations)) return opNumbers;
   for (const rawOpRef of rawOperations) {
     if (!isRecord(rawOpRef)) continue;
-    const opId = asTrimmedString(rawOpRef.operation_id);
+    const opId = asTrimmedString(rawOpRef["operation_id"]);
     const opNum = operationNumberById.get(opId);
     if (opNum && !opNumbers.includes(opNum)) {
       opNumbers.push(opNum);
@@ -479,7 +483,7 @@ function buildOperationNumberMap(rawOperations: unknown): Map<string, string> {
   if (!isRecord(rawOperations)) return operationNumberById;
   for (const [opId, rawOp] of Object.entries(rawOperations)) {
     if (!isRecord(rawOp)) continue;
-    const opNum = asTrimmedString(rawOp.operation_number);
+    const opNum = asTrimmedString(rawOp["operation_number"]);
     if (opNum) operationNumberById.set(opId, opNum);
   }
   return operationNumberById;
@@ -525,7 +529,7 @@ function collectRouteDiagramsAndTrips(params: {
   let droppedTrainCount = 0;
 
   for (let dIdx = 0; dIdx < rawDiagrams.length; dIdx++) {
-    const diag = rawDiagrams[dIdx];
+    const diag = rawDiagrams[dIdx]!;
     const diagId = asTrimmedString(diag.diagram_id) || `diag_${dIdx + 1}`;
     const diagName = asTrimmedString(diag.diagram_name) || diagId;
     const explicitDays = calendarDaysByDiagram.get(diagId);
@@ -690,10 +694,11 @@ function buildOptDiaRouteOption(params: {
 function parseOptDiaV202611001(
   root: Record<string, unknown>,
 ): ParsedOptDiaProject {
-  const entities = root.entities as Record<string, unknown>;
+  const entities = root["entities"] as Record<string, unknown>;
 
-  const rawAgencies: RawOptDiaAgency[] = Array.isArray(entities.agencies)
-    ? entities.agencies.filter(isRecord)
+  const rawAgenciesVal = entities["agencies"];
+  const rawAgencies: RawOptDiaAgency[] = Array.isArray(rawAgenciesVal)
+    ? rawAgenciesVal.filter(isRecord)
     : [];
   const defaultAgencyName =
     asTrimmedString(rawAgencies[0]?.agency_name) || undefined;
@@ -701,31 +706,35 @@ function parseOptDiaV202611001(
     asTrimmedString(rawAgencies[0]?.agency_url) || undefined;
 
   const lineById = new Map<string, RawOptDiaLine>();
-  if (Array.isArray(entities.lines)) {
-    for (const rawLine of entities.lines) {
+  const rawLinesVal = entities["lines"];
+  if (Array.isArray(rawLinesVal)) {
+    for (const rawLine of rawLinesVal) {
       if (!isRecord(rawLine)) continue;
-      const lineId = asTrimmedString(rawLine.line_id);
+      const lineId = asTrimmedString(rawLine["line_id"]);
       if (lineId) lineById.set(lineId, rawLine);
     }
   }
 
   const stationById = new Map<string, RawOptDiaStation>();
-  if (isRecord(entities.stations)) {
-    for (const [stationId, rawStation] of Object.entries(entities.stations)) {
+  const rawStationsVal = entities["stations"];
+  if (isRecord(rawStationsVal)) {
+    for (const [stationId, rawStation] of Object.entries(rawStationsVal)) {
       if (!isRecord(rawStation)) continue;
       stationById.set(stationId, rawStation);
     }
   }
 
-  const rawDiagrams: RawOptDiaDiagram[] = Array.isArray(entities.diagrams)
-    ? entities.diagrams.filter(isRecord)
+  const rawDiagramsVal = entities["diagrams"];
+  const rawDiagrams: RawOptDiaDiagram[] = Array.isArray(rawDiagramsVal)
+    ? rawDiagramsVal.filter(isRecord)
     : [];
   const calendarDaysByDiagram = collectCalendarDaysByDiagram(
-    entities.calendar_periods,
+    entities["calendar_periods"],
   );
 
-  const rawRoutes: RawOptDiaRoute[] = Array.isArray(entities.routes)
-    ? entities.routes.filter(isRecord)
+  const rawRoutesVal = entities["routes"];
+  const rawRoutes: RawOptDiaRoute[] = Array.isArray(rawRoutesVal)
+    ? rawRoutesVal.filter(isRecord)
     : [];
   const globalTrainNumberById = collectTrainNumberMap(
     rawRoutes.flatMap((route) => [route.outbound_trains, route.inbound_trains]),

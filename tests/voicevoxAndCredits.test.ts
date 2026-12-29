@@ -84,8 +84,8 @@ describe("VOICEVOX クレジット正規化・自動同期", () => {
       { label: "VOICEVOX:ずんだもん", role: AUTO_VOICE_CREDIT_ROLE },
     ]);
 
-    delete preset.audios.a1;
-    delete preset.audios.a2;
+    delete preset.audios["a1"];
+    delete preset.audios["a2"];
     syncPresetVoiceCredits(preset);
     expect(preset.meta.credits).toEqual([
       { label: "路線データ: 町林市交通局", role: "route" },
@@ -285,8 +285,8 @@ describe("VOICEVOX テンプレート・上書き保護・クレジット広告�
       audioUrls: {},
     });
     expect(pruned.removed).toBe(1);
-    expect(preset.audios.ann1).toBeUndefined();
-    expect(preset.audios.manualUnused).toBeDefined();
+    expect(preset.audios["ann1"]).toBeUndefined();
+    expect(preset.audios["manualUnused"]).toBeDefined();
 
     // 3 回目: 連結解除で専有グループを自動削除して単体音声へ戻す
     applySynthesizedStopAnnouncement({

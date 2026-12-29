@@ -119,7 +119,7 @@ describe("v1 -> v2.0 非破壊マイグレーションと開閉サイクル・�
       expect(p.doorOperationEnabled).toBe(true);
       expect(p.commonAudio.arriveOpenAudioId).toBe("aud_open");
 
-      const elements = p.lcdGroups["1"].slides[0].elements;
+      const elements = p.lcdGroups["1"]!.slides[0]!.elements;
       expect(elements).toHaveLength(3);
       expect(elements[0]).toMatchObject({
         type: "image",
@@ -148,18 +148,18 @@ describe("v1 -> v2.0 非破壊マイグレーションと開閉サイクル・�
         "市役所前",
         "港",
       ]);
-      expect(p.directions.outbound.stops[1].announceAudioId).toBe("aud_ann");
+      expect(p.directions.outbound.stops[1]!.announceAudioId).toBe("aud_ann");
       expect(
-        p.directions.outbound.stops[1].override?.phases?.announce?.lcdGroupNo,
+        p.directions.outbound.stops[1]!.override?.phases?.announce?.lcdGroupNo,
       ).toBe(2);
       expect(p.directions.outbound.preStartSteps?.[0]?.label).toBe(
         "始発前案内",
       );
       expect(
-        p.directions.outbound.stops[1].override?.afterSteps?.[0]?.label,
+        p.directions.outbound.stops[1]!.override?.afterSteps?.[0]?.label,
       ).toBe("途中特別案内");
       expect(p.trips).toHaveLength(1);
-      expect(p.trips[0].direction).toBe("outbound");
+      expect(p.trips[0]!.direction).toBe("outbound");
     } finally {
       for (const u of Object.values(loaded.imageUrls)) URL.revokeObjectURL(u);
       for (const u of Object.values(loaded.audioUrls)) URL.revokeObjectURL(u);
@@ -231,7 +231,7 @@ describe("v1 -> v2.0 非破壊マイグレーションと開閉サイクル・�
       stationNumber: "S01",
       location: { x: 10, y: 2, z: 20, lon: 139.1, lat: 35.1 },
     });
-    expect(migrated.audios.a1.credit).toEqual({
+    expect(migrated.audios["a1"]!.credit).toEqual({
       engine: "voicevox",
       speakerName: "テスト話者",
       label: "VOICEVOX:テスト話者",
@@ -320,15 +320,15 @@ describe("v1 -> v2.0 非破壊マイグレーションと開閉サイクル・�
     const outStops = preset.directions.outbound.stops;
     expect(outStops).toHaveLength(5);
     // 1 回目の出現だけ既存 ID & 音声を引き継ぎ、2 回目は新規 ID 採番
-    expect(outStops[0].id).toBe("orig_start");
-    expect(outStops[0].announceAudioId).toBe("aud_start");
-    expect(outStops[0].reading).toBe("しやくしょまえ");
-    expect(outStops[1].id).toBe("orig_mid");
-    expect(outStops[1].announceAudioId).toBe("aud_mid");
-    expect(outStops[3].id).not.toBe("orig_mid");
-    expect(outStops[3].announceAudioId).toBeUndefined();
-    expect(outStops[4].id).not.toBe("orig_start");
-    expect(outStops[4].announceAudioId).toBeUndefined();
+    expect(outStops[0]!.id).toBe("orig_start");
+    expect(outStops[0]!.announceAudioId).toBe("aud_start");
+    expect(outStops[0]!.reading).toBe("しやくしょまえ");
+    expect(outStops[1]!.id).toBe("orig_mid");
+    expect(outStops[1]!.announceAudioId).toBe("aud_mid");
+    expect(outStops[3]!.id).not.toBe("orig_mid");
+    expect(outStops[3]!.announceAudioId).toBeUndefined();
+    expect(outStops[4]!.id).not.toBe("orig_start");
+    expect(outStops[4]!.announceAudioId).toBeUndefined();
 
     // MasterStop.id が方向内で完全に一意
     expect(new Set(outStops.map((s) => s.id)).size).toBe(5);
@@ -338,7 +338,7 @@ describe("v1 -> v2.0 非破壊マイグレーションと開閉サイクル・�
 
     // 便 ID も全パターン・全方向で一意、masterIndex も配列範囲内
     expect(new Set(preset.trips.map((t) => t.id)).size).toBe(2);
-    expect(preset.trips[1].stops[1].masterIndex).toBe(4);
+    expect(preset.trips[1]!.stops[1]!.masterIndex).toBe(4);
     expect(preset.meta.agencyName).toBe("テストバス");
     expect(preset.directions.inbound.routeMap?.clockwise).toBe(true);
     expect(preset.directions.outbound.routeMap?.clockwise).toBe(false);
@@ -377,10 +377,10 @@ describe("v1 -> v2.0 非破壊マイグレーションと開閉サイクル・�
       "終点駅（案内）",
       "終点駅（開け）",
     ]);
-    expect(actionsOn[0].playAudioId).toBe("aud_open");
-    expect(actionsOn[2].playAudioId).toBe("aud_s1");
-    expect(actionsOn[3].playAudioId).toBe("__NONE__");
-    expect(actionsOn[3].setLcdGroupNo).toBe(2);
+    expect(actionsOn[0]!.playAudioId).toBe("aud_open");
+    expect(actionsOn[2]!.playAudioId).toBe("aud_s1");
+    expect(actionsOn[3]!.playAudioId).toBe("__NONE__");
+    expect(actionsOn[3]!.setLcdGroupNo).toBe(2);
 
     preset.doorOperationEnabled = false;
     const actionsOff = PresetService.buildEffectiveActions(preset, "outbound");

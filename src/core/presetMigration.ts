@@ -175,7 +175,10 @@ function migrateLcdGroupsMap(
   const lcdGroups: Record<string, LcdGroup> = {};
   const rawGroups = src.lcdGroups;
   if (!rawGroups || Object.keys(rawGroups).length === 0) {
-    lcdGroups["1"] = clonePlainObject(defaults.lcdGroups["1"]);
+    const defaultFirst = defaults.lcdGroups["1"];
+    if (defaultFirst) {
+      lcdGroups["1"] = clonePlainObject(defaultFirst);
+    }
     return lcdGroups;
   }
   for (const [groupNo, rawGrp] of Object.entries(rawGroups)) {
@@ -291,11 +294,11 @@ function migrateCommonAudioConfig(params: {
   return {
     arriveOpenAudioId: resolveFallbackAudioId(
       rawCommon.arriveOpenAudioId,
-      audioSlots.arrive?.defaultItemId,
+      audioSlots["arrive"]?.defaultItemId,
     ),
     departCloseAudioId: resolveFallbackAudioId(
       rawCommon.departCloseAudioId,
-      audioSlots.depart?.defaultItemId,
+      audioSlots["depart"]?.defaultItemId,
     ),
     chimeAudioId: rawCommon.chimeAudioId ?? "",
     defaultAnnounceLcdGroupNo:
@@ -442,9 +445,9 @@ function applyLegacyV1Overrides(params: {
   audioSlots: RoutePreset["audioSlots"];
 }): void {
   const { src, directions, audioSlots } = params;
-  const announceSlot = audioSlots.announce;
-  const arriveSlot = audioSlots.arrive;
-  const departSlot = audioSlots.depart;
+  const announceSlot = audioSlots["announce"];
+  const arriveSlot = audioSlots["arrive"];
+  const departSlot = audioSlots["depart"];
 
   directions.outbound.stops.forEach((stop, idx) => {
     const key = String(idx);
@@ -509,7 +512,7 @@ function applyLegacyV1Overrides(params: {
       step.insertAfterStopIdx >= 0 &&
       step.insertAfterStopIdx < directions.outbound.stops.length
     ) {
-      const targetStop = directions.outbound.stops[step.insertAfterStopIdx];
+      const targetStop = directions.outbound.stops[step.insertAfterStopIdx]!;
       const ov = targetStop.override ?? {};
       ov.afterSteps = [...(ov.afterSteps ?? []), exStep];
       targetStop.override = ov;

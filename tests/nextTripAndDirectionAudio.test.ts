@@ -195,11 +195,11 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
     };
 
     const migrated = PresetService.ensureMigrated(preset);
-    expect(migrated.audioGroups["1"].items).toEqual([
+    expect(migrated.audioGroups["1"]!.items).toEqual([
       { audioId: "aud_a", direction: "both" },
       { audioId: "aud_b", direction: "both" },
     ]);
-    expect(migrated.audioGroups["1"].audioIds).toEqual(["aud_a", "aud_b"]);
+    expect(migrated.audioGroups["1"]!.audioIds).toEqual(["aud_a", "aud_b"]);
   });
 
   test("commonAudio.byDirection の方向別上書きと参照追跡・グループ再編が整合する", () => {
@@ -250,13 +250,13 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
 
     const outActions = PresetService.buildEffectiveActions(preset, "outbound");
     const inActions = PresetService.buildEffectiveActions(preset, "inbound");
-    expect(outActions[0].playAudioId).toBe("aud_open_common");
-    expect(outActions[1].playAudioId).toBe("aud_close_common");
-    expect(outActions[2].setLcdGroupNo).toBe(1);
+    expect(outActions[0]!.playAudioId).toBe("aud_open_common");
+    expect(outActions[1]!.playAudioId).toBe("aud_close_common");
+    expect(outActions[2]!.setLcdGroupNo).toBe(1);
 
-    expect(inActions[0].playAudioId).toBe("group:2");
-    expect(inActions[1].playAudioId).toBe("aud_close_common");
-    expect(inActions[2].setLcdGroupNo).toBe(2);
+    expect(inActions[0]!.playAudioId).toBe("group:2");
+    expect(inActions[1]!.playAudioId).toBe("aud_close_common");
+    expect(inActions[2]!.setLcdGroupNo).toBe(2);
 
     preset.commonAudio.byDirection!.outbound = {
       arriveOpenAudioId: "aud_open_in",
@@ -385,18 +385,18 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
       preset,
       "outbound",
     );
-    expect(resolveStep(actionsOffNoStartAudio[0], "outbound")).toEqual([]);
-    expect(resolveStep(actionsOffNoStartAudio[1], "outbound")).toEqual([
+    expect(resolveStep(actionsOffNoStartAudio[0]!, "outbound")).toEqual([]);
+    expect(resolveStep(actionsOffNoStartAudio[1]!, "outbound")).toEqual([
       "chime.opus",
       "s1.opus",
     ]);
 
-    preset.directions.outbound.stops[0].announceAudioId = "aud_s0";
+    preset.directions.outbound.stops[0]!.announceAudioId = "aud_s0";
     const actionsOffWithStartAudio = PresetService.buildEffectiveActions(
       preset,
       "outbound",
     );
-    expect(resolveStep(actionsOffWithStartAudio[0], "outbound")).toEqual([
+    expect(resolveStep(actionsOffWithStartAudio[0]!, "outbound")).toEqual([
       "chime.opus",
       "s0.opus",
     ]);
@@ -461,7 +461,7 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
     preset.trips = [
       {
         id: "t_out",
-        patternId: preset.servicePatterns[0].id,
+        patternId: preset.servicePatterns[0]!.id,
         direction: "outbound",
         tripNumber: "101",
         operationNumber: "",
@@ -474,7 +474,7 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
       },
       {
         id: "t_in",
-        patternId: preset.servicePatterns[0].id,
+        patternId: preset.servicePatterns[0]!.id,
         direction: "inbound",
         tripNumber: "102",
         operationNumber: "",
@@ -510,9 +510,9 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
       "空港",
       "市役所",
     ]);
-    expect(preset.trips[0].stops.map((s) => s.masterIndex)).toEqual([0, 2, 1]);
-    expect(preset.trips[1].stops.map((s) => s.masterIndex)).toEqual([0, 1]);
-    expect(preset.layerSlots.stop_img.items).toEqual({
+    expect(preset.trips[0]!.stops.map((s) => s.masterIndex)).toEqual([0, 2, 1]);
+    expect(preset.trips[1]!.stops.map((s) => s.masterIndex)).toEqual([0, 1]);
+    expect(preset.layerSlots["stop_img"]!.items).toEqual({
       "0": "img0",
       "1": "img2",
       "2": "img1",
@@ -521,7 +521,7 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
     const actionsAfterSwap = PresetService.buildEffectiveActions(
       preset,
       "outbound",
-      preset.trips[0].stops,
+      preset.trips[0]!.stops,
     );
     const shiyakushoAnn = actionsAfterSwap.find(
       (a) => a.label === "市役所（案内）",
@@ -533,11 +533,11 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
       "駅前",
       "市役所",
     ]);
-    expect(preset.trips[0].stops.map((s) => [s.name, s.masterIndex])).toEqual([
+    expect(preset.trips[0]!.stops.map((s) => [s.name, s.masterIndex])).toEqual([
       ["駅前", 0],
       ["市役所", 1],
     ]);
-    expect(preset.layerSlots.stop_img.items).toEqual({
+    expect(preset.layerSlots["stop_img"]!.items).toEqual({
       "0": "img0",
       "1": "img1",
     });

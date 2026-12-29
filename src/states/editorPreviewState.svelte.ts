@@ -174,7 +174,7 @@ export class EditorPreviewState {
       groupKeys.length > 0 &&
       !(this.selectedLcdGroupNo in preset.lcdGroups)
     ) {
-      this.selectedLcdGroupNo = groupKeys[0];
+      this.selectedLcdGroupNo = groupKeys[0]!;
       this.selectedSlideIndex = 0;
     }
 

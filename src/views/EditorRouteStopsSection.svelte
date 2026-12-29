@@ -24,7 +24,7 @@
   ];
 
   let activePhaseDefs = $derived(
-    preset.doorOperationEnabled ? phaseDefs : [phaseDefs[0]],
+    preset.doorOperationEnabled ? phaseDefs : [phaseDefs[0]!],
   );
 
   let currentDirConfig = $derived(preset.directions[editor.editingDirection]);

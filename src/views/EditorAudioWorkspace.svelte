@@ -3,13 +3,13 @@
 
   import FieldDropdown from "../components/FieldDropdown.svelte";
   import FieldFileButton from "../components/FieldFileButton.svelte";
-  import { PresetService } from "../core/preset";
+  import { PresetService } from "../core/preset.ts";
   import type {
     AudioDirectionFilter,
     DirectionId,
     RoutePreset,
-  } from "../core/types";
-  import type { EditorState } from "../states/editorState.svelte";
+  } from "../core/types.ts";
+  import type { EditorState } from "../states/editorState.svelte.ts";
   import EditorAudioVoicevoxCard from "./EditorAudioVoicevoxCard.svelte";
 
   // --- Props ---

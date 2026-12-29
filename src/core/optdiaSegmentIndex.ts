@@ -236,7 +236,7 @@ export function collectTrainNumberMap(
     if (!isRecord(dict)) continue;
     for (const [trainId, rawTrain] of Object.entries(dict)) {
       if (!isRecord(rawTrain)) continue;
-      const num = asTrimmedString(rawTrain.train_number);
+      const num = asTrimmedString(rawTrain["train_number"]);
       if (num) target.set(trainId, num);
     }
   }
@@ -279,7 +279,7 @@ export function extractDiagramTrainEntries(
     if (seen.has(key) || !isRecord(entry)) return;
     seen.add(key);
     ordered.push(
-      asTrimmedString(entry.train_id) ? entry : { ...entry, train_id: key },
+      asTrimmedString(entry["train_id"]) ? entry : { ...entry, train_id: key },
     );
   };
 

@@ -174,7 +174,7 @@ describe("AudioPlayerService", () => {
     expect(ctx.resumeCount).toBeGreaterThanOrEqual(1);
     expect(ctx.startedNodes.length).toBe(1);
     expect(
-      (ctx.startedNodes[0].buffer as unknown as { __label: string }).__label,
+      (ctx.startedNodes[0]!.buffer as unknown as { __label: string }).__label,
     ).toBe("blob:chime");
 
     // 再生途中のミュート切替が GainNode へ即時反映される
@@ -184,7 +184,7 @@ describe("AudioPlayerService", () => {
     expect(ctx.gainNode.gain.value).toBe(1);
 
     // 1本目終了直後はまだ曲間待機中で2本目が開始されない
-    ctx.startedNodes[0].triggerEnded();
+    ctx.startedNodes[0]!.triggerEnded();
     await flushMicrotasks();
     expect(ctx.startedNodes.length).toBe(1);
 
@@ -192,21 +192,21 @@ describe("AudioPlayerService", () => {
     await waitMs(45);
     expect(ctx.startedNodes.length).toBe(2);
     expect(
-      (ctx.startedNodes[1].buffer as unknown as { __label: string }).__label,
+      (ctx.startedNodes[1]!.buffer as unknown as { __label: string }).__label,
     ).toBe("blob:announce");
 
     // 2本目終了 → 曲間待機後に3本目が開始される
-    ctx.startedNodes[1].triggerEnded();
+    ctx.startedNodes[1]!.triggerEnded();
     await flushMicrotasks();
     expect(ctx.startedNodes.length).toBe(2);
     await waitMs(45);
     expect(ctx.startedNodes.length).toBe(3);
     expect(
-      (ctx.startedNodes[2].buffer as unknown as { __label: string }).__label,
+      (ctx.startedNodes[2]!.buffer as unknown as { __label: string }).__label,
     ).toBe("blob:extra");
 
     // 3本目終了で完了
-    ctx.startedNodes[2].triggerEnded();
+    ctx.startedNodes[2]!.triggerEnded();
     await flushMicrotasks();
     expect(ctx.startedNodes.length).toBe(3);
   });
@@ -240,7 +240,7 @@ describe("AudioPlayerService", () => {
     expect(createdCtx!.startedNodes.length).toBe(1);
 
     // 1本目終了で曲間待機に入った直後に stop() する
-    createdCtx!.startedNodes[0].triggerEnded();
+    createdCtx!.startedNodes[0]!.triggerEnded();
     await flushMicrotasks();
     player.stop();
 
@@ -282,7 +282,7 @@ describe("AudioPlayerService", () => {
 
       expect(createdCtx!.startedNodes.length).toBe(1);
       expect(
-        (createdCtx!.startedNodes[0].buffer as unknown as { __label: string })
+        (createdCtx!.startedNodes[0]!.buffer as unknown as { __label: string })
           .__label,
       ).toBe("blob:announce");
     } finally {
@@ -317,7 +317,7 @@ describe("AudioPlayerService", () => {
     player.playUrls(["blob:chime", "blob:old_announce"]);
     await flushMicrotasks();
 
-    const firstNode = createdCtx!.startedNodes[0];
+    const firstNode = createdCtx!.startedNodes[0]!;
     player.stop();
     expect(firstNode.stopped).toBe(true);
     expect(firstNode.disconnected).toBe(true);
@@ -332,7 +332,7 @@ describe("AudioPlayerService", () => {
     await flushMicrotasks();
     expect(createdCtx!.startedNodes.length).toBe(2);
     expect(
-      (createdCtx!.startedNodes[1].buffer as unknown as { __label: string })
+      (createdCtx!.startedNodes[1]!.buffer as unknown as { __label: string })
         .__label,
     ).toBe("blob:new_announce");
   });
@@ -349,7 +349,7 @@ describe("AudioPlayerService", () => {
       await flushMicrotasks();
 
       expect(MockHtmlAudioElement.instances.length).toBe(1);
-      const elem = MockHtmlAudioElement.instances[0];
+      const elem = MockHtmlAudioElement.instances[0]!;
       expect(elem.playedSrcs).toEqual(["blob:chime"]);
 
       // 1本目終了直後は曲間待機中
@@ -402,8 +402,8 @@ describe("AudioPlayerService", () => {
 
     expect(createdContexts).toHaveLength(1);
     expect(fetchCount).toBe(1);
-    const firstCtx = createdContexts[0];
-    const firstNode = firstCtx.startedNodes[0];
+    const firstCtx = createdContexts[0]!;
+    const firstNode = firstCtx.startedNodes[0]!;
 
     player.dispose();
     expect(firstNode.stopped).toBe(true);
@@ -416,6 +416,6 @@ describe("AudioPlayerService", () => {
     expect(createdContexts).toHaveLength(2);
     expect(fetchCount).toBe(2);
     player.dispose();
-    expect(createdContexts[1].closeCount).toBe(1);
+    expect(createdContexts[1]!.closeCount).toBe(1);
   });
 });

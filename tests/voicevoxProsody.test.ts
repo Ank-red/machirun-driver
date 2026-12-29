@@ -154,7 +154,9 @@ describe("AudioQuery プロソディ自然化 (refineVoicevoxAudioQuery)", () =>
     });
 
     expect(refined.modified).toBe(true);
-    const phrases = refined.audioQuery.accent_phrases as VoicevoxAccentPhrase[];
+    const phrases = refined.audioQuery[
+      "accent_phrases"
+    ] as VoicevoxAccentPhrase[];
     // 4 フレーズ -> 「ツギワ」と「マチバヤシエキデス」の 2 フレーズへ統合される
     expect(phrases).toHaveLength(2);
     // 「次は」: ツギ↘ワ (accent = 2)、ポーズも 0.24s 以上へ適正化
@@ -183,7 +185,9 @@ describe("AudioQuery プロソディ自然化 (refineVoicevoxAudioQuery)", () =>
     });
 
     expect(refined.modified).toBe(true);
-    const phrases = refined.audioQuery.accent_phrases as VoicevoxAccentPhrase[];
+    const phrases = refined.audioQuery[
+      "accent_phrases"
+    ] as VoicevoxAccentPhrase[];
     // 「橋」(尾高2型) + 「です」 -> ハシ↘デス (accent = 2)
     expect(phrases[0]?.accent).toBe(2);
   });

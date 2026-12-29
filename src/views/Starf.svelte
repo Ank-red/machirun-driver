@@ -193,7 +193,7 @@
             onchange={(idx) => onselecttrip?.(idx)}
           />
         </div>
-      {:else if tripOptions.length === 1}
+      {:else if tripOptions.length === 1 && tripOptions[0]}
         <span class="chip fill trip-static-chip mono-num">
           <span class="chip-ellipsis">{tripOptions[0].label}</span>
         </span>

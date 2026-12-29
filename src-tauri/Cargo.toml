@@ -3,6 +3,7 @@ name = "machirun-driver"
 version = "2.1.0-pre.3"
 description = "VRChatワールド「町林市 - ドライブ＆フライト」バス運転手向け車載器・LCD・放送配信アプリ"
 authors = ["ANKRED"]
+publish = false
 license = "GPL-3.0-only"
 repository = "https://github.com/Ank-red/machirun-driver.git"
 edition = "2024"

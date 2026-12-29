@@ -289,8 +289,9 @@ describe("OptDia プロジェクト (.optd / JSON) アダプタパーサー", ()
     }
 
     const missingProject = buildSampleProject();
-    delete (missingProject.metadata as Record<string, unknown>)
-      .project_schema_version;
+    delete (missingProject.metadata as Record<string, unknown>)[
+      "project_schema_version"
+    ];
     expect(() =>
       parseOptDiaProjectBytes(strToU8(JSON.stringify(missingProject))),
     ).toThrow("未対応の OptDia スキーマバージョン");
@@ -400,10 +401,10 @@ describe("OptDia プロジェクト (.optd / JSON) アダプタパーサー", ()
     PresetService.applyImportedTimetable(presetDefault, imported);
     expect(presetDefault.meta.routeColor).toBe("#c06060");
     expect(presetDefault.meta.agencyName).toBe("サンプル市交通局");
-    expect(presetDefault.directions.outbound.stops[0].reading).toBe(
+    expect(presetDefault.directions.outbound.stops[0]!.reading).toBe(
       "ちゅうおうえき",
     );
-    expect(presetDefault.directions.outbound.stops[0].stationNumber).toBe(
+    expect(presetDefault.directions.outbound.stops[0]!.stationNumber).toBe(
       "A01",
     );
 
@@ -432,7 +433,7 @@ describe("OptDia プロジェクト (.optd / JSON) アダプタパーサー", ()
       },
     ];
     PresetService.applyImportedTimetable(preset, imported);
-    expect(preset.directions.outbound.stops[0].location).toEqual({
+    expect(preset.directions.outbound.stops[0]!.location).toEqual({
       x: 120.5,
       y: 4.2,
       z: -88.3,
@@ -462,7 +463,7 @@ describe("OptDia プロジェクト (.optd / JSON) アダプタパーサー", ()
       },
     };
     PresetService.applyImportedTimetable(presetZero, withWorld);
-    expect(presetZero.directions.outbound.stops[0].location).toEqual({
+    expect(presetZero.directions.outbound.stops[0]!.location).toEqual({
       x: 25,
       y: 1,
       z: 50,

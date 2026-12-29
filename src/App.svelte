@@ -21,11 +21,11 @@
     getLastUpdateCheckNotice,
     getUpdateChannel,
   } from "./core/updater.ts";
-  import { DriverState } from "./states/driverState.svelte";
+  import { DriverState } from "./states/driverState.svelte.ts";
   import { InfoState } from "./states/infoState.svelte.ts";
-  import { SettingsState } from "./states/settingsState.svelte";
-  import { VrOverlayState } from "./states/vrOverlayState.svelte";
-  import { WindowState } from "./states/windowState.svelte";
+  import { SettingsState } from "./states/settingsState.svelte.ts";
+  import { VrOverlayState } from "./states/vrOverlayState.svelte.ts";
+  import { WindowState } from "./states/windowState.svelte.ts";
   import Editor from "./views/Editor.svelte";
   import Settings from "./views/Settings.svelte";
   import Starf from "./views/Starf.svelte";

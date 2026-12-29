@@ -332,9 +332,9 @@ function parseXlsxTimeStyleIndices(
   const numFmts = findFirstElement(doc, "numFmts");
   if (numFmts) {
     for (const fmt of childElements(numFmts, "numFmt")) {
-      const id = Number.parseInt(fmt.attrs.numFmtId ?? "", 10);
+      const id = Number.parseInt(fmt.attrs["numFmtId"] ?? "", 10);
       if (Number.isFinite(id)) {
-        customFmtMap.set(id, fmt.attrs.formatCode ?? "");
+        customFmtMap.set(id, fmt.attrs["formatCode"] ?? "");
       }
     }
   }
@@ -342,7 +342,7 @@ function parseXlsxTimeStyleIndices(
   if (!cellXfs) return timeStyles;
   const xfs = childElements(cellXfs, "xf");
   xfs.forEach((xf, idx) => {
-    const fmtId = Number.parseInt(xf.attrs.numFmtId ?? "", 10);
+    const fmtId = Number.parseInt(xf.attrs["numFmtId"] ?? "", 10);
     if (!Number.isFinite(fmtId)) return;
     if (BUILTIN_TIME_NUM_FMT_IDS.has(fmtId)) {
       timeStyles.add(idx);
@@ -371,8 +371,8 @@ function resolveXlsxSheetDefs(
     const relsDoc = parseXmlDocument(relsXml);
     const relRoot = findFirstElement(relsDoc, "Relationships");
     for (const rel of relRoot ? childElements(relRoot, "Relationship") : []) {
-      const id = rel.attrs.Id;
-      const target = rel.attrs.Target;
+      const id = rel.attrs["Id"];
+      const target = rel.attrs["Target"];
       if (id && target) {
         const normalized = target.startsWith("/")
           ? target.replace(/^\/+/, "")
@@ -383,8 +383,8 @@ function resolveXlsxSheetDefs(
   }
 
   return childElements(sheetsNode, "sheet").map((sheet, idx) => {
-    const name = sheet.attrs.name?.trim() || `Sheet${idx + 1}`;
-    const rId = sheet.attrs["r:id"] ?? sheet.attrs.id ?? "";
+    const name = sheet.attrs["name"]?.trim() || `Sheet${idx + 1}`;
+    const rId = sheet.attrs["r:id"] ?? sheet.attrs["id"] ?? "";
     const resolved = relMap.get(rId) ?? `xl/worksheets/sheet${idx + 1}.xml`;
     return { name, path: resolved };
   });
@@ -418,7 +418,7 @@ function decodeXlsxCellValue(
   sharedStrings: readonly string[],
   timeStyles: ReadonlySet<number>,
 ): string {
-  const cellType = cell.attrs.t ?? "";
+  const cellType = cell.attrs["t"] ?? "";
   if (cellType === "inlineStr") {
     const isNode = findFirstElement(cell, "is");
     return isNode ? extractXlsxRichText(isNode) : "";
@@ -437,7 +437,7 @@ function decodeXlsxCellValue(
 
   const num = Number(rawVal);
   if (!Number.isFinite(num)) return rawVal;
-  const styleIdx = Number.parseInt(cell.attrs.s ?? "", 10);
+  const styleIdx = Number.parseInt(cell.attrs["s"] ?? "", 10);
   if (Number.isFinite(styleIdx) && timeStyles.has(styleIdx) && num >= 0) {
     return formatExcelSerialTime(num);
   }
@@ -448,7 +448,7 @@ function applyXlsxMergedCells(doc: XmlNode, grid: string[][]): void {
   const mergeCellsNode = findFirstElement(doc, "mergeCells");
   if (!mergeCellsNode) return;
   for (const mc of childElements(mergeCellsNode, "mergeCell")) {
-    const ref = mc.attrs.ref ?? "";
+    const ref = mc.attrs["ref"] ?? "";
     const [startRef, endRef] = ref.split(":");
     if (!startRef || !endRef) continue;
     const start = parseA1CellRef(startRef);
@@ -484,7 +484,7 @@ function parseXlsxWorksheet(
   let nextRowIdx = 0;
 
   for (const rowNode of childElements(sheetData, "row")) {
-    const explicitRow = Number.parseInt(rowNode.attrs.r ?? "", 10);
+    const explicitRow = Number.parseInt(rowNode.attrs["r"] ?? "", 10);
     const rowIdx =
       Number.isFinite(explicitRow) && explicitRow >= 1
         ? explicitRow - 1
@@ -495,7 +495,8 @@ function parseXlsxWorksheet(
     const rowArr: string[] = grid[rowIdx] ?? [];
     let nextColIdx = 0;
     for (const cell of childElements(rowNode, "c")) {
-      const parsedRef = cell.attrs.r ? parseA1CellRef(cell.attrs.r) : null;
+      const cellRef = cell.attrs["r"];
+      const parsedRef = cellRef ? parseA1CellRef(cellRef) : null;
       const colIdx = parsedRef ? parsedRef.col : nextColIdx;
       nextColIdx = colIdx + 1;
       if (colIdx >= MAX_SHEET_COLS) continue;
@@ -518,7 +519,7 @@ function extractOdsTextNode(node: XmlNode): string {
   const walk = (n: XmlNode): void => {
     if (n.name === "annotation") return;
     if (n.name === "s") {
-      const count = Math.min(32, Math.max(1, Number(n.attrs.c ?? "1") || 1));
+      const count = Math.min(32, Math.max(1, Number(n.attrs["c"] ?? "1") || 1));
       parts.push(" ".repeat(count));
       return;
     }
@@ -558,7 +559,7 @@ function decodeOdsCellText(cell: XmlNode): string {
     if (parsedTime) return visibleText || parsedTime;
   }
   if (visibleText) return visibleText;
-  return cell.attrs.value ?? "";
+  return cell.attrs["value"] ?? "";
 }
 
 function applyOdsCoveredOrSpannedCell(params: {
@@ -674,7 +675,7 @@ function expandOdsRowCells(
 }
 
 function parseOdsTable(tableNode: XmlNode): SpreadsheetSheet {
-  const name = tableNode.attrs.name?.trim() || "Sheet1";
+  const name = tableNode.attrs["name"]?.trim() || "Sheet1";
   const rows: string[][] = [];
   const carrySpanByCol = new Map<number, { remain: number; value: string }>();
 

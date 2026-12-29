@@ -9,7 +9,7 @@
     TitlebarMenuEntry,
     TitlebarWindowAdapter,
   } from "@ankred/toolkit-ui/types";
-  import type { DriverViewMode } from "../states/driverState.svelte";
+  import type { DriverViewMode } from "../states/driverState.svelte.ts";
 
   // --- Props ---
 

@@ -76,7 +76,7 @@ describe("@ankred/toolkit-machirun ルートマッププレビュー & 次案内
       "preview-route-line",
       "preview-route-stops",
     ]);
-    expect(stopPreview.layers[1].collection.features[0]?.properties.name).toBe(
+    expect(stopPreview.layers[1]!.collection.features[0]?.properties.name).toBe(
       "M01 駅",
     );
   });
@@ -220,11 +220,11 @@ describe("DriverTelemetryService (CloudTelemetrySender 統合・Fail-Closed)", (
       expect(await service.flush()).toBe(true);
       expect(pubKeyCalls).toEqual([CLOUD_TELEMETRY_PUBKEY_URL]);
       expect(posted).toHaveLength(1);
-      expect(posted[0].url).toBe(CLOUD_TELEMETRY_ENDPOINT_URL);
+      expect(posted[0]!.url).toBe(CLOUD_TELEMETRY_ENDPOINT_URL);
       expect(service.bufferedCount).toBe(0);
 
       const envelope = JSON.parse(
-        posted[0].bodyJson,
+        posted[0]!.bodyJson,
       ) as EncryptedTelemetryEnvelope;
       expect(envelope.algorithm).toBe("ECDH-P256-HKDF-SHA256-AES-256-GCM");
       expect(envelope.keyId).toBe("test-key-1");
@@ -235,8 +235,8 @@ describe("DriverTelemetryService (CloudTelemetrySender 統合・Fail-Closed)", (
         "test-key-1",
       );
       expect(decrypted.samples).toHaveLength(1);
-      expect(decrypted.samples[0].x).toBe(10);
-      expect(decrypted.samples[0].z).toBe(20);
+      expect(decrypted.samples[0]!.x).toBe(10);
+      expect(decrypted.samples[0]!.z).toBe(20);
       expect("worldId" in decrypted).toBe(false);
       expect("playerName" in decrypted).toBe(false);
       expect(bufferEvents).toContain(1);
@@ -272,9 +272,9 @@ describe("DriverTelemetryService (CloudTelemetrySender 統合・Fail-Closed)", (
       });
       expect(await service.flush()).toBe(true);
       expect(posted).toHaveLength(1);
-      expect(posted[0].url).toBe(CLOUD_TELEMETRY_ENDPOINT_URL);
+      expect(posted[0]!.url).toBe(CLOUD_TELEMETRY_ENDPOINT_URL);
 
-      const plain = JSON.parse(posted[0].bodyJson) as PlainTelemetryBatchV1;
+      const plain = JSON.parse(posted[0]!.bodyJson) as PlainTelemetryBatchV1;
       expect(plain.schemaVersion).toBe(1);
       expect(plain.mode).toBe("plain-v1");
       expect(plain.payload.samples).toHaveLength(1);
@@ -441,7 +441,7 @@ describe("DriverTelemetryService (CloudTelemetrySender 統合・Fail-Closed)", (
     expect(service.bufferedCount).toBe(0);
     expect(bufferEvents.at(-1)).toBe(0);
 
-    const parsed = JSON.parse(posted[0]) as PlainTelemetryBatchV1;
+    const parsed = JSON.parse(posted[0]!) as PlainTelemetryBatchV1;
     expect(parsed.payload.samples[0]?.speedMps).toBe(5.5);
     expect(parsed.payload.samples[0]?.yawDeg).toBe(90);
   });

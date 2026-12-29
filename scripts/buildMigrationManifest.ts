@@ -106,12 +106,12 @@ export function parseCliOptions(
   const assetRepo = getArgValue(argv, "--asset-repo")?.trim() || undefined;
   const keyPath = path.resolve(
     getArgValue(argv, "--key")?.trim() ||
-      process.env.LEGACY_TAURI_SIGNING_PRIVATE_KEY_PATH?.trim() ||
+      process.env["LEGACY_TAURI_SIGNING_PRIVATE_KEY_PATH"]?.trim() ||
       DEFAULT_KEY_PATH,
   );
   const password =
     getArgValue(argv, "--password") ??
-    process.env.LEGACY_TAURI_SIGNING_PRIVATE_KEY_PASSWORD;
+    process.env["LEGACY_TAURI_SIGNING_PRIVATE_KEY_PASSWORD"];
   const outPath = path.resolve(
     getArgValue(argv, "--out")?.trim() || DEFAULT_OUT_PATH,
   );

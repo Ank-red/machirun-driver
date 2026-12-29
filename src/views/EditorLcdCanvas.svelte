@@ -11,8 +11,8 @@
     isLcdElementRenderable,
     LcdImageCache,
     renderLcdSlideToContext,
-  } from "../core/lcdRenderer";
-  import { LCD_VIRTUAL_HEIGHT, LCD_VIRTUAL_WIDTH } from "../core/preset";
+  } from "../core/lcdRenderer.ts";
+  import { LCD_VIRTUAL_HEIGHT, LCD_VIRTUAL_WIDTH } from "../core/preset.ts";
   import type {
     DirectionId,
     LayerOperationValue,
@@ -20,7 +20,7 @@
     LcdElement,
     LcdSlide,
     LcdVariableMap,
-  } from "../core/types";
+  } from "../core/types.ts";
 
   // --- Props ---
 
@@ -187,7 +187,7 @@
   function hitTestElement(vx: number, vy: number): LcdElement | null {
     if (!slide) return null;
     for (let i = slide.elements.length - 1; i >= 0; i--) {
-      const el = slide.elements[i];
+      const el = slide.elements[i]!;
       if (!isLcdElementRenderable(el, variables)) continue;
       if (
         vx >= el.x &&

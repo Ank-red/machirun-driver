@@ -197,10 +197,11 @@ export function mergeRawFilesIntoPresets(params: {
         const existingIdx = nextPresets.findIndex(
           (p) => p.filePath && p.filePath === raw.path,
         );
-        const id =
-          existingIdx >= 0
-            ? nextPresets[existingIdx].id
-            : crypto.randomUUID().slice(0, 8);
+        const existingItem =
+          existingIdx >= 0 ? nextPresets[existingIdx] : undefined;
+        const id = existingItem
+          ? existingItem.id
+          : crypto.randomUUID().slice(0, 8);
         const newItem: LoadedPresetItem = {
           id,
           fileName: raw.fileName,
@@ -208,8 +209,8 @@ export function mergeRawFilesIntoPresets(params: {
           savedSnapshot,
           ...loaded,
         };
-        if (existingIdx >= 0) {
-          revokePresetObjectUrls(nextPresets[existingIdx]);
+        if (existingIdx >= 0 && existingItem) {
+          revokePresetObjectUrls(existingItem);
           nextPresets[existingIdx] = newItem;
         } else {
           nextPresets.push(newItem);
