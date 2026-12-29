@@ -201,45 +201,56 @@ export function loadVoicevoxPreferences(): VoicevoxPreferences {
     return defaults;
   }
   const obj = raw as Record<string, unknown>;
-  const styleIdNum = Number(obj.selectedStyleId);
+  const rawStyleId = obj["selectedStyleId"];
+  const styleIdNum = Number(rawStyleId);
+  const rawNatural = obj["naturalIntonation"];
+  const rawEnableCreditAd = obj["enableCreditAd"];
   return {
-    port: normalizeVoicevoxPort(obj.port),
+    port: normalizeVoicevoxPort(obj["port"]),
     selectedStyleId:
-      obj.selectedStyleId !== null &&
-      obj.selectedStyleId !== undefined &&
+      rawStyleId !== null &&
+      rawStyleId !== undefined &&
       Number.isInteger(styleIdNum) &&
       styleIdNum >= 0
         ? styleIdNum
         : null,
-    speedScale: clampFinite(obj.speedScale, 0.5, 2.0, defaults.speedScale),
-    pitchScale: clampFinite(obj.pitchScale, -0.15, 0.15, defaults.pitchScale),
+    speedScale: clampFinite(obj["speedScale"], 0.5, 2.0, defaults.speedScale),
+    pitchScale: clampFinite(
+      obj["pitchScale"],
+      -0.15,
+      0.15,
+      defaults.pitchScale,
+    ),
     intonationScale: clampFinite(
-      obj.intonationScale,
+      obj["intonationScale"],
       0.0,
       2.0,
       defaults.intonationScale,
     ),
-    volumeScale: clampFinite(obj.volumeScale, 0.0, 2.0, defaults.volumeScale),
+    volumeScale: clampFinite(
+      obj["volumeScale"],
+      0.0,
+      2.0,
+      defaults.volumeScale,
+    ),
     naturalIntonation:
-      typeof obj.naturalIntonation === "boolean"
-        ? obj.naturalIntonation
-        : defaults.naturalIntonation,
+      typeof rawNatural === "boolean" ? rawNatural : defaults.naturalIntonation,
     announceTemplate: normalizeTemplate(
-      obj.announceTemplate,
+      obj["announceTemplate"],
       defaults.announceTemplate,
     ),
     terminalTemplate: normalizeTemplate(
-      obj.terminalTemplate,
+      obj["terminalTemplate"],
       defaults.terminalTemplate,
     ),
-    overwritePolicy: normalizeOverwritePolicy(obj.overwritePolicy),
+    overwritePolicy: normalizeOverwritePolicy(obj["overwritePolicy"]),
     enableCreditAd:
-      typeof obj.enableCreditAd === "boolean"
-        ? obj.enableCreditAd
+      typeof rawEnableCreditAd === "boolean"
+        ? rawEnableCreditAd
         : defaults.enableCreditAd,
-    creditAdPlacement: normalizeCreditAdPlacement(obj.creditAdPlacement),
+    creditAdPlacement: normalizeCreditAdPlacement(obj["creditAdPlacement"]),
     creditAdTemplate: normalizeTemplate(
-      obj.creditAdTemplate,
+      obj["creditAdTemplate"],
       defaults.creditAdTemplate,
     ),
   };
@@ -504,7 +515,7 @@ export async function synthesizeVoicevoxWav(
         const refreshed = await refreshVoicevoxMoraData(
           port,
           params.styleId,
-          finalQuery.accent_phrases,
+          finalQuery["accent_phrases"],
         );
         if (Array.isArray(refreshed)) {
           finalQuery = { ...finalQuery, accent_phrases: refreshed };
@@ -592,7 +603,7 @@ export function parseManualAssetCredit(
   if (!trimmed) return undefined;
   const voicevoxMatch = /^VOICEVOX\s*[:：]\s*(.+)$/i.exec(trimmed);
   if (voicevoxMatch) {
-    const speakerName = voicevoxMatch[1].trim();
+    const speakerName = voicevoxMatch[1]!.trim();
     if (speakerName) {
       return createVoicevoxAssetCredit(speakerName);
     }

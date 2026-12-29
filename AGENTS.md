@@ -15,7 +15,7 @@
 
 - `README.md`: 利用者向け概要・使い方（アプリ内蔵ガイド兼用）
 - `src/views/`: 画面層（親画面は `Starf.svelte` / `Editor.svelte` / `Settings.svelte`、専用サブ部品は `Editor*.svelte` / `Settings*.svelte`）
-- `src/components/`: 汎用 UI 部品（`BarHeader.svelte`, `BarTitle.svelte`, `BrandWordmark.svelte`, `FieldDropdown.svelte`, `FieldFileButton.svelte`）
+- `src/components/`: 汎用 UI 部品（`BarTitle.svelte`, `FieldDropdown.svelte`, `FieldFileButton.svelte`）
 - `src/states/`: Svelte 5 Runes 状態管理（`*State.svelte.ts`）
 - `src/core/`: ドメイン型定義、`.mchrn` アーカイブ検証、OptDia / OuDiaSecond パーサー、Canvas LCD 描画、音声再生、OSC・テレメトリ・VR オーバーレイ・アップデータ制御
 - `scripts/fetchFfmpeg.ts`: 定期安定版自動解決・SHA-256 検証付きで OS 別 FFmpeg 静的ビルドを `src-tauri/binaries/`（Git 管理外）へ配置

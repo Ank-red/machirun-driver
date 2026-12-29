@@ -180,8 +180,20 @@
     boundsOriginRect = null;
   }
 
+  function isSaveShortcutEvent(e: KeyboardEvent): boolean {
+    return (
+      (e.ctrlKey || e.metaKey) &&
+      !e.altKey &&
+      (e.key.toLowerCase() === "s" || e.code === "KeyS")
+    );
+  }
+
   function handleBoundsKeyDown(e: KeyboardEvent, field: BoundsFieldKey): void {
     if (e.isComposing || !el) return;
+    if (isSaveShortcutEvent(e)) {
+      commitBoundsExpression(field);
+      return;
+    }
     if (e.key === "Enter") {
       e.preventDefault();
       commitBoundsExpression(field);
@@ -245,6 +257,10 @@
 
   function handleMarginKeyDown(e: KeyboardEvent, side: MarginSideKey): void {
     if (e.isComposing) return;
+    if (isSaveShortcutEvent(e)) {
+      commitMarginExpression(side);
+      return;
+    }
     if (e.key === "Enter") {
       e.preventDefault();
       commitMarginExpression(side);

@@ -1,6 +1,6 @@
 {
   "name": "machirun-driver",
-  "version": "2.1.0-pre.3",
+  "version": "2.1.0",
   "private": true,
   "description": "VRChatワールド「町林市 - ドライブ＆フライト」バス運転手向け車載器・LCD・放送配信アプリ",
   "homepage": "https://machirun.ank.red/download/driver/",
@@ -56,7 +56,6 @@
     "@tsconfig/svelte": "^5.0.9",
     "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
-    "@typescript/native": "npm:typescript@~7.0.2",
     "knip": "^6.59.0",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",

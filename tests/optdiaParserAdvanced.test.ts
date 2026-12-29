@@ -101,7 +101,7 @@ describe("OptDia 拡張パーサー・環状線・方向解決", () => {
     };
 
     const parsed = parseOptDiaProjectBytes(strToU8(JSON.stringify(project)));
-    const route = parsed.routes[0];
+    const route = parsed.routes[0]!;
     const imported = TimetableService.toImportedTimetableFromOptDiaRoute(route);
     expect(imported.stopNamesByDirection.outbound).toEqual([
       "A駅",
@@ -233,7 +233,7 @@ describe("OptDia 拡張パーサー・環状線・方向解決", () => {
     };
 
     const parsed = parseOptDiaProjectBytes(strToU8(JSON.stringify(project)));
-    const route = parsed.routes[0];
+    const route = parsed.routes[0]!;
     expect(route.outboundTripCount).toBe(0);
     expect(route.inboundTripCount).toBe(1);
     expect(route.trips[0]?.stops.map((s) => s.masterIndex)).toEqual([
@@ -382,7 +382,7 @@ describe("OptDia 拡張パーサー・環状線・方向解決", () => {
     };
 
     const parsed = parseOptDiaProjectBytes(strToU8(JSON.stringify(project)));
-    const r1 = parsed.routes[0];
+    const r1 = parsed.routes[0]!;
     expect(r1.trips.map((t) => t.tripNumber)).toEqual(["1", "LOCAL-2"]);
     expect(r1.trips[0]?.stops.map((s) => s.departure ?? s.arrival)).toEqual([
       "26:10",

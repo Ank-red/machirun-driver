@@ -202,9 +202,9 @@ function swapIndexKeysInRecord(
   const valA = map[keyA];
   const valB = map[keyB];
 
-  if (hasB) map[keyA] = valB;
+  if (hasB && valB !== undefined) map[keyA] = valB;
   else delete map[keyA];
-  if (hasA) map[keyB] = valA;
+  if (hasA && valA !== undefined) map[keyB] = valA;
   else delete map[keyB];
 }
 
@@ -251,8 +251,8 @@ export function swapMasterStopOrder(
     return false;
   }
 
-  const temp = stops[idxA];
-  stops[idxA] = stops[idxB];
+  const temp = stops[idxA]!;
+  stops[idxA] = stops[idxB]!;
   stops[idxB] = temp;
 
   for (const trip of preset.trips) {

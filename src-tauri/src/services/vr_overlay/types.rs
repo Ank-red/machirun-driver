@@ -4,27 +4,13 @@ use serde::{Deserialize, Serialize};
 use std::ops::Deref;
 use toolkit_vr::{OverlayConfig, OverlayUiConfig};
 
-fn normalize_optional_path(raw: Option<&str>) -> Option<String> {
-    raw.map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-}
-
-/// フロントエンドから受け取る VR オーバーレイ動作設定ペイロード
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// フロントエンドから受け取る VR オーバーレイ動作設定ペイロード（ローカルファイルパス注入を構造上遮断）
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct VrOverlayConfigPayload {
     /// `toolkit-vr` 標準サニタイズ対象の UI・ジェスチャー・配置設定
     #[serde(flatten)]
     pub ui: OverlayUiConfig,
-    /// 任意のカスタムフォントファイルパス
-    pub font_path: Option<String>,
-    /// 任意の `openvr_api.dll` / `libopenvr_api.so` 明示パス
-    pub openvr_dll_path: Option<String>,
-    /// ピア調停ディレクトリのオーバーライドパス
-    pub peer_dir: Option<String>,
-    /// 実機デバッグ診断ログの出力先ファイルパス
-    pub diagnostics_log_path: Option<String>,
 }
 
 impl Deref for VrOverlayConfigPayload {
@@ -35,14 +21,18 @@ impl Deref for VrOverlayConfigPayload {
     }
 }
 
+impl From<&OverlayConfig> for VrOverlayConfigPayload {
+    fn from(config: &OverlayConfig) -> Self {
+        Self {
+            ui: config.to_ui_config(),
+        }
+    }
+}
+
 impl VrOverlayConfigPayload {
-    /// 既存の `OverlayConfig` へ UI 設定のサニタイズ適用と任意パス設定の更新を行う
+    /// 既存の `OverlayConfig` へホスト管理パスを保護したまま UI 設定のみをサニタイズ適用する
     pub fn apply_to(&self, target: &mut OverlayConfig) {
         target.apply_ui_config(self.ui.clone());
-        target.font_path = normalize_optional_path(self.font_path.as_deref());
-        target.openvr_dll_path = normalize_optional_path(self.openvr_dll_path.as_deref());
-        target.peer_dir = normalize_optional_path(self.peer_dir.as_deref());
-        target.diagnostics_log_path = normalize_optional_path(self.diagnostics_log_path.as_deref());
     }
 
     /// `toolkit-vr` の `OverlayConfig` へ変換する（単体テスト専用）

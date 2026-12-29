@@ -4,7 +4,8 @@ import { PresetService } from "./preset.ts";
 import type { LoadedPresetItem } from "./types.ts";
 
 /** グローバル UI ショートカットの実行種別 */
-export type UiShortcutAction = "toggle-settings" | "close-overlay" | null;
+export type UiShortcutAction =
+  "save" | "save-as" | "toggle-settings" | "close-overlay" | null;
 
 /**
  * 対象要素または現在フォーカス中の要素がテキスト入力・選択欄か判定する
@@ -62,43 +63,69 @@ export function isShortcutBlockedByUi(): boolean {
 }
 
 /**
- * グローバル UI ショートカット（`Ctrl+,` / `Meta+,`・`Escape`）の実行アクションを判定する
+ * 保存系ショートカットキー（`Ctrl+S` / `Meta+S`・`Ctrl+Shift+S` / `Meta+Shift+S`）の押下か判定する
+ *
+ * テキスト入力欄フォーカス中・ダイアログ表示中・キーリピート中でもブラウザ既定のページ保存を抑止できるよう、 IME
+ * 変換中（`isComposing`）を除き修飾キーと S キーの組み合わせのみを判定する。
+ *
+ * @param event キーボードイベント相当の入力情報
+ * @returns `"save"` または `"save-as"`。非該当・IME 変換中は `null`
+ */
+export function resolveSaveShortcutAction(
+  event: Pick<
+    KeyboardEvent,
+    "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"
+  > & { isComposing?: boolean },
+): "save" | "save-as" | null {
+  if (event.isComposing) return null;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
+  const isSaveKey = event.key.toLowerCase() === "s" || event.code === "KeyS";
+  if (!isSaveKey) return null;
+  return event.shiftKey ? "save-as" : "save";
+}
+
+/**
+ * グローバル UI ショートカット（`Ctrl+S` / `Ctrl+Shift+S`・`Ctrl+,`・`Escape`）の実行アクションを判定する
+ *
+ * 保存系ショートカット（`Ctrl+S` / `Meta+S`・`Ctrl+Shift+S` / `Meta+Shift+S`）は、
+ * テキスト入力欄フォーカス中やダイアログ・ドロップダウン表示中であっても（IME 変換中・キーリピート時を除き）無条件に有効とする。
  *
  * @param event キーボードイベント相当の入力情報
  * @param context ドロップダウン展開中かなどのUI状態（省略時は DOM から自動判定）
- * @returns 実行すべきアクション種別。入力欄フォーカス中・誤爆防止条件該当時は `null`
+ * @returns 実行すべきアクション種別。誤爆防止条件該当時は `null`
  */
 export function resolveGlobalUiShortcutAction(
   event: Pick<
     KeyboardEvent,
     "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "repeat"
-  > & { target?: EventTarget | null },
+  > & { isComposing?: boolean; target?: EventTarget | null },
   context?: { editableFocused?: boolean; dropdownOpen?: boolean },
 ): UiShortcutAction {
-  if (event.repeat) return null;
+  if (event.repeat || event.isComposing) return null;
+
+  const saveAction = resolveSaveShortcutAction(event);
+  if (saveAction !== null) return saveAction;
+
   const editableFocused =
     context?.editableFocused ?? isEditableElementFocused(event.target);
   if (editableFocused) return null;
 
-  const isCommaKey = event.key === "," || event.code === "Comma";
+  const hasPrimaryMod = event.ctrlKey || event.metaKey;
   if (
-    isCommaKey &&
-    (event.ctrlKey || event.metaKey) &&
+    hasPrimaryMod &&
     !event.altKey &&
-    !event.shiftKey
+    !event.shiftKey &&
+    (event.key === "," || event.code === "Comma")
   ) {
     return "toggle-settings";
   }
 
+  const hasAnyMod = hasPrimaryMod || event.altKey || event.shiftKey;
   if (
     event.key === "Escape" &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.altKey &&
-    !event.shiftKey
+    !hasAnyMod &&
+    !(context?.dropdownOpen ?? isUiDropdownOpen())
   ) {
-    const dropdownOpen = context?.dropdownOpen ?? isUiDropdownOpen();
-    if (dropdownOpen) return null;
     return "close-overlay";
   }
 
@@ -197,10 +224,11 @@ export function mergeRawFilesIntoPresets(params: {
         const existingIdx = nextPresets.findIndex(
           (p) => p.filePath && p.filePath === raw.path,
         );
-        const id =
-          existingIdx >= 0
-            ? nextPresets[existingIdx].id
-            : crypto.randomUUID().slice(0, 8);
+        const existingItem =
+          existingIdx >= 0 ? nextPresets[existingIdx] : undefined;
+        const id = existingItem
+          ? existingItem.id
+          : crypto.randomUUID().slice(0, 8);
         const newItem: LoadedPresetItem = {
           id,
           fileName: raw.fileName,
@@ -208,8 +236,8 @@ export function mergeRawFilesIntoPresets(params: {
           savedSnapshot,
           ...loaded,
         };
-        if (existingIdx >= 0) {
-          revokePresetObjectUrls(nextPresets[existingIdx]);
+        if (existingIdx >= 0 && existingItem) {
+          revokePresetObjectUrls(existingItem);
           nextPresets[existingIdx] = newItem;
         } else {
           nextPresets.push(newItem);

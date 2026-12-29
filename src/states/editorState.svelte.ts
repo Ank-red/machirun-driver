@@ -601,8 +601,10 @@ export class EditorState {
       groupNo,
       delta,
     );
-    if (remap && remap[this.preview.selectedLcdGroupNo])
-      this.preview.selectedLcdGroupNo = remap[this.preview.selectedLcdGroupNo];
+    const remappedGroup = remap?.[this.preview.selectedLcdGroupNo];
+    if (remappedGroup !== undefined) {
+      this.preview.selectedLcdGroupNo = remappedGroup;
+    }
   }
   removeLcdGroup(groupNo: string): void {
     const preset = this.deps.getPreset();

@@ -7,8 +7,6 @@
 
   let {
     config = $bindable<VrOverlayConfig>(),
-    diagnosticsLogPathInput = $bindable(""),
-    openvrDllPathInput = $bindable(""),
     isHeadLocked,
     isBusy,
     onapplyconfig,
@@ -17,8 +15,6 @@
     onresetoffset,
   }: {
     config: VrOverlayConfig;
-    diagnosticsLogPathInput: string;
-    openvrDllPathInput: string;
     isHeadLocked: boolean;
     isBusy: boolean;
     onapplyconfig?: () => void;
@@ -367,38 +363,9 @@
       </label>
     </div>
 
-    <div class="field label border small no-margin">
-      <input
-        id="driver-vr-diagnostics-log-path-input"
-        name="vrDiagnosticsLogPath"
-        type="text"
-        bind:value={diagnosticsLogPathInput}
-        disabled={isBusy}
-        onchange={() => onapplyconfig?.()}
-      />
-      <label for="driver-vr-diagnostics-log-path-input">
-        診断ログ出力先ファイルパス（空欄時はファイル出力なし）
-      </label>
-    </div>
-
-    <div class="field label border small no-margin">
-      <input
-        id="driver-vr-dll-path-input"
-        name="vrOpenvrDllPath"
-        type="text"
-        bind:value={openvrDllPathInput}
-        disabled={isBusy}
-        onchange={() => onapplyconfig?.()}
-      />
-      <label for="driver-vr-dll-path-input">
-        OpenVR ライブラリパス（openvr_api.dll /
-        libopenvr_api.so、空欄時は自動検出）
-      </label>
-    </div>
-
     <div class="row wrap compact-row">
       <button type="submit" class="primary small action-btn" disabled={isBusy}>
-        <i>check</i>
+        <i aria-hidden="true">check</i>
         <span>詳細設定を反映</span>
       </button>
       <button
@@ -408,7 +375,7 @@
         onclick={() =>
           isHeadLocked ? onresetheadlocked?.() : onresetoffset?.()}
       >
-        <i>restart_alt</i>
+        <i aria-hidden="true">restart_alt</i>
         <span>
           {isHeadLocked ? "位置・大きさを既定値に戻す" : "位置微調整をリセット"}
         </span>

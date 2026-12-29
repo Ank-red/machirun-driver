@@ -122,8 +122,8 @@ function parseClockMinutes(raw: string | null | undefined): number | null {
   if (trimmed.includes(":")) {
     const parts = trimmed.split(":");
     if (parts.length < 2) return null;
-    const hStr = parts[0].trim();
-    const mStr = parts[1].trim();
+    const hStr = parts[0]!.trim();
+    const mStr = parts[1]!.trim();
     if (!/^\d+$/.test(hStr) || !/^\d+$/.test(mStr)) return null;
     hours = Number.parseInt(hStr, 10);
     minutes = Number.parseInt(mStr, 10);
@@ -311,7 +311,7 @@ export const TimetableService = {
     }
     const dayOfWeek = serviceDate.getDay();
     const matched = patterns.find((p) => p.autoMatchDays.includes(dayOfWeek));
-    return matched?.id ?? patterns[0].id;
+    return matched?.id ?? patterns[0]!.id;
   },
 
   /**
@@ -358,7 +358,7 @@ export const TimetableService = {
       if (matched.length > 0) {
         return (
           matched.find((t) => t.direction !== currentTrip.direction) ??
-          matched[0]
+          matched[0]!
         );
       }
     }

@@ -54,7 +54,7 @@ export async function importTimetableFileIntoPreset(
       }
       return applyOptDiaRouteIntoPreset(
         preset,
-        optdiaProject.routes[0],
+        optdiaProject.routes[0]!,
         file.name,
       );
     }

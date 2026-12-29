@@ -30,6 +30,7 @@ export interface DriverPresetHost {
   loadedPresets: LoadedPresetItem[];
   activePresetId: string;
   isLoadingPresets: boolean;
+  isSavingPreset?: boolean;
   isReloading: boolean;
   patternSelectionMode: "auto" | "manual";
   selectedDirection: DirectionId;
@@ -85,25 +86,29 @@ export function buildDriverTelemetryValidBounds(
 function extractUsableGeoBounds(raw: unknown): GeoBounds | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const obj = raw as Record<string, unknown>;
+  const minLon = obj["minLon"];
+  const minLat = obj["minLat"];
+  const maxLon = obj["maxLon"];
+  const maxLat = obj["maxLat"];
   if (
-    typeof obj.minLon !== "number" ||
-    typeof obj.minLat !== "number" ||
-    typeof obj.maxLon !== "number" ||
-    typeof obj.maxLat !== "number" ||
-    !Number.isFinite(obj.minLon) ||
-    !Number.isFinite(obj.minLat) ||
-    !Number.isFinite(obj.maxLon) ||
-    !Number.isFinite(obj.maxLat) ||
-    obj.minLon >= obj.maxLon ||
-    obj.minLat >= obj.maxLat
+    typeof minLon !== "number" ||
+    typeof minLat !== "number" ||
+    typeof maxLon !== "number" ||
+    typeof maxLat !== "number" ||
+    !Number.isFinite(minLon) ||
+    !Number.isFinite(minLat) ||
+    !Number.isFinite(maxLon) ||
+    !Number.isFinite(maxLat) ||
+    minLon >= maxLon ||
+    minLat >= maxLat
   ) {
     return null;
   }
   return {
-    minLon: obj.minLon,
-    minLat: obj.minLat,
-    maxLon: obj.maxLon,
-    maxLat: obj.maxLat,
+    minLon,
+    minLat,
+    maxLon,
+    maxLat,
   };
 }
 
@@ -150,7 +155,7 @@ export function clampDriverOperationState(host: DriverPresetHost): void {
     ([no]) => no,
   );
   if (keys.length > 0 && !(host.activeLcdGroupNo in host.preset.lcdGroups)) {
-    host.activeLcdGroupNo = keys[0];
+    host.activeLcdGroupNo = keys[0]!;
     host.activeLcdSlideIdx = 0;
   }
   clampDriverLcdSlideIndex(host);
@@ -273,26 +278,31 @@ export async function saveDriverActivePreset(
   presetSnapshot: RoutePreset,
   forceSaveAs: boolean = false,
 ): Promise<void> {
-  if (!host.activeItem) return;
-  const savedPath = await ArchiveService.saveMchrn(
-    {
-      preset: presetSnapshot,
-      timetableCsv: "",
-      imageBlobs: host.activeItem.imageBlobs,
-      audioBlobs: host.activeItem.audioBlobs,
-    },
-    forceSaveAs ? undefined : host.activeItem.filePath,
-  );
-  if (!savedPath) return;
-  if (IS_TAURI) host.activeItem.filePath = savedPath;
-  host.activeItem.timetableCsv = "";
-  host.activeItem.fileName =
-    savedPath.split(/[/\\]/).pop() ?? host.activeItem.fileName;
-  host.activeItem.savedSnapshot = ArchiveService.createSnapshot(
-    host.activeItem.preset,
-    host.activeItem.timetableCsv,
-  );
-  ArchiveService.saveRecentPaths(host.loadedPresets.map((p) => p.filePath));
+  if (!host.activeItem || host.isSavingPreset) return;
+  host.isSavingPreset = true;
+  try {
+    const savedPath = await ArchiveService.saveMchrn(
+      {
+        preset: presetSnapshot,
+        timetableCsv: "",
+        imageBlobs: host.activeItem.imageBlobs,
+        audioBlobs: host.activeItem.audioBlobs,
+      },
+      forceSaveAs ? undefined : host.activeItem.filePath,
+    );
+    if (!savedPath) return;
+    if (IS_TAURI) host.activeItem.filePath = savedPath;
+    host.activeItem.timetableCsv = "";
+    host.activeItem.fileName =
+      savedPath.split(/[/\\]/).pop() ?? host.activeItem.fileName;
+    host.activeItem.savedSnapshot = ArchiveService.createSnapshot(
+      host.activeItem.preset,
+      host.activeItem.timetableCsv,
+    );
+    ArchiveService.saveRecentPaths(host.loadedPresets.map((p) => p.filePath));
+  } finally {
+    host.isSavingPreset = false;
+  }
 }
 
 /** 画面を安全に切り替える（未保存確認付き） */

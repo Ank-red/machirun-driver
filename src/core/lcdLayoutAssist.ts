@@ -125,31 +125,31 @@ export function loadLcdLayoutAssistPrefs(): LcdLayoutAssistPrefs {
     return defaults;
   }
   const obj = raw as Record<string, unknown>;
+  const rawMarginsVal = obj["margins"];
   const rawMargins =
-    typeof obj.margins === "object" && obj.margins !== null
-      ? (obj.margins as Record<string, unknown>)
+    typeof rawMarginsVal === "object" && rawMarginsVal !== null
+      ? (rawMarginsVal as Record<string, unknown>)
       : {};
+  const rawSnap = obj["snapEnabled"];
+  const rawGuide = obj["showMarginGuide"];
+  const rawUniform = obj["uniformMargin"];
   return {
-    snapEnabled:
-      typeof obj.snapEnabled === "boolean"
-        ? obj.snapEnabled
-        : defaults.snapEnabled,
+    snapEnabled: typeof rawSnap === "boolean" ? rawSnap : defaults.snapEnabled,
     showMarginGuide:
-      typeof obj.showMarginGuide === "boolean"
-        ? obj.showMarginGuide
-        : defaults.showMarginGuide,
+      typeof rawGuide === "boolean" ? rawGuide : defaults.showMarginGuide,
     uniformMargin:
-      typeof obj.uniformMargin === "boolean"
-        ? obj.uniformMargin
-        : defaults.uniformMargin,
+      typeof rawUniform === "boolean" ? rawUniform : defaults.uniformMargin,
     margins: {
-      top: normalizeLcdMarginValue(rawMargins.top, defaults.margins.top),
-      right: normalizeLcdMarginValue(rawMargins.right, defaults.margins.right),
+      top: normalizeLcdMarginValue(rawMargins["top"], defaults.margins.top),
+      right: normalizeLcdMarginValue(
+        rawMargins["right"],
+        defaults.margins.right,
+      ),
       bottom: normalizeLcdMarginValue(
-        rawMargins.bottom,
+        rawMargins["bottom"],
         defaults.margins.bottom,
       ),
-      left: normalizeLcdMarginValue(rawMargins.left, defaults.margins.left),
+      left: normalizeLcdMarginValue(rawMargins["left"], defaults.margins.left),
     },
   };
 }
@@ -259,8 +259,9 @@ function resolveExpressionVariable(
   name: string,
   ctx: LcdExpressionContext,
 ): number | null {
-  if (name in STATIC_EXPR_VARS) {
-    return STATIC_EXPR_VARS[name];
+  const staticVal = STATIC_EXPR_VARS[name];
+  if (staticVal !== undefined) {
+    return staticVal;
   }
   const rectVars: Record<string, number | undefined> = {
     x: ctx.rect?.x,

@@ -128,7 +128,7 @@ export function setAudioGroupItemDirection(
   if (!grp) return;
   const items = PresetService.getAudioGroupItems(grp);
   if (idx < 0 || idx >= items.length) return;
-  items[idx] = { ...items[idx], direction };
+  items[idx] = { ...items[idx]!, direction };
   PresetService.syncAudioGroupItems(grp, items);
 }
 
@@ -175,8 +175,9 @@ export function removeUnusedAudioAsset(
   if (asset.fileName in nextBlobs) {
     delete nextBlobs[asset.fileName];
   }
-  if (hashId in nextUrls) {
-    URL.revokeObjectURL(nextUrls[hashId]);
+  const existingUrl = nextUrls[hashId];
+  if (existingUrl !== undefined) {
+    URL.revokeObjectURL(existingUrl);
     delete nextUrls[hashId];
   }
   return { deleted: true, nextBlobs, nextUrls };

@@ -64,8 +64,8 @@ export function moveElementOrderInSlide(
   const idx = list.findIndex((e) => e.id === elementId);
   const target = idx + delta;
   if (idx < 0 || target < 0 || target >= list.length) return;
-  const temp = list[idx];
-  list[idx] = list[target];
+  const temp = list[idx]!;
+  list[idx] = list[target]!;
   list[target] = temp;
 }
 
@@ -106,7 +106,9 @@ export function moveAudioGroupItem(
   if (!grp) return;
   const items = PresetService.getAudioGroupItems(grp);
   const target = idx + delta;
-  if (target < 0 || target >= items.length) return;
-  [items[idx], items[target]] = [items[target], items[idx]];
+  if (idx < 0 || idx >= items.length || target < 0 || target >= items.length) {
+    return;
+  }
+  [items[idx], items[target]] = [items[target]!, items[idx]!];
   PresetService.syncAudioGroupItems(grp, items);
 }

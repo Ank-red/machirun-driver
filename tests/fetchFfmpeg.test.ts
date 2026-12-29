@@ -298,7 +298,7 @@ describe("fetchFfmpeg 定期安定版自動解決・SHA-256 検証", () => {
     );
 
     const tampered = new Uint8Array(sample);
-    tampered[0] ^= 0xff;
+    tampered[0] = (tampered[0] ?? 0) ^ 0xff;
     expect(() => verifySha256Hex(tampered, expected)).toThrow(
       "SHA-256 ハッシュ検証に失敗しました",
     );

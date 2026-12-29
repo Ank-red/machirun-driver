@@ -46,12 +46,6 @@ export class VrOverlayState {
   /** PNG プレビュー生成中フラグ */
   isRenderingPreview = $state<boolean>(false);
 
-  /** 入力フィールド用: 任意 openvr_api.dll パス文字列 */
-  openvrDllPathInput = $state<string>("");
-
-  /** 入力フィールド用: 診断ログ出力先ファイルパス文字列 */
-  diagnosticsLogPathInput = $state<string>("");
-
   /** 外部依存コールバック */
   private readonly deps: VrOverlayStateDeps;
 
@@ -116,8 +110,6 @@ export class VrOverlayState {
     this.lastValidConfig = VrOverlayService.normalizeConfig(
       $state.snapshot(this.config),
     );
-    this.openvrDllPathInput = this.config.openvrDllPath ?? "";
-    this.diagnosticsLogPathInput = this.config.diagnosticsLogPath ?? "";
 
     this.isRunning = $derived(this.status.running);
     this.isSteamVrConnected = $derived(this.status.steamvrConnected);
@@ -213,8 +205,6 @@ export class VrOverlayState {
         const normalized = VrOverlayService.normalizeConfig(nextConfig);
         this.config = normalized;
         this.lastValidConfig = normalized;
-        this.openvrDllPathInput = normalized.openvrDllPath ?? "";
-        this.diagnosticsLogPathInput = normalized.diagnosticsLogPath ?? "";
         VrOverlayService.saveConfig(normalized);
         this.schedulePreviewRefresh();
       }),
@@ -260,7 +250,9 @@ export class VrOverlayState {
   /** バックエンドの現在状態同期と初回プレビュー描画（表示中のみ）を行う */
   private async initialize(): Promise<void> {
     try {
-      this.status = await VrOverlayService.getStatus(this.config);
+      this.status = await VrOverlayService.getStatus(
+        $state.snapshot(this.config),
+      );
     } catch {
       // 初期化失敗時は停止状態のままとする
     }
@@ -536,8 +528,6 @@ export class VrOverlayState {
   private buildNormalizedConfigSnapshot(): VrOverlayConfig {
     const raw = $state.snapshot(this.config);
     const prev = this.lastValidConfig;
-    const dllTrimmed = this.openvrDllPathInput.trim();
-    const diagTrimmed = this.diagnosticsLogPathInput.trim();
     return {
       ...raw,
       widthM: clampVrOverlayNumber(raw.widthM, 0.08, 0.35, prev.widthM),
@@ -592,7 +582,6 @@ export class VrOverlayState {
           prev.touch.rayMaxDistanceM,
         ),
       },
-      openvrDllPath: dllTrimmed.length > 0 ? dllTrimmed : null,
       autoEvadeExternal: Boolean(raw.autoEvadeExternal),
       evadeSortOrderBoost: Math.round(
         clampVrOverlayNumber(
@@ -603,7 +592,6 @@ export class VrOverlayState {
         ),
       ),
       diagnosticsEnabled: Boolean(raw.diagnosticsEnabled),
-      diagnosticsLogPath: diagTrimmed.length > 0 ? diagTrimmed : null,
       placement: raw.placement === "headLocked" ? "headLocked" : "wrist",
       headLocked: VrOverlayService.normalizeHeadLocked(
         raw.headLocked,

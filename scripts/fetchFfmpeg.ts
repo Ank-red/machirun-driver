@@ -209,12 +209,13 @@ export function selectBestStableFfmpegAsset(
   checksumsText?: string,
 ): SelectedStableFfmpegAsset | null {
   const spec = getPlatformSpec(platform);
-  if (!isRecord(releaseJson) || !Array.isArray(releaseJson.assets)) {
+  const rawAssets = isRecord(releaseJson) ? releaseJson["assets"] : undefined;
+  if (!isRecord(releaseJson) || !Array.isArray(rawAssets)) {
     return null;
   }
 
-  const tagName =
-    typeof releaseJson.tag_name === "string" ? releaseJson.tag_name : null;
+  const rawTagName = releaseJson["tag_name"];
+  const tagName = typeof rawTagName === "string" ? rawTagName : null;
 
   let checksumsUrl: string | null = null;
   const candidates: Array<{
@@ -224,10 +225,10 @@ export function selectBestStableFfmpegAsset(
     version: StableGplAssetVersion;
   }> = [];
 
-  for (const rawAsset of releaseJson.assets) {
+  for (const rawAsset of rawAssets) {
     if (!isRecord(rawAsset)) continue;
-    const name = rawAsset.name;
-    const url = rawAsset.browser_download_url;
+    const name = rawAsset["name"];
+    const url = rawAsset["browser_download_url"];
     if (typeof name !== "string" || typeof url !== "string") continue;
     if (!url.startsWith(ALLOWED_DOWNLOAD_URL_PREFIX)) continue;
 
@@ -242,7 +243,7 @@ export function selectBestStableFfmpegAsset(
     candidates.push({
       name,
       url,
-      digest: rawAsset.digest,
+      digest: rawAsset["digest"],
       version,
     });
   }
@@ -390,7 +391,7 @@ async function resolveFromReleaseList(
       return null;
     }
     for (const release of listJson) {
-      if (isRecord(release) && release.draft === true) continue;
+      if (isRecord(release) && release["draft"] === true) continue;
       const resolved = await finalizeReleaseTarget(release, platform, fetchFn);
       if (resolved) {
         return resolved;
@@ -481,9 +482,13 @@ function buildGitHubApiHeaders(): Record<string, string> {
     Accept: "application/vnd.github+json",
     "User-Agent": USER_AGENT,
   };
-  const token = (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "").trim();
+  const token = (
+    process.env["GITHUB_TOKEN"] ||
+    process.env["GH_TOKEN"] ||
+    ""
+  ).trim();
   if (token.length > 0) {
-    headers.Authorization = `Bearer ${token}`;
+    headers["Authorization"] = `Bearer ${token}`;
   }
   return headers;
 }

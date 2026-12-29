@@ -4,9 +4,9 @@
   import { onDestroy, onMount } from "svelte";
   import { resolveGlobalUiShortcutAction } from "../core/driverFiles.ts";
   import { IS_TAURI } from "../core/platform.ts";
-  import type { RoutePreset } from "../core/types";
-  import { EditorState } from "../states/editorState.svelte";
-  import type { EditorWorkspaceTab } from "../states/editorState.svelte";
+  import type { RoutePreset } from "../core/types.ts";
+  import { EditorState } from "../states/editorState.svelte.ts";
+  import type { EditorWorkspaceTab } from "../states/editorState.svelte.ts";
   import EditorAudioWorkspace from "./EditorAudioWorkspace.svelte";
   import EditorLcdWorkspace from "./EditorLcdWorkspace.svelte";
   import EditorRouteWorkspace from "./EditorRouteWorkspace.svelte";

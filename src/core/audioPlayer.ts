@@ -212,7 +212,7 @@ export class AudioPlayerService {
         audio.onerror = null;
         return;
       }
-      const nextUrl = urls[idx++];
+      const nextUrl = urls[idx++]!;
       audio.src = nextUrl;
       audio.muted = this.muted;
       audio.onended = () => {

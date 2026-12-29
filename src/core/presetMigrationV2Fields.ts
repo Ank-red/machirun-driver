@@ -37,15 +37,18 @@ export function normalizePresetCredits(rawList: unknown[]): PresetCredit[] {
   for (const entry of rawList) {
     if (typeof entry !== "object" || entry === null) continue;
     const obj = entry as Record<string, unknown>;
-    const label = typeof obj.label === "string" ? obj.label.trim() : "";
+    const rawLabel = obj["label"];
+    const label = typeof rawLabel === "string" ? rawLabel.trim() : "";
     if (!label) continue;
+    const rawRole = obj["role"];
     const role =
-      typeof obj.role === "string" && obj.role.trim().length > 0
-        ? obj.role.trim()
+      typeof rawRole === "string" && rawRole.trim().length > 0
+        ? rawRole.trim()
         : undefined;
+    const rawUrl = obj["url"];
     const url =
-      typeof obj.url === "string" && /^https?:\/\//i.test(obj.url.trim())
-        ? obj.url.trim()
+      typeof rawUrl === "string" && /^https?:\/\//i.test(rawUrl.trim())
+        ? rawUrl.trim()
         : undefined;
     result.push({
       label,
@@ -60,27 +63,28 @@ export function normalizePresetCredits(rawList: unknown[]): PresetCredit[] {
 export function normalizeStopLocation(raw: unknown): StopLocation | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
   const obj = raw as Record<string, unknown>;
+  const x = obj["x"];
+  const z = obj["z"];
   if (
-    typeof obj.x !== "number" ||
-    !Number.isFinite(obj.x) ||
-    typeof obj.z !== "number" ||
-    !Number.isFinite(obj.z)
+    typeof x !== "number" ||
+    !Number.isFinite(x) ||
+    typeof z !== "number" ||
+    !Number.isFinite(z)
   ) {
     return undefined;
   }
+  const rawY = obj["y"];
   const y =
-    typeof obj.y === "number" && Number.isFinite(obj.y) ? obj.y : undefined;
+    typeof rawY === "number" && Number.isFinite(rawY) ? rawY : undefined;
+  const rawLon = obj["lon"];
   const lon =
-    typeof obj.lon === "number" && Number.isFinite(obj.lon)
-      ? obj.lon
-      : undefined;
+    typeof rawLon === "number" && Number.isFinite(rawLon) ? rawLon : undefined;
+  const rawLat = obj["lat"];
   const lat =
-    typeof obj.lat === "number" && Number.isFinite(obj.lat)
-      ? obj.lat
-      : undefined;
+    typeof rawLat === "number" && Number.isFinite(rawLat) ? rawLat : undefined;
   return {
-    x: obj.x,
-    z: obj.z,
+    x,
+    z,
     ...(y !== undefined ? { y } : {}),
     ...(lon !== undefined ? { lon } : {}),
     ...(lat !== undefined ? { lat } : {}),
@@ -94,8 +98,9 @@ export function normalizeRouteMap(raw: unknown): DirectionRouteMap | undefined {
   const polyline: (
     readonly [number, number] | readonly [number, number, number]
   )[] = [];
-  if (Array.isArray(obj.polyline)) {
-    for (const pt of obj.polyline) {
+  const rawPolyline = obj["polyline"];
+  if (Array.isArray(rawPolyline)) {
+    for (const pt of rawPolyline) {
       if (!Array.isArray(pt) || (pt.length !== 2 && pt.length !== 3)) continue;
       if (!pt.every((v) => typeof v === "number" && Number.isFinite(v))) {
         continue;
@@ -107,13 +112,15 @@ export function normalizeRouteMap(raw: unknown): DirectionRouteMap | undefined {
       );
     }
   }
-  const roadNodeRefs = Array.isArray(obj.roadNodeRefs)
-    ? obj.roadNodeRefs.filter(
+  const rawRoadNodeRefs = obj["roadNodeRefs"];
+  const roadNodeRefs = Array.isArray(rawRoadNodeRefs)
+    ? rawRoadNodeRefs.filter(
         (id): id is string => typeof id === "string" && id.trim().length > 0,
       )
     : undefined;
+  const rawClockwise = obj["clockwise"];
   const clockwise =
-    typeof obj.clockwise === "boolean" ? obj.clockwise : undefined;
+    typeof rawClockwise === "boolean" ? rawClockwise : undefined;
 
   if (
     polyline.length === 0 &&
@@ -134,13 +141,16 @@ export function normalizeRouteMap(raw: unknown): DirectionRouteMap | undefined {
 function normalizeAssetCredit(raw: unknown): AssetCredit | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
   const obj = raw as Record<string, unknown>;
+  const rawEngine = obj["engine"];
   const engine =
-    obj.engine === "voicevox" || obj.engine === "custom" ? obj.engine : null;
-  const label = typeof obj.label === "string" ? obj.label.trim() : "";
+    rawEngine === "voicevox" || rawEngine === "custom" ? rawEngine : null;
+  const rawLabel = obj["label"];
+  const label = typeof rawLabel === "string" ? rawLabel.trim() : "";
   if (!engine || !label) return undefined;
+  const rawSpeakerName = obj["speakerName"];
   const speakerName =
-    typeof obj.speakerName === "string" && obj.speakerName.trim().length > 0
-      ? obj.speakerName.trim()
+    typeof rawSpeakerName === "string" && rawSpeakerName.trim().length > 0
+      ? rawSpeakerName.trim()
       : undefined;
   return {
     engine,

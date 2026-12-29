@@ -47,10 +47,10 @@ describe("PresetService 停留所スキップ算出ロジック", () => {
     preset.directions.outbound.preStartSteps = [
       { id: "pre1", label: "始発前 業務放送" },
     ];
-    preset.directions.outbound.stops[0].override = {
+    preset.directions.outbound.stops[0]!.override = {
       afterSteps: [{ id: "ex0", label: "始発後 特別案内" }],
     };
-    preset.directions.outbound.stops[1].override = {
+    preset.directions.outbound.stops[1]!.override = {
       afterSteps: [{ id: "ex1", label: "市役所前直後 マナー放送" }],
     };
 
@@ -256,11 +256,11 @@ describe("PresetService スキーマ正規化・自然順ソート・グルー�
     expect(preset.commonAudio.defaultArriveLcdGroupNo).toBe(3);
     expect(preset.commonAudio.defaultDepartLcdGroupNo).toBe(2);
     expect(
-      preset.directions.outbound.stops[0].override?.phases?.announce
+      preset.directions.outbound.stops[0]!.override?.phases?.announce
         ?.lcdGroupNo,
     ).toBe(3);
     expect(
-      preset.directions.outbound.stops[0].override?.afterSteps?.[0]
+      preset.directions.outbound.stops[0]!.override?.afterSteps?.[0]
         ?.setLcdGroupNo,
     ).toBe(2);
     expect(preset.interrupts[0]?.lcdGroupNo).toBe(2);
@@ -300,13 +300,15 @@ describe("PresetService スキーマ正規化・自然順ソート・グルー�
     expect(remap).toEqual({ "2": "1", "1": "2", "5": "3" });
     expect(preset.commonAudio.arriveOpenAudioId).toBe("group:1");
     expect(preset.commonAudio.departCloseAudioId).toBe("group:3");
-    expect(preset.directions.outbound.stops[0].announceAudioId).toBe("group:2");
+    expect(preset.directions.outbound.stops[0]!.announceAudioId).toBe(
+      "group:2",
+    );
     expect(
-      preset.directions.outbound.stops[0].override?.phases?.arrive_open
+      preset.directions.outbound.stops[0]!.override?.phases?.arrive_open
         ?.audioTargetId,
     ).toBe("group:3");
     expect(
-      preset.directions.outbound.stops[0].override?.afterSteps?.[0]
+      preset.directions.outbound.stops[0]!.override?.afterSteps?.[0]
         ?.playAudioId,
     ).toBe("group:1");
     expect(preset.interrupts[0]?.playAudioId).toBe("group:1");

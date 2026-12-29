@@ -63,18 +63,18 @@ import {
   OffscreenLcdRasterizer,
 } from "../core/lcdRenderer.ts";
 import { LcdSyncService } from "../core/lcdSync.ts";
-import { readStorageBoolean, writeStorageBoolean } from "../core/platform.ts";
-import { PresetService } from "../core/preset.ts";
 import {
   createStoppedOscPoseStatus,
   DEFAULT_OSC_POSE_PORT,
   DriverLocalPoseService,
-} from "../core/telemetry.ts";
+} from "../core/oscPose.ts";
 import type {
   OscBindMode,
   OscConnectionConfigInput,
   OscPoseStatus,
-} from "../core/telemetry.ts";
+} from "../core/oscPose.ts";
+import { readStorageBoolean, writeStorageBoolean } from "../core/platform.ts";
+import { PresetService } from "../core/preset.ts";
 import { TimetableService } from "../core/timetable.ts";
 import type {
   AvailableUpdateInfo,
@@ -160,6 +160,7 @@ export class DriverState {
   loadedPresets = $state<LoadedPresetItem[]>([]);
   activePresetId = $state<string>("");
   isLoadingPresets = $state<boolean>(false);
+  isSavingPreset = false;
   missingFilesNotice = $state<string>("");
   noticeTone = $state<"info" | "error">("info");
   patternSelectionMode = $state<"auto" | "manual">("auto");
@@ -279,7 +280,9 @@ export class DriverState {
   readonly audioUrls = $derived(this.activeItem?.audioUrls ?? {});
   private readonly businessDateKey = $derived(computeBusinessDateKey(this.now));
   readonly autoPatternId = $derived.by(() => {
-    const [y, m, d] = this.businessDateKey.split("-").map(Number);
+    const [y = 2026, m = 1, d = 1] = this.businessDateKey
+      .split("-")
+      .map(Number);
     return TimetableService.resolveAutoServicePatternId(
       this.preset.servicePatterns,
       new Date(y, m, d, 12, 0, 0),

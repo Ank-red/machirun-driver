@@ -277,24 +277,38 @@ impl OscPoseState {
     pub fn save_shared_config(&self, config: OscConfig) -> Result<OscConfig, String> {
         let validated =
             toolkit_machirun::validate_osc_config(config).map_err(|err| err.to_string())?;
-        let _ = toolkit_machirun::save_shared_osc_config(&validated, None);
+        let saved = toolkit_machirun::save_shared_osc_config(&validated, None)
+            .map_err(|err| err.to_string())?;
         if let Ok(mut guard) = self.inner.lock()
             && !guard.is_listening()
         {
-            guard.effective_mode = validated.mode;
-            guard.config = validated.clone();
+            guard.effective_mode = saved.mode;
+            guard.config = saved.clone();
         }
-        Ok(validated)
+        Ok(saved)
     }
 
-    /// 新しいリスナー起動用のセッション番号を採番する
-    pub fn allocate_session_id(&self) -> u64 {
-        self.inner.lock().map_or(1, |mut g| g.next_session_id())
+    /// 指定されたセッション番号が現在も最新かどうかを判定する
+    pub fn is_current_session(&self, session_id: u64) -> bool {
+        self.inner.lock().is_ok_and(|g| g.session_id == session_id)
     }
 
-    /// 稼働中のリレーハンドルを取り出して停止状態へ戻す
+    /// 新しいリスナー起動用にセッション番号を採番すると同時に旧ハンドルを取り出す
+    pub fn begin_new_session(&self) -> (u64, Option<OscRelayHandle>) {
+        if let Ok(mut guard) = self.inner.lock() {
+            let sid = guard.next_session_id();
+            let prev = guard.take_running();
+            (sid, prev)
+        } else {
+            (1, None)
+        }
+    }
+
+    /// 世代番号を進めて進行中起動タスクを無効化しつつ稼働中のリレーハンドルを取り出す
     pub fn take_running(&self) -> Option<OscRelayHandle> {
-        self.inner.lock().ok()?.take_running()
+        let mut guard = self.inner.lock().ok()?;
+        let _ = guard.next_session_id();
+        guard.take_running()
     }
 
     /// 起動完了したリレーハンドルと初期ロール・実効ポートを登録し、最新状態を返す
@@ -443,14 +457,16 @@ pub async fn start_listener(
         }
     };
 
-    let _ = toolkit_machirun::save_shared_osc_config(&validated, None);
+    let validated = toolkit_machirun::save_shared_osc_config(&validated, None)
+        .map_err(|err| err.to_string())?;
 
-    if let Some(prev) = state.take_running() {
+    let (session_id, prev_handle) = state.begin_new_session();
+    if let Some(prev) = prev_handle {
         prev.stop().await;
     }
 
-    let session_id = state.allocate_session_id();
     let pose_app = app.clone();
+    let pose_state = Arc::clone(&state);
     let role_app = app.clone();
     let role_state = Arc::clone(&state);
 
@@ -460,7 +476,9 @@ pub async fn start_listener(
         state.shared_pose_state(),
         MIN_EMIT_INTERVAL,
         move |packet| {
-            let _ = pose_app.emit(EVENT_OSC_POSE, to_pose_payload(packet));
+            if pose_state.is_current_session(session_id) {
+                let _ = pose_app.emit(EVENT_OSC_POSE, to_pose_payload(packet));
+            }
         },
         move |role| {
             if let Some(updated) = role_state.update_role_for_session(session_id, role) {
@@ -471,6 +489,10 @@ pub async fn start_listener(
     .await
     {
         Ok(spawned) => {
+            if !state.is_current_session(session_id) {
+                spawned.handle.stop().await;
+                return Ok(state.status());
+            }
             let status = state.set_running(
                 validated,
                 spawned.handle,
@@ -482,10 +504,12 @@ pub async fn start_listener(
             Ok(status)
         }
         Err(err) => {
-            state.leave_telemetry();
             let msg = err.to_string();
-            let conflict = state.set_conflict(validated, msg.clone());
-            let _ = app.emit(EVENT_OSC_POSE_STATUS, conflict);
+            if state.is_current_session(session_id) {
+                state.leave_telemetry();
+                let conflict = state.set_conflict(validated, msg.clone());
+                let _ = app.emit(EVENT_OSC_POSE_STATUS, conflict);
+            }
             Err(msg)
         }
     }
