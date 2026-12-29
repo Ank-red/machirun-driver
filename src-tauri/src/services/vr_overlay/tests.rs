@@ -194,7 +194,7 @@ fn vr_touch_config_accepts_legacy_depth_fields_and_new_pointer_fields() {
 }
 
 #[test]
-fn vr_overlay_payload_exposes_auto_evade_and_diagnostics_fields() {
+fn vr_overlay_payload_exposes_auto_evade_and_ignores_host_only_paths() {
     let json = r#"{
         "widthM": 0.145,
         "alpha": 0.94,
@@ -224,8 +224,9 @@ fn vr_overlay_payload_exposes_auto_evade_and_diagnostics_fields() {
             "hapticPulseUs": 1800,
             "pointerOffsetM": [0.0, 0.0, -0.055]
         },
-        "openvrDllPath": null,
-        "peerDir": null,
+        "openvrDllPath": "/tmp/evil.dll",
+        "fontPath": "/tmp/evil.ttf",
+        "peerDir": "/tmp/evil-peers",
         "extraExternalKeys": [],
         "autoEvadeExternal": false,
         "evadeSortOrderBoost": 320,
@@ -241,10 +242,10 @@ fn vr_overlay_payload_exposes_auto_evade_and_diagnostics_fields() {
     assert!(!cfg.auto_evade_external);
     assert_eq!(cfg.evade_sort_order_boost, 320);
     assert!(cfg.diagnostics_enabled);
-    assert_eq!(
-        cfg.diagnostics_log_path.as_deref(),
-        Some("/tmp/vr-diag.log")
-    );
+    assert_eq!(cfg.openvr_dll_path, None);
+    assert_eq!(cfg.font_path, None);
+    assert_eq!(cfg.peer_dir, None);
+    assert_eq!(cfg.diagnostics_log_path, None);
     assert!((cfg.touch.ray_max_distance_m - 0.6).abs() < 1e-6);
 }
 
@@ -643,9 +644,10 @@ fn service_skips_unchanged_panel_updates_and_tracks_minimap_generation() {
 }
 
 #[test]
-fn apply_to_sanitizes_ui_bounds_and_preserves_passive_flag() {
+fn apply_to_sanitizes_ui_bounds_and_preserves_host_only_fields() {
     let mut cfg = OverlayConfig {
         passive_connect: true,
+        openvr_dll_path: Some("/opt/trusted/libopenvr_api.so".to_string()),
         ..OverlayConfig::default()
     };
     let payload = VrOverlayConfigPayload {
@@ -655,18 +657,15 @@ fn apply_to_sanitizes_ui_bounds_and_preserves_passive_flag() {
             sort_order: 99_999,
             ..toolkit_vr::OverlayUiConfig::default()
         },
-        openvr_dll_path: Some("   ".to_string()),
-        diagnostics_log_path: Some("  /tmp/driver-vr.jsonl  ".to_string()),
-        ..VrOverlayConfigPayload::default()
     };
     payload.apply_to(&mut cfg);
     assert!(cfg.passive_connect);
     assert!((cfg.width_m - 1.0).abs() < 1e-6);
     assert!((cfg.alpha - 0.1).abs() < 1e-6);
     assert_eq!(cfg.sort_order, 10_000);
-    assert_eq!(cfg.openvr_dll_path, None);
     assert_eq!(
-        cfg.diagnostics_log_path.as_deref(),
-        Some("/tmp/driver-vr.jsonl")
+        cfg.openvr_dll_path.as_deref(),
+        Some("/opt/trusted/libopenvr_api.so")
     );
+    assert_eq!(cfg.diagnostics_log_path, None);
 }

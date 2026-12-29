@@ -39,8 +39,11 @@ pub(crate) fn get_shared_osc_config() -> OscConfig {
 
 /// Machirun アプリ間で共有する OSC 接続設定を検証・保存する
 #[tauri::command]
-pub(crate) fn save_shared_osc_config(config: OscConfig) -> AppResult<OscConfig> {
-    osc_pose::save_shared_osc_config(config).map_err(Into::into)
+pub(crate) async fn save_shared_osc_config(config: OscConfig) -> AppResult<OscConfig> {
+    tokio::task::spawn_blocking(move || osc_pose::save_shared_osc_config(config))
+        .await
+        .map_err(|err| format!("共有 OSC 設定保存タスクに失敗しました: {err}"))?
+        .map_err(Into::into)
 }
 
 /// プロセス間の匿名テレメトリ単一送信オーナー権を同期する

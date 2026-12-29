@@ -9,12 +9,12 @@ use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use toolkit_vr::{
-    AppIdentity, BadgeTone, ButtonStyle, OverlayButton, PanelImage, PanelPlacement, PanelSpec,
-    StatusBadge,
+    AppIdentity, BadgeTone, ButtonStyle, MINIMAP_RAW_HEADER_BYTES, OverlayButton, PanelImage,
+    PanelPlacement, PanelSpec, StatusBadge,
 };
 
 /// Raw RGBA ミニマップバイナリフレームのヘッダー長（`[width: u32 LE, height: u32 LE]` = 8 バイト）
-pub const MINIMAP_RAW_HEADER_LEN: usize = 8;
+pub const MINIMAP_RAW_HEADER_LEN: usize = MINIMAP_RAW_HEADER_BYTES;
 
 /// 世代番号付き Raw RGBA ミニマップ画像
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,46 +69,14 @@ pub(crate) struct PanelSendSignature {
 
 /// Raw IPC バイナリ `[width: u32 LE][height: u32 LE][rgba...]` を検証してデコードする
 pub(crate) fn parse_minimap_raw_payload(bytes: &[u8]) -> Result<ParsedMiniMapRaw, String> {
-    if bytes.len() < MINIMAP_RAW_HEADER_LEN {
-        return Err(format!(
-            "VR ミニマップ Raw ペイロードが短すぎます ({} バイト < {MINIMAP_RAW_HEADER_LEN} バイト)",
-            bytes.len()
-        ));
-    }
-    let width = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
-    let height = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
-    if width == 0 && height == 0 {
-        if bytes.len() != MINIMAP_RAW_HEADER_LEN {
-            return Err(format!(
-                "VR ミニマップクリアフレームのサイズが不正です ({} バイト)",
-                bytes.len()
-            ));
-        }
+    if bytes.len() == MINIMAP_RAW_HEADER_LEN && bytes == [0u8; MINIMAP_RAW_HEADER_LEN] {
         return Ok(ParsedMiniMapRaw::Clear);
     }
-    let max_dim = PanelImage::MAX_DIMENSION;
-    if width == 0 || height == 0 || width > max_dim || height > max_dim {
-        return Err(format!(
-            "VR ミニマップ寸法が許可範囲 (1..={max_dim}) 外です: {width}x{height}"
-        ));
-    }
-    let expected_rgba_len = (width as usize)
-        .checked_mul(height as usize)
-        .and_then(|px| px.checked_mul(4))
-        .ok_or_else(|| "VR ミニマップバッファ長がオーバーフローしました".to_string())?;
-    let expected_total = MINIMAP_RAW_HEADER_LEN
-        .checked_add(expected_rgba_len)
-        .ok_or_else(|| "VR ミニマップペイロード長がオーバーフローしました".to_string())?;
-    if bytes.len() != expected_total {
-        return Err(format!(
-            "VR ミニマップデータ長が寸法と一致しません (actual={}, expected={expected_total})",
-            bytes.len()
-        ));
-    }
+    let image = PanelImage::from_raw_le_frame(bytes, None).map_err(|err| err.to_string())?;
     Ok(ParsedMiniMapRaw::Frame {
-        width,
-        height,
-        rgba: bytes[MINIMAP_RAW_HEADER_LEN..].to_vec(),
+        width: image.width,
+        height: image.height,
+        rgba: image.rgba,
     })
 }
 

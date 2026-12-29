@@ -4,20 +4,20 @@
   import { SettingsDialog } from "@ankred/toolkit-ui/svelte";
   import type { SettingsCategoryItem } from "@ankred/toolkit-ui/types";
   import { MicInjectService } from "../core/micInject.ts";
-  import { IS_TAURI } from "../core/platform.ts";
-  import { DEFAULT_CUSTOM_COLOR } from "../core/preset.ts";
-  import { StreamService } from "../core/stream";
   import {
     createStoppedOscPoseStatus,
     DEFAULT_OSC_BIND_MODE,
     DEFAULT_OSC_POSE_HOST,
     DEFAULT_OSC_POSE_PORT,
-  } from "../core/telemetry.ts";
+  } from "../core/oscPose.ts";
   import type {
     OscBindMode,
     OscConnectionConfigInput,
     OscPoseStatus,
-  } from "../core/telemetry.ts";
+  } from "../core/oscPose.ts";
+  import { IS_TAURI } from "../core/platform.ts";
+  import { DEFAULT_CUSTOM_COLOR } from "../core/preset.ts";
+  import { StreamService } from "../core/stream";
   import type {
     AvailableUpdateInfo,
     UpdateProgressEvent,
@@ -109,8 +109,6 @@
     isTogglingMicInject = false,
     isRefreshingMicInject = false,
     vrOverlayConfig = $bindable<VrOverlayConfig>(VrOverlayService.loadConfig()),
-    vrOpenvrDllPathInput = $bindable(""),
-    vrDiagnosticsLogPathInput = $bindable(""),
     vrOverlayStatus = VrOverlayService.defaultStatus(
       VrOverlayService.loadConfig(),
     ),
@@ -180,8 +178,6 @@
     isTogglingMicInject?: boolean;
     isRefreshingMicInject?: boolean;
     vrOverlayConfig?: VrOverlayConfig;
-    vrOpenvrDllPathInput?: string;
-    vrDiagnosticsLogPathInput?: string;
     vrOverlayStatus?: VrOverlayStatus;
     vrPreviewDataUrl?: string;
     isVrOverlayAvailable?: boolean;
@@ -520,8 +516,6 @@
     {:else if category.id === "vr"}
       <SettingsVrOverlayCard
         bind:config={vrOverlayConfig}
-        bind:openvrDllPathInput={vrOpenvrDllPathInput}
-        bind:diagnosticsLogPathInput={vrDiagnosticsLogPathInput}
         status={vrOverlayStatus}
         previewDataUrl={vrPreviewDataUrl}
         isAvailable={isVrOverlayAvailable}

@@ -1,7 +1,6 @@
 <script lang="ts">
   // --- Imports ---
 
-  import { IS_TAURI } from "../core/platform.ts";
   import {
     DEFAULT_OSC_BIND_MODE,
     DEFAULT_OSC_POSE_HOST,
@@ -10,13 +9,14 @@
     MIN_OSC_POSE_PORT,
     parseOscLoopbackHost,
     parseOscPosePortInput,
-  } from "../core/telemetry.ts";
+  } from "../core/oscPose.ts";
   import type {
     OscBindMode,
     OscConnectionConfigInput,
     OscPoseStatus,
     OscRelayMode,
-  } from "../core/telemetry.ts";
+  } from "../core/oscPose.ts";
+  import { IS_TAURI } from "../core/platform.ts";
 
   // --- Constants ---
 

@@ -63,18 +63,18 @@ import {
   OffscreenLcdRasterizer,
 } from "../core/lcdRenderer.ts";
 import { LcdSyncService } from "../core/lcdSync.ts";
-import { readStorageBoolean, writeStorageBoolean } from "../core/platform.ts";
-import { PresetService } from "../core/preset.ts";
 import {
   createStoppedOscPoseStatus,
   DEFAULT_OSC_POSE_PORT,
   DriverLocalPoseService,
-} from "../core/telemetry.ts";
+} from "../core/oscPose.ts";
 import type {
   OscBindMode,
   OscConnectionConfigInput,
   OscPoseStatus,
-} from "../core/telemetry.ts";
+} from "../core/oscPose.ts";
+import { readStorageBoolean, writeStorageBoolean } from "../core/platform.ts";
+import { PresetService } from "../core/preset.ts";
 import { TimetableService } from "../core/timetable.ts";
 import type {
   AvailableUpdateInfo,

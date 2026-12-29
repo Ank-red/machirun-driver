@@ -179,12 +179,6 @@ export interface VrOverlayConfig {
   watchGesture: VrWatchGestureConfig;
   /** 指してトリガーで押す操作の判定設定 */
   touch: VrTouchConfig;
-  /** 任意のカスタムフォントファイルパス（未指定時は同梱フォント） */
-  fontPath: string | null;
-  /** 任意の openvr_api.dll 明示パス（未指定時は自動検出） */
-  openvrDllPath: string | null;
-  /** ピア調停ファイルの保存先オーバーライド */
-  peerDir: string | null;
   /** 追加で干渉検知したい外部 OpenVR オーバーレイキー一覧 */
   extraExternalKeys: string[];
   /** 外部オーバーレイ競合検知時に `leftInnerWrist` から `leftForearm` へ自動退避するか（既定 `true`） */
@@ -193,8 +187,6 @@ export interface VrOverlayConfig {
   evadeSortOrderBoost: number;
   /** 実機デバッグ診断モードを有効化するか（既定 `false`） */
   diagnosticsEnabled: boolean;
-  /** 実機デバッグ診断ログの出力先ファイルパス（未指定時は null） */
-  diagnosticsLogPath: string | null;
   /** パネルを置く場所（既定は手首） */
   placement: PanelPlacement;
   /** 視界固定時の置き方と見た目の設定 */

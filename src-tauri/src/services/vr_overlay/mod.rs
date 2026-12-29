@@ -217,9 +217,9 @@ fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
             tauri::async_runtime::spawn(async move {
                 if let Ok(mut guard) = service().lock() {
                     guard.config.mount_preset = preset;
-                    let cfg = guard.config.clone();
+                    let ui_cfg = guard.config.to_ui_config();
                     drop(guard);
-                    let _ = app_clone.emit(EVENT_VR_OVERLAY_CONFIG_CHANGED, cfg);
+                    let _ = app_clone.emit(EVENT_VR_OVERLAY_CONFIG_CHANGED, ui_cfg);
                 }
             });
         }
@@ -228,9 +228,9 @@ fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
             tauri::async_runtime::spawn(async move {
                 if let Ok(mut guard) = service().lock() {
                     guard.config.coexistence_mode = mode;
-                    let cfg = guard.config.clone();
+                    let ui_cfg = guard.config.to_ui_config();
                     drop(guard);
-                    let _ = app_clone.emit(EVENT_VR_OVERLAY_CONFIG_CHANGED, cfg);
+                    let _ = app_clone.emit(EVENT_VR_OVERLAY_CONFIG_CHANGED, ui_cfg);
                 }
             });
         }

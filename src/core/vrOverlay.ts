@@ -122,14 +122,10 @@ function defaultVrConfig(): VrOverlayConfig {
       hapticPulseUs: 1800,
       pointerOffsetM: [0, 0, -0.055],
     },
-    fontPath: null,
-    openvrDllPath: null,
-    peerDir: null,
     extraExternalKeys: [],
     autoEvadeExternal: true,
     evadeSortOrderBoost: 200,
     diagnosticsEnabled: false,
-    diagnosticsLogPath: null,
     placement: "wrist",
     headLocked: defaultVrHeadLocked(),
     showMap: true,
@@ -245,8 +241,29 @@ function normalizeVrTouch(
 function normalizeVrConfig(parsed: Partial<VrOverlayConfig>): VrOverlayConfig {
   const defaults = defaultVrConfig();
   return {
-    ...defaults,
-    ...parsed,
+    widthM:
+      typeof parsed.widthM === "number" && Number.isFinite(parsed.widthM)
+        ? parsed.widthM
+        : defaults.widthM,
+    alpha:
+      typeof parsed.alpha === "number" && Number.isFinite(parsed.alpha)
+        ? parsed.alpha
+        : defaults.alpha,
+    sortOrder:
+      typeof parsed.sortOrder === "number" && Number.isFinite(parsed.sortOrder)
+        ? parsed.sortOrder
+        : defaults.sortOrder,
+    mountPreset:
+      parsed.mountPreset === "leftInnerWrist" ||
+      parsed.mountPreset === "leftForearm" ||
+      parsed.mountPreset === "leftBackHand" ||
+      parsed.mountPreset === "rightInnerWrist"
+        ? parsed.mountPreset
+        : defaults.mountPreset,
+    coexistenceMode:
+      parsed.coexistenceMode === "stackedOffset"
+        ? "stackedOffset"
+        : "exclusiveTab",
     customOffset: {
       ...defaults.customOffset,
       ...parsed.customOffset,
@@ -257,7 +274,9 @@ function normalizeVrConfig(parsed: Partial<VrOverlayConfig>): VrOverlayConfig {
     },
     touch: normalizeVrTouch(parsed.touch, defaults.touch),
     extraExternalKeys: Array.isArray(parsed.extraExternalKeys)
-      ? parsed.extraExternalKeys
+      ? parsed.extraExternalKeys.filter(
+          (item): item is string => typeof item === "string",
+        )
       : defaults.extraExternalKeys,
     autoEvadeExternal:
       typeof parsed.autoEvadeExternal === "boolean"
@@ -272,11 +291,6 @@ function normalizeVrConfig(parsed: Partial<VrOverlayConfig>): VrOverlayConfig {
       typeof parsed.diagnosticsEnabled === "boolean"
         ? parsed.diagnosticsEnabled
         : defaults.diagnosticsEnabled,
-    diagnosticsLogPath:
-      typeof parsed.diagnosticsLogPath === "string" &&
-      parsed.diagnosticsLogPath.trim().length > 0
-        ? parsed.diagnosticsLogPath.trim()
-        : null,
     placement: parsed.placement === "headLocked" ? "headLocked" : "wrist",
     headLocked: normalizeVrHeadLocked(parsed.headLocked),
     showMap: typeof parsed.showMap === "boolean" ? parsed.showMap : true,

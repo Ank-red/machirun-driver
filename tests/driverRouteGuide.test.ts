@@ -16,10 +16,10 @@ import {
   loadDriverCloudMapBundle,
   resolveTargetStopIndex,
 } from "../src/core/driverRouteGuide.ts";
+import { DriverLocalPoseService } from "../src/core/oscPose.ts";
 import { PresetService } from "../src/core/preset.ts";
 // --- 型インポート ---
 import {
-  DriverLocalPoseService,
   DriverTelemetryService,
   TELEMETRY_OPT_IN_STORAGE_KEY,
 } from "../src/core/telemetry.ts";
@@ -689,7 +689,7 @@ describe("VrMiniMapRendererCache サイズ・スロットル・無効時フォ�
     expect(getVrMiniMapSize("wrist")).toEqual({ widthPx: 464, heightPx: 164 });
     expect(getVrMiniMapSize("headLocked")).toEqual({
       widthPx: 472,
-      heightPx: 280,
+      heightPx: 340,
     });
 
     const cache = new VrMiniMapRendererCache();

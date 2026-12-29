@@ -3,6 +3,7 @@
 // --- 内部モジュール import ---
 
 import type { PositionSnapshot, RoutePlan } from "@ankred/toolkit-machirun";
+import { shouldRenderVrMiniMapForState } from "@ankred/toolkit-machirun/vr-minimap";
 // --- 型インポート ---
 import type { DriverRouteGuideSnapshot } from "./driverRouteGuide.ts";
 import type { DriverVrPanelState } from "./types.ts";
@@ -88,13 +89,11 @@ export class VrPanelSyncController {
 
   /** 現在の VR オーバーレイ表示状態またはプレビュー状態から、ミニマップ描画が必要か判定する */
   shouldRenderMiniMapNow(): boolean {
-    if (this.deps.isPreviewVisible()) return true;
-    const status = this.deps.getStatus();
-    return (
-      status.running &&
-      status.steamvrConnected &&
-      (this.deps.getPlacement() === "headLocked" || status.visible)
-    );
+    return shouldRenderVrMiniMapForState({
+      previewVisible: this.deps.isPreviewVisible(),
+      status: this.deps.getStatus(),
+      placement: this.deps.getPlacement(),
+    });
   }
 
   /**

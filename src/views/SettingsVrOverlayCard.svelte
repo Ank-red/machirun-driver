@@ -71,8 +71,6 @@
 
   let {
     config = $bindable(),
-    openvrDllPathInput = $bindable(""),
-    diagnosticsLogPathInput = $bindable(""),
     status,
     previewDataUrl = "",
     isAvailable = true,
@@ -98,8 +96,6 @@
     onpreviewvisibilitychange,
   }: {
     config: VrOverlayConfig;
-    openvrDllPathInput: string;
-    diagnosticsLogPathInput?: string;
     status: VrOverlayStatus;
     previewDataUrl?: string;
     isAvailable?: boolean;
@@ -528,8 +524,6 @@
         <!-- 詳細微調整アコーディオン -->
         <SettingsVrAdvancedDetails
           bind:config
-          bind:diagnosticsLogPathInput
-          bind:openvrDllPathInput
           {isHeadLocked}
           {isBusy}
           {onapplyconfig}

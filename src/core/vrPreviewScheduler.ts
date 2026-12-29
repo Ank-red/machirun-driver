@@ -1,9 +1,11 @@
 /** VR オーバーレイライブプレビューの表示ゲートおよび固定間隔スロットル制御 */
 
+import { VR_PREVIEW_REFRESH_INTERVAL_MS } from "@ankred/toolkit-machirun/vr-minimap";
+
 // --- 定数 ---
 
 /** プレビュー表示中の自動更新最小間隔（ミリ秒、最大 1 Hz） */
-export const PREVIEW_REFRESH_THROTTLE_MS = 1000;
+export const PREVIEW_REFRESH_THROTTLE_MS = VR_PREVIEW_REFRESH_INTERVAL_MS;
 
 // --- 型・インターフェース定義 ---
 

@@ -12,18 +12,18 @@ import type {
 } from "./driverRouteGuide.ts";
 import { buildDriverVrPanelState } from "./driverViewModels.ts";
 import { resolvePreferredDirectionForTrips } from "./editorRouteModel.ts";
-import { IS_TAURI } from "./platform.ts";
-import { buildNextGuidanceText } from "./routeMapPreview.ts";
 import {
   DEFAULT_OSC_BIND_MODE,
   DEFAULT_OSC_POSE_HOST,
   DEFAULT_OSC_POSE_PORT,
-} from "./telemetry.ts";
+} from "./oscPose.ts";
 import type {
   DriverLocalPoseService,
   OscBindMode,
   OscConnectionConfigInput,
-} from "./telemetry.ts";
+} from "./oscPose.ts";
+import { IS_TAURI } from "./platform.ts";
+import { buildNextGuidanceText } from "./routeMapPreview.ts";
 import type {
   ActionStep,
   BusTrip,

@@ -99,6 +99,21 @@ describe("VrOverlayService.normalizeConfig", () => {
     );
   });
 
+  test("旧保存データに含まれるホスト専用パス項目を正規化時に除去する", () => {
+    const rawWithPaths = {
+      ...VrOverlayService.defaultConfig(),
+      openvrDllPath: "C:/evil/openvr_api.dll",
+      diagnosticsLogPath: "C:/evil/diag.log",
+      fontPath: "C:/evil/font.ttf",
+      peerDir: "C:/evil/peers",
+    } as Record<string, unknown>;
+    const config = VrOverlayService.normalizeConfig(rawWithPaths);
+    expect("openvrDllPath" in config).toBe(false);
+    expect("diagnosticsLogPath" in config).toBe(false);
+    expect("fontPath" in config).toBe(false);
+    expect("peerDir" in config).toBe(false);
+  });
+
   test("loadEnabled は初回未設定時に false を返し、保存済み設定のみ復元する", () => {
     const storage = new Map<string, string>();
     const prevStorage = globalThis.localStorage;

@@ -16,64 +16,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 // --- 型インポート ---
-import {
-  createStoppedOscPoseStatus,
-  DEFAULT_OSC_BIND_MODE,
-  DEFAULT_OSC_POSE_HOST,
-  DEFAULT_OSC_POSE_PORT,
-  DriverLocalPoseService,
-  EVENT_OSC_POSE,
-  MAX_OSC_POSE_PORT,
-  MIN_OSC_POSE_PORT,
-  normalizeOscBindMode,
-  normalizeOscLoopbackHost,
-  normalizeOscPosePort,
-  OSC_POSE_BIND_MODE_STORAGE_KEY,
-  OSC_POSE_ENABLED_STORAGE_KEY,
-  OSC_POSE_HOST_STORAGE_KEY,
-  OSC_POSE_PORT_STORAGE_KEY,
-  parseOscLoopbackHost,
-  parseOscPosePortInput,
-} from "./oscPose.ts";
-import type {
-  OscBindMode,
-  OscConnectionConfigInput,
-  OscPosePayload,
-  OscPoseStatus,
-  OscRelayMode,
-} from "./oscPose.ts";
+import { DEFAULT_OSC_POSE_PORT, EVENT_OSC_POSE } from "./oscPose.ts";
+import type { OscPosePayload } from "./oscPose.ts";
 import {
   IS_TAURI,
   readStorageBoolean,
   writeStorageBoolean,
 } from "./platform.ts";
 
-export {
-  createStoppedOscPoseStatus,
-  DEFAULT_OSC_BIND_MODE,
-  DEFAULT_OSC_POSE_HOST,
-  DEFAULT_OSC_POSE_PORT,
-  DriverLocalPoseService,
-  MAX_OSC_POSE_PORT,
-  MIN_OSC_POSE_PORT,
-  normalizeOscBindMode,
-  normalizeOscLoopbackHost,
-  normalizeOscPosePort,
-  OSC_POSE_BIND_MODE_STORAGE_KEY,
-  OSC_POSE_ENABLED_STORAGE_KEY,
-  OSC_POSE_HOST_STORAGE_KEY,
-  OSC_POSE_PORT_STORAGE_KEY,
-  parseOscLoopbackHost,
-  parseOscPosePortInput,
-};
-export type {
-  OscBindMode,
-  OscConnectionConfigInput,
-  OscPoseStatus,
-  OscRelayMode,
-  TelemetryOwnerRole,
-  TelemetryOwnershipStatus,
-};
+export type { TelemetryOwnerRole, TelemetryOwnershipStatus };
 
 // --- 定数 ---
 

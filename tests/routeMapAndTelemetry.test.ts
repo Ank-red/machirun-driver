@@ -10,19 +10,11 @@ import {
   decryptTelemetryBatch,
   generateTelemetryKeyPair,
 } from "@ankred/toolkit-machirun/telemetry";
-import { PresetService } from "../src/core/preset.ts";
 import {
-  buildNextGuidanceText,
-  buildRouteMapPreview,
-} from "../src/core/routeMapPreview.ts";
-import {
-  CLOUD_TELEMETRY_ENDPOINT_URL,
-  CLOUD_TELEMETRY_PUBKEY_URL,
   DEFAULT_OSC_BIND_MODE,
   DEFAULT_OSC_POSE_HOST,
   DEFAULT_OSC_POSE_PORT,
   DriverLocalPoseService,
-  DriverTelemetryService,
   normalizeOscBindMode,
   normalizeOscLoopbackHost,
   normalizeOscPosePort,
@@ -32,9 +24,19 @@ import {
   OSC_POSE_PORT_STORAGE_KEY,
   parseOscLoopbackHost,
   parseOscPosePortInput,
+} from "../src/core/oscPose.ts";
+import type { OscPoseStatus } from "../src/core/oscPose.ts";
+import { PresetService } from "../src/core/preset.ts";
+import {
+  buildNextGuidanceText,
+  buildRouteMapPreview,
+} from "../src/core/routeMapPreview.ts";
+import {
+  CLOUD_TELEMETRY_ENDPOINT_URL,
+  CLOUD_TELEMETRY_PUBKEY_URL,
+  DriverTelemetryService,
   TELEMETRY_OPT_IN_STORAGE_KEY,
 } from "../src/core/telemetry.ts";
-import type { OscPoseStatus } from "../src/core/telemetry.ts";
 
 function clearTelemetryStorage(): void {
   try {

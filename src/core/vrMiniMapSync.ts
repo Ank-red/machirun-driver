@@ -10,9 +10,16 @@ import type {
 } from "@ankred/toolkit-machirun";
 // --- 型インポート ---
 import {
+  computeAngularDiffDeg,
   computeAutoZoomMiniMapViewport,
   filterMiniMapLayers,
+  packMiniMapRawFrame,
   renderNavigationMiniMapRgba,
+  VR_MINI_MAP_SIZE_BY_PLACEMENT,
+  VR_MINIMAP_MOVE_THRESHOLD_M,
+  VR_MINIMAP_RAW_HEADER_BYTES,
+  VR_MINIMAP_SYNC_INTERVAL_MS,
+  VR_MINIMAP_YAW_THRESHOLD_DEG,
 } from "@ankred/toolkit-machirun/vr-minimap";
 import type {
   NavigationMiniMapRgbaResult,
@@ -24,28 +31,19 @@ import type { PanelPlacement } from "./typesRuntime.ts";
 // --- 定数 ---
 
 /** ミニマップ描画の最小間隔（ミリ秒、約 2.2 Hz 上限） */
-export const MINIMAP_THROTTLE_MS = 450;
-
-/** 再描画を発動する水平移動距離の閾値（メートル） */
-const MINIMAP_MOVE_THRESHOLD_M = 1.5;
-
-/** 再描画を発動する進行方位変化の閾値（度） */
-const MINIMAP_YAW_THRESHOLD_DEG = 4.0;
+export const MINIMAP_THROTTLE_MS = VR_MINIMAP_SYNC_INTERVAL_MS;
 
 /** 速度バケット値（m/s） */
 export const MINIMAP_SPEED_BUCKETS = [0, 6, 13, 22] as const;
 
 /** Raw RGBA バイナリフレームのヘッダー長（`[width: u32 LE, height: u32 LE]` = 8 バイト） */
-export const MINIMAP_RAW_HEADER_BYTES = 8;
+export const MINIMAP_RAW_HEADER_BYTES = VR_MINIMAP_RAW_HEADER_BYTES;
 
-/** 手首パネル埋め込みミニマップの解像度 [px]（toolkit-vr v2.1.0 仕様準拠） */
+/** 手首パネル（4 バッジ＋操作ボタン構成）埋め込みミニマップの解像度 [px] */
 const WRIST_MINIMAP_SIZE = { widthPx: 464, heightPx: 164 } as const;
 
-/** 視界固定パネル埋め込みミニマップの解像度 [px]（toolkit-vr v2.1.0 仕様準拠） */
-const HEAD_LOCKED_MINIMAP_SIZE = {
-  widthPx: 472,
-  heightPx: 280,
-} as const;
+/** 視界固定パネル埋め込みミニマップの解像度 [px]（toolkit-vr v2.2 仕様準拠） */
+const HEAD_LOCKED_MINIMAP_SIZE = VR_MINI_MAP_SIZE_BY_PLACEMENT.headLocked;
 
 // --- 型・インターフェース定義 ---
 
@@ -156,8 +154,7 @@ export function bucketSpeedMps(speedMps?: number): MiniMapSpeedBucket {
  */
 export function angularDiffDeg(aDeg: number, bDeg: number): number {
   if (!Number.isFinite(aDeg) || !Number.isFinite(bDeg)) return 0;
-  const raw = Math.abs(aDeg - bDeg) % 360;
-  return raw > 180 ? 360 - raw : raw;
+  return computeAngularDiffDeg(aDeg, bDeg);
 }
 
 /**
@@ -204,24 +201,12 @@ export function packVrMiniMapRawPayload(
   height: number,
   rgba: Uint8Array,
 ): Uint8Array {
-  const expectedLen = width * height * 4;
-  if (
-    !Number.isInteger(width) ||
-    !Number.isInteger(height) ||
-    width <= 0 ||
-    height <= 0 ||
-    rgba.byteLength !== expectedLen
-  ) {
+  if (!Number.isInteger(width) || !Number.isInteger(height)) {
     throw new Error(
       `Invalid VR minimap RGBA frame: ${width}x${height}, ${rgba.byteLength} bytes`,
     );
   }
-  const payload = new Uint8Array(MINIMAP_RAW_HEADER_BYTES + rgba.byteLength);
-  const view = new DataView(payload.buffer);
-  view.setUint32(0, width, true);
-  view.setUint32(4, height, true);
-  payload.set(rgba, MINIMAP_RAW_HEADER_BYTES);
-  return payload;
+  return packMiniMapRawFrame({ width, height, rgba });
 }
 
 /** Rust 側のミニマップ画像をクリアするための 8 バイト Raw ペイロード（`[0, 0]`）を生成する */
@@ -434,11 +419,13 @@ function hasPoseChangedBeyondThreshold(
   if (prev === null || next === null) return true;
   if (prev.speedBucket !== next.speedBucket) return true;
   if (
-    Math.hypot(next.x - prev.x, next.z - prev.z) >= MINIMAP_MOVE_THRESHOLD_M
+    Math.hypot(next.x - prev.x, next.z - prev.z) >= VR_MINIMAP_MOVE_THRESHOLD_M
   ) {
     return true;
   }
-  return angularDiffDeg(prev.yawDeg, next.yawDeg) >= MINIMAP_YAW_THRESHOLD_DEG;
+  return (
+    angularDiffDeg(prev.yawDeg, next.yawDeg) >= VR_MINIMAP_YAW_THRESHOLD_DEG
+  );
 }
 
 /** ミニマップ描画基準座標を現在地 → ルート先頭点 → 始発停留所座標の優先順で解決する */

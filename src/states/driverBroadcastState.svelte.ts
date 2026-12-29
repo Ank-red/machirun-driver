@@ -133,7 +133,7 @@ export class DriverBroadcastState {
 
   /** 配信設定を保存する */
   saveStreamSettings(): void {
-    StreamService.saveSettings(this.streamSettings);
+    StreamService.saveSettings($state.snapshot(this.streamSettings));
   }
 
   /** 直接 RTMP 配信を開始または停止する */
@@ -144,12 +144,13 @@ export class DriverBroadcastState {
       if (this.streamStatus.isStreaming) {
         this.streamStatus = await StreamService.stop();
       } else {
-        StreamService.saveSettings(this.streamSettings);
+        const snapshot = $state.snapshot(this.streamSettings);
+        StreamService.saveSettings(snapshot);
         await LcdSyncService.registerAudioBlobs(this.deps.getAudioBlobs());
         await this.deps.syncLcdFrameForce();
-        this.streamStatus = await StreamService.start(this.streamSettings);
+        this.streamStatus = await StreamService.start(snapshot);
         if (this.streamStatus.isStreaming) {
-          const watchUrl = StreamService.buildWatchUrl(this.streamSettings);
+          const watchUrl = StreamService.buildWatchUrl(snapshot);
           const copied = await tryWriteClipboardText(watchUrl);
           this.deps.onNotice(
             copied
@@ -168,7 +169,9 @@ export class DriverBroadcastState {
 
   /** VRChat 動画プレイヤー用の視聴 URL をクリップボードへコピーする */
   async copyWatchUrl(): Promise<void> {
-    const url = StreamService.buildWatchUrl(this.streamSettings);
+    const url = StreamService.buildWatchUrl(
+      $state.snapshot(this.streamSettings),
+    );
     const copied = await tryWriteClipboardText(url);
     if (copied) {
       this.deps.onNotice("VRChat視聴用URLをコピーしました");
@@ -198,10 +201,10 @@ export class DriverBroadcastState {
         !targets.some((t) => t.id === savedTargetId)
       ) {
         this.micInjectSettings = {
-          ...this.micInjectSettings,
+          ...$state.snapshot(this.micInjectSettings),
           targetId: "",
         };
-        MicInjectService.saveSettings(this.micInjectSettings);
+        MicInjectService.saveSettings($state.snapshot(this.micInjectSettings));
       }
     } catch (err) {
       console.error("Failed to refresh mic inject info:", err);
@@ -212,12 +215,11 @@ export class DriverBroadcastState {
 
   /** マイク割り込み設定を保存する */
   async saveMicInjectSettings(reconnectIfActive = false): Promise<void> {
-    MicInjectService.saveSettings(this.micInjectSettings);
+    const snapshot = $state.snapshot(this.micInjectSettings);
+    MicInjectService.saveSettings(snapshot);
     if (reconnectIfActive && this.micInjectStatus.isActive) {
       try {
-        this.micInjectStatus = await MicInjectService.start(
-          this.micInjectSettings,
-        );
+        this.micInjectStatus = await MicInjectService.start(snapshot);
       } catch (err) {
         this.deps.onNotice(`マイク放送の再接続エラー: ${String(err)}`);
         this.micInjectStatus = await MicInjectService.getStatus();
@@ -227,11 +229,12 @@ export class DriverBroadcastState {
 
   /** マイク割り込み放送の音量・ダッキング設定を保存し、Rust 側へ即座に反映する */
   updateMicInjectVolumes(): void {
-    MicInjectService.saveSettings(this.micInjectSettings);
+    const snapshot = $state.snapshot(this.micInjectSettings);
+    MicInjectService.saveSettings(snapshot);
     void MicInjectService.setVolumes(
-      this.micInjectSettings.broadcastVolume,
-      this.micInjectSettings.micVolume,
-      this.micInjectSettings.duckingMode,
+      snapshot.broadcastVolume,
+      snapshot.micVolume,
+      snapshot.duckingMode,
     );
   }
 
@@ -244,11 +247,10 @@ export class DriverBroadcastState {
         this.micInjectStatus = await MicInjectService.stop();
         this.deps.onNotice("マイク割り込み放送を停止しました");
       } else {
-        MicInjectService.saveSettings(this.micInjectSettings);
+        const snapshot = $state.snapshot(this.micInjectSettings);
+        MicInjectService.saveSettings(snapshot);
         await LcdSyncService.registerAudioBlobs(this.deps.getAudioBlobs());
-        this.micInjectStatus = await MicInjectService.start(
-          this.micInjectSettings,
-        );
+        this.micInjectStatus = await MicInjectService.start(snapshot);
         if (this.micInjectStatus.platform === "linux") {
           this.deps.onNotice(
             this.micInjectStatus.isConnected
