@@ -1,4 +1,5 @@
 /** 車載器のステップ適用・割り込み解決・プリセット循環・クランプ計算ヘルパー */
+import { resolveSingleRegisteredDirection } from "./editorRouteModel.ts";
 import { PresetService } from "./preset.ts";
 import type {
   ActionStep,
@@ -217,8 +218,10 @@ export function resolveDriverResetState(
   const inTrips = preset.trips.filter(
     (t) => t.patternId === activePatternId && t.direction === "inbound",
   );
+  const singleDir = resolveSingleRegisteredDirection(preset);
   const direction: DirectionId =
-    outTrips.length === 0 && inTrips.length > 0 ? "inbound" : "outbound";
+    singleDir ??
+    (outTrips.length === 0 && inTrips.length > 0 ? "inbound" : "outbound");
   const tripsForDir = direction === "inbound" ? inTrips : outTrips;
   return {
     direction,

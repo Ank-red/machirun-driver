@@ -52,6 +52,7 @@ import {
   importTimetableFileIntoPreset,
   removeServicePatternFromPreset,
   resolvePreferredDirectionForTrips,
+  resolveSingleRegisteredDirection,
   togglePatternDayInPreset,
 } from "../core/editorRouteModel.ts";
 import {
@@ -142,6 +143,9 @@ export class EditorState {
 
   /** 編集中の方向（下り / 上り） */
   editingDirection = $state<DirectionId>("outbound");
+
+  /** 片方向のみ登録された路線で反対方向の編集欄を一時解放しているか */
+  oppositeDirectionUnlocked = $state(false);
 
   /** 共通音・既定LCD の編集対象スコープ（共通 / 下り / 上り） */
   commonAudioScope = $state<"common" | DirectionId>("common");
@@ -258,6 +262,12 @@ export class EditorState {
   /** メディア変換処理中フラグ */
   readonly isConverting: boolean;
 
+  /** 片方向のみ登録されている路線の当該方向 ID（往復または空プリセット時は `null`） */
+  readonly singleRegisteredDirection: DirectionId | null;
+
+  /** 片方向のみ登録されている路線かどうか */
+  readonly isSingleDirectionRoute: boolean;
+
   /** 編集対象方向のマスター停留所配列 */
   readonly editingStops: MasterStop[];
 
@@ -303,6 +313,12 @@ export class EditorState {
     this.voicevox = new EditorVoicevoxState(deps);
 
     this.isConverting = $derived(this.convertingCount > 0);
+    this.singleRegisteredDirection = $derived(
+      resolveSingleRegisteredDirection(this.deps.getPreset()),
+    );
+    this.isSingleDirectionRoute = $derived(
+      this.singleRegisteredDirection !== null,
+    );
     this.editingStops = $derived(
       this.deps.getPreset().directions[this.editingDirection]?.stops ?? [],
     );
@@ -344,7 +360,50 @@ export class EditorState {
   // --- Lifecycle & Audio Preview ---
 
   clampIndices(): void {
+    const singleDir = this.singleRegisteredDirection;
+    if (singleDir === null) {
+      this.oppositeDirectionUnlocked = false;
+    } else {
+      if (
+        !this.oppositeDirectionUnlocked &&
+        this.editingDirection !== singleDir
+      ) {
+        this.editingDirection = singleDir;
+      }
+      if (this.preview.previewDirection !== singleDir) {
+        this.preview.previewDirection = singleDir;
+      }
+      if (
+        this.commonAudioScope !== "common" &&
+        this.commonAudioScope !== singleDir &&
+        !this.hasDirectionalCommonOverride(this.commonAudioScope)
+      ) {
+        this.commonAudioScope = "common";
+      }
+      if (
+        this.voicevox.batchDirection !== "both" &&
+        this.voicevox.batchDirection !== singleDir
+      ) {
+        this.voicevox.batchDirection = singleDir;
+      }
+    }
     this.preview.clampIndices();
+  }
+
+  /** 編集対象の方向を切り替える（反対方向が空のまま元の方向へ戻した場合は一時解放を閉じる） */
+  selectEditingDirection(direction: DirectionId): void {
+    this.editingDirection = direction;
+    if (this.singleRegisteredDirection === direction) {
+      this.oppositeDirectionUnlocked = false;
+    }
+  }
+
+  /** 片方向のみ登録された路線で、反対方向の停留所登録欄を解放して切り替える */
+  unlockOppositeDirection(): void {
+    const singleDir = this.singleRegisteredDirection;
+    if (!singleDir) return;
+    this.oppositeDirectionUnlocked = true;
+    this.editingDirection = singleDir === "outbound" ? "inbound" : "outbound";
   }
 
   destroy(): void {
@@ -403,6 +462,7 @@ export class EditorState {
       return;
     }
     if (outcome.kind === "applied") {
+      this.oppositeDirectionUnlocked = false;
       const presetTrips = this.deps.getPreset().trips;
       this.editingDirection = resolvePreferredDirectionForTrips(
         presetTrips,
@@ -429,6 +489,7 @@ export class EditorState {
       pending.fileName,
     );
     if (outcome.kind === "applied") {
+      this.oppositeDirectionUnlocked = false;
       const presetTrips = this.deps.getPreset().trips;
       this.editingDirection = resolvePreferredDirectionForTrips(
         presetTrips,

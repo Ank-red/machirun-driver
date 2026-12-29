@@ -294,14 +294,16 @@
     <div class="surface-container round small-padding vv-block">
       <div class="row wrap">
         <span class="small-text bold max">停留所アナウンス一括生成</span>
-        <FieldDropdown
-          value={vv.batchDirection}
-          options={batchDirectionOptions}
-          ariaLabel="一括生成の対象方向"
-          onchange={(val) => {
-            vv.batchDirection = val as VoicevoxBatchDirection;
-          }}
-        />
+        {#if !editor.isSingleDirectionRoute}
+          <FieldDropdown
+            value={vv.batchDirection}
+            options={batchDirectionOptions}
+            ariaLabel="一括生成の対象方向"
+            onchange={(val) => {
+              vv.batchDirection = val as VoicevoxBatchDirection;
+            }}
+          />
+        {/if}
       </div>
 
       <div class="vv-two-col">

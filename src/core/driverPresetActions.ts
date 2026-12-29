@@ -9,6 +9,7 @@ import {
   mergeRawFilesIntoPresets,
 } from "./driverFiles.ts";
 import { resolveDriverResetState } from "./driverStepEngine.ts";
+import { resolveSingleRegisteredDirection } from "./editorRouteModel.ts";
 import { IS_TAURI } from "./platform.ts";
 import { PresetService } from "./preset.ts";
 import type {
@@ -138,6 +139,14 @@ export function clampDriverLcdSlideIndex(host: DriverPresetHost): void {
 
 /** 便・停留所・LCD・アクション番号を現在の有効範囲内へ丸める */
 export function clampDriverOperationState(host: DriverPresetHost): void {
+  const singleDir = resolveSingleRegisteredDirection(host.preset);
+  if (singleDir !== null && host.selectedDirection !== singleDir) {
+    host.selectedDirection = singleDir;
+    host.selectedTripIdx = 0;
+    host.currentActionIdx = -1;
+    host.currentStopIdx = 0;
+    host.currentMasterStopIdx = 0;
+  }
   if (host.activeTrips.length === 0) host.selectedTripIdx = 0;
   else if (host.selectedTripIdx >= host.activeTrips.length) {
     host.selectedTripIdx = host.activeTrips.length - 1;

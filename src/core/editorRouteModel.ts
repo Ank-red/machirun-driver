@@ -86,6 +86,52 @@ export async function importTimetableFileIntoPreset(
 }
 
 /**
+ * 指定方向に停留所・始発前放送・運行便のいずれかが登録されているか判定する
+ *
+ * @param preset 判定対象の路線プリセット
+ * @param direction 判定する方向 ID
+ * @returns 登録データが存在する場合は `true`
+ */
+export function hasRegisteredDirectionData(
+  preset: RoutePreset,
+  direction: DirectionId,
+): boolean {
+  const dirConfig = preset.directions[direction];
+  if ((dirConfig?.stops.length ?? 0) > 0) return true;
+  if ((dirConfig?.preStartSteps?.length ?? 0) > 0) return true;
+  return preset.trips.some((t) => t.direction === direction);
+}
+
+/**
+ * 路線プリセット内で実際にデータが登録されている方向 ID 一覧を返す
+ *
+ * @param preset 判定対象の路線プリセット
+ * @returns 登録済みの方向 ID 配列（`0`〜`2` 件）
+ */
+export function resolveRegisteredDirections(
+  preset: RoutePreset,
+): DirectionId[] {
+  return (["outbound", "inbound"] as const).filter((dir) =>
+    hasRegisteredDirectionData(preset, dir),
+  );
+}
+
+/**
+ * 片方向（上りのみ／下りのみ）だけが登録されている路線の場合にその方向 ID を返す
+ *
+ * 上下両方とも登録されている往復路線、または両方とも未登録の空プリセットでは `null` を返す。
+ *
+ * @param preset 判定対象の路線プリセット
+ * @returns 単独登録されている方向 ID、または `null`
+ */
+export function resolveSingleRegisteredDirection(
+  preset: RoutePreset,
+): DirectionId | null {
+  const registered = resolveRegisteredDirections(preset);
+  return registered.length === 1 ? (registered[0] ?? null) : null;
+}
+
+/**
  * 便分布に基づき、空方向の選択を避けるための推奨方向を返す 対象パターン（未指定時は全便）で `current` 方向の便数が 0 かつ逆方向の便数が 1
  * 件以上なら逆方向を返す
  *

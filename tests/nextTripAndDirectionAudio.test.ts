@@ -1,5 +1,12 @@
 /** 営業日パターン選択・連続次便検索・方向別音声出し分けの単体テスト */
 import { describe, expect, test } from "bun:test";
+import { resolveDriverResetState } from "../src/core/driverStepEngine.ts";
+import { buildDirectionOptions } from "../src/core/driverViewModels.ts";
+import {
+  hasRegisteredDirectionData,
+  resolveRegisteredDirections,
+  resolveSingleRegisteredDirection,
+} from "../src/core/editorRouteModel.ts";
 import { PresetService } from "../src/core/preset.ts";
 import { TimetableService } from "../src/core/timetable.ts";
 import type { BusTrip, ServicePattern } from "../src/core/types.ts";
@@ -608,5 +615,54 @@ describe("上下方向別の音声グループ・共通音出し分け", () => {
     expect(actionsOverridden[0]?.insertAfterStopIdx).toBe(-1);
     expect(actionsOverridden[0]?.label).toBe("上り始発前 業務放送");
     expect(actionsOverridden[0]?.playAudioId).toBe("aud_pre_in");
+  });
+
+  test("片方向（下りのみ／上りのみ）登録路線の検出・方向選択肢絞り込み・初期方向自動選択が機能する", () => {
+    const emptyPreset = PresetService.createDefault();
+    const patternId = emptyPreset.servicePatterns[0]!.id;
+    expect(hasRegisteredDirectionData(emptyPreset, "outbound")).toBe(false);
+    expect(hasRegisteredDirectionData(emptyPreset, "inbound")).toBe(false);
+    expect(resolveRegisteredDirections(emptyPreset)).toEqual([]);
+    expect(resolveSingleRegisteredDirection(emptyPreset)).toBeNull();
+    expect(buildDirectionOptions(emptyPreset, patternId)).toEqual([]);
+
+    // 下りのみ登録
+    const outboundOnly = PresetService.createDefault();
+    outboundOnly.directions.outbound.stops = [
+      { id: "o1", name: "町林駅" },
+      { id: "o2", name: "鴨飼" },
+    ];
+    expect(resolveRegisteredDirections(outboundOnly)).toEqual(["outbound"]);
+    expect(resolveSingleRegisteredDirection(outboundOnly)).toBe("outbound");
+    expect(buildDirectionOptions(outboundOnly, patternId)).toEqual([
+      { id: "outbound", label: "下り", tripCount: 0 },
+    ]);
+    expect(resolveDriverResetState(outboundOnly, patternId).direction).toBe(
+      "outbound",
+    );
+
+    // 上りのみ登録（便はまだ0本で停留所のみの場合でも inbound へ自動選択される）
+    const inboundOnly = PresetService.createDefault();
+    inboundOnly.directions.inbound.stops = [
+      { id: "i1", name: "鴨飼" },
+      { id: "i2", name: "町林駅" },
+    ];
+    expect(resolveRegisteredDirections(inboundOnly)).toEqual(["inbound"]);
+    expect(resolveSingleRegisteredDirection(inboundOnly)).toBe("inbound");
+    expect(buildDirectionOptions(inboundOnly, patternId)).toEqual([
+      { id: "inbound", label: "上り", tripCount: 0 },
+    ]);
+    expect(resolveDriverResetState(inboundOnly, patternId).direction).toBe(
+      "inbound",
+    );
+
+    // 上下両方登録（往復路線）
+    inboundOnly.directions.outbound.stops = [{ id: "o1", name: "町林駅" }];
+    expect(resolveRegisteredDirections(inboundOnly)).toEqual([
+      "outbound",
+      "inbound",
+    ]);
+    expect(resolveSingleRegisteredDirection(inboundOnly)).toBeNull();
+    expect(buildDirectionOptions(inboundOnly, patternId)).toHaveLength(2);
   });
 });

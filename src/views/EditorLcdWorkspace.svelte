@@ -438,23 +438,25 @@
       <!-- プレビュー検証バー -->
       <article class="border round surface-container-low small-padding">
         <div class="row wrap preview-bar-row">
-          <div class="dir-switch-group">
-            {#each ["outbound", "inbound"] as DirectionId[] as dir (dir)}
-              <button
-                type="button"
-                class={editor.previewDirection === dir
-                  ? "primary small no-margin"
-                  : "border small no-margin"}
-                onclick={() => {
-                  editor.previewDirection = dir;
-                  editor.previewTripId = "";
-                  editor.previewActionIdx = 0;
-                }}
-              >
-                {preset.directions[dir].label}
-              </button>
-            {/each}
-          </div>
+          {#if !editor.isSingleDirectionRoute}
+            <div class="dir-switch-group">
+              {#each ["outbound", "inbound"] as DirectionId[] as dir (dir)}
+                <button
+                  type="button"
+                  class={editor.previewDirection === dir
+                    ? "primary small no-margin"
+                    : "border small no-margin"}
+                  onclick={() => {
+                    editor.previewDirection = dir;
+                    editor.previewTripId = "";
+                    editor.previewActionIdx = 0;
+                  }}
+                >
+                  {preset.directions[dir].label}
+                </button>
+              {/each}
+            </div>
+          {/if}
 
           {#if previewPatternOptions.length > 0}
             <FieldDropdown
