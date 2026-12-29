@@ -1,5 +1,12 @@
 # 更新履歴
 
+## [2.1.0] - 2026-12-30
+
+### 🐛 修正
+
+- 保存のショートカットキーが文字入力中を含めどの画面でも動作するよう修正 ([`0bb18e6`](https://github.com/Ank-red/machirun-driver/commit/0bb18e6))
+- 画面表示設定の安全性を強化しミニマップ寸法と上部バーの重複操作を統合 ([`0cefd36`](https://github.com/Ank-red/machirun-driver/commit/0cefd36))
+
 ## [2.1.0-pre.3] - 2026-12-28
 
 ### 🛠️ 変更・改善
