@@ -28,6 +28,13 @@
   );
 
   let currentDirConfig = $derived(preset.directions[editor.editingDirection]);
+  let fareSlotMap = $derived(
+    preset.layerSlots["fare"]?.directionItems?.[editor.editingDirection] ??
+      (editor.editingDirection === "outbound"
+        ? preset.layerSlots["fare"]?.items
+        : undefined) ??
+      {},
+  );
 
   let oppositeDirection = $derived<DirectionId>(
     editor.editingDirection === "outbound" ? "inbound" : "outbound",
@@ -112,6 +119,19 @@
         <span>{oppositeDirectionLabel}を追加</span>
       </button>
     {/if}
+
+    <button
+      type="button"
+      class="border small no-margin"
+      onclick={() =>
+        editor.fareStage.openDialog({
+          slotKey: "fare",
+          direction: editor.editingDirection,
+        })}
+    >
+      <i aria-hidden="true">table_chart</i>
+      <span>運賃ステージ設定</span>
+    </button>
 
     {#if editor.outOfRangeStopData.totalCount > 0}
       <button
@@ -348,6 +368,26 @@
             >
               <i>play_arrow</i>
             </button>
+
+            {#if fareSlotMap[String(idx)]}
+              <button
+                type="button"
+                class="chip tiny border no-margin"
+                title="運賃ステージ切替地点（クリックで編集）"
+                onclick={() =>
+                  editor.fareStage.openDialog({
+                    slotKey: "fare",
+                    direction: editor.editingDirection,
+                    tab: "transitions",
+                  })}
+              >
+                <i aria-hidden="true">payments</i>
+                <span>
+                  {preset.images[fareSlotMap[String(idx)] ?? ""]
+                    ?.originalName ?? "運賃切替"}
+                </span>
+              </button>
+            {/if}
 
             {#if hasStopOverrides(stop)}
               <span class="chip tiny primary no-margin">個別</span>

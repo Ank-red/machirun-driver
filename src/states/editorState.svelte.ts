@@ -73,6 +73,7 @@ import type {
 import type { OptDiaRouteOption } from "../core/optdiaParser.ts";
 import { createShortId, PresetService } from "../core/preset.ts";
 import type { OutOfRangeStopDataSummary } from "../core/preset.ts";
+import { DEFAULT_SLIDE_BACKGROUND_COLOR } from "../core/presetDefaults.ts";
 import type {
   ActionStep,
   AssetCredit,
@@ -90,6 +91,7 @@ import type {
   StopExceptionStep,
 } from "../core/types.ts";
 import { ensureCreditTextElementOnSlide } from "../core/voicevoxSynthesis.ts";
+import { EditorFareStageState } from "./editorFareStageState.svelte.ts";
 import { EditorPreviewState } from "./editorPreviewState.svelte.ts";
 import type { LcdMobilePane } from "./editorPreviewState.svelte.ts";
 import { EditorVoicevoxState } from "./editorVoicevoxState.svelte.ts";
@@ -127,6 +129,9 @@ export class EditorState {
 
   /** VOICEVOX 連携・クレジット合成状態スライス */
   readonly voicevox: EditorVoicevoxState;
+
+  /** 運賃表ステージ画像自動生成・停留所ステージ移行管理スライス */
+  readonly fareStage: EditorFareStageState;
 
   /** 割り込みアクションで選択可能なショートカットキー一覧 */
   readonly shortcutKeyOptions = EDITOR_SHORTCUT_KEY_OPTIONS;
@@ -311,6 +316,17 @@ export class EditorState {
     this.deps = deps;
     this.preview = new EditorPreviewState(deps.getPreset);
     this.voicevox = new EditorVoicevoxState(deps);
+    this.fareStage = new EditorFareStageState({
+      media: deps,
+      getCurrentSlide: () => this.preview.currentSlide,
+      onSelectElement: (id) => {
+        this.preview.selectedElementId = id;
+      },
+      onPruneImages: () => this.pruneUnusedImages(),
+      onIncrementConverting: (delta) => {
+        this.convertingCount = Math.max(0, this.convertingCount + delta);
+      },
+    });
 
     this.isConverting = $derived(this.convertingCount > 0);
     this.singleRegisteredDirection = $derived(
@@ -387,6 +403,7 @@ export class EditorState {
         this.voicevox.batchDirection = singleDir;
       }
     }
+    this.fareStage.clampState(singleDir);
     this.preview.clampIndices();
   }
 
@@ -672,13 +689,16 @@ export class EditorState {
     if (Object.keys(preset.lcdGroups).length <= 1) return;
     PresetService.removeLcdGroup(preset, groupNo);
     this.pruneUnusedImages();
+    this.fareStage.clampState(this.singleRegisteredDirection);
     this.preview.clampIndices();
   }
   addSlide(): void {
     if (!this.preview.currentLcdGroup) return;
     this.preview.currentLcdGroup.slides.push({
       durationSec: 8,
-      backgroundColor: this.preview.currentSlide?.backgroundColor ?? "#0b1220",
+      backgroundColor:
+        this.preview.currentSlide?.backgroundColor ??
+        DEFAULT_SLIDE_BACKGROUND_COLOR,
       elements: [],
     });
     this.preview.selectedSlideIndex =
@@ -785,7 +805,7 @@ export class EditorState {
     const prefs = this.preview.layoutPrefs;
     prefs.uniformMargin = !prefs.uniformMargin;
     if (prefs.uniformMargin) {
-      const v = normalizeLcdMarginValue(prefs.margins.left, 24);
+      const v = normalizeLcdMarginValue(prefs.margins.left, 48);
       prefs.margins = { top: v, right: v, bottom: v, left: v };
     }
     this.preview.saveLayoutPrefs();

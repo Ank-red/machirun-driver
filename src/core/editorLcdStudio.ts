@@ -7,6 +7,7 @@ import {
   LCD_VIRTUAL_WIDTH,
   PresetService,
 } from "./preset.ts";
+import { DEFAULT_SLIDE_BACKGROUND_COLOR } from "./presetDefaults.ts";
 import type { LcdElement, LcdGroup, LcdSlide, RoutePreset } from "./types.ts";
 
 /** 新規 LCD グループを追加し、割り当てた番号を返す */
@@ -18,7 +19,7 @@ export function addLcdGroupToPreset(preset: RoutePreset): string {
     slides: [
       {
         durationSec: 8,
-        backgroundColor: "#0b1220",
+        backgroundColor: DEFAULT_SLIDE_BACKGROUND_COLOR,
         elements: createDefaultLcdElements(),
       },
     ],

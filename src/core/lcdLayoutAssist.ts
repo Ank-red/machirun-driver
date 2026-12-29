@@ -100,7 +100,7 @@ type ExprToken =
 /** マージン値を `0..MAX_LCD_MARGIN_PX` の整数へ正規化する */
 export function normalizeLcdMarginValue(
   raw: unknown,
-  fallback: number = 24,
+  fallback: number = 48,
 ): number {
   const num = Number(raw);
   if (!Number.isFinite(num)) return fallback;
@@ -113,7 +113,7 @@ function createDefaultLcdLayoutAssistPrefs(): LcdLayoutAssistPrefs {
     snapEnabled: true,
     showMarginGuide: false,
     uniformMargin: true,
-    margins: { top: 24, right: 24, bottom: 24, left: 24 },
+    margins: { top: 48, right: 48, bottom: 48, left: 48 },
   };
 }
 

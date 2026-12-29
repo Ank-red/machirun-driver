@@ -280,6 +280,19 @@
           <span>クレジット表記を追加</span>
         </button>
 
+        <button
+          type="button"
+          class="border small no-margin"
+          onclick={() =>
+            editor.fareStage.openDialog({
+              slotKey: "fare",
+              direction: editor.previewDirection,
+            })}
+        >
+          <i aria-hidden="true">table_chart</i>
+          <span>運賃表・ステージ設定</span>
+        </button>
+
         <div
           class="layer-action-bar"
           role="group"
@@ -414,6 +427,17 @@
           {#each Object.entries(preset.layerSlots) as [slotKey, slot] (slotKey)}
             <div class="row compact-row">
               <span class="small-text truncate max">{slot.name}</span>
+              <button
+                type="button"
+                class="border small no-margin"
+                onclick={() =>
+                  editor.fareStage.openDialog({
+                    slotKey,
+                    direction: editor.previewDirection,
+                  })}
+              >
+                <span>ステージ</span>
+              </button>
               <button
                 type="button"
                 class="circle transparent small"

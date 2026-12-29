@@ -167,6 +167,35 @@ export const ArchiveService = {
   },
 
   /**
+   * Canvas 等から取得した RGBA `ImageData` を透過維持のまま AVIF へ変換し、アセット情報とバイナリを返す
+   *
+   * @param imageData エンコード対象の RGBA ピクセルデータ
+   * @param originalName 表示用の元ファイル名
+   * @param existingHashId 差し替え時に維持する既存ハッシュID（省略時は新規発行）
+   * @returns 変換後の画像アセット結果
+   */
+  async encodeImageDataToAvif(
+    imageData: ImageData,
+    originalName: string,
+    existingHashId?: string,
+  ): Promise<ConvertedAssetResult<ImageAsset>> {
+    const encodedBuffer = await encodeAvif(imageData, {
+      quality: 80,
+      speed: 8,
+    });
+    const avifBytes = new Uint8Array(encodedBuffer);
+    const hashId = existingHashId ?? ArchiveService.generateAssetId();
+    const fileName = `${hashId}.avif`;
+    const objectUrl = URL.createObjectURL(toBlob(avifBytes, "image/avif"));
+    return {
+      hashId,
+      asset: { fileName, originalName },
+      binary: avifBytes,
+      objectUrl,
+    };
+  },
+
+  /**
    * 任意の画像ファイルを透過維持のままAVIFへ変換し、アセット情報とバイナリを返す
    *
    * @param file 入力画像ファイル
@@ -177,40 +206,35 @@ export const ArchiveService = {
     file: File,
     existingHashId?: string,
   ): Promise<ConvertedAssetResult<ImageAsset>> {
-    let avifBytes: Uint8Array;
-
     if (
       file.type === "image/avif" ||
       file.name.toLowerCase().endsWith(".avif")
     ) {
-      avifBytes = new Uint8Array(await file.arrayBuffer());
-    } else {
-      const bitmap = await createImageBitmap(file);
-      const canvas = document.createElement("canvas");
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      const ctx = canvas.getContext("2d")!;
-      ctx.drawImage(bitmap, 0, 0);
-      const imageData = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
-      bitmap.close();
-
-      const encodedBuffer = await encodeAvif(imageData, {
-        quality: 80,
-        speed: 8,
-      });
-      avifBytes = new Uint8Array(encodedBuffer);
+      const avifBytes = new Uint8Array(await file.arrayBuffer());
+      const hashId = existingHashId ?? ArchiveService.generateAssetId();
+      const fileName = `${hashId}.avif`;
+      const objectUrl = URL.createObjectURL(toBlob(avifBytes, "image/avif"));
+      return {
+        hashId,
+        asset: { fileName, originalName: file.name },
+        binary: avifBytes,
+        objectUrl,
+      };
     }
 
-    const hashId = existingHashId ?? ArchiveService.generateAssetId();
-    const fileName = `${hashId}.avif`;
-    const objectUrl = URL.createObjectURL(toBlob(avifBytes, "image/avif"));
-
-    return {
-      hashId,
-      asset: { fileName, originalName: file.name },
-      binary: avifBytes,
-      objectUrl,
-    };
+    const bitmap = await createImageBitmap(file);
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(bitmap, 0, 0);
+    const imageData = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+    bitmap.close();
+    return ArchiveService.encodeImageDataToAvif(
+      imageData,
+      file.name,
+      existingHashId,
+    );
   },
 
   /**
