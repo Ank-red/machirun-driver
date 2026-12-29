@@ -442,11 +442,7 @@ pub fn get_stream_status_internal() -> StreamStatus {
         && let Some(sess) = session.as_ref()
     {
         let is_streaming = sess.running.load(Ordering::SeqCst);
-        let last_error = sess
-            .last_error
-            .lock()
-            .map(|e| mask_rtmp_url(&e))
-            .unwrap_or_default();
+        let last_error = sess.last_error.lock().map_or_default(|e| mask_rtmp_url(&e));
         return StreamStatus {
             is_streaming,
             rtmp_url: mask_rtmp_url(&sess.rtmp_url),
