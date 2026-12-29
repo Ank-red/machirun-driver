@@ -2,6 +2,8 @@
   // --- Imports ---
 
   import FieldDropdown from "../components/FieldDropdown.svelte";
+  import FieldFileButton from "../components/FieldFileButton.svelte";
+  import { IS_TAURI } from "../core/platform.ts";
   import type { DirectionId, RoutePreset } from "../core/types.ts";
   import type {
     EditorState,
@@ -91,6 +93,30 @@
       ]}
     >
       <div class="pane-scroll">
+        <!-- 他の .mchrn から LCD のみ読込 -->
+        {#if IS_TAURI}
+          <button
+            type="button"
+            class="border small no-margin"
+            disabled={editor.isConverting}
+            onclick={() => void editor.importLcdFromNativeDialog()}
+          >
+            <i aria-hidden="true">download</i>
+            <span>他の .mchrn から LCD を読込</span>
+          </button>
+        {:else}
+          <FieldFileButton
+            label="他の .mchrn から LCD を読込"
+            icon="download"
+            accept=".mchrn,.zip"
+            disabled={editor.isConverting}
+            variant="border small no-margin"
+            onselect={(files) => void editor.importLcdFromBrowserFiles(files)}
+          />
+        {/if}
+
+        <hr />
+
         <!-- LCD グループ -->
         <div class="row compact-row">
           <span class="small-text bold max truncate">グループ</span>

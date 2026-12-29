@@ -1,4 +1,5 @@
 /** 3 ワークスペース構成エディタの状態管理・アセット変換・Canvas 編集・プレビュー検証 */
+import { ArchiveService } from "../core/archive.ts";
 import { AudioPlayerService } from "../core/audioPlayer.ts";
 import {
   addEditorAudioGroup,
@@ -33,6 +34,7 @@ import {
   addLcdGroupToPreset,
   duplicateElementInSlide,
   duplicateSlideInGroup,
+  importLcdFromArchiveBytes,
   moveElementOrderInSlide,
   updateSlideDurationValue,
 } from "../core/editorLcdStudio.ts";
@@ -665,6 +667,77 @@ export class EditorState {
   }
 
   // --- Workspace 2: LCD Studio ---
+
+  /** 他の `.mchrn` バイト列から LCD 構成のみを取り込んで反映する */
+  importLcdFromMchrnBytes(bytes: Uint8Array, sourceFileName?: string): boolean {
+    try {
+      const res = importLcdFromArchiveBytes({
+        targetPreset: this.deps.getPreset(),
+        targetImageBlobs: this.deps.getImageBlobs(),
+        targetImageUrls: this.deps.getImageUrls(),
+        sourceBytes: bytes,
+      });
+      this.deps.setImageBlobs(res.nextImageBlobs);
+      this.deps.setImageUrls(res.nextImageUrls);
+      const firstGroupNo =
+        PresetService.getSortedGroupEntries(
+          this.deps.getPreset().lcdGroups,
+        )[0]?.[0] ?? "1";
+      this.preview.selectedLcdGroupNo = firstGroupNo;
+      this.preview.selectedSlideIndex = 0;
+      this.preview.selectedElementId = "";
+      this.clampIndices();
+      const label =
+        res.sourcePresetName || sourceFileName || "選択したファイル";
+      this.deps.onNotice?.(
+        `「${label}」から LCD デザインを取り込みました（${res.importedGroupCount} グループ / ${res.importedSlideCount} スライド）`,
+      );
+      return true;
+    } catch (err) {
+      this.deps.onNotice?.(
+        `LCD デザインの取り込みに失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return false;
+    }
+  }
+
+  /** ネイティブファイル選択ダイアログから他の `.mchrn` の LCD 構成のみを取り込む */
+  async importLcdFromNativeDialog(): Promise<void> {
+    this.convertingCount++;
+    try {
+      const files = await ArchiveService.openFilesNative();
+      const picked = files[0];
+      if (!picked) return;
+      const bytes =
+        picked.data instanceof Uint8Array
+          ? picked.data
+          : new Uint8Array(picked.data);
+      this.importLcdFromMchrnBytes(bytes, picked.fileName);
+    } catch (err) {
+      this.deps.onNotice?.(
+        `ファイルの読み込みに失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    } finally {
+      this.convertingCount = Math.max(0, this.convertingCount - 1);
+    }
+  }
+
+  /** ブラウザのファイル入力から他の `.mchrn` の LCD 構成のみを取り込む */
+  async importLcdFromBrowserFiles(files: FileList | null): Promise<void> {
+    const file = files?.[0];
+    if (!file) return;
+    this.convertingCount++;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      this.importLcdFromMchrnBytes(bytes, file.name);
+    } catch (err) {
+      this.deps.onNotice?.(
+        `ファイルの読み込みに失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    } finally {
+      this.convertingCount = Math.max(0, this.convertingCount - 1);
+    }
+  }
 
   addLcdGroup(): void {
     this.preview.selectedLcdGroupNo = addLcdGroupToPreset(
