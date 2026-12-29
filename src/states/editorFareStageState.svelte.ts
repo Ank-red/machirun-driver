@@ -266,7 +266,7 @@ export class EditorFareStageState {
       const canvas = document.createElement("canvas");
       canvas.width = LCD_VIRTUAL_WIDTH;
       canvas.height = LCD_VIRTUAL_HEIGHT;
-      const ctx = canvas.getContext("2d");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
       if (!ctx) {
         throw new Error("Canvas 2D コンテキストを初期化できませんでした");
       }

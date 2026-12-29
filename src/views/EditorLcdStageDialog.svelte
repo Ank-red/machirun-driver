@@ -443,6 +443,8 @@
                         <td>
                           <div class="field border small no-margin cell-input">
                             <input
+                              id={`fare-stage-cell-${cat.id}-${stNo}`}
+                              name={`fareStageCell_${cat.id}_${stNo}`}
                               type="number"
                               class="mono-num"
                               min="0"
@@ -597,6 +599,10 @@
 
   .muted-text {
     opacity: 0.78;
+  }
+
+  .stage-dialog:not([open]) {
+    display: none;
   }
 
   .stage-dialog {
