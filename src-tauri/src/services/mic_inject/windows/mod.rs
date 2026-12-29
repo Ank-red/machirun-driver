@@ -472,8 +472,7 @@ pub fn list_targets() -> Vec<MicInjectDeviceOption> {
     let host = cpal::default_host();
     let default_id = host
         .default_input_device()
-        .map(|d| device_stable_id(&d))
-        .unwrap_or_default();
+        .map_or_default(|d| device_stable_id(&d));
 
     let Ok(devices) = host.input_devices() else {
         return Vec::new();
@@ -489,8 +488,7 @@ pub fn list_targets() -> Vec<MicInjectDeviceOption> {
         let is_default = !default_id.is_empty() && id == default_id;
         let detail = dev
             .default_input_config()
-            .map(|cfg| format!("{}Hz / {}ch", cfg.sample_rate(), cfg.channels()))
-            .unwrap_or_default();
+            .map_or_default(|cfg| format!("{}Hz / {}ch", cfg.sample_rate(), cfg.channels()));
 
         list.push(MicInjectDeviceOption {
             id,
@@ -517,11 +515,7 @@ pub fn get_status() -> MicInjectStatus {
         && let Some(sess) = session.as_ref()
     {
         let is_active = sess.running.load(Ordering::SeqCst);
-        let last_error = sess
-            .last_error
-            .lock()
-            .map(|e| e.clone())
-            .unwrap_or_default();
+        let last_error = sess.last_error.lock().map_or_default(|e| e.clone());
         return MicInjectStatus {
             platform: "windows".to_string(),
             is_active,
@@ -537,7 +531,7 @@ pub fn get_status() -> MicInjectStatus {
 
     let vb_cable = find_vb_cable_output_device();
     let vb_cable_detected = vb_cable.is_some();
-    let vb_cable_device_name = vb_cable.map(|(_, name)| name).unwrap_or_default();
+    let vb_cable_device_name = vb_cable.map_or_default(|(_, name)| name);
 
     MicInjectStatus {
         platform: "windows".to_string(),

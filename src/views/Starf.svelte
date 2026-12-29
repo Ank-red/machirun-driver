@@ -166,7 +166,7 @@
         </div>
       {/if}
 
-      {#if directionOptions.length > 0}
+      {#if directionOptions.length >= 2}
         <div class="direction-switch" role="group" aria-label="方向切替">
           {#each directionOptions as dir (dir.id)}
             <button

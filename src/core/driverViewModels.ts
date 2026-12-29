@@ -1,4 +1,5 @@
 /** 車載器ヘッダーバッジ・選択肢・次便ラベル・VR オーバーレイ表示モデルの純粋ビルダー */
+import { resolveRegisteredDirections } from "./editorRouteModel.ts";
 import type {
   BusTrip,
   DirectionId,
@@ -46,12 +47,13 @@ export function buildPatternOptions(
   ];
 }
 
-/** 方向タブの選択肢配列を構築する */
+/** 方向タブの選択肢配列を構築する（登録されている方向のみを返す） */
 export function buildDirectionOptions(
   preset: RoutePreset,
   activePatternId: string,
 ): { id: DirectionId; label: string; tripCount: number }[] {
-  return (["outbound", "inbound"] as const).map((dir) => ({
+  const dirs = resolveRegisteredDirections(preset);
+  return dirs.map((dir) => ({
     id: dir,
     label:
       preset.directions[dir]?.label || (dir === "inbound" ? "上り" : "下り"),

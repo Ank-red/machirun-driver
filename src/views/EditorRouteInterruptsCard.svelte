@@ -65,14 +65,16 @@
             options={editor.shortcutKeyOptions}
             ariaLabel="ショートカットキー"
           />
-          <FieldDropdown
-            value={intr.direction ?? "both"}
-            options={interruptDirectionOptions}
-            ariaLabel="対象方向"
-            onchange={(val) => {
-              intr.direction = val as AudioDirectionFilter;
-            }}
-          />
+          {#if !editor.isSingleDirectionRoute || (intr.direction && intr.direction !== "both")}
+            <FieldDropdown
+              value={intr.direction ?? "both"}
+              options={interruptDirectionOptions}
+              ariaLabel="対象方向"
+              onchange={(val) => {
+                intr.direction = val as AudioDirectionFilter;
+              }}
+            />
+          {/if}
           <div class="interrupt-audio-dropdown">
             <FieldDropdown
               value={intr.playAudioId ?? ""}

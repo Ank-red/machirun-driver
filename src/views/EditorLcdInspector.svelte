@@ -875,6 +875,18 @@
               el.layerSlotKey = val;
             }}
           />
+          <button
+            type="button"
+            class="border small no-margin"
+            onclick={() =>
+              editor.fareStage.openDialog({
+                slotKey: el.layerSlotKey || "fare",
+                direction: editor.previewDirection,
+              })}
+          >
+            <i aria-hidden="true">table_chart</i>
+            <span>ステージ移行・運賃表を設定</span>
+          </button>
         {/if}
 
         <FieldFileButton

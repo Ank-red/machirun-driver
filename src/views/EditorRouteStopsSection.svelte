@@ -28,6 +28,21 @@
   );
 
   let currentDirConfig = $derived(preset.directions[editor.editingDirection]);
+  let fareSlotMap = $derived(
+    preset.layerSlots["fare"]?.directionItems?.[editor.editingDirection] ??
+      (editor.editingDirection === "outbound"
+        ? preset.layerSlots["fare"]?.items
+        : undefined) ??
+      {},
+  );
+
+  let oppositeDirection = $derived<DirectionId>(
+    editor.editingDirection === "outbound" ? "inbound" : "outbound",
+  );
+  let oppositeDirectionLabel = $derived(
+    preset.directions[oppositeDirection]?.label ||
+      (oppositeDirection === "inbound" ? "上り" : "下り"),
+  );
 
   let isInheritingPreStartSteps = $derived(
     editor.editingDirection === "inbound" &&
@@ -59,23 +74,29 @@
       <span>停留所</span>
     </h2>
 
-    <div class="dir-switch-group" role="group" aria-label="編集方向切替">
-      {#each ["outbound", "inbound"] as DirectionId[] as dir (dir)}
-        <button
-          type="button"
-          class={editor.editingDirection === dir
-            ? "primary small no-margin"
-            : "border small no-margin"}
-          aria-pressed={editor.editingDirection === dir}
-          onclick={() => (editor.editingDirection = dir)}
-        >
-          <span>{preset.directions[dir].label}</span>
-          <span class="small-text mono-num">
-            ({preset.directions[dir].stops.length})
-          </span>
-        </button>
-      {/each}
-    </div>
+    {#if !editor.isSingleDirectionRoute || editor.oppositeDirectionUnlocked}
+      <div class="dir-switch-group" role="group" aria-label="編集方向切替">
+        {#each ["outbound", "inbound"] as DirectionId[] as dir (dir)}
+          <button
+            type="button"
+            class={editor.editingDirection === dir
+              ? "primary small no-margin"
+              : "border small no-margin"}
+            aria-pressed={editor.editingDirection === dir}
+            onclick={() => editor.selectEditingDirection(dir)}
+          >
+            <span>{preset.directions[dir].label}</span>
+            <span class="small-text mono-num">
+              ({preset.directions[dir].stops.length})
+            </span>
+          </button>
+        {/each}
+      </div>
+    {:else}
+      <span class="chip tiny fill no-margin mono-num">
+        {currentDirConfig.label} ({currentDirConfig.stops.length})
+      </span>
+    {/if}
 
     <div class="field border small dir-label-input no-margin">
       <input
@@ -87,6 +108,30 @@
         placeholder="方向名（例: 下り）"
       />
     </div>
+
+    {#if editor.isSingleDirectionRoute && !editor.oppositeDirectionUnlocked}
+      <button
+        type="button"
+        class="border small no-margin"
+        onclick={() => editor.unlockOppositeDirection()}
+      >
+        <i>add</i>
+        <span>{oppositeDirectionLabel}を追加</span>
+      </button>
+    {/if}
+
+    <button
+      type="button"
+      class="border small no-margin"
+      onclick={() =>
+        editor.fareStage.openDialog({
+          slotKey: "fare",
+          direction: editor.editingDirection,
+        })}
+    >
+      <i aria-hidden="true">table_chart</i>
+      <span>運賃ステージ設定</span>
+    </button>
 
     {#if editor.outOfRangeStopData.totalCount > 0}
       <button
@@ -323,6 +368,26 @@
             >
               <i>play_arrow</i>
             </button>
+
+            {#if fareSlotMap[String(idx)]}
+              <button
+                type="button"
+                class="chip tiny border no-margin"
+                title="運賃ステージ切替地点（クリックで編集）"
+                onclick={() =>
+                  editor.fareStage.openDialog({
+                    slotKey: "fare",
+                    direction: editor.editingDirection,
+                    tab: "transitions",
+                  })}
+              >
+                <i aria-hidden="true">payments</i>
+                <span>
+                  {preset.images[fareSlotMap[String(idx)] ?? ""]
+                    ?.originalName ?? "運賃切替"}
+                </span>
+              </button>
+            {/if}
 
             {#if hasStopOverrides(stop)}
               <span class="chip tiny primary no-margin">個別</span>

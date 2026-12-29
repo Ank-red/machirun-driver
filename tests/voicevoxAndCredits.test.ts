@@ -2,6 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { isLcdElementRenderable } from "../src/core/lcdRenderer.ts";
 import { createDefaultLcdElements, PresetService } from "../src/core/preset.ts";
+import { createDefaultCreditLcdElement } from "../src/core/presetDefaults.ts";
 import type { MasterStop } from "../src/core/types.ts";
 import {
   AUTO_VOICE_CREDIT_ROLE,
@@ -301,17 +302,22 @@ describe("VOICEVOX テンプレート・上書き保護・クレジット広告�
 });
 
 describe("LCD クレジット専用動的変数と初期配置", () => {
-  test("初期 LCD 要素に {credit}（空時自動非表示）が含まれ、ensureCreditTextElementOnSlide が重複追加しない", () => {
+  test("初期 LCD 要素は 48px マージン基準の4要素で構成され、ensureCreditTextElementOnSlide が {credit}（空時自動非表示）を重複なく追加する", () => {
     const defaults = createDefaultLcdElements();
-    const creditEl = defaults.find(
-      (el) => el.type === "text" && el.template === "{credit}",
-    );
-    expect(creditEl).toBeDefined();
-    expect(creditEl?.hideWhenEmptyVar).toBe("{credit}");
+    expect(defaults.map((el) => el.id)).toEqual([
+      "el_header_bar",
+      "el_clock",
+      "el_next_badge",
+      "el_stop_name",
+    ]);
+
+    const creditTemplate = createDefaultCreditLcdElement();
+    expect(creditTemplate.template).toBe("{credit}");
+    expect(creditTemplate.hideWhenEmptyVar).toBe("{credit}");
 
     const slide = {
       durationSec: 8,
-      backgroundColor: "#000000",
+      backgroundColor: "#181211",
       elements: [],
     };
     const firstId = ensureCreditTextElementOnSlide(slide);
@@ -331,9 +337,7 @@ describe("LCD クレジット専用動的変数と初期配置", () => {
     expect(emptyVars.credit).toBe("");
     expect(emptyVars.audio_credit).toBe("");
 
-    const creditEl = createDefaultLcdElements().find(
-      (el) => el.id === "el_credit_text",
-    )!;
+    const creditEl = createDefaultCreditLcdElement();
     expect(isLcdElementRenderable(creditEl, emptyVars)).toBe(false);
 
     preset.meta.credits = [

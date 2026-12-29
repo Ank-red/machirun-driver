@@ -8,6 +8,7 @@
   import { EditorState } from "../states/editorState.svelte.ts";
   import type { EditorWorkspaceTab } from "../states/editorState.svelte.ts";
   import EditorAudioWorkspace from "./EditorAudioWorkspace.svelte";
+  import EditorLcdStageDialog from "./EditorLcdStageDialog.svelte";
   import EditorLcdWorkspace from "./EditorLcdWorkspace.svelte";
   import EditorRouteWorkspace from "./EditorRouteWorkspace.svelte";
 
@@ -127,6 +128,8 @@
       <EditorAudioWorkspace bind:preset {editor} />
     {/if}
   </div>
+
+  <EditorLcdStageDialog {preset} {editor} />
 </div>
 
 <style>

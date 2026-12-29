@@ -107,27 +107,29 @@
         <span>共通音・LCD</span>
       </h2>
 
-      <div
-        class="scope-switch-group"
-        role="group"
-        aria-label="共通音の対象方向"
-      >
-        {#each commonScopeButtons as btn (btn.value)}
-          <button
-            type="button"
-            class={editor.commonAudioScope === btn.value
-              ? "primary small no-margin scope-btn"
-              : "border small no-margin scope-btn"}
-            aria-pressed={editor.commonAudioScope === btn.value}
-            onclick={() => (editor.commonAudioScope = btn.value)}
-          >
-            <span>{btn.label}</span>
-            {#if btn.hasOverride}
-              <span class="override-dot" aria-label="個別設定あり">●</span>
-            {/if}
-          </button>
-        {/each}
-      </div>
+      {#if !editor.isSingleDirectionRoute || editor.hasDirectionalCommonOverride("outbound") || editor.hasDirectionalCommonOverride("inbound")}
+        <div
+          class="scope-switch-group"
+          role="group"
+          aria-label="共通音の対象方向"
+        >
+          {#each commonScopeButtons as btn (btn.value)}
+            <button
+              type="button"
+              class={editor.commonAudioScope === btn.value
+                ? "primary small no-margin scope-btn"
+                : "border small no-margin scope-btn"}
+              aria-pressed={editor.commonAudioScope === btn.value}
+              onclick={() => (editor.commonAudioScope = btn.value)}
+            >
+              <span>{btn.label}</span>
+              {#if btn.hasOverride}
+                <span class="override-dot" aria-label="個別設定あり">●</span>
+              {/if}
+            </button>
+          {/each}
+        </div>
+      {/if}
 
       <button
         type="button"
@@ -339,7 +341,7 @@
               >
                 <i>arrow_downward</i>
               </button>
-              {#if hasDirectionalSplit}
+              {#if !editor.isSingleDirectionRoute && hasDirectionalSplit}
                 <button
                   type="button"
                   class="border small no-margin dir-preview-btn"
@@ -395,30 +397,32 @@
                       {preset.audios[item.audioId]?.originalName ??
                         item.audioId}
                     </span>
-                    <div
-                      class="dir-filter-group"
-                      role="group"
-                      aria-label="再生方向"
-                    >
-                      {#each directionFilterButtons as dirBtn (dirBtn.value)}
-                        <button
-                          type="button"
-                          class={(item.direction ?? "both") === dirBtn.value
-                            ? "chip tiny primary no-margin dir-filter-chip"
-                            : "chip tiny border no-margin dir-filter-chip"}
-                          aria-pressed={(item.direction ?? "both") ===
-                            dirBtn.value}
-                          onclick={() =>
-                            editor.setGroupAudioDirection(
-                              groupNo,
-                              idx,
-                              dirBtn.value,
-                            )}
-                        >
-                          {dirBtn.label}
-                        </button>
-                      {/each}
-                    </div>
+                    {#if !editor.isSingleDirectionRoute || (item.direction && item.direction !== "both")}
+                      <div
+                        class="dir-filter-group"
+                        role="group"
+                        aria-label="再生方向"
+                      >
+                        {#each directionFilterButtons as dirBtn (dirBtn.value)}
+                          <button
+                            type="button"
+                            class={(item.direction ?? "both") === dirBtn.value
+                              ? "chip tiny primary no-margin dir-filter-chip"
+                              : "chip tiny border no-margin dir-filter-chip"}
+                            aria-pressed={(item.direction ?? "both") ===
+                              dirBtn.value}
+                            onclick={() =>
+                              editor.setGroupAudioDirection(
+                                groupNo,
+                                idx,
+                                dirBtn.value,
+                              )}
+                          >
+                            {dirBtn.label}
+                          </button>
+                        {/each}
+                      </div>
+                    {/if}
                     <button
                       type="button"
                       class="circle transparent small"

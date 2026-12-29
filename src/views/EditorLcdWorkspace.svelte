@@ -2,6 +2,8 @@
   // --- Imports ---
 
   import FieldDropdown from "../components/FieldDropdown.svelte";
+  import FieldFileButton from "../components/FieldFileButton.svelte";
+  import { IS_TAURI } from "../core/platform.ts";
   import type { DirectionId, RoutePreset } from "../core/types.ts";
   import type {
     EditorState,
@@ -91,6 +93,30 @@
       ]}
     >
       <div class="pane-scroll">
+        <!-- 他の .mchrn から LCD のみ読込 -->
+        {#if IS_TAURI}
+          <button
+            type="button"
+            class="border small no-margin"
+            disabled={editor.isConverting}
+            onclick={() => void editor.importLcdFromNativeDialog()}
+          >
+            <i aria-hidden="true">download</i>
+            <span>他の .mchrn から LCD を読込</span>
+          </button>
+        {:else}
+          <FieldFileButton
+            label="他の .mchrn から LCD を読込"
+            icon="download"
+            accept=".mchrn,.zip"
+            disabled={editor.isConverting}
+            variant="border small no-margin"
+            onselect={(files) => void editor.importLcdFromBrowserFiles(files)}
+          />
+        {/if}
+
+        <hr />
+
         <!-- LCD グループ -->
         <div class="row compact-row">
           <span class="small-text bold max truncate">グループ</span>
@@ -280,6 +306,19 @@
           <span>クレジット表記を追加</span>
         </button>
 
+        <button
+          type="button"
+          class="border small no-margin"
+          onclick={() =>
+            editor.fareStage.openDialog({
+              slotKey: "fare",
+              direction: editor.previewDirection,
+            })}
+        >
+          <i aria-hidden="true">table_chart</i>
+          <span>運賃表・ステージ設定</span>
+        </button>
+
         <div
           class="layer-action-bar"
           role="group"
@@ -416,6 +455,17 @@
               <span class="small-text truncate max">{slot.name}</span>
               <button
                 type="button"
+                class="border small no-margin"
+                onclick={() =>
+                  editor.fareStage.openDialog({
+                    slotKey,
+                    direction: editor.previewDirection,
+                  })}
+              >
+                <span>ステージ</span>
+              </button>
+              <button
+                type="button"
                 class="circle transparent small"
                 aria-label="スロット削除"
                 onclick={() => editor.removeLayerSlot(slotKey)}
@@ -438,23 +488,25 @@
       <!-- プレビュー検証バー -->
       <article class="border round surface-container-low small-padding">
         <div class="row wrap preview-bar-row">
-          <div class="dir-switch-group">
-            {#each ["outbound", "inbound"] as DirectionId[] as dir (dir)}
-              <button
-                type="button"
-                class={editor.previewDirection === dir
-                  ? "primary small no-margin"
-                  : "border small no-margin"}
-                onclick={() => {
-                  editor.previewDirection = dir;
-                  editor.previewTripId = "";
-                  editor.previewActionIdx = 0;
-                }}
-              >
-                {preset.directions[dir].label}
-              </button>
-            {/each}
-          </div>
+          {#if !editor.isSingleDirectionRoute}
+            <div class="dir-switch-group">
+              {#each ["outbound", "inbound"] as DirectionId[] as dir (dir)}
+                <button
+                  type="button"
+                  class={editor.previewDirection === dir
+                    ? "primary small no-margin"
+                    : "border small no-margin"}
+                  onclick={() => {
+                    editor.previewDirection = dir;
+                    editor.previewTripId = "";
+                    editor.previewActionIdx = 0;
+                  }}
+                >
+                  {preset.directions[dir].label}
+                </button>
+              {/each}
+            </div>
+          {/if}
 
           {#if previewPatternOptions.length > 0}
             <FieldDropdown

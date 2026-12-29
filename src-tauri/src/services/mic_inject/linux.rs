@@ -245,13 +245,8 @@ pub fn get_status() -> MicInjectStatus {
         let connected_target_name = sess
             .connected_target_name
             .lock()
-            .map(|v| v.clone())
-            .unwrap_or_default();
-        let last_error = sess
-            .last_error
-            .lock()
-            .map(|v| v.clone())
-            .unwrap_or_default();
+            .map_or_default(|v| v.clone());
+        let last_error = sess.last_error.lock().map_or_default(|v| v.clone());
 
         return MicInjectStatus {
             platform: "linux".to_string(),

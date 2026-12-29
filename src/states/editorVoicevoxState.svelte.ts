@@ -1,6 +1,7 @@
 /** エディタ内の VOICEVOX 連携・手動音声合成・クレジット広告連結・クレジット編集状態管理 */
 import { AudioPlayerService } from "../core/audioPlayer.ts";
 import { appendAudiosToGroupInPreset } from "../core/editorAudioCatalog.ts";
+import { resolveSingleRegisteredDirection } from "../core/editorRouteModel.ts";
 import type { MediaRegisterDeps } from "../core/editorSlideBounds.ts";
 import { registerAudioFileWithOptions } from "../core/editorSlideBounds.ts";
 import type {
@@ -593,10 +594,13 @@ export class EditorVoicevoxState {
   }
 
   private collectBatchJobs(preset: ReturnType<MediaRegisterDeps["getPreset"]>) {
-    const targetDirs: DirectionId[] =
-      this.batchDirection === "both"
-        ? ["outbound", "inbound"]
-        : [this.batchDirection];
+    const singleDir = resolveSingleRegisteredDirection(preset);
+    let targetDirs: DirectionId[] = ["outbound", "inbound"];
+    if (singleDir !== null) {
+      targetDirs = [singleDir];
+    } else if (this.batchDirection !== "both") {
+      targetDirs = [this.batchDirection];
+    }
     const jobs: {
       direction: DirectionId;
       stopIndex: number;

@@ -1,4 +1,5 @@
 /** 3 ワークスペース構成エディタの状態管理・アセット変換・Canvas 編集・プレビュー検証 */
+import { ArchiveService } from "../core/archive.ts";
 import { AudioPlayerService } from "../core/audioPlayer.ts";
 import {
   addEditorAudioGroup,
@@ -33,6 +34,7 @@ import {
   addLcdGroupToPreset,
   duplicateElementInSlide,
   duplicateSlideInGroup,
+  importLcdFromArchiveBytes,
   moveElementOrderInSlide,
   updateSlideDurationValue,
 } from "../core/editorLcdStudio.ts";
@@ -52,6 +54,7 @@ import {
   importTimetableFileIntoPreset,
   removeServicePatternFromPreset,
   resolvePreferredDirectionForTrips,
+  resolveSingleRegisteredDirection,
   togglePatternDayInPreset,
 } from "../core/editorRouteModel.ts";
 import {
@@ -72,6 +75,7 @@ import type {
 import type { OptDiaRouteOption } from "../core/optdiaParser.ts";
 import { createShortId, PresetService } from "../core/preset.ts";
 import type { OutOfRangeStopDataSummary } from "../core/preset.ts";
+import { DEFAULT_SLIDE_BACKGROUND_COLOR } from "../core/presetDefaults.ts";
 import type {
   ActionStep,
   AssetCredit,
@@ -89,6 +93,7 @@ import type {
   StopExceptionStep,
 } from "../core/types.ts";
 import { ensureCreditTextElementOnSlide } from "../core/voicevoxSynthesis.ts";
+import { EditorFareStageState } from "./editorFareStageState.svelte.ts";
 import { EditorPreviewState } from "./editorPreviewState.svelte.ts";
 import type { LcdMobilePane } from "./editorPreviewState.svelte.ts";
 import { EditorVoicevoxState } from "./editorVoicevoxState.svelte.ts";
@@ -127,6 +132,9 @@ export class EditorState {
   /** VOICEVOX 連携・クレジット合成状態スライス */
   readonly voicevox: EditorVoicevoxState;
 
+  /** 運賃表ステージ画像自動生成・停留所ステージ移行管理スライス */
+  readonly fareStage: EditorFareStageState;
+
   /** 割り込みアクションで選択可能なショートカットキー一覧 */
   readonly shortcutKeyOptions = EDITOR_SHORTCUT_KEY_OPTIONS;
 
@@ -142,6 +150,9 @@ export class EditorState {
 
   /** 編集中の方向（下り / 上り） */
   editingDirection = $state<DirectionId>("outbound");
+
+  /** 片方向のみ登録された路線で反対方向の編集欄を一時解放しているか */
+  oppositeDirectionUnlocked = $state(false);
 
   /** 共通音・既定LCD の編集対象スコープ（共通 / 下り / 上り） */
   commonAudioScope = $state<"common" | DirectionId>("common");
@@ -258,6 +269,12 @@ export class EditorState {
   /** メディア変換処理中フラグ */
   readonly isConverting: boolean;
 
+  /** 片方向のみ登録されている路線の当該方向 ID（往復または空プリセット時は `null`） */
+  readonly singleRegisteredDirection: DirectionId | null;
+
+  /** 片方向のみ登録されている路線かどうか */
+  readonly isSingleDirectionRoute: boolean;
+
   /** 編集対象方向のマスター停留所配列 */
   readonly editingStops: MasterStop[];
 
@@ -301,8 +318,25 @@ export class EditorState {
     this.deps = deps;
     this.preview = new EditorPreviewState(deps.getPreset);
     this.voicevox = new EditorVoicevoxState(deps);
+    this.fareStage = new EditorFareStageState({
+      media: deps,
+      getCurrentSlide: () => this.preview.currentSlide,
+      onSelectElement: (id) => {
+        this.preview.selectedElementId = id;
+      },
+      onPruneImages: () => this.pruneUnusedImages(),
+      onIncrementConverting: (delta) => {
+        this.convertingCount = Math.max(0, this.convertingCount + delta);
+      },
+    });
 
     this.isConverting = $derived(this.convertingCount > 0);
+    this.singleRegisteredDirection = $derived(
+      resolveSingleRegisteredDirection(this.deps.getPreset()),
+    );
+    this.isSingleDirectionRoute = $derived(
+      this.singleRegisteredDirection !== null,
+    );
     this.editingStops = $derived(
       this.deps.getPreset().directions[this.editingDirection]?.stops ?? [],
     );
@@ -344,7 +378,51 @@ export class EditorState {
   // --- Lifecycle & Audio Preview ---
 
   clampIndices(): void {
+    const singleDir = this.singleRegisteredDirection;
+    if (singleDir === null) {
+      this.oppositeDirectionUnlocked = false;
+    } else {
+      if (
+        !this.oppositeDirectionUnlocked &&
+        this.editingDirection !== singleDir
+      ) {
+        this.editingDirection = singleDir;
+      }
+      if (this.preview.previewDirection !== singleDir) {
+        this.preview.previewDirection = singleDir;
+      }
+      if (
+        this.commonAudioScope !== "common" &&
+        this.commonAudioScope !== singleDir &&
+        !this.hasDirectionalCommonOverride(this.commonAudioScope)
+      ) {
+        this.commonAudioScope = "common";
+      }
+      if (
+        this.voicevox.batchDirection !== "both" &&
+        this.voicevox.batchDirection !== singleDir
+      ) {
+        this.voicevox.batchDirection = singleDir;
+      }
+    }
+    this.fareStage.clampState(singleDir);
     this.preview.clampIndices();
+  }
+
+  /** 編集対象の方向を切り替える（反対方向が空のまま元の方向へ戻した場合は一時解放を閉じる） */
+  selectEditingDirection(direction: DirectionId): void {
+    this.editingDirection = direction;
+    if (this.singleRegisteredDirection === direction) {
+      this.oppositeDirectionUnlocked = false;
+    }
+  }
+
+  /** 片方向のみ登録された路線で、反対方向の停留所登録欄を解放して切り替える */
+  unlockOppositeDirection(): void {
+    const singleDir = this.singleRegisteredDirection;
+    if (!singleDir) return;
+    this.oppositeDirectionUnlocked = true;
+    this.editingDirection = singleDir === "outbound" ? "inbound" : "outbound";
   }
 
   destroy(): void {
@@ -403,6 +481,7 @@ export class EditorState {
       return;
     }
     if (outcome.kind === "applied") {
+      this.oppositeDirectionUnlocked = false;
       const presetTrips = this.deps.getPreset().trips;
       this.editingDirection = resolvePreferredDirectionForTrips(
         presetTrips,
@@ -429,6 +508,7 @@ export class EditorState {
       pending.fileName,
     );
     if (outcome.kind === "applied") {
+      this.oppositeDirectionUnlocked = false;
       const presetTrips = this.deps.getPreset().trips;
       this.editingDirection = resolvePreferredDirectionForTrips(
         presetTrips,
@@ -588,6 +668,77 @@ export class EditorState {
 
   // --- Workspace 2: LCD Studio ---
 
+  /** 他の `.mchrn` バイト列から LCD 構成のみを取り込んで反映する */
+  importLcdFromMchrnBytes(bytes: Uint8Array, sourceFileName?: string): boolean {
+    try {
+      const res = importLcdFromArchiveBytes({
+        targetPreset: this.deps.getPreset(),
+        targetImageBlobs: this.deps.getImageBlobs(),
+        targetImageUrls: this.deps.getImageUrls(),
+        sourceBytes: bytes,
+      });
+      this.deps.setImageBlobs(res.nextImageBlobs);
+      this.deps.setImageUrls(res.nextImageUrls);
+      const firstGroupNo =
+        PresetService.getSortedGroupEntries(
+          this.deps.getPreset().lcdGroups,
+        )[0]?.[0] ?? "1";
+      this.preview.selectedLcdGroupNo = firstGroupNo;
+      this.preview.selectedSlideIndex = 0;
+      this.preview.selectedElementId = "";
+      this.clampIndices();
+      const label =
+        res.sourcePresetName || sourceFileName || "選択したファイル";
+      this.deps.onNotice?.(
+        `「${label}」から LCD デザインを取り込みました（${res.importedGroupCount} グループ / ${res.importedSlideCount} スライド）`,
+      );
+      return true;
+    } catch (err) {
+      this.deps.onNotice?.(
+        `LCD デザインの取り込みに失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return false;
+    }
+  }
+
+  /** ネイティブファイル選択ダイアログから他の `.mchrn` の LCD 構成のみを取り込む */
+  async importLcdFromNativeDialog(): Promise<void> {
+    this.convertingCount++;
+    try {
+      const files = await ArchiveService.openFilesNative();
+      const picked = files[0];
+      if (!picked) return;
+      const bytes =
+        picked.data instanceof Uint8Array
+          ? picked.data
+          : new Uint8Array(picked.data);
+      this.importLcdFromMchrnBytes(bytes, picked.fileName);
+    } catch (err) {
+      this.deps.onNotice?.(
+        `ファイルの読み込みに失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    } finally {
+      this.convertingCount = Math.max(0, this.convertingCount - 1);
+    }
+  }
+
+  /** ブラウザのファイル入力から他の `.mchrn` の LCD 構成のみを取り込む */
+  async importLcdFromBrowserFiles(files: FileList | null): Promise<void> {
+    const file = files?.[0];
+    if (!file) return;
+    this.convertingCount++;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      this.importLcdFromMchrnBytes(bytes, file.name);
+    } catch (err) {
+      this.deps.onNotice?.(
+        `ファイルの読み込みに失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    } finally {
+      this.convertingCount = Math.max(0, this.convertingCount - 1);
+    }
+  }
+
   addLcdGroup(): void {
     this.preview.selectedLcdGroupNo = addLcdGroupToPreset(
       this.deps.getPreset(),
@@ -611,13 +762,16 @@ export class EditorState {
     if (Object.keys(preset.lcdGroups).length <= 1) return;
     PresetService.removeLcdGroup(preset, groupNo);
     this.pruneUnusedImages();
+    this.fareStage.clampState(this.singleRegisteredDirection);
     this.preview.clampIndices();
   }
   addSlide(): void {
     if (!this.preview.currentLcdGroup) return;
     this.preview.currentLcdGroup.slides.push({
       durationSec: 8,
-      backgroundColor: this.preview.currentSlide?.backgroundColor ?? "#0b1220",
+      backgroundColor:
+        this.preview.currentSlide?.backgroundColor ??
+        DEFAULT_SLIDE_BACKGROUND_COLOR,
       elements: [],
     });
     this.preview.selectedSlideIndex =
@@ -724,7 +878,7 @@ export class EditorState {
     const prefs = this.preview.layoutPrefs;
     prefs.uniformMargin = !prefs.uniformMargin;
     if (prefs.uniformMargin) {
-      const v = normalizeLcdMarginValue(prefs.margins.left, 24);
+      const v = normalizeLcdMarginValue(prefs.margins.left, 48);
       prefs.margins = { top: v, right: v, bottom: v, left: v };
     }
     this.preview.saveLayoutPrefs();
