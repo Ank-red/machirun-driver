@@ -1,5 +1,6 @@
 //! `.mchrn` 路線プリセットファイルの保存・読み込み。
 
+use super::global_keys::NativeDialogKeySuppressGuard;
 use super::process_path::is_symlink_or_reparse_point;
 use crate::error::{AppError, AppResult};
 use crate::models::file::{RawFileResult, StartupLoadResult};
@@ -7,6 +8,9 @@ use crate::state::AppState;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static TEMP_WRITE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// `read_raw_file` で許可する1ファイルあたりの最大読み込みサイズ (256 MiB)
 const MAX_RAW_FILE_BYTES: u64 = 256 * 1024 * 1024;
@@ -159,7 +163,7 @@ fn normalize_safe_write_target(path: &Path, require_mchrn_ext: bool) -> AppResul
     }
 }
 
-/// 検証済みパスへシンボリックリンク／リパースポイント経由でないことを再確認しながら書き込む
+/// 検証済みパスへ一時ファイル書き出し＋アトミック置換により、書き込み失敗時に既存ファイルを破壊せず安全に保存する
 fn write_file_safely(path: &Path, data: &[u8]) -> AppResult<()> {
     if let Ok(meta) = fs::symlink_metadata(path)
         && (is_symlink_or_reparse_point(&meta) || !meta.file_type().is_file())
@@ -169,20 +173,59 @@ fn write_file_safely(path: &Path, data: &[u8]) -> AppResult<()> {
         ));
     }
 
-    let mut opts = OpenOptions::new();
-    opts.write(true).create(true).truncate(false);
-    apply_open_no_reparse_flag(&mut opts);
-    let mut file = opts.open(path)?;
+    let Some(parent) = path.parent() else {
+        return Err(AppError::from(
+            "Parent directory does not exist".to_string(),
+        ));
+    };
+    let parent_meta = fs::symlink_metadata(parent)?;
+    if is_symlink_or_reparse_point(&parent_meta) || !parent_meta.file_type().is_dir() {
+        return Err(AppError::from(
+            "親ディレクトリがシンボリックリンクまたは通常ディレクトリ以外のため書き込めません"
+                .to_string(),
+        ));
+    }
 
-    let opened_meta = file.metadata()?;
-    if is_symlink_or_reparse_point(&opened_meta) || !opened_meta.file_type().is_file() {
+    let base_name = path.file_name().unwrap_or_default().to_string_lossy();
+    let seq = TEMP_WRITE_SEQ.fetch_add(1, Ordering::Relaxed);
+    let temp_path = parent.join(format!(".{base_name}.tmp.{}.{seq}", std::process::id()));
+
+    let write_temp_result = (|| -> AppResult<()> {
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        apply_open_no_reparse_flag(&mut opts);
+        let mut temp_file = opts.open(&temp_path)?;
+        let temp_meta = temp_file.metadata()?;
+        if is_symlink_or_reparse_point(&temp_meta) || !temp_meta.file_type().is_file() {
+            return Err(AppError::from(
+                "一時ファイルがシンボリックリンクまたは通常ファイル以外です".to_string(),
+            ));
+        }
+        temp_file.write_all(data)?;
+        temp_file.sync_all()?;
+        Ok(())
+    })();
+
+    if let Err(err) = write_temp_result {
+        let _ = fs::remove_file(&temp_path);
+        return Err(err);
+    }
+
+    // 置換直前にもう一度宛先がシンボリックリンクにすり替わっていないことを確認する
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && (is_symlink_or_reparse_point(&meta) || !meta.file_type().is_file())
+    {
+        let _ = fs::remove_file(&temp_path);
         return Err(AppError::from(
             "シンボリックリンクまたは通常ファイル以外へは書き込めません".to_string(),
         ));
     }
 
-    file.set_len(0)?;
-    file.write_all(data)?;
+    if let Err(err) = fs::rename(&temp_path, path) {
+        let _ = fs::remove_file(&temp_path);
+        return Err(AppError::from(err));
+    }
+
     Ok(())
 }
 
@@ -285,7 +328,12 @@ pub(crate) fn save_with_dialog(
         dialog = dialog.set_directory(dir);
     }
 
-    match dialog.save_file() {
+    let picked_path = {
+        let _suppress_keys = NativeDialogKeySuppressGuard::enter();
+        dialog.save_file()
+    };
+
+    match picked_path {
         Some(path) => {
             let normalized = normalize_safe_write_target(&path, false)?;
             write_file_safely(&normalized, &data)?;
@@ -317,9 +365,12 @@ pub(crate) fn pick_and_read_files(
         dialog = dialog.set_directory(dir);
     }
 
-    dialog
-        .pick_files()
-        .unwrap_or_default()
+    let picked_files = {
+        let _suppress_keys = NativeDialogKeySuppressGuard::enter();
+        dialog.pick_files().unwrap_or_default()
+    };
+
+    picked_files
         .into_iter()
         .filter_map(|path| {
             let loaded = read_raw_file(path.clone()).ok()?;

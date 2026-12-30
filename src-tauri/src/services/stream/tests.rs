@@ -90,6 +90,31 @@ fn decoded_audio_cache_evicts_lru_and_resets_on_revision_change() {
     assert_eq!(cache.get(1, "huge.opus"), None);
 
     assert_eq!(cache.get(2, "a.opus"), None);
+
+    // 新リビジョン (rev=2) のキャッシュ構築後に遅延スレッドが旧リビジョン (rev=1) を insert しても巻き戻らず無視されること
+    cache.insert(2, "new.opus".to_string(), vec![7, 8]);
+    cache.insert(1, "stale.opus".to_string(), vec![9, 9]);
+    assert_eq!(cache.get(2, "new.opus"), Some(vec![7, 8]));
+    assert_eq!(cache.get(1, "stale.opus"), None);
+}
+
+#[test]
+fn validate_rtmp_destination_url_rejects_whitespace_control_chars_and_missing_host() {
+    assert_eq!(
+        validate_rtmp_destination_url("  rtmp://topaz.chat/live/machirun_key  ").unwrap(),
+        "rtmp://topaz.chat/live/machirun_key"
+    );
+    assert_eq!(
+        validate_rtmp_destination_url("RTMPS://ingest.example.com:1935/live/key1").unwrap(),
+        "RTMPS://ingest.example.com:1935/live/key1"
+    );
+    assert!(validate_rtmp_destination_url("").is_err());
+    assert!(validate_rtmp_destination_url("rtmp://").is_err());
+    assert!(validate_rtmp_destination_url("http://topaz.chat/live/key").is_err());
+    // 空白・改行・セミコロン混入によるマスク打ち切り漏洩ベクターを入口で拒否すること
+    assert!(validate_rtmp_destination_url("rtmp://topaz.chat/live/ secret_key").is_err());
+    assert!(validate_rtmp_destination_url("rtmp://topaz.chat/live/key\nextra").is_err());
+    assert!(validate_rtmp_destination_url("rtmp://topaz.chat/live/key;leak").is_err());
 }
 
 #[test]

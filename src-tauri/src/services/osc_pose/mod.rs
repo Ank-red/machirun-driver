@@ -31,6 +31,11 @@ pub const DEFAULT_APP_DISPLAY_NAME: &str = "Machirun Driver";
 const MIN_EMIT_INTERVAL: Duration = Duration::from_millis(33);
 
 static GLOBAL_STATE: OnceLock<Arc<OscPoseState>> = OnceLock::new();
+static OSC_LIFECYCLE: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+
+fn osc_lifecycle_lock() -> &'static tokio::sync::Mutex<()> {
+    OSC_LIFECYCLE.get_or_init(|| tokio::sync::Mutex::new(()))
+}
 
 /// フロントエンドへ返す OSC 受信・リレー状態
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -436,6 +441,7 @@ pub async fn start_listener(
     bind_mode: Option<OscBindMode>,
     host: Option<String>,
 ) -> Result<OscPoseStatus, String> {
+    let _lifecycle = osc_lifecycle_lock().lock().await;
     let state = global_osc_pose_state();
     let base = state.current_config();
     let candidate = OscConfig {
@@ -517,6 +523,7 @@ pub async fn start_listener(
 
 /// 非同期コンテキストで OSC 受信を停止し、テレメトリオーナー権を解放して `Stopped` 状態を通知する
 pub async fn stop_listener_async(app: Option<&AppHandle>) -> OscPoseStatus {
+    let _lifecycle = osc_lifecycle_lock().lock().await;
     let state = global_osc_pose_state();
     state.leave_telemetry();
     if let Some(handle) = state.take_running() {

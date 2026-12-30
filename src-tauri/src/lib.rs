@@ -51,7 +51,9 @@ pub fn run() {
                         if confirmed {
                             services::unsaved::mark_close_confirmed();
                             services::stop_background_outputs();
-                            let _ = win.close();
+                            if win.close().is_err() {
+                                services::unsaved::reset_close_confirmed();
+                            }
                         }
                     });
                     return;

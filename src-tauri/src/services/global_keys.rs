@@ -1,13 +1,33 @@
 //! 矢印キーおよび割り込みショートカットキーのグローバル入力監視。
 
 use device_query::{DeviceQuery, DeviceState, Keycode};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
 /// グローバルキー監視の有効／無効フラグ（他アプリへの文字入力中の誤爆防止用）
 static GLOBAL_KEYS_ENABLED: AtomicBool = AtomicBool::new(true);
+
+/// 表示中のネイティブモーダルダイアログ（ファイル選択・保存・未保存確認）の個数
+static NATIVE_DIALOG_OPEN_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+/// ネイティブモーダルダイアログの表示中にグローバルキー発火を自動停止する RAII ガード
+pub(crate) struct NativeDialogKeySuppressGuard;
+
+impl NativeDialogKeySuppressGuard {
+    /// ネイティブダイアログ表示開始時にグローバルキー抑止カウンタを加算する
+    pub(crate) fn enter() -> Self {
+        NATIVE_DIALOG_OPEN_COUNT.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for NativeDialogKeySuppressGuard {
+    fn drop(&mut self) {
+        NATIVE_DIALOG_OPEN_COUNT.fetch_sub(1, Ordering::SeqCst);
+    }
+}
 
 /// グローバルキー監視の有効／無効を切り替える
 pub(crate) fn set_enabled(enabled: bool) {
@@ -78,7 +98,8 @@ pub(crate) fn spawn_listener(app_handle: AppHandle) {
         let mut prev_pressed = vec![false; watched_keys.len()];
 
         loop {
-            let enabled = GLOBAL_KEYS_ENABLED.load(Ordering::Relaxed);
+            let enabled = GLOBAL_KEYS_ENABLED.load(Ordering::Relaxed)
+                && NATIVE_DIALOG_OPEN_COUNT.load(Ordering::Relaxed) == 0;
             let keys = device_state.get_keys();
             let shift_pressed = keys.contains(&Keycode::LShift) || keys.contains(&Keycode::RShift);
             let blocking_modifier_pressed = has_blocking_modifier(&keys);

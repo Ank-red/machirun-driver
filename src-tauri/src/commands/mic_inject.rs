@@ -1,31 +1,42 @@
 //! マイク割り込み放送の Tauri コマンド窓口
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::services::mic_inject::{
     self, MicInjectDeviceOption, MicInjectStartConfig, MicInjectStatus,
 };
 
 /// 現在のマイク割り込みステータスを取得する
 #[tauri::command]
-pub(crate) fn get_mic_inject_status() -> MicInjectStatus {
-    mic_inject::get_mic_inject_status()
+pub(crate) async fn get_mic_inject_status() -> MicInjectStatus {
+    tauri::async_runtime::spawn_blocking(mic_inject::get_mic_inject_status)
+        .await
+        .unwrap_or_default()
 }
 
 /// マイク割り込みの出力先候補を列挙する
 #[tauri::command]
-pub(crate) fn list_mic_inject_targets() -> Vec<MicInjectDeviceOption> {
-    mic_inject::list_mic_inject_targets()
+pub(crate) async fn list_mic_inject_targets() -> Vec<MicInjectDeviceOption> {
+    tauri::async_runtime::spawn_blocking(mic_inject::list_mic_inject_targets)
+        .await
+        .unwrap_or_default()
 }
 
 /// マイク割り込み放送を開始する
 #[tauri::command]
-pub(crate) fn start_mic_inject(config: MicInjectStartConfig) -> AppResult<MicInjectStatus> {
-    Ok(mic_inject::start_mic_inject(config)?)
+pub(crate) async fn start_mic_inject(config: MicInjectStartConfig) -> AppResult<MicInjectStatus> {
+    let status = tauri::async_runtime::spawn_blocking(move || mic_inject::start_mic_inject(config))
+        .await
+        .map_err(|e| {
+            AppError::Task(format!("マイク割り込み開始処理の実行に失敗しました: {e}"))
+        })??;
+    Ok(status)
 }
 
 /// マイク割り込み放送を停止する
 #[tauri::command]
-pub(crate) fn stop_mic_inject() -> MicInjectStatus {
-    mic_inject::stop_mic_inject()
+pub(crate) async fn stop_mic_inject() -> MicInjectStatus {
+    tauri::async_runtime::spawn_blocking(mic_inject::stop_mic_inject)
+        .await
+        .unwrap_or_default()
 }
 
 /// 放送音量・マイク音量およびダッキング設定をリアルタイム更新する

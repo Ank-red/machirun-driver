@@ -212,8 +212,12 @@ pub fn clear_pcm_queue() {
     }
 }
 
+/// マイク割り込み放送の開始・停止遷移を直列化し、二重セッション起動を防ぐロック
+static MIC_LIFECYCLE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// マイク割り込み放送を内部停止する（アプリ終了時のクリーンアップ兼用）
 pub fn stop_internal() -> MicInjectStatus {
+    let _lifecycle = MIC_LIFECYCLE.lock();
     #[cfg(target_os = "linux")]
     {
         linux::stop()
@@ -271,6 +275,9 @@ pub fn list_mic_inject_targets() -> Vec<MicInjectDeviceOption> {
 
 /// マイク割り込み放送を開始する
 pub fn start_mic_inject(config: MicInjectStartConfig) -> Result<MicInjectStatus, String> {
+    let _lifecycle = MIC_LIFECYCLE
+        .lock()
+        .map_err(|_| "マイク割り込み制御ロックの取得に失敗しました".to_string())?;
     store_volumes(config.broadcast_volume, config.mic_volume);
     store_ducking_mode(&config.ducking_mode);
 

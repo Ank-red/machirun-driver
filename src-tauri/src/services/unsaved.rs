@@ -1,5 +1,6 @@
 //! 未保存の変更の管理と、確認ダイアログの表示。
 
+use super::global_keys::NativeDialogKeySuppressGuard;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// 未保存の変更が存在するかどうかのフラグ（ウィンドウ終了時の警告判定用）
@@ -31,6 +32,11 @@ pub(crate) fn mark_close_confirmed() {
     CLOSE_CONFIRMED.store(true, Ordering::SeqCst);
 }
 
+/// 終了処理がキャンセルまたは失敗した際に承認フラグをリセットする
+pub(crate) fn reset_close_confirmed() {
+    CLOSE_CONFIRMED.store(false, Ordering::SeqCst);
+}
+
 /// 終了確認ダイアログの表示権を排他的に取得する（すでに表示中なら false）
 pub(crate) fn try_begin_close_dialog() -> bool {
     CLOSE_DIALOG_OPEN
@@ -45,6 +51,7 @@ pub(crate) fn end_close_dialog() {
 
 /// 「未保存の変更」の Yes/No 確認ダイアログを表示し、Yes が選ばれたかを返す（呼び出しスレッドをブロックする）
 pub(crate) fn confirm_discard_blocking(message: &str) -> bool {
+    let _suppress_keys = NativeDialogKeySuppressGuard::enter();
     rfd::MessageDialog::new()
         .set_title("未保存の変更")
         .set_description(message)

@@ -57,6 +57,8 @@ struct StreamSession {
     audio_handle: Option<thread::JoinHandle<()>>,
 }
 
+/// 配信起動・停止の並行呼び出しによる FFmpeg 子プロセス二重起動を防ぐライフサイクルロック
+static STREAM_LIFECYCLE: Mutex<()> = Mutex::new(());
 /// 現在の配信セッション
 static SESSION: Mutex<Option<StreamSession>> = Mutex::new(None);
 /// フロントエンド Canvas から受信した最新の RGBA フレーム (1280x720・共有参照で毎フレームコピーを回避)
@@ -155,12 +157,59 @@ fn accept_with_cancel(
     None
 }
 
-/// RTMP直接配信を開始する
-pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
-    let trimmed = rtmp_url.trim().to_string();
-    if !trimmed.starts_with("rtmp://") && !trimmed.starts_with("rtmps://") {
+/// 配信先 RTMP / RTMPS URL を厳格検証する（空白・制御文字・ホスト欠落を拒否しマスク打ち切り漏洩を防止）
+pub(crate) fn validate_rtmp_destination_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("配信先URLが入力されていません。".to_string());
+    }
+    if trimmed
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '\'' | '"' | ';' | '<' | '>'))
+    {
+        return Err(
+            "配信先URLまたはストリームキーに空白・改行・使用できない記号が含まれています。"
+                .to_string(),
+        );
+    }
+    let parsed = tauri::Url::parse(trimmed).map_err(|_| {
+        "配信先URLの形式が正しくありません（rtmp:// または rtmps:// を確認してください）。"
+            .to_string()
+    })?;
+    if !matches!(parsed.scheme(), "rtmp" | "rtmps") {
         return Err("配信先URLは rtmp:// または rtmps:// で始まる必要があります。".to_string());
     }
+    let Some(host) = parsed.host_str() else {
+        return Err("配信先URLにサーバーのホスト名が指定されていません。".to_string());
+    };
+    if host.trim().is_empty() {
+        return Err("配信先URLにサーバーのホスト名が指定されていません。".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
+fn shutdown_stream_session(sess: StreamSession) {
+    sess.running.store(false, Ordering::SeqCst);
+    if let Ok(mut child_opt) = sess.child.lock()
+        && let Some(mut child) = child_opt.take()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    if let Some(handle) = sess.video_handle {
+        let _ = handle.join();
+    }
+    if let Some(handle) = sess.audio_handle {
+        let _ = handle.join();
+    }
+}
+
+/// RTMP直接配信を開始する
+pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
+    let _lifecycle = STREAM_LIFECYCLE
+        .lock()
+        .map_err(|_| "配信制御ロックの取得に失敗しました".to_string())?;
+    let trimmed = validate_rtmp_destination_url(&rtmp_url)?;
 
     let Some(ffmpeg_path) = resolve_ffmpeg_path() else {
         return Err(
@@ -169,7 +218,7 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
         );
     };
 
-    stop_stream_internal();
+    stop_stream_unlocked();
 
     if let Ok(mut q) = AUDIO_PCM_QUEUE.lock() {
         q.clear();
@@ -399,39 +448,35 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
     });
 
     let masked_url = mask_rtmp_url(&trimmed);
-    if let Ok(mut session) = SESSION.lock() {
-        *session = Some(StreamSession {
+    let displaced = SESSION.lock().ok().and_then(|mut session| {
+        session.replace(StreamSession {
             running,
             child: child_arc,
             rtmp_url: masked_url,
             last_error,
             video_handle: Some(video_handle),
             audio_handle: Some(audio_handle),
-        });
+        })
+    });
+    if let Some(old_sess) = displaced {
+        shutdown_stream_session(old_sess);
     }
 
     Ok(get_stream_status_internal())
 }
 
-/// 実行中のRTMP配信を停止する
-pub fn stop_stream_internal() -> StreamStatus {
+fn stop_stream_unlocked() {
     let taken = SESSION.lock().ok().and_then(|mut session| session.take());
     if let Some(sess) = taken {
-        sess.running.store(false, Ordering::SeqCst);
-        if let Ok(mut child_opt) = sess.child.lock()
-            && let Some(mut child) = child_opt.take()
-        {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-        if let Some(handle) = sess.video_handle {
-            let _ = handle.join();
-        }
-        if let Some(handle) = sess.audio_handle {
-            let _ = handle.join();
-        }
+        shutdown_stream_session(sess);
     }
     clear_pcm_queue();
+}
+
+/// 実行中のRTMP配信を停止する
+pub fn stop_stream_internal() -> StreamStatus {
+    let _lifecycle = STREAM_LIFECYCLE.lock();
+    stop_stream_unlocked();
     get_stream_status_internal()
 }
 

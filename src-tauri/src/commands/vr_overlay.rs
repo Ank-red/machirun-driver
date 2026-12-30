@@ -6,25 +6,36 @@ use toolkit_vr::OverlayRuntimeStatus;
 
 /// VR 手首オーバーレイを開始する
 #[tauri::command]
-pub(crate) fn start_vr_overlay(
+pub(crate) async fn start_vr_overlay(
     app: AppHandle,
     config: VrOverlayConfigPayload,
 ) -> AppResult<OverlayRuntimeStatus> {
-    Ok(vr_overlay::start_vr_overlay(app, config)?)
+    let status =
+        tauri::async_runtime::spawn_blocking(move || vr_overlay::start_vr_overlay(app, config))
+            .await
+            .map_err(|e| AppError::Task(format!("VR オーバーレイ開始に失敗しました: {e}")))??;
+    Ok(status)
 }
 
 /// VR 手首オーバーレイを停止する
 #[tauri::command]
-pub(crate) fn stop_vr_overlay(app: AppHandle) -> AppResult<OverlayRuntimeStatus> {
-    Ok(vr_overlay::stop_vr_overlay(app)?)
+pub(crate) async fn stop_vr_overlay(app: AppHandle) -> AppResult<OverlayRuntimeStatus> {
+    let status = tauri::async_runtime::spawn_blocking(move || vr_overlay::stop_vr_overlay(app))
+        .await
+        .map_err(|e| AppError::Task(format!("VR オーバーレイ停止に失敗しました: {e}")))??;
+    Ok(status)
 }
 
 /// VR 手首オーバーレイの設定を更新する
 #[tauri::command]
-pub(crate) fn update_vr_overlay_config(
+pub(crate) async fn update_vr_overlay_config(
     config: VrOverlayConfigPayload,
 ) -> AppResult<OverlayRuntimeStatus> {
-    Ok(vr_overlay::update_vr_overlay_config(config)?)
+    let status =
+        tauri::async_runtime::spawn_blocking(move || vr_overlay::update_vr_overlay_config(config))
+            .await
+            .map_err(|e| AppError::Task(format!("VR オーバーレイ設定更新に失敗しました: {e}")))??;
+    Ok(status)
 }
 
 /// 運転画面の表示内容を VR 手首パネルへ同期する
@@ -52,10 +63,14 @@ pub(crate) fn get_vr_overlay_status() -> AppResult<OverlayRuntimeStatus> {
 
 /// VR 手首パネルのプレビュー画像を生成する
 #[tauri::command]
-pub(crate) fn render_vr_overlay_preview(
+pub(crate) async fn render_vr_overlay_preview(
     config: Option<VrOverlayConfigPayload>,
 ) -> AppResult<String> {
-    Ok(vr_overlay::render_vr_overlay_preview(config)?)
+    let png =
+        tauri::async_runtime::spawn_blocking(move || vr_overlay::render_vr_overlay_preview(config))
+            .await
+            .map_err(|e| AppError::Task(format!("VR プレビュー描画に失敗しました: {e}")))??;
+    Ok(png)
 }
 
 /// 共存している別アプリの手首パネルへ切り替える

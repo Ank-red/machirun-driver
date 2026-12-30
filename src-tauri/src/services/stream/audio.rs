@@ -34,8 +34,8 @@ impl DecodedAudioCache {
         }
     }
 
-    fn reset_if_revision_changed(&mut self, rev: u64) {
-        if self.revision != rev {
+    fn reset_if_revision_advanced(&mut self, rev: u64) {
+        if rev > self.revision {
             self.revision = rev;
             self.total_bytes = 0;
             self.order.clear();
@@ -44,7 +44,10 @@ impl DecodedAudioCache {
     }
 
     pub(super) fn get(&mut self, rev: u64, key: &str) -> Option<Vec<i16>> {
-        self.reset_if_revision_changed(rev);
+        self.reset_if_revision_advanced(rev);
+        if rev < self.revision {
+            return None;
+        }
         let samples = self.entries.get(key)?.clone();
         if let Some(pos) = self.order.iter().position(|k| k == key) {
             self.order.remove(pos);
@@ -54,7 +57,10 @@ impl DecodedAudioCache {
     }
 
     pub(super) fn insert(&mut self, rev: u64, key: String, samples: Vec<i16>) {
-        self.reset_if_revision_changed(rev);
+        self.reset_if_revision_advanced(rev);
+        if rev < self.revision {
+            return;
+        }
         let entry_bytes = samples.len().saturating_mul(std::mem::size_of::<i16>());
         if entry_bytes == 0 || entry_bytes > self.max_bytes {
             return;
@@ -322,22 +328,23 @@ pub(super) fn decode_audio_bytes_with_ffmpeg_limited(
 
 /// Ogg Opus バイナリを `FFmpeg` で 48kHz ステレオ PCM (i16) へデコードする
 pub(crate) fn decode_opus_to_pcm(file_name: &str) -> Option<Vec<i16>> {
-    let rev = ASSET_REVISION.load(Ordering::SeqCst);
+    let current_rev = ASSET_REVISION.load(Ordering::SeqCst);
     if let Ok(mut cache) = DECODED_AUDIO_CACHE.lock()
-        && let Some(hit) = cache.get(rev, file_name)
+        && let Some(hit) = cache.get(current_rev, file_name)
     {
         return Some(hit);
     }
-    let raw_bytes = {
+    let (raw_bytes, snapshot_rev) = {
         let locked = AUDIO_BLOBS_CACHE.lock().ok()?;
-        locked.get(file_name).cloned()?
+        let rev = ASSET_REVISION.load(Ordering::SeqCst);
+        (locked.get(file_name).cloned()?, rev)
     };
     let ffmpeg = resolve_ffmpeg_path()?;
     let samples = decode_audio_bytes_with_ffmpeg(&ffmpeg, raw_bytes)?;
     if !samples.is_empty()
         && let Ok(mut cache) = DECODED_AUDIO_CACHE.lock()
     {
-        cache.insert(rev, file_name.to_string(), samples.clone());
+        cache.insert(snapshot_rev, file_name.to_string(), samples.clone());
     }
     Some(samples)
 }
