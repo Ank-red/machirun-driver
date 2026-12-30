@@ -6,8 +6,8 @@ import {
   extractAppMeta,
   readmeAssetsPlugin,
 } from "@ankred/toolkit-dev/vite";
-import { beerCssFontSanitizerPlugin } from "@ankred/toolkit-ui/vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { aquarimVitePlugin } from "aquarim/vite";
 import { defineConfig } from "vite";
 import packageJson from "./package.json" with { type: "json" };
 
@@ -37,7 +37,7 @@ export default defineConfig(() => {
       exclude: ["@jsquash/avif", "wasm-media-encoders"],
     },
     plugins: [
-      beerCssFontSanitizerPlugin(),
+      aquarimVitePlugin({ injectZeroFouc: false }),
       readmeAssetsPlugin({ rootDir: import.meta.dirname }),
       appHtmlPlaceholdersPlugin({ meta: appMeta }),
       svelte(),

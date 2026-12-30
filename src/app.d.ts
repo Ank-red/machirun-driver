@@ -1,8 +1,7 @@
-/** アプリ全体のグローバル型宣言（@ankred/toolkit-dev/env・Svelte・BeerCSS） */
+/** アプリ全体のグローバル型宣言（@ankred/toolkit-dev/env・Svelte・Vite） */
 /// <reference types="svelte" />
 /// <reference types="vite/client" />
 /// <reference types="@ankred/toolkit-dev/env" />
-/// <reference types="beercss" />
 
 declare module "*.svelte" {
   const component: import("svelte").Component;

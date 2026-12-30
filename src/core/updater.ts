@@ -1,5 +1,7 @@
-/** デスクトップアプリ向けソフトウェア自動更新アダプタ（@ankred/toolkit-ui/updater 利用） */
+/** デスクトップアプリ向けソフトウェア自動更新アダプタ（aquarim ヘッドレス更新コントローラ利用） */
 
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import {
   classifyVersionUpgrade,
   compareReleaseSemver,
@@ -8,12 +10,12 @@ import {
   parseSemverTag,
   selectUpdateEndpointsFromReleases,
   validateReleaseDownloadUrl,
-} from "@ankred/toolkit-ui/updater";
+} from "aquarim";
 import type {
   UpdateBackendCheckResult,
   UpdateCheckOutcome,
   UpdateController,
-} from "@ankred/toolkit-ui/updater";
+} from "aquarim";
 import { IS_TAURI, TAURI_ONLY_ERROR_MESSAGE } from "./platform.ts";
 import type {
   UpdateChannel,
@@ -45,7 +47,7 @@ const GITHUB_RELEASES_API =
 /** Rust 側から構造化進捗イベントを受信するイベント名 */
 const EVENT_UPDATE_PROGRESS = "machirun://update-progress";
 
-/** 共通ヘッドレス更新コントローラ（`@ankred/toolkit-ui/updater`）のアプリインスタンス */
+/** 共通ヘッドレス更新コントローラ（`aquarim`）のアプリインスタンス */
 const updaterController: UpdateController = createUpdateController({
   appVersion:
     typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0-test",
@@ -57,7 +59,6 @@ const updaterController: UpdateController = createUpdateController({
     if (!IS_TAURI) {
       throw new Error(TAURI_ONLY_ERROR_MESSAGE);
     }
-    const { invoke } = await import("@tauri-apps/api/core");
     return invoke<UpdateBackendCheckResult>("check_update_with_endpoint", {
       endpoint,
     });
@@ -66,10 +67,6 @@ const updaterController: UpdateController = createUpdateController({
     if (!IS_TAURI) {
       throw new Error(TAURI_ONLY_ERROR_MESSAGE);
     }
-    const [{ invoke }, { listen }] = await Promise.all([
-      import("@tauri-apps/api/core"),
-      import("@tauri-apps/api/event"),
-    ]);
     const unlisten = await listen<UpdateProgressEvent>(
       EVENT_UPDATE_PROGRESS,
       (event) => {
@@ -92,28 +89,11 @@ const updaterController: UpdateController = createUpdateController({
   },
 });
 
-function toSummary(outcome: UpdateCheckOutcome): UpdateCheckSummary {
-  return {
-    sameMajor: outcome.sameMajor
-      ? {
-          version: outcome.sameMajor.version,
-          body: outcome.sameMajor.body,
-          date: outcome.sameMajor.date,
-        }
-      : null,
-    majorUpgrade: outcome.majorUpgrade
-      ? {
-          version: outcome.majorUpgrade.version,
-          body: outcome.majorUpgrade.body,
-          date: outcome.majorUpgrade.date,
-        }
-      : null,
-  };
-}
-
 /** 現在のアップデートチャンネルを取得する */
 export function getUpdateChannel(): UpdateChannel {
-  return updaterController.getChannel();
+  return updaterController.getChannel() === "pre-release"
+    ? "pre-release"
+    : "stable";
 }
 
 /** アップデートチャンネルを保存し、保留中の更新候補をリセットする */
@@ -135,9 +115,14 @@ export async function checkAllUpdates(
   readonly notice: string;
   readonly stale: boolean;
 }> {
-  const outcome = await updaterController.check(channel, { throwOnError });
+  const outcome: UpdateCheckOutcome = await updaterController.check(channel, {
+    throwOnError,
+  });
   return {
-    summary: toSummary(outcome),
+    summary: {
+      sameMajor: outcome.sameMajor,
+      majorUpgrade: outcome.majorUpgrade,
+    },
     notice: outcome.notice,
     stale: outcome.stale,
   };

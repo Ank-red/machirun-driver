@@ -1,4 +1,5 @@
 /** マイク割り込み放送カードの UI 表示文言・状態判定プレゼンター */
+import type { ToneRole } from "aquarim";
 import { MIC_INJECT_NO_MIC_ID, VB_CABLE_DOWNLOAD_URL } from "./micInject.ts";
 import type {
   MicDuckingMode,
@@ -61,7 +62,7 @@ export const MicInjectCardPresenter = {
       ) {
         options.push({
           value: selectedTargetId,
-          label: `前回のデバイス（未検出）`,
+          label: "前回のデバイス（未検出）",
         });
       }
       return options;
@@ -95,23 +96,23 @@ export const MicInjectCardPresenter = {
     return `${Math.round(volume * 100)}%`;
   },
 
-  /** 現在の設定オブジェクトから放送音量の有効性をチェックしつつ状態バッジ文言を返す */
+  /** 現在の設定オブジェクトから状態バッジのトーンと文言を返す */
   getStatusSummary(
     status: MicInjectStatus,
     settings: MicInjectSettings,
-  ): { chipClass: string; label: string } {
+  ): { tone: ToneRole; label: string } {
     if (!status.isActive) {
-      return { chipClass: "border", label: "停止中" };
+      return { tone: "neutral", label: "停止中" };
     }
     if (status.platform === "linux" && !status.isConnected) {
-      return { chipClass: "secondary", label: "VRChat 起動待ち" };
+      return { tone: "warning", label: "VRChat 起動待ち" };
     }
     if (
       status.platform === "windows" &&
       settings.targetId === MIC_INJECT_NO_MIC_ID
     ) {
-      return { chipClass: "primary", label: "稼働中（放送のみ）" };
+      return { tone: "primary", label: "稼働中（放送のみ）" };
     }
-    return { chipClass: "primary", label: "稼働中・接続済み" };
+    return { tone: "success", label: "稼働中・接続済み" };
   },
 };

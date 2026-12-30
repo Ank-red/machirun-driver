@@ -18,15 +18,9 @@ import type {
   ServicePattern,
 } from "../core/types.ts";
 
-/** モバイル幅時の LCD Studio ペイン切替種別 */
-export type LcdMobilePane = "layers" | "canvas" | "inspector";
-
 /** LCD Studio の選択状態・プレビュー運行状態と導出値を管理するスライス */
 export class EditorPreviewState {
   private readonly getPreset: () => RoutePreset;
-
-  /** モバイル表示時のアクティブペイン */
-  lcdMobilePane = $state<LcdMobilePane>("canvas");
 
   /** 編集中の LCD グループ番号 */
   selectedLcdGroupNo = $state<string>("1");

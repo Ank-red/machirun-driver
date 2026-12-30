@@ -2,6 +2,7 @@
   // --- Imports ---
 
   import { MapCanvas } from "@ankred/toolkit-machirun/svelte";
+  import { Card, Chip } from "aquarim/svelte";
   import { buildRouteMapPreview } from "../core/routeMapPreview.ts";
   import type { DirectionId, RoutePreset } from "../core/types.ts";
 
@@ -30,25 +31,24 @@
 </script>
 
 <!-- ルートマッププレビューカード（@ankred/toolkit-machirun 統合） -->
-<article class="border round surface-container-low">
-  <div class="row wrap">
-    <h2 class="section-heading max no-margin">
-      <i>map</i>
-      <span>ルートマッププレビュー（{directionLabel}）</span>
-    </h2>
+<Card
+  as="article"
+  headingLevel={2}
+  title={`ルートマッププレビュー（${directionLabel}）`}
+  icon="map"
+>
+  {#snippet headerActions()}
     {#if preset.directions[direction]?.routeMap?.clockwise !== undefined}
-      <span class="chip tiny border no-margin">
-        {preset.directions[direction]?.routeMap?.clockwise
+      <Chip
+        label={preset.directions[direction]?.routeMap?.clockwise
           ? "時計回り"
           : "反時計回り"}
-      </span>
+      />
     {/if}
-  </div>
-
-  <div class="small-space"></div>
+  {/snippet}
 
   {#if preview.hasGeometry}
-    <div class="map-preview-frame border round">
+    <div class="map-preview-frame">
       <MapCanvas
         layers={preview.layers}
         coordinateTransform={preview.coordinateTransform}
@@ -58,31 +58,25 @@
       />
     </div>
   {:else}
-    <p class="small-text muted-text no-margin">
+    <p class="aq-muted empty-map-note">
       停留所座標またはルート座標（<code>routeMap.polyline</code> /
       <code>stops[].location</code
       >）が設定されると、この領域に経路プレビューを表示します。
     </p>
   {/if}
-</article>
+</Card>
 
 <style>
+  .empty-map-note {
+    margin: 0;
+    font-size: 0.86rem;
+  }
+
   .map-preview-frame {
     position: relative;
     block-size: 16rem;
     overflow: hidden;
-  }
-
-  .muted-text {
-    opacity: 0.78;
-  }
-
-  .section-heading {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    font-size: 1rem;
-    font-weight: 700;
-    line-height: 1.35;
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-md);
   }
 </style>

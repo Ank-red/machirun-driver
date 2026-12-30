@@ -1,11 +1,12 @@
 <script lang="ts">
   // --- Imports ---
 
-  import FieldDropdown from "../components/FieldDropdown.svelte";
+  import { Button, Callout, Card, Chip, Select, Slider } from "aquarim/svelte";
   import { MIC_INJECT_NO_MIC_ID, MicInjectService } from "../core/micInject.ts";
   import { MicInjectCardPresenter } from "../core/micInjectPresenter.ts";
   import { IS_TAURI } from "../core/platform.ts";
   import type {
+    MicDuckingMode,
     MicInjectDeviceOption,
     MicInjectSettings,
     MicInjectStatus,
@@ -58,89 +59,65 @@
 </script>
 
 <!-- マイク割り込み放送（補助モード）設定カード -->
-<article id="mic-inject-section" class="border round info-card">
-  <div class="row wrap card-header">
-    <h4 class="max no-margin section-heading">
-      <i>mic</i>
-      <span>マイク割り込み放送</span>
-    </h4>
+<Card as="article" headingLevel={3} title="マイク割り込み放送" icon="mic">
+  {#snippet headerActions()}
+    <Chip label={statusBadge.label} tone={statusBadge.tone} />
 
-    <div class="row wrap compact-row">
-      <span class={`chip small bold no-margin ${statusBadge.chipClass}`}>
-        {statusBadge.label}
-      </span>
+    <Button
+      variant="outlined"
+      size="sm"
+      icon="refresh"
+      loading={isRefreshing}
+      disabled={isRefreshing}
+      onclick={() => onrefresh?.()}
+    >
+      {isRefreshing ? "検出中..." : "再検出"}
+    </Button>
 
-      <button
-        type="button"
-        class="border small action-btn"
-        disabled={isRefreshing}
-        onclick={() => onrefresh?.()}
+    {#if status.isActive}
+      <Button
+        variant="outlined"
+        size="sm"
+        icon="notifications_active"
+        title="VRChat 側でマイク反応を確認するためのチャイム音を鳴らします"
+        onclick={() => onplaytesttone?.()}
       >
-        <i>refresh</i>
-        <span>{isRefreshing ? "検出中..." : "再検出"}</span>
-      </button>
+        テスト音
+      </Button>
+    {/if}
 
-      {#if status.isActive}
-        <button
-          type="button"
-          class="border small action-btn"
-          onclick={() => onplaytesttone?.()}
-          title="VRChat 側でマイク反応を確認するためのチャイム音を鳴らします"
-        >
-          <i>notifications_active</i>
-          <span>テスト音</span>
-        </button>
-      {/if}
+    <Button
+      variant="filled"
+      size="sm"
+      tone={status.isActive ? "error" : "primary"}
+      icon={status.isActive ? "mic_off" : "mic"}
+      loading={isToggling}
+      disabled={isToggling || (!status.isActive && !canStart)}
+      onclick={() => ontoggle?.()}
+    >
+      {status.isActive ? "停止" : "開始"}
+    </Button>
+  {/snippet}
 
-      <button
-        type="button"
-        class={status.isActive
-          ? "error small action-btn"
-          : "primary small action-btn"}
-        disabled={isToggling || (!status.isActive && !canStart)}
-        onclick={() => ontoggle?.()}
-      >
-        <i>{status.isActive ? "mic_off" : "mic"}</i>
-        <span>{status.isActive ? "停止" : "開始"}</span>
-      </button>
-    </div>
-  </div>
-
-  {#if IS_TAURI && !status.ffmpegAvailable}
-    <div class="section-body">
-      <div class="status-panel error-container round small-text bold">
+  <div class="aq-stack aq-gap-4">
+    {#if IS_TAURI && !status.ffmpegAvailable}
+      <Callout tone="error" title="FFmpeg 未検出">
         FFmpeg が検出されていません。
-      </div>
-    </div>
-  {/if}
+      </Callout>
+    {/if}
 
-  {#if status.platform === "windows"}
-    {#if !status.vbCableDetected}
-      <!-- Windows: VB-Cable 未導入ガイド -->
-      <div class="section-body">
-        <div class="status-panel error-container round guide-box">
-          <div class="row wrap card-header">
-            <div class="max min-zero">
-              <div class="bold">
-                VB-Cable (CABLE Input) が検出されませんでした
-              </div>
-              <p class="small-text no-margin top-margin">
-                Windows 環境で物理マイクと放送音声をミックスして VRChat
-                へ届けるには、仮想オーディオケーブル「VB-CABLE」の導入が必要です。
-              </p>
-            </div>
-            <button
-              type="button"
-              class="primary small action-btn"
-              onclick={() =>
-                onopenurl?.(MicInjectCardPresenter.vbCableDownloadUrl)}
-            >
-              <i>open_in_new</i>
-              <span>VB-CABLE 公式ページを開く</span>
-            </button>
-          </div>
-
-          <ol class="small-text setup-steps no-margin">
+    {#if status.platform === "windows"}
+      {#if !status.vbCableDetected}
+        <!-- Windows: VB-Cable 未導入ガイド -->
+        <Callout
+          tone="error"
+          title="VB-Cable (CABLE Input) が検出されませんでした"
+        >
+          <p class="guide-lead">
+            Windows 環境で物理マイクと放送音声をミックスして VRChat
+            へ届けるには、仮想オーディオケーブル「VB-CABLE」の導入が必要です。
+          </p>
+          <ol class="setup-steps">
             <li>
               VB-Audio 公式ページから Windows 版ドライバ ZIP
               をダウンロードして展開します。
@@ -154,238 +131,156 @@
               側のマイク入力に <code>CABLE Output</code> を選択してください。
             </li>
           </ol>
-        </div>
-      </div>
-    {:else}
-      <!-- Windows: VB-Cable 検出済み・ミキサー設定 -->
-      <div class="section-body settings-stack">
-        <div class="status-panel fill round small-text row wrap compact-row">
-          <i class="primary-text">check_circle</i>
-          <span class="max wrap-anywhere">
-            出力先: <strong>{status.vbCableDeviceName}</strong>
-            {#if status.isActive && status.connectedTargetName}
-              / {status.connectedTargetName}
-            {/if}
-          </span>
-          <span class="muted">VRChat マイク: <code>CABLE Output</code></span>
-        </div>
+          {#snippet actions()}
+            <Button
+              variant="filled"
+              size="sm"
+              icon="open_in_new"
+              onclick={() =>
+                onopenurl?.(MicInjectCardPresenter.vbCableDownloadUrl)}
+            >
+              VB-CABLE 公式ページを開く
+            </Button>
+          {/snippet}
+        </Callout>
+      {:else}
+        <!-- Windows: VB-Cable 検出済み・ミキサー設定 -->
+        <Callout tone="success" icon="check_circle">
+          <div class="aq-cluster device-status-row">
+            <span>
+              出力先: <strong>{status.vbCableDeviceName}</strong>
+              {#if status.isActive && status.connectedTargetName}
+                / {status.connectedTargetName}
+              {/if}
+            </span>
+            <span class="aq-muted"
+              >VRChat マイク: <code>CABLE Output</code></span
+            >
+          </div>
+        </Callout>
 
-        <FieldDropdown
-          bind:value={settings.targetId}
+        <Select
+          value={settings.targetId}
           options={targetOptions}
           label="ミックスする物理マイク入力"
-          ariaLabel="ミックスする物理マイク入力"
-          full={true}
-          onchange={() => onsavesettings?.(true)}
+          full
+          onchange={(val) => {
+            settings.targetId = String(val);
+            onsavesettings?.(true);
+          }}
         />
-      </div>
-    {/if}
-  {:else if status.platform === "linux"}
-    <!-- Linux: PipeWire 直接リンク設定 -->
-    {#if !status.pipewireAvailable}
-      <div class="section-body">
-        <div class="status-panel error-container round small-text">
+      {/if}
+    {:else if status.platform === "linux"}
+      <!-- Linux: PipeWire 直接リンク設定 -->
+      {#if !status.pipewireAvailable}
+        <Callout tone="error" title="PipeWire 未検出">
           PipeWire CLI（<code>pw-cat</code> / <code>pw-dump</code> /
           <code>pw-link</code>）が検出されませんでした。ディストリビューションの
           <code>pipewire-utils</code> 等がインストールされているか確認してください。
-        </div>
-      </div>
-    {:else}
-      <div class="section-body settings-stack">
-        <div class="status-panel fill round small-text row wrap compact-row">
-          <i class={status.isConnected ? "primary-text" : "muted"}>
-            {status.isConnected ? "link" : "hub"}
-          </i>
-          <span class="max wrap-anywhere">
-            {#if status.isActive && status.isConnected}
-              リンク済み: <strong>{status.connectedTargetName}</strong>
-            {:else if status.isActive}
-              VRChat の起動待機中...
-            {:else}
-              PipeWire 利用可能
-            {/if}
-          </span>
-        </div>
+        </Callout>
+      {:else}
+        <Callout
+          tone={status.isConnected ? "success" : "info"}
+          icon={status.isConnected ? "link" : "hub"}
+        >
+          {#if status.isActive && status.isConnected}
+            リンク済み: <strong>{status.connectedTargetName}</strong>
+          {:else if status.isActive}
+            VRChat の起動待機中...
+          {:else}
+            PipeWire 利用可能
+          {/if}
+        </Callout>
 
-        <FieldDropdown
-          bind:value={settings.targetId}
+        <Select
+          value={settings.targetId}
           options={targetOptions}
           label="PipeWire 接続先入力ノード"
-          ariaLabel="PipeWire 接続先入力ノード"
-          full={true}
-          onchange={() => onsavesettings?.(true)}
+          full
+          onchange={(val) => {
+            settings.targetId = String(val);
+            onsavesettings?.(true);
+          }}
         />
-      </div>
+      {/if}
+    {:else}
+      <Callout tone="info">この環境では利用できません。</Callout>
     {/if}
-  {:else}
-    <div class="section-body">
-      <div class="status-panel fill round small-text muted">
-        この環境では利用できません。
-      </div>
-    </div>
-  {/if}
 
-  {#if (status.platform === "windows" && status.vbCableDetected) || (status.platform === "linux" && status.pipewireAvailable)}
-    <!-- 共通音量スライダー -->
-    <div class="section-body volume-grid">
-      <div class="volume-control fill round">
-        <div class="row compact-row">
-          <span class="small-text bold max">放送音声の音量</span>
-          <span class="small-text muted mono-num">
-            {MicInjectCardPresenter.formatPercent(settings.broadcastVolume)}
-          </span>
-        </div>
-        <input
-          id="mic-inject-broadcast-volume"
-          name="broadcastVolume"
-          type="range"
-          min="0"
-          max="1.5"
-          step="0.05"
-          class="volume-range"
-          aria-label="放送音声の音量"
-          bind:value={settings.broadcastVolume}
-          oninput={() => onupdatevolumes?.()}
+    {#if (status.platform === "windows" && status.vbCableDetected) || (status.platform === "linux" && status.pipewireAvailable)}
+      <div class="volume-grid">
+        <Slider
+          value={Math.round(settings.broadcastVolume * 100)}
+          min={0}
+          max={150}
+          step={5}
+          unit="%"
+          label="放送音声の音量"
+          oninput={(pct) => {
+            settings.broadcastVolume = Number((pct / 100).toFixed(2));
+            onupdatevolumes?.();
+          }}
         />
+
+        {#if showMicGainSlider}
+          <Slider
+            value={Math.round(settings.micVolume * 100)}
+            min={0}
+            max={200}
+            step={5}
+            unit="%"
+            label="物理マイクの音量"
+            oninput={(pct) => {
+              settings.micVolume = Number((pct / 100).toFixed(2));
+              onupdatevolumes?.();
+            }}
+          />
+        {/if}
       </div>
 
       {#if showMicGainSlider}
-        <div class="volume-control fill round">
-          <div class="row compact-row">
-            <span class="small-text bold max">物理マイクの音量</span>
-            <span class="small-text muted mono-num">
-              {MicInjectCardPresenter.formatPercent(settings.micVolume)}
-            </span>
-          </div>
-          <input
-            id="mic-inject-mic-volume"
-            name="micVolume"
-            type="range"
-            min="0"
-            max="2"
-            step="0.05"
-            class="volume-range"
-            aria-label="物理マイクの音量"
-            bind:value={settings.micVolume}
-            oninput={() => onupdatevolumes?.()}
-          />
-        </div>
-      {/if}
-    </div>
-
-    {#if showMicGainSlider}
-      <div class="section-body">
-        <FieldDropdown
-          bind:value={settings.duckingMode}
+        <Select
+          value={settings.duckingMode}
           options={MicInjectCardPresenter.duckingOptions}
           label="放送中の物理マイク自動ダッキング"
-          ariaLabel="放送中の物理マイク自動ダッキング"
-          full={true}
-          onchange={() => onupdatevolumes?.()}
+          full
+          onchange={(val) => {
+            settings.duckingMode = val as MicDuckingMode;
+            onupdatevolumes?.();
+          }}
         />
-      </div>
+      {/if}
     {/if}
-  {/if}
 
-  {#if status.lastError}
-    <p class="small-text error-text wrap-anywhere top-margin no-margin">
-      エラー: {status.lastError}
-    </p>
-  {/if}
-</article>
+    {#if status.lastError}
+      <Callout tone="error" title="エラー">
+        {status.lastError}
+      </Callout>
+    {/if}
+  </div>
+</Card>
 
 <style>
-  .action-btn {
+  .device-status-row {
+    justify-content: space-between;
+  }
+
+  .guide-lead {
     margin: 0;
-  }
-
-  .card-header {
-    align-items: center;
-    gap: 0.75rem;
-  }
-
-  .compact-row {
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .guide-box {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  .info-card {
-    margin: 0;
-    padding: 1.3rem 1.45rem;
-  }
-
-  .min-zero {
-    min-width: 0;
-  }
-
-  .muted {
-    opacity: 0.78;
-  }
-
-  .section-body {
-    margin-top: 1rem;
-  }
-
-  .section-heading {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 0;
-    font-size: 1.05rem;
-    font-weight: 700;
-    line-height: 1.35;
-  }
-
-  .settings-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 0.85rem;
   }
 
   .setup-steps {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
-    padding-left: 1.3rem;
-    line-height: 1.5;
-  }
-
-  .status-panel {
-    padding: 0.95rem 1.15rem;
-    line-height: 1.5;
-  }
-
-  .top-margin {
-    margin-top: 0.3rem;
-  }
-
-  .volume-control {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    padding: 0.75rem 1rem;
+    gap: 0.3rem;
+    margin: 0.35rem 0 0;
+    padding-inline-start: 1.25rem;
+    font-size: 0.85rem;
   }
 
   .volume-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-    gap: 0.75rem;
-  }
-
-  .volume-range {
-    width: 100%;
-    accent-color: var(--primary);
-    cursor: pointer;
-  }
-
-  .wrap-anywhere {
-    min-width: 0;
-    overflow-wrap: anywhere;
+    gap: var(--aq-space-4);
   }
 </style>

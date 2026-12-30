@@ -1,41 +1,59 @@
-import { createTauriWindowAdapter } from "@ankred/toolkit-ui/tauri";
-/** ボーダーレスウィンドウ操作・カラーモード・テーマアクセントカラーの状態管理 */
-import {
-  applyBeerCssColorMode,
-  applyBeerCssThemeColor,
-} from "@ankred/toolkit-ui/theme";
-import type { TitlebarWindowAdapter } from "@ankred/toolkit-ui/types";
-import { readStorageString, writeStorageString } from "../core/platform.ts";
+/** ボーダーレスウィンドウ操作・テーマモード・HCT シードカラーの状態管理 */
+import { applySeedThemeToDocument, ThemeController } from "aquarim";
+import type {
+  ResolvedColorMode,
+  ThemeMode,
+  TitlebarWindowAdapter,
+} from "aquarim";
+import { createTauriWindowAdapter } from "aquarim/tauri";
 import { DEFAULT_CUSTOM_COLOR, PresetService } from "../core/preset.ts";
 
 /** カラーモードを永続化する localStorage キー */
 const COLOR_MODE_STORAGE_KEY = "machirun_driver_color_mode";
 
-/** ボーダーレスウィンドウ操作アダプタ・カラーモード・テーマアクセントカラーを管理する状態クラス */
+/** ボーダーレスウィンドウ操作アダプタ・カラーモード・HCT シードカラーを管理する状態クラス */
 export class WindowState {
   // --- State ---
 
   /** ウィンドウが現在最大化状態かどうか */
   isMaximized = $state<boolean>(false);
 
-  /** 現在のカラーモード（ダーク / ライト） */
-  colorMode = $state<"dark" | "light">("dark");
+  /** 選択中のテーマモード（ダーク / ライト / システム連動） */
+  themeMode = $state<ThemeMode>("dark");
 
-  /** 現在適用中のテーマアクセントカラー */
+  /** 解決済みの実効カラーモード（ダーク / ライト） */
+  colorMode = $state<ResolvedColorMode>("dark");
+
+  /** 現在適用中のテーマアクセントカラー（HCT シード） */
   themeColor = $state<string>(DEFAULT_CUSTOM_COLOR);
 
   /** Tauri ウィンドウ操作アダプタ */
   readonly windowAdapter: TitlebarWindowAdapter = createTauriWindowAdapter();
 
+  private readonly themeController = new ThemeController({
+    storageKey: COLOR_MODE_STORAGE_KEY,
+    defaultMode: "dark",
+    allowSystem: true,
+  });
+
   // --- Lifecycle ---
 
   /**
-   * カラーモード復元および最大化状態の同期を開始する
+   * カラーモード復元・OS テーマ変化追従および最大化状態の同期を開始する
    *
    * @returns アンマウント時に実行するクリーンアップ関数
    */
   mount(): () => void {
-    this.restoreColorMode();
+    this.themeMode = this.themeController.restore();
+    this.colorMode = this.themeController.resolved;
+    applySeedThemeToDocument(this.themeColor);
+
+    const stopSystemObserve = this.themeController.observeSystemTheme(
+      (mode, resolved) => {
+        this.themeMode = mode;
+        this.colorMode = resolved;
+      },
+    );
 
     let disposed = false;
     let unlistenResize: (() => void) | null = null;
@@ -65,6 +83,7 @@ export class WindowState {
 
     return () => {
       disposed = true;
+      stopSystemObserve();
       unlistenResize?.();
     };
   }
@@ -90,36 +109,27 @@ export class WindowState {
 
   // --- Appearance Handlers ---
 
-  /** ダークモードとライトモードを切り替えて設定を永続化する */
+  /** テーマモードを次の候補（ライト → ダーク → システム連動）へ切り替えて永続化する */
   toggleColorMode(): void {
-    this.setColorMode(this.colorMode === "dark" ? "light" : "dark");
+    const next = this.themeController.cycle();
+    this.themeMode = next.mode;
+    this.colorMode = next.resolved;
   }
 
-  /** ダークモードまたはライトモードを明示設定して永続化する */
-  setColorMode(mode: "dark" | "light"): void {
-    this.colorMode = mode;
-    applyBeerCssColorMode(this.colorMode);
-    writeStorageString(COLOR_MODE_STORAGE_KEY, this.colorMode);
+  /** テーマモードを明示設定して永続化する */
+  setColorMode(mode: ThemeMode): void {
+    const resolved = this.themeController.setMode(mode);
+    this.themeMode = this.themeController.mode;
+    this.colorMode = resolved;
   }
 
-  /** BeerCSS のテーマアクセントカラーを動的に反映する */
+  /** Material 3 (HCT) のシードテーマカラーを動的に反映する */
   setThemeColor(color: string): void {
     const normalized = PresetService.normalizeHexColor(
       color,
       DEFAULT_CUSTOM_COLOR,
     );
     this.themeColor = normalized;
-    applyBeerCssThemeColor(this.themeColor);
-  }
-
-  // --- Private Helpers ---
-
-  private restoreColorMode(): void {
-    const saved = readStorageString(COLOR_MODE_STORAGE_KEY);
-    if (saved === "dark" || saved === "light") {
-      this.colorMode = saved;
-    }
-    applyBeerCssColorMode(this.colorMode);
-    applyBeerCssThemeColor(this.themeColor);
+    applySeedThemeToDocument(this.themeColor);
   }
 }

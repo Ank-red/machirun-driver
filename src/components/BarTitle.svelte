@@ -1,14 +1,15 @@
 <script lang="ts">
   // --- Imports ---
 
-  import { BarTitle as ToolkitBarTitle } from "@ankred/toolkit-ui/svelte";
   import type {
+    MenuEntry,
+    ThemeMode,
     TitlebarAction,
     TitlebarBadge,
     TitlebarMenu,
-    TitlebarMenuEntry,
     TitlebarWindowAdapter,
-  } from "@ankred/toolkit-ui/types";
+  } from "aquarim";
+  import { BarTitle as AquarimBarTitle } from "aquarim/svelte";
   import type { DriverViewMode } from "../states/driverState.svelte.ts";
 
   // --- Props ---
@@ -36,6 +37,7 @@
     isMicConnected = false,
     isTogglingMic = false,
     isMaximized = false,
+    themeMode = "dark",
     colorMode = "dark",
     hasAvailableUpdate = false,
     availableVersion = null,
@@ -104,7 +106,9 @@
     isTogglingMic?: boolean;
     /** 最大化状態フラグ */
     isMaximized: boolean;
-    /** 現在のカラーモード */
+    /** 選択中のテーマモード */
+    themeMode?: ThemeMode;
+    /** 解決済みの実効カラーモード */
     colorMode: "dark" | "light";
     /** 更新利用可能フラグ */
     hasAvailableUpdate: boolean;
@@ -172,8 +176,8 @@
     }
   }
 
-  function buildFileMenuItems(): TitlebarMenuEntry[] {
-    const items: TitlebarMenuEntry[] = [
+  function buildFileMenuItems(): MenuEntry[] {
+    const items: MenuEntry[] = [
       {
         id: "new",
         label: "新規プリセット",
@@ -212,8 +216,8 @@
         items.push({
           id: `preset-${opt.value}`,
           label: opt.label,
-          icon: "route",
-          selected: opt.value === activePresetId,
+          role: "menuitemradio",
+          checked: opt.value === activePresetId,
           onSelect: () => onchangepreset?.(opt.value),
         });
       }
@@ -272,7 +276,7 @@
         id: "mic-active",
         label: isMicConnected ? "マイク放送中" : "マイク待機",
         icon: "mic",
-        tone: isMicConnected ? "primary" : "warning",
+        tone: isMicConnected ? "success" : "warning",
         title: "音声・マイク割り込みの設定を開く",
         onClick: () => onopensettings("audio"),
       });
@@ -297,14 +301,16 @@
           id: "view-driver",
           label: "車載器",
           icon: "directions_bus",
-          selected: currentView === "driver",
+          role: "menuitemradio",
+          checked: currentView === "driver",
           onSelect: () => onchangeview("driver"),
         },
         {
           id: "view-editor",
           label: "停留所エディタ",
           icon: "edit_road",
-          selected: currentView === "editor",
+          role: "menuitemradio",
+          checked: currentView === "editor",
           onSelect: () => onchangeview("editor"),
         },
         { kind: "separator" },
@@ -320,8 +326,8 @@
           id: "toggle-theme",
           label:
             colorMode === "dark"
-              ? "ライトテーマへ切り替え"
-              : "ダークテーマへ切り替え",
+              ? "テーマを切り替え（現在: ダーク）"
+              : "テーマを切り替え（現在: ライト）",
           icon: colorMode === "dark" ? "light_mode" : "dark_mode",
           onSelect: ontogglecolormode,
         },
@@ -333,7 +339,7 @@
                 icon: isMaximized ? "filter_none" : "crop_square",
                 onSelect: ontogglemaximize,
               },
-            ] satisfies TitlebarMenuEntry[])
+            ] satisfies MenuEntry[])
           : []),
         {
           id: "reload",
@@ -425,9 +431,9 @@
 
   const badges = $derived<readonly TitlebarBadge[]>(buildStatusBadges());
 
-  const actions = $derived<readonly TitlebarAction[]>(
-    hasAvailableUpdate && availableVersion
-      ? [
+  const actions = $derived<readonly TitlebarAction[]>([
+    ...(hasAvailableUpdate && availableVersion
+      ? ([
           {
             id: "available-update",
             label: `v${availableVersion}`,
@@ -437,18 +443,42 @@
             title: `新しいバージョン v${availableVersion} が利用可能です`,
             onClick: () => onopensettings("about"),
           },
-        ]
-      : [],
-  );
+        ] satisfies TitlebarAction[])
+      : []),
+    {
+      id: "switch-view",
+      label: currentView === "driver" ? "エディタ" : "車載器",
+      icon: currentView === "driver" ? "edit_road" : "directions_bus",
+      variant: "chip",
+      active: currentView === "editor",
+      title:
+        currentView === "driver"
+          ? "停留所エディタへ切り替え"
+          : "車載器画面へ戻る",
+      onClick: () =>
+        onchangeview(currentView === "driver" ? "editor" : "driver"),
+    },
+    {
+      id: "quick-settings",
+      icon: "settings",
+      ariaLabel: "設定を開く",
+      title: "設定 (Ctrl+,)",
+      onClick: () => onopensettings(),
+    },
+  ]);
 </script>
 
-<ToolkitBarTitle
+<AquarimBarTitle
   {title}
   {version}
   subtitle={hasActivePreset && activeFileName ? activeFileName : ""}
   icon="directions_bus"
   position="flow"
   visibility="always"
+  enableShortcuts={false}
+  showThemeToggle
+  {themeMode}
+  onToggleTheme={ontogglecolormode}
   {menus}
   {badges}
   {actions}

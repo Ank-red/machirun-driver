@@ -1,8 +1,14 @@
 <script lang="ts">
   // --- Imports ---
 
-  import FieldDropdown from "../components/FieldDropdown.svelte";
-  import FieldFileButton from "../components/FieldFileButton.svelte";
+  import {
+    Button,
+    Card,
+    FileTrigger,
+    IconButton,
+    Select,
+    TextInput,
+  } from "aquarim/svelte";
   import type { AudioDirectionFilter, RoutePreset } from "../core/types.ts";
   import type { EditorState } from "../states/editorState.svelte.ts";
 
@@ -26,47 +32,48 @@
 </script>
 
 <!-- 割り込みアクション（降車ボタン等） -->
-<article class="border round surface-container-low">
-  <div class="row wrap">
-    <h2 class="section-heading max no-margin">
-      <i>bolt</i>
-      <span>割り込み（降車ボタン等）</span>
-    </h2>
-    <button
-      type="button"
-      class="primary small"
+<Card
+  as="article"
+  headingLevel={2}
+  title="割り込み（降車ボタン等）"
+  icon="bolt"
+>
+  {#snippet headerActions()}
+    <Button
+      variant="filled"
+      size="sm"
+      icon="add"
       onclick={() => editor.addInterrupt()}
     >
-      <i>add</i>
-      <span>追加</span>
-    </button>
-  </div>
-
-  <div class="small-space"></div>
+      追加
+    </Button>
+  {/snippet}
 
   {#if preset.interrupts.length === 0}
-    <p class="small-text muted-text no-margin">未登録</p>
+    <p class="aq-muted empty-note">割り込みアクションは未登録です。</p>
   {:else}
-    <div class="sub-step-list">
+    <div class="aq-stack aq-gap-2">
       {#each preset.interrupts as intr, idx (intr.id)}
-        <div class="row wrap surface-container round small-padding">
-          <div class="field border small max no-margin">
-            <input
-              id={`interrupt-label-${intr.id}`}
-              name={`interruptLabel_${intr.id}`}
-              type="text"
+        <div class="aq-cluster interrupt-row">
+          <div class="label-grow">
+            <TextInput
               bind:value={intr.label}
-              aria-label="割り込みラベル"
+              ariaLabel="割り込みラベル"
               placeholder="ラベル"
             />
           </div>
-          <FieldDropdown
-            bind:value={intr.shortcutKey}
+
+          <Select
+            value={intr.shortcutKey}
             options={editor.shortcutKeyOptions}
             ariaLabel="ショートカットキー"
+            onchange={(val) => {
+              intr.shortcutKey = String(val);
+            }}
           />
+
           {#if !editor.isSingleDirectionRoute || (intr.direction && intr.direction !== "both")}
-            <FieldDropdown
+            <Select
               value={intr.direction ?? "both"}
               options={interruptDirectionOptions}
               ariaLabel="対象方向"
@@ -75,38 +82,45 @@
               }}
             />
           {/if}
-          <div class="interrupt-audio-dropdown">
-            <FieldDropdown
+
+          <div class="audio-grow">
+            <Select
               value={intr.playAudioId ?? ""}
               options={editor.audioTargetOptions}
+              searchable={editor.audioTargetOptions.length >= 10}
               ariaLabel="割り込み音声"
-              full={true}
+              full
               onchange={(val) => {
-                intr.playAudioId = val || undefined;
+                intr.playAudioId = String(val) || undefined;
               }}
             />
           </div>
-          <FieldFileButton
-            label="音声"
+
+          <FileTrigger
+            buttonLabel="音声"
             icon="audio_file"
             accept="audio/*"
+            variant="outlined"
             disabled={editor.isConverting}
-            variant="border small"
-            onselect={(files) => void editor.replaceInterruptAudio(idx, files)}
+            onFiles={(files) => void editor.replaceInterruptAudio(idx, files)}
           />
-          <FieldDropdown
+
+          <Select
             value={intr.lcdGroupNo !== undefined ? String(intr.lcdGroupNo) : ""}
             options={editor.lcdGroupOptions}
             ariaLabel="割り込みLCD"
             onchange={(val) => {
-              intr.lcdGroupNo = val ? Number(val) : undefined;
+              const s = String(val);
+              intr.lcdGroupNo = s ? Number(s) : undefined;
             }}
           />
-          <button
-            type="button"
-            class="circle border small"
+
+          <IconButton
+            variant="outlined"
+            size="sm"
+            icon="play_arrow"
+            ariaLabel="割り込み音声を試聴"
             disabled={!intr.playAudioId}
-            aria-label="割り込み音声を試聴"
             onclick={() =>
               editor.playTargetAudio(
                 intr.playAudioId,
@@ -114,45 +128,41 @@
                   ? intr.direction
                   : undefined,
               )}
-          >
-            <i>play_arrow</i>
-          </button>
-          <button
-            type="button"
-            class="circle transparent small"
-            aria-label="割り込みを削除"
+          />
+
+          <IconButton
+            icon="delete"
+            size="sm"
+            ariaLabel="割り込みを削除"
             onclick={() => editor.removeInterrupt(idx)}
-          >
-            <i>delete</i>
-          </button>
+          />
         </div>
       {/each}
     </div>
   {/if}
-</article>
+</Card>
 
 <style>
-  .interrupt-audio-dropdown {
-    flex: 1 1 12rem;
-    min-width: 0;
+  .audio-grow {
+    flex: 1 1 13rem;
+    min-inline-size: 0;
   }
 
-  .muted-text {
-    opacity: 0.78;
+  .empty-note {
+    margin: 0;
+    font-size: 0.86rem;
   }
 
-  .section-heading {
-    display: inline-flex;
+  .interrupt-row {
     align-items: center;
-    gap: 0.45rem;
-    font-size: 1rem;
-    font-weight: 700;
-    line-height: 1.35;
+    padding: var(--aq-space-2) var(--aq-space-3);
+    background-color: var(--surface-container-low);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-md);
   }
 
-  .sub-step-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
+  .label-grow {
+    flex: 1 1 10rem;
+    min-inline-size: 0;
   }
 </style>

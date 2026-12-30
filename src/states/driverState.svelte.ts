@@ -1,4 +1,5 @@
 import type { PositionSnapshot, WorldBounds3D } from "@ankred/toolkit-machirun";
+import { ToastState } from "aquarim/svelte";
 /** 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri 連携 */
 import { ArchiveService } from "../core/archive.ts";
 import { AudioPlayerService } from "../core/audioPlayer.ts";
@@ -140,6 +141,9 @@ export class DriverState {
   readonly routeGuide = new DriverRouteGuide();
   onTelemetryValidBounds?: ((bounds: WorldBounds3D | null) => void) | null;
   isReloading = false;
+
+  /** Top Layer トースト通知キュー */
+  readonly toasts = new ToastState();
 
   /** 自動アップデート状態スライス */
   readonly update = new DriverUpdateState({
@@ -552,6 +556,11 @@ export class DriverState {
 
   showNotice(message: string, tone: "info" | "error" = "info"): void {
     showDriverNotice(this, message, tone);
+    this.toasts.push({
+      message,
+      tone,
+      durationMs: tone === "error" ? 8000 : 5000,
+    });
   }
   toggleOscEnabled(enabled: boolean): Promise<boolean> {
     return toggleDriverOscEnabled(this, enabled);
@@ -613,7 +622,7 @@ export class DriverState {
     return openDriverNativeFiles(this, replaceActive);
   }
   handleOpenBrowserFiles(
-    files: FileList,
+    files: ArrayLike<File>,
     replaceActive: boolean = false,
   ): Promise<void> {
     return openDriverBrowserFiles(this, files, replaceActive);

@@ -1,6 +1,8 @@
 <script lang="ts">
   // --- Imports ---
 
+  import type { SegmentedItem } from "aquarim";
+  import { Chip, SegmentedButton } from "aquarim/svelte";
   import { onDestroy, onMount } from "svelte";
   import { resolveGlobalUiShortcutAction } from "../core/driverFiles.ts";
   import { IS_TAURI } from "../core/platform.ts";
@@ -51,12 +53,11 @@
     },
   });
 
-  const workspaces: { id: EditorWorkspaceTab; label: string; icon: string }[] =
-    [
-      { id: "route", label: "運行", icon: "alt_route" },
-      { id: "lcd", label: "LCD", icon: "tv" },
-      { id: "audio", label: "音声", icon: "library_music" },
-    ];
+  const WORKSPACE_OPTIONS: readonly SegmentedItem<EditorWorkspaceTab>[] = [
+    { value: "route", label: "運行・ダイヤ", icon: "alt_route" },
+    { value: "lcd", label: "LCD Studio", icon: "tv" },
+    { value: "audio", label: "音声・VOICEVOX", icon: "library_music" },
+  ];
 
   // --- Effects & Lifecycle ---
 
@@ -71,7 +72,7 @@
     const handleEditorKeyDown = (e: KeyboardEvent): void => {
       if (!editor.pendingOptDiaImport) return;
       if (resolveGlobalUiShortcutAction(e) !== "close-overlay") return;
-      if (document.querySelector("dialog[open], dialog.active")) return;
+      if (document.querySelector("dialog[open]")) return;
       e.preventDefault();
       editor.cancelOptDiaRouteImport();
     };
@@ -88,39 +89,25 @@
 </script>
 
 <!-- 3 ワークスペース構成エディタ -->
-<div class="editor-shell">
+<div
+  class={["editor-shell", editor.activeWorkspace !== "lcd" && "is-constrained"]}
+>
   <!-- ワークスペース切替バー -->
-  <nav
-    class="workspace-bar surface-container border round"
-    aria-label="エディタワークスペース切替"
-  >
-    <div class="workspace-tabs" role="tablist" aria-label="ワークスペース選択">
-      {#each workspaces as ws (ws.id)}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={editor.activeWorkspace === ws.id}
-          class={editor.activeWorkspace === ws.id
-            ? "primary ws-tab-btn"
-            : "border ws-tab-btn"}
-          onclick={() => (editor.activeWorkspace = ws.id)}
-        >
-          <i>{ws.icon}</i>
-          <span>{ws.label}</span>
-        </button>
-      {/each}
-    </div>
+  <nav class="workspace-bar" aria-label="エディタワークスペース切替">
+    <SegmentedButton
+      bind:value={editor.activeWorkspace}
+      options={WORKSPACE_OPTIONS}
+      ariaLabel="ワークスペース選択"
+    />
 
-    <div class="workspace-meta">
-      <h1 class="truncate preset-title">{item.preset.meta.name}</h1>
+    <div class="aq-cluster workspace-meta">
+      <h1 class="aq-truncate preset-title">{item.preset.meta.name}</h1>
       {#if editor.isConverting}
-        <span class="chip tiny primary no-margin">
-          <i>sync</i>
-          <span
-            >変換中 (<span class="mono-num">{editor.convertingCount}</span
-            >)</span
-          >
-        </span>
+        <Chip
+          label={`変換中 (${editor.convertingCount})`}
+          icon="sync"
+          tone="primary"
+        />
       {/if}
     </div>
   </nav>
@@ -147,23 +134,21 @@
   .editor-shell {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
-    padding-bottom: 2rem;
+    gap: var(--aq-space-4);
+    inline-size: 100%;
+  }
+
+  .editor-shell.is-constrained {
+    max-inline-size: 86rem;
+    margin-inline: auto;
   }
 
   .preset-title {
-    max-inline-size: 16rem;
+    max-inline-size: 20rem;
     margin: 0;
     font-size: 1rem;
     font-weight: 700;
     line-height: 1.3;
-  }
-
-  .truncate {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .workspace-bar {
@@ -171,31 +156,18 @@
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.45rem 0.65rem;
+    gap: var(--aq-space-3);
+    padding: var(--aq-space-2) var(--aq-space-3);
+    background-color: var(--surface-container);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-lg);
   }
 
   .workspace-content {
-    min-width: 0;
+    min-inline-size: 0;
   }
 
   .workspace-meta {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 0;
-  }
-
-  .workspace-tabs {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem;
-  }
-
-  .ws-tab-btn {
-    margin: 0;
-    padding-inline: 1rem;
-    font-size: 0.95rem;
+    min-inline-size: 0;
   }
 </style>

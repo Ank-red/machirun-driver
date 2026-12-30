@@ -1,7 +1,20 @@
 <script lang="ts">
   // --- Imports ---
 
-  import FieldDropdown from "../components/FieldDropdown.svelte";
+  import type { SegmentedItem } from "aquarim";
+  import {
+    Button,
+    Callout,
+    Card,
+    Chip,
+    NumberInput,
+    Progress,
+    SegmentedButton,
+    Select,
+    Switch,
+    TextArea,
+    TextInput,
+  } from "aquarim/svelte";
   import type { RoutePreset } from "../core/types.ts";
   import type {
     VoicevoxCreditAdPlacement,
@@ -48,7 +61,7 @@
   ];
 
   let batchDirectionOptions = $derived<
-    { value: VoicevoxBatchDirection; label: string }[]
+    readonly SegmentedItem<VoicevoxBatchDirection>[]
   >([
     { value: "both", label: "上下両方" },
     {
@@ -85,514 +98,389 @@
 </script>
 
 <!-- VOICEVOX 連携・一括生成・手動セリフ合成・クレジット広告放送 -->
-<article class="border round surface-container-low voicevox-card">
-  <div class="row wrap vv-header-row">
-    <h2 class="section-heading max no-margin">
-      <i>record_voice_over</i>
-      <span>VOICEVOX 連携</span>
-    </h2>
-
+<Card
+  as="article"
+  headingLevel={2}
+  title="VOICEVOX 連携"
+  icon="record_voice_over"
+>
+  {#snippet headerActions()}
     {#if vv.status.available}
-      <span class="chip tiny primary no-margin mono-num">
-        <i>check_circle</i>
-        <span>
-          接続中 {vv.status.version ? `v${vv.status.version}` : ""}
-        </span>
-      </span>
+      <Chip
+        label={`接続中 ${vv.status.version ? `v${vv.status.version}` : ""}`.trim()}
+        icon="check_circle"
+        tone="success"
+      />
     {:else}
-      <span class="chip tiny border no-margin">
-        <i>cloud_off</i>
-        <span>未検出</span>
-      </span>
+      <Chip label="未検出" icon="cloud_off" tone="neutral" />
     {/if}
 
-    <div class="field label border small vv-port-field no-margin">
-      <input
-        id="vv-port-input"
-        name="voicevoxPort"
-        type="number"
-        class="mono-num"
-        min="1024"
-        max="65535"
-        value={vv.prefs.port}
-        onchange={(e) => {
-          const trimmed = e.currentTarget.value.trim();
-          if (trimmed && Number.isFinite(Number(trimmed))) {
-            vv.prefs.port = Number(trimmed);
-          }
-          vv.savePrefs();
-          e.currentTarget.value = String(vv.prefs.port);
-        }}
+    <div class="port-box">
+      <NumberInput
+        bind:value={vv.prefs.port}
+        min={1024}
+        max={65535}
+        showSteppers={false}
+        ariaLabel="VOICEVOX ポート番号"
+        onchange={() => vv.savePrefs()}
       />
-      <label for="vv-port-input">ポート</label>
     </div>
 
-    <button
-      type="button"
-      class="border small no-margin"
+    <Button
+      variant="outlined"
+      size="sm"
+      icon="refresh"
+      loading={vv.isChecking}
       disabled={vv.isChecking || vv.batchProgress !== null}
       onclick={() => void vv.refreshEngine(true)}
     >
-      <i>{vv.isChecking ? "sync" : "refresh"}</i>
-      <span>{vv.isChecking ? "確認中" : "再検出"}</span>
-    </button>
-  </div>
+      {vv.isChecking ? "確認中" : "再検出"}
+    </Button>
+  {/snippet}
 
-  {#if vv.status.error}
-    <p class="small-text error-text no-margin vv-wrap">
-      {vv.status.error}
-    </p>
-  {/if}
+  <div class="aq-stack aq-gap-4">
+    {#if vv.status.error}
+      <Callout tone="error">{vv.status.error}</Callout>
+    {/if}
 
-  {#if !vv.status.available}
-    <p class="small-text muted-text no-margin">
-      VOICEVOX
-      を起動して「再検出」を押すと、停留所アナウンス・手動セリフ・クレジット広告放送を自動生成して
-      .mchrn
-      に組み込めます（未起動環境でも手動音声ファイルはそのまま使えます）。
-    </p>
-  {/if}
-
-  {#if vv.status.available}
-    <div class="small-space"></div>
-
-    <!-- 話者・音声パラメータ -->
-    <div class="vv-speaker-grid">
-      <FieldDropdown
-        value={vv.prefs.selectedStyleId !== null
-          ? String(vv.prefs.selectedStyleId)
-          : ""}
-        options={vv.styleOptions}
-        label="話者・スタイル"
-        full={true}
-        onchange={(val) => vv.setSelectedStyleId(val)}
-      />
-
-      <div class="field label border small no-margin">
-        <input
-          id="vv-speed-scale"
-          name="voicevoxSpeedScale"
-          type="number"
-          class="mono-num"
-          min="0.5"
-          max="2.0"
-          step="0.05"
-          value={vv.prefs.speedScale}
-          onchange={(e) => {
-            const trimmed = e.currentTarget.value.trim();
-            if (trimmed && Number.isFinite(Number(trimmed))) {
-              vv.prefs.speedScale = Math.min(2, Math.max(0.5, Number(trimmed)));
-              vv.savePrefs();
-            }
-            e.currentTarget.value = String(vv.prefs.speedScale);
-          }}
+    {#if !vv.status.available}
+      <p class="aq-muted vv-note">
+        VOICEVOX
+        を起動して「再検出」を押すと、停留所アナウンス・手動セリフ・クレジット広告放送を自動生成して
+        <code>.mchrn</code> に組み込めます（未起動環境でも手動音声ファイルはそのまま使えます）。
+      </p>
+    {:else}
+      <!-- 話者・音声パラメータ -->
+      <div class="vv-speaker-grid">
+        <Select
+          value={vv.prefs.selectedStyleId !== null
+            ? String(vv.prefs.selectedStyleId)
+            : ""}
+          options={vv.styleOptions}
+          searchable
+          searchPlaceholder="話者・スタイルを検索..."
+          label="話者・スタイル"
+          full
+          onchange={(val) => vv.setSelectedStyleId(String(val))}
         />
-        <label for="vv-speed-scale">話速</label>
+
+        <NumberInput
+          bind:value={vv.prefs.speedScale}
+          min={0.5}
+          max={2}
+          step={0.05}
+          label="話速"
+          onchange={() => vv.savePrefs()}
+        />
+
+        <NumberInput
+          bind:value={vv.prefs.pitchScale}
+          min={-0.15}
+          max={0.15}
+          step={0.01}
+          label="音高"
+          onchange={() => vv.savePrefs()}
+        />
+
+        <NumberInput
+          bind:value={vv.prefs.intonationScale}
+          min={0}
+          max={2}
+          step={0.05}
+          label="抑揚"
+          onchange={() => vv.savePrefs()}
+        />
+
+        <div class="reset-btn-align">
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="restart_alt"
+            onclick={() => vv.resetVoiceParams()}
+          >
+            標準値
+          </Button>
+        </div>
       </div>
 
-      <div class="field label border small no-margin">
-        <input
-          id="vv-pitch-scale"
-          name="voicevoxPitchScale"
-          type="number"
-          class="mono-num"
-          min="-0.15"
-          max="0.15"
-          step="0.01"
-          value={vv.prefs.pitchScale}
-          onchange={(e) => {
-            const trimmed = e.currentTarget.value.trim();
-            if (trimmed && Number.isFinite(Number(trimmed))) {
-              vv.prefs.pitchScale = Math.min(
-                0.15,
-                Math.max(-0.15, Number(trimmed)),
-              );
-              vv.savePrefs();
+      <!-- 公開アクセント辞書・自然なイントネーション自動補正 -->
+      <div class="aq-stack aq-gap-2 vv-block">
+        <Switch
+          bind:checked={vv.prefs.naturalIntonation}
+          label="自然なイントネーション自動補正（公開アクセント辞書＋放送規則）"
+          description={`複合駅名・停留所名のフレーズ結合とアクセント核推定、VOICEVOX モーラピッチ再計算に加え、公開アクセントデータをローカルキャッシュして自然な抑揚へ補正します（出典: ${vv.accentDictCredit}）。`}
+          onchange={(checked) => {
+            vv.savePrefs();
+            if (checked && vv.accentDictStatus.state === "idle") {
+              void vv.refreshPublicAccentDict(false, false);
             }
-            e.currentTarget.value = String(vv.prefs.pitchScale);
           }}
         />
-        <label for="vv-pitch-scale">音高</label>
-      </div>
 
-      <div class="field label border small no-margin">
-        <input
-          id="vv-intonation-scale"
-          name="voicevoxIntonationScale"
-          type="number"
-          class="mono-num"
-          min="0"
-          max="2.0"
-          step="0.05"
-          value={vv.prefs.intonationScale}
-          onchange={(e) => {
-            const trimmed = e.currentTarget.value.trim();
-            if (trimmed && Number.isFinite(Number(trimmed))) {
-              vv.prefs.intonationScale = Math.min(
-                2,
-                Math.max(0, Number(trimmed)),
-              );
-              vv.savePrefs();
-            }
-            e.currentTarget.value = String(vv.prefs.intonationScale);
-          }}
-        />
-        <label for="vv-intonation-scale">抑揚</label>
-      </div>
+        <div class="aq-cluster dict-row">
+          {#if vv.accentDictStatus.state === "ready"}
+            <Chip
+              label={`公開辞書 ${vv.accentDictStatus.entryCount.toLocaleString("ja-JP")} 語`}
+              icon="menu_book"
+              tone="primary"
+            />
+          {:else if vv.accentDictStatus.state === "loading"}
+            <Chip label="辞書取得中..." icon="sync" tone="info" />
+          {:else if vv.accentDictStatus.state === "error"}
+            <Chip label="内蔵規則のみ" icon="info" tone="neutral" />
+          {:else}
+            <Chip
+              label="公開辞書 未取得"
+              icon="cloud_download"
+              tone="neutral"
+            />
+          {/if}
 
-      <button
-        type="button"
-        class="border small no-margin"
-        onclick={() => vv.resetVoiceParams()}
-      >
-        <i>restart_alt</i>
-        <span>標準値</span>
-      </button>
-    </div>
-
-    <div class="small-space"></div>
-
-    <!-- 公開アクセント辞書・自然なイントネーション自動補正 -->
-    <div class="surface-container round small-padding vv-block">
-      <div class="row wrap vv-header-row">
-        <label class="switch max">
-          <input
-            id="vv-natural-intonation"
-            name="voicevoxNaturalIntonation"
-            type="checkbox"
-            bind:checked={vv.prefs.naturalIntonation}
-            onchange={() => {
-              vv.savePrefs();
-              if (
-                vv.prefs.naturalIntonation &&
-                vv.accentDictStatus.state === "idle"
-              ) {
-                void vv.refreshPublicAccentDict(false, false);
-              }
-            }}
-          />
-          <span class="small-text bold">
-            自然なイントネーション自動補正（公開アクセント辞書＋放送規則）
-          </span>
-        </label>
-
-        {#if vv.accentDictStatus.state === "ready"}
-          <span class="chip tiny primary no-margin mono-num">
-            <i>menu_book</i>
-            <span>
-              公開辞書 {vv.accentDictStatus.entryCount.toLocaleString("ja-JP")} 語
-            </span>
-          </span>
-        {:else if vv.accentDictStatus.state === "loading"}
-          <span class="chip tiny border no-margin">
-            <i>sync</i>
-            <span>辞書取得中...</span>
-          </span>
-        {:else if vv.accentDictStatus.state === "error"}
-          <span class="chip tiny border no-margin">
-            <i>info</i>
-            <span>内蔵規則のみ</span>
-          </span>
-        {:else}
-          <span class="chip tiny border no-margin">
-            <i>cloud_download</i>
-            <span>公開辞書 未取得</span>
-          </span>
-        {/if}
-
-        <button
-          type="button"
-          class="border small no-margin"
-          disabled={isBusy || vv.accentDictStatus.state === "loading"}
-          onclick={() => void vv.refreshPublicAccentDict(true, true)}
-        >
-          <i>download</i>
-          <span>
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="download"
+            disabled={isBusy || vv.accentDictStatus.state === "loading"}
+            onclick={() => void vv.refreshPublicAccentDict(true, true)}
+          >
             {vv.accentDictStatus.state === "ready"
               ? "辞書を更新"
               : "公開辞書を取得"}
-          </span>
-        </button>
+          </Button>
+        </div>
       </div>
 
-      <p class="small-text muted-text no-margin vv-wrap">
-        複合駅名・停留所名のフレーズ結合とアクセント核推定、VOICEVOX
-        モーラピッチ再計算に加え、公開アクセントデータをローカルキャッシュして自然な抑揚へ補正します（出典:
-        {vv.accentDictCredit}）。
-      </p>
-    </div>
-
-    <div class="small-space"></div>
-
-    <!-- 一括自動生成 + クレジット広告放送連結 -->
-    <div class="surface-container round small-padding vv-block">
-      <div class="row wrap">
-        <span class="small-text bold max">停留所アナウンス一括生成</span>
-        {#if !editor.isSingleDirectionRoute}
-          <FieldDropdown
-            value={vv.batchDirection}
-            options={batchDirectionOptions}
-            ariaLabel="一括生成の対象方向"
-            onchange={(val) => {
-              vv.batchDirection = val as VoicevoxBatchDirection;
-            }}
-          />
-        {/if}
-      </div>
-
-      <div class="vv-two-col">
-        <FieldDropdown
-          value={vv.prefs.overwritePolicy}
-          options={overwritePolicyOptions}
-          label="上書き保護"
-          full={true}
-          onchange={(val) => {
-            vv.prefs.overwritePolicy = val as VoicevoxOverwritePolicy;
-            vv.savePrefs();
-          }}
-        />
-        <div class="vv-credit-toggle-box">
-          <label class="switch">
-            <input
-              id="vv-enable-credit-ad"
-              name="voicevoxEnableCreditAd"
-              type="checkbox"
-              bind:checked={vv.prefs.enableCreditAd}
-              onchange={() => vv.savePrefs()}
+      <!-- 一括自動生成 + クレジット広告放送連結 -->
+      <div class="aq-stack aq-gap-3 vv-block">
+        <div class="aq-cluster block-head">
+          <strong class="block-title">停留所アナウンス一括生成</strong>
+          {#if !editor.isSingleDirectionRoute}
+            <SegmentedButton
+              value={vv.batchDirection}
+              options={batchDirectionOptions}
+              size="sm"
+              ariaLabel="一括生成の対象方向"
+              onchange={(val) => {
+                vv.batchDirection = val as VoicevoxBatchDirection;
+              }}
             />
-            <span class="small-text">クレジット広告放送を自動生成して連結</span>
-          </label>
+          {/if}
         </div>
-      </div>
 
-      <div class="vv-two-col">
-        <div class="field label border small no-margin">
-          <input
-            id="vv-announce-tpl"
-            name="voicevoxAnnounceTemplate"
-            type="text"
-            bind:value={vv.prefs.announceTemplate}
-            onchange={() => vv.savePrefs()}
-          />
-          <label for="vv-announce-tpl">通常案内（&#123;stop&#125; 優先）</label>
-        </div>
-        <div class="field label border small no-margin">
-          <input
-            id="vv-terminal-tpl"
-            name="voicevoxTerminalTemplate"
-            type="text"
-            bind:value={vv.prefs.terminalTemplate}
-            onchange={() => vv.savePrefs()}
-          />
-          <label for="vv-terminal-tpl">終点案内</label>
-        </div>
-      </div>
-
-      {#if vv.prefs.enableCreditAd}
         <div class="vv-two-col">
-          <FieldDropdown
-            value={vv.prefs.creditAdPlacement}
-            options={creditAdPlacementOptions}
-            label="クレジット広告の連結先"
-            full={true}
+          <Select
+            value={vv.prefs.overwritePolicy}
+            options={overwritePolicyOptions}
+            label="上書き保護"
+            full
             onchange={(val) => {
-              vv.prefs.creditAdPlacement = val as VoicevoxCreditAdPlacement;
+              vv.prefs.overwritePolicy = val as VoicevoxOverwritePolicy;
               vv.savePrefs();
             }}
           />
-          <div class="field label border small no-margin">
-            <input
-              id="vv-credit-ad-tpl"
-              name="voicevoxCreditAdTemplate"
-              type="text"
+
+          <Switch
+            bind:checked={vv.prefs.enableCreditAd}
+            label="クレジット広告放送を自動生成して連結"
+            onchange={() => vv.savePrefs()}
+          />
+        </div>
+
+        <div class="vv-two-col">
+          <TextInput
+            bind:value={vv.prefs.announceTemplate}
+            label="通常案内（{stop} 優先）"
+            onchange={() => vv.savePrefs()}
+          />
+          <TextInput
+            bind:value={vv.prefs.terminalTemplate}
+            label="終点案内"
+            onchange={() => vv.savePrefs()}
+          />
+        </div>
+
+        {#if vv.prefs.enableCreditAd}
+          <div class="vv-two-col">
+            <Select
+              value={vv.prefs.creditAdPlacement}
+              options={creditAdPlacementOptions}
+              label="クレジット広告の連結先"
+              full
+              onchange={(val) => {
+                vv.prefs.creditAdPlacement = val as VoicevoxCreditAdPlacement;
+                vv.savePrefs();
+              }}
+            />
+            <TextInput
               bind:value={vv.prefs.creditAdTemplate}
+              label={"クレジット広告セリフ（{speaker}）"}
               onchange={() => vv.savePrefs()}
             />
-            <label for="vv-credit-ad-tpl">
-              クレジット広告セリフ（&#123;speaker&#125;）
-            </label>
           </div>
-        </div>
-      {/if}
+        {/if}
 
-      {#if vv.batchProgress}
-        <div class="vv-progress-box">
-          <div class="row wrap">
-            <span class="small-text bold max vv-wrap">
-              生成中: {vv.batchProgress.label}
-            </span>
-            <span class="small-text mono-num">
-              {vv.batchProgress.current} / {vv.batchProgress.total}
-            </span>
-            <button
-              type="button"
-              class="border small no-margin"
-              onclick={() => vv.cancelBatch()}
+        {#if vv.batchProgress}
+          <div class="aq-stack aq-gap-2">
+            <div class="aq-cluster block-head">
+              <strong class="block-title">
+                生成中: {vv.batchProgress.label}
+              </strong>
+              <span class="mono-num progress-count">
+                {vv.batchProgress.current} / {vv.batchProgress.total}
+              </span>
+              <Button
+                variant="outlined"
+                size="sm"
+                icon="stop"
+                onclick={() => vv.cancelBatch()}
+              >
+                中断
+              </Button>
+            </div>
+            <Progress
+              value={vv.batchProgress.current}
+              max={vv.batchProgress.total}
+              ariaLabel="停留所アナウンス一括生成の進捗"
+            />
+          </div>
+        {:else}
+          <div class="aq-cluster">
+            <Button
+              variant="filled"
+              size="sm"
+              icon="auto_awesome"
+              disabled={isBusy || !vv.selectedSpeakerInfo}
+              onclick={() => void vv.runBatchSynthesis()}
             >
-              <i>stop</i>
-              <span>中断</span>
-            </button>
+              一括生成して組み込む
+            </Button>
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="campaign"
+              disabled={isBusy || !vv.selectedSpeakerInfo}
+              onclick={() => void vv.synthesizeCreditAdOnly()}
+            >
+              クレジット広告音声のみ生成
+            </Button>
           </div>
-          <progress
-            value={vv.batchProgress.current}
-            max={vv.batchProgress.total}
-          ></progress>
-        </div>
-      {:else}
-        <div class="row wrap">
-          <button
-            type="button"
-            class="primary small no-margin"
-            disabled={isBusy || !vv.selectedSpeakerInfo}
-            onclick={() => void vv.runBatchSynthesis()}
-          >
-            <i>auto_awesome</i>
-            <span>一括生成して組み込む</span>
-          </button>
-          <button
-            type="button"
-            class="border small no-margin"
-            disabled={isBusy || !vv.selectedSpeakerInfo}
-            onclick={() => void vv.synthesizeCreditAdOnly()}
-          >
-            <i>campaign</i>
-            <span>クレジット広告音声のみ生成</span>
-          </button>
-        </div>
-      {/if}
-    </div>
-
-    <div class="small-space"></div>
-
-    <!-- 手動セリフ合成 -->
-    <div class="surface-container round small-padding vv-block">
-      <span class="small-text bold">手動セリフ合成</span>
-      <div class="field textarea label border small no-margin">
-        <textarea
-          id="vv-manual-text"
-          name="voicevoxManualText"
-          rows="2"
-          bind:value={vv.manualText}
-          placeholder="自由な車内アナウンスや広告セリフを入力"></textarea>
-        <label for="vv-manual-text">読み上げセリフ</label>
+        {/if}
       </div>
 
-      <div class="vv-two-col">
-        <div class="field label border small no-margin">
-          <input
-            id="vv-manual-name"
-            name="voicevoxManualName"
-            type="text"
+      <!-- 手動セリフ合成 -->
+      <div class="aq-stack aq-gap-3 vv-block">
+        <strong class="block-title">手動セリフ合成</strong>
+
+        <TextArea
+          bind:value={vv.manualText}
+          rows={2}
+          label="読み上げセリフ"
+          placeholder="自由な車内アナウンスや広告セリフを入力"
+        />
+
+        <div class="vv-two-col">
+          <TextInput
             bind:value={vv.manualName}
+            label="表示名（任意）"
             placeholder="例: 折り返し案内"
           />
-          <label for="vv-manual-name">表示名（任意）</label>
+          <Select
+            value={vv.manualAssignTarget}
+            options={manualTargetOptions}
+            label="割当先"
+            full
+            onchange={(val) => {
+              vv.manualAssignTarget = String(val);
+            }}
+          />
         </div>
-        <FieldDropdown
-          value={vv.manualAssignTarget}
-          options={manualTargetOptions}
-          label="割当先"
-          full={true}
-          onchange={(val) => {
-            vv.manualAssignTarget = val;
-          }}
-        />
-      </div>
 
-      <div class="row wrap">
-        <button
-          type="button"
-          class="border small no-margin"
-          disabled={isBusy || !vv.manualText.trim() || !vv.selectedSpeakerInfo}
-          onclick={() => void vv.previewText(vv.manualText)}
-        >
-          <i>play_arrow</i>
-          <span>試聴</span>
-        </button>
-        <button
-          type="button"
-          class="primary small no-margin"
-          disabled={isBusy || !vv.manualText.trim() || !vv.selectedSpeakerInfo}
-          onclick={() => void vv.synthesizeManual()}
-        >
-          <i>add_circle</i>
-          <span>合成して登録</span>
-        </button>
+        <div class="aq-cluster">
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="play_arrow"
+            disabled={isBusy ||
+              !vv.manualText.trim() ||
+              !vv.selectedSpeakerInfo}
+            onclick={() => void vv.previewText(vv.manualText)}
+          >
+            試聴
+          </Button>
+          <Button
+            variant="filled"
+            size="sm"
+            icon="add_circle"
+            disabled={isBusy ||
+              !vv.manualText.trim() ||
+              !vv.selectedSpeakerInfo}
+            onclick={() => void vv.synthesizeManual()}
+          >
+            合成して登録
+          </Button>
+        </div>
       </div>
-    </div>
-  {/if}
-</article>
+    {/if}
+  </div>
+</Card>
 
 <style>
-  .muted-text {
-    opacity: 0.78;
-  }
-
-  .section-heading {
-    display: inline-flex;
+  .block-head {
+    justify-content: space-between;
     align-items: center;
-    gap: 0.45rem;
-    font-size: 1rem;
-    font-weight: 700;
-    line-height: 1.35;
   }
 
-  .voicevox-card {
+  .block-title {
+    font-size: 0.88rem;
+  }
+
+  .dict-row {
+    align-items: center;
+  }
+
+  .port-box {
+    inline-size: 6rem;
+  }
+
+  .progress-count {
+    font-size: 0.84rem;
+  }
+
+  .reset-btn-align {
     display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
+    align-items: flex-end;
   }
 
   .vv-block {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
+    padding: var(--aq-space-3);
+    background-color: var(--surface-container-low);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-md);
   }
 
-  .vv-credit-toggle-box {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-  }
-
-  .vv-header-row {
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .vv-port-field {
-    max-inline-size: 7.5rem;
-    min-width: 6rem;
-  }
-
-  .vv-progress-box {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
+  .vv-note {
+    margin: 0;
+    font-size: 0.86rem;
   }
 
   .vv-speaker-grid {
     display: grid;
     grid-template-columns:
-      minmax(12rem, 2fr)
-      repeat(3, minmax(4.5rem, 0.75fr))
+      minmax(13rem, 2fr)
+      repeat(3, minmax(7.5rem, 1fr))
       auto;
-    align-items: center;
-    gap: 0.5rem;
+    align-items: end;
+    gap: var(--aq-space-3);
   }
 
   .vv-two-col {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-    gap: 0.5rem;
+    align-items: center;
+    gap: var(--aq-space-3);
   }
 
-  .vv-wrap {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  @media (max-width: 900px) {
+  @media (max-width: 960px) {
     .vv-speaker-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }

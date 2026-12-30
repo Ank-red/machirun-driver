@@ -2,9 +2,18 @@
   // --- Imports ---
 
   import { openUrl } from "@tauri-apps/plugin-opener";
+  import {
+    Button,
+    Card,
+    FileTrigger,
+    Progress,
+    runViewTransition,
+    TectScroll,
+    TectShell,
+    ToastRegion,
+  } from "aquarim/svelte";
   import { onMount } from "svelte";
   import BarTitle from "./components/BarTitle.svelte";
-  import FieldFileButton from "./components/FieldFileButton.svelte";
   import { ArchiveService } from "./core/archive.ts";
   import {
     closeTopmostSubPanel,
@@ -24,6 +33,7 @@
     getUpdateChannel,
   } from "./core/updater.ts";
   import { DriverState } from "./states/driverState.svelte.ts";
+  import type { DriverViewMode } from "./states/driverState.svelte.ts";
   import { InfoState } from "./states/infoState.svelte.ts";
   import { SettingsState } from "./states/settingsState.svelte.ts";
   import { VrOverlayState } from "./states/vrOverlayState.svelte.ts";
@@ -76,6 +86,11 @@
       }
     },
   });
+
+  /** 編集中プリセットへの双方向バインディング用配列インデックス */
+  const activePresetIdx = $derived(
+    driver.loadedPresets.findIndex((p) => p.id === driver.activePresetId),
+  );
 
   /** 運転画面の簡易ルートマッププレビュー（現在地・次停留所ハイライト付き、1 Hz 時計更新から分離） */
   const routeMapPreview = $derived(
@@ -258,6 +273,17 @@
     settingsOpen = true;
   }
 
+  async function switchMainView(nextView: DriverViewMode): Promise<void> {
+    if (driver.currentView === nextView) return;
+    if (driver.currentView === "editor" && driver.isDirty) {
+      await driver.handleViewChange(nextView);
+      return;
+    }
+    runViewTransition(() => {
+      void driver.handleViewChange(nextView);
+    });
+  }
+
   async function openExternalUrl(url: string): Promise<void> {
     if (!url) return;
     try {
@@ -290,70 +316,74 @@
     } catch (err) {
       driver.showNotice(
         `アップデートの確認に失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+        "error",
       );
     }
   }
 </script>
 
-<!-- タイトルバー外の独立スクロールを実現するフル高アプリシェル -->
-<div class="ank-app-shell">
-  <BarTitle
-    title={__APP_TITLE__}
-    version={__APP_VERSION__}
-    isTauri={IS_TAURI}
-    currentView={driver.currentView}
-    hasActivePreset={driver.activeItem !== null}
-    activeFileName={driver.activeItem?.fileName ?? ""}
-    activePresetId={driver.activePresetId}
-    presetOptions={driver.presetOptions}
-    isDirty={driver.isDirty}
-    hasAnyDirty={driver.hasAnyDirtyPreset}
-    isStreaming={driver.streamStatus.isStreaming}
-    isTogglingStream={driver.isTogglingStream}
-    ffmpegAvailable={driver.streamStatus.ffmpegAvailable}
-    isVrAvailable={vrOverlay.isAvailable}
-    isVrBusy={vrOverlay.isBusy}
-    isVrRunning={vrOverlay.isRunning}
-    isSteamVrConnected={vrOverlay.isSteamVrConnected}
-    vrStatusLabel={vrOverlay.statusBadgeLabel}
-    isMicActive={driver.micInjectStatus.isActive}
-    isMicConnected={driver.micInjectStatus.isConnected}
-    isTogglingMic={driver.isTogglingMicInject}
-    isMaximized={win.isMaximized}
-    colorMode={win.colorMode}
-    hasAvailableUpdate={driver.availableUpdate !== null}
-    availableVersion={driver.availableUpdate?.version ?? null}
-    windowAdapter={win.windowAdapter}
-    ontogglemaximize={() => win.toggleMaximize()}
-    onclose={() => win.close()}
-    oncreatenew={() => void driver.handleCreateNewPreset()}
-    onopenfiles={() => void driver.handleOpenNativeFiles(false)}
-    onopenbrowserfiles={(files) =>
-      void driver.handleOpenBrowserFiles(files, false)}
-    onsave={() => void driver.handleSaveActivePreset(false)}
-    onsaveas={() => void driver.handleSaveActivePreset(true)}
-    onchangepreset={(id) => void driver.handlePresetChange(id)}
-    onchangeview={(v) => void driver.handleViewChange(v)}
-    ontogglestream={() => void driver.handleToggleStream()}
-    oncopywatchurl={() => void driver.handleCopyWatchUrl()}
-    ontogglevr={() => void vrOverlay.handleToggleRunning()}
-    ontogglemic={() => void driver.handleToggleMicInject()}
-    onopensettings={(cat) => openSettings(cat)}
-    ontogglecolormode={() => win.toggleColorMode()}
-    onreload={() => void driver.handleReloadApp()}
-    oncheckupdates={() => void handleCheckUpdatesFromMenu()}
-    onopenrepository={() => void openExternalUrl(__APP_REPOSITORY_URL__)}
-    onopenissues={() =>
-      void openExternalUrl(
-        `${__APP_REPOSITORY_URL__.replace(/\/+$/, "")}/issues`,
-      )}
-  />
+<!-- 自律構造シェル（100dvh タイトルバー + 独立ワークスペーススクロール） -->
+<TectShell skipToId="driver-main-workspace">
+  {#snippet titlebar()}
+    <BarTitle
+      title={__APP_TITLE__}
+      version={__APP_VERSION__}
+      isTauri={IS_TAURI}
+      currentView={driver.currentView}
+      hasActivePreset={driver.activeItem !== null}
+      activeFileName={driver.activeItem?.fileName ?? ""}
+      activePresetId={driver.activePresetId}
+      presetOptions={driver.presetOptions}
+      isDirty={driver.isDirty}
+      hasAnyDirty={driver.hasAnyDirtyPreset}
+      isStreaming={driver.streamStatus.isStreaming}
+      isTogglingStream={driver.isTogglingStream}
+      ffmpegAvailable={driver.streamStatus.ffmpegAvailable}
+      isVrAvailable={vrOverlay.isAvailable}
+      isVrBusy={vrOverlay.isBusy}
+      isVrRunning={vrOverlay.isRunning}
+      isSteamVrConnected={vrOverlay.isSteamVrConnected}
+      vrStatusLabel={vrOverlay.statusBadgeLabel}
+      isMicActive={driver.micInjectStatus.isActive}
+      isMicConnected={driver.micInjectStatus.isConnected}
+      isTogglingMic={driver.isTogglingMicInject}
+      isMaximized={win.isMaximized}
+      themeMode={win.themeMode}
+      colorMode={win.colorMode}
+      hasAvailableUpdate={driver.availableUpdate !== null}
+      availableVersion={driver.availableUpdate?.version ?? null}
+      windowAdapter={win.windowAdapter}
+      ontogglemaximize={() => win.toggleMaximize()}
+      onclose={() => win.close()}
+      oncreatenew={() => void driver.handleCreateNewPreset()}
+      onopenfiles={() => void driver.handleOpenNativeFiles(false)}
+      onopenbrowserfiles={(files) =>
+        void driver.handleOpenBrowserFiles(files, false)}
+      onsave={() => void driver.handleSaveActivePreset(false)}
+      onsaveas={() => void driver.handleSaveActivePreset(true)}
+      onchangepreset={(id) => void driver.handlePresetChange(id)}
+      onchangeview={(v) => void switchMainView(v)}
+      ontogglestream={() => void driver.handleToggleStream()}
+      oncopywatchurl={() => void driver.handleCopyWatchUrl()}
+      ontogglevr={() => void vrOverlay.handleToggleRunning()}
+      ontogglemic={() => void driver.handleToggleMicInject()}
+      onopensettings={(cat) => openSettings(cat)}
+      ontogglecolormode={() => win.toggleColorMode()}
+      onreload={() => void driver.handleReloadApp()}
+      oncheckupdates={() => void handleCheckUpdatesFromMenu()}
+      onopenrepository={() => void openExternalUrl(__APP_REPOSITORY_URL__)}
+      onopenissues={() =>
+        void openExternalUrl(
+          `${__APP_REPOSITORY_URL__.replace(/\/+$/, "")}/issues`,
+        )}
+    />
+  {/snippet}
 
-  <div class="ank-app-scroll">
-    <main
+  <TectScroll id="driver-main-workspace" as="main" maxWidth="full" flush>
+    <div
       class={driver.currentView === "driver"
-        ? "driver-main driver-view-main"
-        : "driver-main editor-view-main"}
+        ? "workspace-frame is-driver"
+        : "workspace-frame is-editor"}
     >
       {#if driver.currentView === "driver"}
         <Starf
@@ -393,65 +423,72 @@
           onopennativefiles={() => void driver.handleOpenNativeFiles(false)}
           onopenbrowserfiles={(files) =>
             void driver.handleOpenBrowserFiles(files, false)}
+          oncreatenew={() => void driver.handleCreateNewPreset()}
         />
-      {:else if driver.activeItem}
+      {:else if activePresetIdx >= 0 && driver.loadedPresets[activePresetIdx]}
         <section aria-label="エディタ">
-          {#key driver.activeItem.id}
+          {#key driver.loadedPresets[activePresetIdx].id}
             <Editor
-              item={driver.activeItem}
+              bind:item={driver.loadedPresets[activePresetIdx]}
               onnotice={(msg) => driver.showNotice(msg)}
             />
           {/key}
         </section>
       {:else if driver.isLoadingPresets}
-        <section class="editor-empty-state" aria-label="エディタ">
-          <article class="border round large-padding center-align">
-            <progress class="circle large"></progress>
-            <h1 class="state-heading top-margin">
-              プリセットファイルを読み込み中...
-            </h1>
-          </article>
+        <section class="editor-empty-wrap" aria-label="エディタ">
+          <Card variant="filled">
+            <div class="empty-card-body">
+              <Progress variant="ring" ariaLabel="プリセット読み込み中" />
+              <h1 class="state-heading">プリセットファイルを読み込み中...</h1>
+            </div>
+          </Card>
         </section>
       {:else}
-        <section class="editor-empty-state" aria-label="エディタ">
-          <article class="border round large-padding center-align">
-            <h1 class="state-heading">プリセットが読み込まれていません</h1>
-            <nav class="center-align">
-              {#if IS_TAURI}
-                <button
-                  type="button"
-                  class="border"
-                  onclick={() => void driver.handleOpenNativeFiles(false)}
-                >
-                  <i>folder_open</i>
-                  <span>ファイルを開く</span>
-                </button>
-              {:else}
-                <FieldFileButton
-                  label="ファイルを開く"
-                  icon="upload_file"
-                  accept=".mchrn,.zip"
-                  multiple={true}
-                  variant="border"
-                  onselect={(files) =>
-                    void driver.handleOpenBrowserFiles(files, false)}
-                />
-              {/if}
-              <button
-                type="button"
-                class="primary"
-                onclick={() => void driver.handleCreateNewPreset()}
+        <section class="editor-empty-wrap" aria-label="エディタ">
+          <Card variant="filled">
+            <div class="empty-card-body">
+              <h1 class="state-heading">プリセットが読み込まれていません</h1>
+              <p class="aq-muted state-subtext">
+                既存の <code>.mchrn</code> ファイルを開くか、新しい路線プリセットを作成してください。
+              </p>
+              <nav
+                class="aq-cluster empty-actions"
+                aria-label="プリセット開始操作"
               >
-                <i>add</i>
-                <span>新規作成</span>
-              </button>
-            </nav>
-          </article>
+                {#if IS_TAURI}
+                  <Button
+                    variant="outlined"
+                    icon="folder_open"
+                    onclick={() => void driver.handleOpenNativeFiles(false)}
+                  >
+                    ファイルを開く
+                  </Button>
+                {:else}
+                  <FileTrigger
+                    buttonLabel="ファイルを開く"
+                    icon="upload_file"
+                    accept=".mchrn,.zip"
+                    multiple
+                    variant="outlined"
+                    onFiles={(files) =>
+                      void driver.handleOpenBrowserFiles(files, false)}
+                  />
+                {/if}
+                <Button
+                  variant="filled"
+                  icon="add"
+                  onclick={() => void driver.handleCreateNewPreset()}
+                >
+                  新規作成
+                </Button>
+              </nav>
+            </div>
+          </Card>
         </section>
       {/if}
-    </main>
-  </div>
-</div>
+    </div>
+  </TectScroll>
+</TectShell>
 
 <!-- 共通設定・ソフトウェア情報ダイアログ -->
 <Settings
@@ -459,7 +496,7 @@
   bind:activeCategoryId={settingsCategoryId}
   settingsState={settings}
   {infoState}
-  colorMode={win.colorMode}
+  themeMode={win.themeMode}
   globalKeysEnabled={driver.globalKeysEnabled}
   bind:streamSettings={driver.streamSettings}
   streamStatus={driver.streamStatus}
@@ -531,51 +568,53 @@
   onnotice={(msg) => driver.showNotice(msg)}
 />
 
-{#if driver.missingFilesNotice}
-  <div
-    class={[
-      "snackbar active",
-      driver.noticeTone === "error" && "error-container",
-    ]}
-    role={driver.noticeTone === "error" ? "alert" : "status"}
-  >
-    <i>{driver.noticeTone === "error" ? "error" : "info"}</i>
-    <span class="max snackbar-message">{driver.missingFilesNotice}</span>
-  </div>
-{/if}
+<!-- Top Layer 自動消去トースト通知リージョン -->
+<ToastRegion store={driver.toasts} />
 
 <style>
-  .driver-main {
-    box-sizing: border-box;
-    inline-size: 100%;
-    max-inline-size: none;
-    margin-inline: 0;
-    padding-block-start: 0.25rem;
+  .editor-empty-wrap {
+    max-inline-size: 36rem;
+    margin-block: var(--aq-space-8);
+    margin-inline: auto;
   }
 
-  .driver-view-main {
+  .empty-actions {
+    justify-content: center;
+  }
+
+  .empty-card-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--aq-space-3);
+    padding-block: var(--aq-space-6);
+    text-align: center;
+  }
+
+  .state-heading {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  .state-subtext {
+    margin: 0;
+    font-size: 0.9rem;
+  }
+
+  .workspace-frame {
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  .workspace-frame.is-driver {
     display: flex;
     flex-direction: column;
     min-block-size: 100%;
   }
 
-  .editor-empty-state {
-    padding-block: 1rem;
-  }
-
-  .editor-view-main {
-    padding-inline: 0.75rem;
-  }
-
-  .snackbar-message {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .state-heading {
-    margin: 0;
-    font-size: 1.15rem;
-    font-weight: 700;
-    line-height: 1.35;
+  .workspace-frame.is-editor {
+    padding: var(--aq-space-3) var(--aq-space-4) var(--aq-space-8);
   }
 </style>

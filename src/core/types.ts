@@ -533,18 +533,22 @@ export interface AudioDispatchPayload {
 
 // --- Changelog & Release Types ---
 
-/** 利用可能なアプリケーション更新情報 */
-export interface AvailableUpdateInfo {
-  /** 新しいバージョン番号 */
-  version: string;
-  /** リリースノート（本文） */
-  body: string;
-  /** 公開日時文字列（未設定時は null） */
-  date?: string | null;
-}
-
 /** 利用可能な更新の種別（same-major: 同一メジャー内のパッチ・マイナー更新 / major: メジャーバージョン引き上げ） */
 export type UpdateScope = "same-major" | "major";
+
+/** 利用可能なアプリケーション更新情報（`aquarim` の `AvailableUpdateCandidate` 互換） */
+export interface AvailableUpdateInfo {
+  /** 新しいバージョン番号 */
+  readonly version: string;
+  /** リリースノート（本文） */
+  readonly body: string;
+  /** 公開日時文字列（未設定時は null） */
+  readonly date: string | null;
+  /** 検証済みマニフェストエンドポイント URL */
+  readonly endpoint: string;
+  /** 更新スコープ種別 */
+  readonly scope: UpdateScope;
+}
 
 /** 更新確認の総合結果（同一メジャー優先更新とメジャー引き上げ大型更新を分離保持） */
 export interface UpdateCheckSummary {

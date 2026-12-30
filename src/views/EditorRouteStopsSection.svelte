@@ -1,6 +1,18 @@
 <script lang="ts">
-  import FieldDropdown from "../components/FieldDropdown.svelte";
-  import FieldFileButton from "../components/FieldFileButton.svelte";
+  // --- Imports ---
+
+  import type { SegmentedItem } from "aquarim";
+  import {
+    Badge,
+    Button,
+    Card,
+    Chip,
+    FileTrigger,
+    IconButton,
+    SegmentedButton,
+    Select,
+    TextInput,
+  } from "aquarim/svelte";
   import type {
     DirectionId,
     MasterStop,
@@ -8,6 +20,8 @@
     StandardPhaseId,
   } from "../core/types.ts";
   import type { EditorState } from "../states/editorState.svelte.ts";
+
+  // --- Props ---
 
   let {
     preset = $bindable(),
@@ -36,6 +50,16 @@
       {},
   );
 
+  let directionSegments = $derived<readonly SegmentedItem<DirectionId>[]>(
+    (["outbound", "inbound"] as const).map((dir) => ({
+      value: dir,
+      label:
+        preset.directions[dir].label.trim() ||
+        (dir === "inbound" ? "上り" : "下り"),
+      badge: preset.directions[dir].stops.length,
+    })),
+  );
+
   let oppositeDirection = $derived<DirectionId>(
     editor.editingDirection === "outbound" ? "inbound" : "outbound",
   );
@@ -49,6 +73,8 @@
       (currentDirConfig.preStartSteps?.length ?? 0) === 0 &&
       (preset.directions.outbound?.preStartSteps?.length ?? 0) > 0,
   );
+
+  let isAudioSearchable = $derived(editor.audioTargetOptions.length >= 10);
 
   function hasStopOverrides(stop: MasterStop): boolean {
     return (
@@ -67,654 +93,576 @@
 </script>
 
 <!-- 編集方向切替 & 階層型停留所リスト -->
-<article class="border round surface-container-low">
-  <div class="row wrap">
-    <h2 class="section-heading max no-margin">
-      <i>alt_route</i>
-      <span>停留所</span>
-    </h2>
-
+<Card as="article" headingLevel={2} title="停留所" icon="alt_route">
+  {#snippet headerActions()}
     {#if !editor.isSingleDirectionRoute || editor.oppositeDirectionUnlocked}
-      <div class="dir-switch-group" role="group" aria-label="編集方向切替">
-        {#each ["outbound", "inbound"] as DirectionId[] as dir (dir)}
-          <button
-            type="button"
-            class={editor.editingDirection === dir
-              ? "primary small no-margin"
-              : "border small no-margin"}
-            aria-pressed={editor.editingDirection === dir}
-            onclick={() => editor.selectEditingDirection(dir)}
-          >
-            <span>
-              {preset.directions[dir].label.trim() ||
-                (dir === "inbound" ? "上り" : "下り")}
-            </span>
-            <span class="small-text mono-num">
-              ({preset.directions[dir].stops.length})
-            </span>
-          </button>
-        {/each}
-      </div>
+      <SegmentedButton
+        value={editor.editingDirection}
+        options={directionSegments}
+        size="sm"
+        ariaLabel="編集方向切替"
+        onchange={(dir) => editor.selectEditingDirection(dir as DirectionId)}
+      />
     {:else}
-      <span class="chip tiny fill no-margin mono-num">
-        {currentDirConfig.label.trim() ||
-          (editor.editingDirection === "inbound" ? "上り" : "下り")} ({currentDirConfig
-          .stops.length})
-      </span>
+      <Chip
+        label={`${currentDirConfig.label.trim() || (editor.editingDirection === "inbound" ? "上り" : "下り")} (${currentDirConfig.stops.length})`}
+        tone="secondary"
+      />
     {/if}
 
-    <div class="field border small dir-label-input no-margin">
-      <input
-        id={`dir-label-${editor.editingDirection}`}
-        name={`directionLabel_${editor.editingDirection}`}
-        type="text"
+    <div class="dir-label-box">
+      <TextInput
         bind:value={currentDirConfig.label}
-        aria-label="方向の表示名"
+        ariaLabel="方向の表示名"
         placeholder="方向名（例: 下り）"
       />
     </div>
 
     {#if editor.isSingleDirectionRoute && !editor.oppositeDirectionUnlocked}
-      <button
-        type="button"
-        class="border small no-margin"
+      <Button
+        variant="outlined"
+        size="sm"
+        icon="add"
         onclick={() => editor.unlockOppositeDirection()}
       >
-        <i>add</i>
-        <span>{oppositeDirectionLabel}を追加</span>
-      </button>
+        {oppositeDirectionLabel}を追加
+      </Button>
     {/if}
 
-    <button
-      type="button"
-      class="border small no-margin"
+    <Button
+      variant="outlined"
+      size="sm"
+      icon="table_chart"
       onclick={() =>
         editor.fareStage.openDialog({
           slotKey: "fare",
           direction: editor.editingDirection,
         })}
     >
-      <i aria-hidden="true">table_chart</i>
-      <span>運賃ステージ設定</span>
-    </button>
+      運賃ステージ設定
+    </Button>
 
     {#if editor.outOfRangeStopData.totalCount > 0}
-      <button
-        type="button"
-        class="border small"
+      <Button
+        variant="outlined"
+        size="sm"
+        icon="cleaning_services"
         onclick={() => editor.cleanupOutOfRangeStopData()}
       >
-        <i>cleaning_services</i>
-        <span
-          >範囲外整理 (<span class="mono-num"
-            >{editor.outOfRangeStopData.totalCount}</span
-          >)</span
-        >
-      </button>
+        範囲外整理 ({editor.outOfRangeStopData.totalCount})
+      </Button>
     {/if}
-  </div>
+  {/snippet}
 
-  <div class="small-space"></div>
-
-  <!-- 始発前の例外差し込みステップ -->
-  <div class="pre-start-box surface-container round small-padding">
-    <div class="row wrap">
-      <span class="small-text bold max">始発前の放送</span>
-      <button
-        type="button"
-        class="border small no-margin"
-        onclick={() => editor.addPreStartStep()}
-      >
-        <i>add</i>
-        <span>追加</span>
-      </button>
-    </div>
-    {#if (currentDirConfig.preStartSteps ?? []).length > 0}
-      <div class="sub-step-list">
-        {#each currentDirConfig.preStartSteps ?? [] as step, sIdx (step.id)}
-          <div class="row wrap sub-step-row">
-            <div class="field border small max no-margin">
-              <input
-                id={`pre-start-label-${step.id}`}
-                name={`preStartLabel_${step.id}`}
-                type="text"
-                bind:value={step.label}
-                aria-label="始発前ステップ名"
-                placeholder="ステップ名"
-              />
-            </div>
-            <div class="sub-step-dropdown">
-              <FieldDropdown
-                value={step.playAudioId ?? ""}
-                options={editor.audioTargetOptions}
-                ariaLabel="始発前ステップの音声"
-                full={true}
-                onchange={(val) => {
-                  step.playAudioId = val || undefined;
-                }}
-              />
-            </div>
-            <div class="sub-step-dropdown">
-              <FieldDropdown
-                value={step.setLcdGroupNo !== undefined
-                  ? String(step.setLcdGroupNo)
-                  : ""}
-                options={editor.lcdGroupOptions}
-                ariaLabel="始発前ステップのLCD"
-                full={true}
-                onchange={(val) => {
-                  step.setLcdGroupNo = val ? Number(val) : undefined;
-                }}
-              />
-            </div>
-            <button
-              type="button"
-              class="circle border small"
-              disabled={!step.playAudioId || step.playAudioId === "__NONE__"}
-              aria-label="始発前ステップを試聴"
-              title="始発前ステップを試聴"
-              onclick={() =>
-                editor.playTargetAudio(
-                  step.playAudioId,
-                  editor.editingDirection,
-                )}
-            >
-              <i>play_arrow</i>
-            </button>
-            {#if editor.voicevox.status.available}
-              <button
-                type="button"
-                class="border small no-margin"
-                disabled={editor.voicevox.isSynthesizing ||
-                  editor.voicevox.batchProgress !== null}
-                title="VOICEVOX でこのステップの音声を合成"
-                onclick={() =>
-                  void editor.voicevox.synthesizeExceptionStep(step)}
-              >
-                <i>record_voice_over</i>
-                <span>合成</span>
-              </button>
-            {/if}
-            <button
-              type="button"
-              class="circle transparent small"
-              aria-label="始発前ステップを削除"
-              onclick={() => editor.removePreStartStep(sIdx)}
-            >
-              <i>delete</i>
-            </button>
-          </div>
-        {/each}
+  <div class="aq-stack aq-gap-4">
+    <!-- 始発前の例外差し込みステップ -->
+    <div class="aq-stack aq-gap-2 sub-panel">
+      <div class="aq-cluster sub-panel-head">
+        <strong class="sub-panel-title">始発前の放送</strong>
+        <Button
+          variant="outlined"
+          size="sm"
+          icon="add"
+          onclick={() => editor.addPreStartStep()}
+        >
+          追加
+        </Button>
       </div>
-    {:else if isInheritingPreStartSteps}
-      <p class="small-text muted-text no-margin">
-        {preset.directions.outbound
-          .label}の始発前設定を共通使用中（追加すると{currentDirConfig.label}専用で上書き）
-      </p>
-    {/if}
-  </div>
 
-  <div class="small-space"></div>
+      {#if (currentDirConfig.preStartSteps ?? []).length > 0}
+        <div class="aq-stack aq-gap-2">
+          {#each currentDirConfig.preStartSteps ?? [] as step, sIdx (step.id)}
+            <div class="aq-cluster sub-step-row">
+              <div class="step-label-grow">
+                <TextInput
+                  bind:value={step.label}
+                  ariaLabel="始発前ステップ名"
+                  placeholder="ステップ名"
+                />
+              </div>
 
-  {#if editor.editingStops.length === 0}
-    <p class="small-text muted-text">
-      この方向の停留所がまだ登録されていません。上の「ダイヤ読込」または下の入力欄から停留所を追加してください。
-    </p>
-  {:else}
-    <div class="stop-list">
-      {#each editor.editingStops as stop, idx (stop.id)}
-        <div
-          class="stop-card surface-container round"
-          role="region"
-          aria-label={`${stop.name} の停留所設定`}
-          ondragover={(e) => e.preventDefault()}
-          ondrop={(e) =>
-            editor.handleFileDrop(
-              e,
-              (files) => void editor.assignAudioFileToStop(stop, files),
-            )}
-        >
-          <div class="row wrap stop-main-row">
-            <button
-              type="button"
-              class="circle transparent small"
-              aria-expanded={Boolean(editor.expandedStopIds[stop.id])}
-              aria-label={editor.expandedStopIds[stop.id]
-                ? "子階層を閉じる"
-                : "子階層を開く"}
-              onclick={() => editor.toggleStopExpanded(stop.id)}
-            >
-              <i
-                >{editor.expandedStopIds[stop.id]
-                  ? "expand_more"
-                  : "chevron_right"}</i
-              >
-            </button>
+              <div class="step-select-grow">
+                <Select
+                  value={step.playAudioId ?? ""}
+                  options={editor.audioTargetOptions}
+                  searchable={isAudioSearchable}
+                  ariaLabel="始発前ステップの音声"
+                  full
+                  onchange={(val) => {
+                    step.playAudioId = String(val) || undefined;
+                  }}
+                />
+              </div>
 
-            <span class="chip tiny border no-margin mono-num">#{idx + 1}</span>
+              <div class="step-lcd-select">
+                <Select
+                  value={step.setLcdGroupNo !== undefined
+                    ? String(step.setLcdGroupNo)
+                    : ""}
+                  options={editor.lcdGroupOptions}
+                  ariaLabel="始発前ステップのLCD"
+                  full
+                  onchange={(val) => {
+                    const s = String(val);
+                    step.setLcdGroupNo = s ? Number(s) : undefined;
+                  }}
+                />
+              </div>
 
-            <div class="field border small stop-name-field no-margin">
-              <input
-                id={`stop-name-${stop.id}`}
-                name={`stopName_${stop.id}`}
-                type="text"
-                bind:value={stop.name}
-                aria-label="停留所名"
-              />
-            </div>
-
-            <div class="field border small stop-reading-field no-margin">
-              <input
-                id={`stop-reading-${stop.id}`}
-                name={`stopReading_${stop.id}`}
-                type="text"
-                value={stop.reading ?? ""}
-                aria-label={`${stop.name} の読み仮名`}
-                placeholder="よみがな"
-                oninput={(e) => {
-                  const val = e.currentTarget.value.trim();
-                  stop.reading = val.length > 0 ? val : undefined;
-                }}
-              />
-            </div>
-
-            <div class="stop-audio-field">
-              <FieldDropdown
-                value={stop.announceAudioId ?? ""}
-                options={editor.audioTargetOptions}
-                ariaLabel={`${stop.name} の次停留所案内音声`}
-                full={true}
-                onchange={(val) => {
-                  stop.announceAudioId = val || undefined;
-                }}
-              />
-            </div>
-
-            <FieldFileButton
-              label="音声"
-              icon="audio_file"
-              accept="audio/*"
-              disabled={editor.isConverting}
-              variant="border small"
-              onselect={(files) =>
-                void editor.assignAudioFileToStop(stop, files)}
-            />
-
-            {#if editor.voicevox.status.available}
-              <button
-                type="button"
-                class="border small no-margin"
-                disabled={editor.voicevox.isSynthesizing ||
-                  editor.voicevox.batchProgress !== null}
-                title="VOICEVOX でこの停留所の案内音声を合成"
+              <IconButton
+                variant="outlined"
+                size="sm"
+                icon="play_arrow"
+                ariaLabel="始発前ステップを試聴"
+                disabled={!step.playAudioId || step.playAudioId === "__NONE__"}
                 onclick={() =>
-                  void editor.voicevox.synthesizeStop(
+                  editor.playTargetAudio(
+                    step.playAudioId,
                     editor.editingDirection,
-                    stop,
                   )}
-              >
-                <i>record_voice_over</i>
-                <span>合成</span>
-              </button>
-            {/if}
+              />
 
-            <button
-              type="button"
-              class="circle border small"
-              disabled={!stop.announceAudioId ||
-                stop.announceAudioId === "__NONE__"}
-              aria-label="案内音声を試聴"
-              title="案内音声を試聴"
-              onclick={() =>
-                editor.playTargetAudio(
-                  stop.announceAudioId,
-                  editor.editingDirection,
-                )}
-            >
-              <i>play_arrow</i>
-            </button>
+              {#if editor.voicevox.status.available}
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  icon="record_voice_over"
+                  disabled={editor.voicevox.isSynthesizing ||
+                    editor.voicevox.batchProgress !== null}
+                  title="VOICEVOX でこのステップの音声を合成"
+                  onclick={() =>
+                    void editor.voicevox.synthesizeExceptionStep(step)}
+                >
+                  合成
+                </Button>
+              {/if}
 
-            {#if fareSlotMap[String(idx)]}
-              <button
-                type="button"
-                class="chip tiny border no-margin"
-                title="運賃ステージ切替地点（クリックで編集）"
-                onclick={() =>
-                  editor.fareStage.openDialog({
-                    slotKey: "fare",
-                    direction: editor.editingDirection,
-                    tab: "transitions",
-                  })}
-              >
-                <i aria-hidden="true">payments</i>
-                <span>
-                  {preset.images[fareSlotMap[String(idx)] ?? ""]
-                    ?.originalName ?? "運賃切替"}
-                </span>
-              </button>
-            {/if}
+              <IconButton
+                icon="delete"
+                size="sm"
+                ariaLabel="始発前ステップを削除"
+                onclick={() => editor.removePreStartStep(sIdx)}
+              />
+            </div>
+          {/each}
+        </div>
+      {:else if isInheritingPreStartSteps}
+        <p class="aq-muted sub-note">
+          {preset.directions.outbound
+            .label}の始発前設定を共通使用中（追加すると{currentDirConfig.label}専用で上書き）
+        </p>
+      {/if}
+    </div>
 
-            {#if hasStopOverrides(stop)}
-              <span class="chip tiny primary no-margin">個別</span>
-            {/if}
+    {#if editor.editingStops.length === 0}
+      <p class="aq-muted sub-note">
+        この方向の停留所がまだ登録されていません。上の「ダイヤ読込」または下の入力欄から停留所を追加してください。
+      </p>
+    {:else}
+      <div class="aq-stack aq-gap-2">
+        {#each editor.editingStops as stop, idx (stop.id)}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <div
+            class="stop-card"
+            role="region"
+            aria-label={`${stop.name} の停留所設定`}
+            ondragover={(e) => e.preventDefault()}
+            ondrop={(e) =>
+              editor.handleFileDrop(
+                e,
+                (files) => void editor.assignAudioFileToStop(stop, files),
+              )}
+          >
+            <div class="aq-cluster stop-main-row">
+              <IconButton
+                icon={editor.expandedStopIds[stop.id]
+                  ? "expand_more"
+                  : "chevron_right"}
+                size="sm"
+                ariaLabel={editor.expandedStopIds[stop.id]
+                  ? "詳細設定を閉じる"
+                  : "詳細設定を開く"}
+                pressed={Boolean(editor.expandedStopIds[stop.id])}
+                onclick={() => editor.toggleStopExpanded(stop.id)}
+              />
 
-            <button
-              type="button"
-              class="circle transparent small"
-              disabled={idx === 0}
-              aria-label="上へ移動"
-              onclick={() => editor.moveMasterStop(idx, -1)}
-            >
-              <i>arrow_upward</i>
-            </button>
-            <button
-              type="button"
-              class="circle transparent small"
-              disabled={idx === editor.editingStops.length - 1}
-              aria-label="下へ移動"
-              onclick={() => editor.moveMasterStop(idx, 1)}
-            >
-              <i>arrow_downward</i>
-            </button>
-            <button
-              type="button"
-              class="circle transparent small"
-              aria-label="停留所を削除"
-              onclick={() => editor.removeMasterStop(idx)}
-            >
-              <i>delete</i>
-            </button>
-          </div>
+              <Badge value={`#${idx + 1}`} tone="neutral" />
 
-          {#if editor.expandedStopIds[stop.id]}
-            <div class="stop-child-panel">
-              {#each activePhaseDefs as ph (ph.id)}
-                <div class="row wrap phase-override-row">
-                  <span class="chip tiny fill phase-badge no-margin">
-                    {ph.label}
-                  </span>
+              <div class="stop-name-field">
+                <TextInput bind:value={stop.name} ariaLabel="停留所名" />
+              </div>
 
-                  <FieldDropdown
-                    value={resolvePhaseEnabledState(
-                      stop.override?.phases?.[ph.id]?.enabled,
+              <div class="stop-reading-field">
+                <TextInput
+                  value={stop.reading ?? ""}
+                  ariaLabel={`${stop.name} の読み仮名`}
+                  placeholder="よみがな"
+                  oninput={(raw) => {
+                    const val = raw.trim();
+                    stop.reading = val.length > 0 ? val : undefined;
+                  }}
+                />
+              </div>
+
+              <div class="stop-audio-field">
+                <Select
+                  value={stop.announceAudioId ?? ""}
+                  options={editor.audioTargetOptions}
+                  searchable={isAudioSearchable}
+                  ariaLabel={`${stop.name} の次停留所案内音声`}
+                  full
+                  onchange={(val) => {
+                    stop.announceAudioId = String(val) || undefined;
+                  }}
+                />
+              </div>
+
+              <FileTrigger
+                buttonLabel="音声"
+                icon="audio_file"
+                accept="audio/*"
+                variant="outlined"
+                disabled={editor.isConverting}
+                onFiles={(files) =>
+                  void editor.assignAudioFileToStop(stop, files)}
+              />
+
+              {#if editor.voicevox.status.available}
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  icon="record_voice_over"
+                  disabled={editor.voicevox.isSynthesizing ||
+                    editor.voicevox.batchProgress !== null}
+                  title="VOICEVOX でこの停留所の案内音声を合成"
+                  onclick={() =>
+                    void editor.voicevox.synthesizeStop(
+                      editor.editingDirection,
+                      stop,
                     )}
-                    ariaLabel={`${ph.label}の有効設定`}
-                    options={[
-                      { value: "auto", label: "標準" },
-                      { value: "on", label: "あり" },
-                      { value: "off", label: "なし" },
-                    ]}
-                    onchange={(val) => {
-                      editor.setStopPhaseOverride(stop, ph.id, {
-                        enabled:
-                          val === "on"
-                            ? true
-                            : val === "off"
-                              ? false
-                              : undefined,
-                      });
-                    }}
-                  />
+                >
+                  合成
+                </Button>
+              {/if}
 
-                  <div class="phase-audio-dropdown">
-                    <FieldDropdown
-                      value={stop.override?.phases?.[ph.id]?.audioTargetId ??
-                        ""}
-                      options={editor.audioTargetOptions}
-                      ariaLabel={`${ph.label}の音声上書き`}
-                      full={true}
+              <IconButton
+                variant="outlined"
+                size="sm"
+                icon="play_arrow"
+                ariaLabel="案内音声を試聴"
+                disabled={!stop.announceAudioId ||
+                  stop.announceAudioId === "__NONE__"}
+                onclick={() =>
+                  editor.playTargetAudio(
+                    stop.announceAudioId,
+                    editor.editingDirection,
+                  )}
+              />
+
+              {#if fareSlotMap[String(idx)]}
+                <Chip
+                  label={preset.images[fareSlotMap[String(idx)] ?? ""]
+                    ?.originalName ?? "運賃切替"}
+                  icon="payments"
+                  tone="secondary"
+                  onclick={() =>
+                    editor.fareStage.openDialog({
+                      slotKey: "fare",
+                      direction: editor.editingDirection,
+                      tab: "transitions",
+                    })}
+                />
+              {/if}
+
+              {#if hasStopOverrides(stop)}
+                <Badge value="個別" tone="primary" />
+              {/if}
+
+              <IconButton
+                icon="arrow_upward"
+                size="sm"
+                ariaLabel="上へ移動"
+                disabled={idx === 0}
+                onclick={() => editor.moveMasterStop(idx, -1)}
+              />
+              <IconButton
+                icon="arrow_downward"
+                size="sm"
+                ariaLabel="下へ移動"
+                disabled={idx === editor.editingStops.length - 1}
+                onclick={() => editor.moveMasterStop(idx, 1)}
+              />
+              <IconButton
+                icon="delete"
+                size="sm"
+                ariaLabel="停留所を削除"
+                onclick={() => editor.removeMasterStop(idx)}
+              />
+            </div>
+
+            {#if editor.expandedStopIds[stop.id]}
+              <div class="aq-stack aq-gap-2 stop-child-panel">
+                {#each activePhaseDefs as ph (ph.id)}
+                  <div class="aq-cluster phase-override-row">
+                    <span class="phase-badge">
+                      <Badge value={ph.label} tone="secondary" />
+                    </span>
+
+                    <Select
+                      value={resolvePhaseEnabledState(
+                        stop.override?.phases?.[ph.id]?.enabled,
+                      )}
+                      ariaLabel={`${ph.label}の有効設定`}
+                      options={[
+                        { value: "auto", label: "標準" },
+                        { value: "on", label: "あり" },
+                        { value: "off", label: "なし" },
+                      ]}
                       onchange={(val) => {
                         editor.setStopPhaseOverride(stop, ph.id, {
-                          audioTargetId: val || undefined,
+                          enabled:
+                            val === "on"
+                              ? true
+                              : val === "off"
+                                ? false
+                                : undefined,
+                        });
+                      }}
+                    />
+
+                    <div class="step-select-grow">
+                      <Select
+                        value={stop.override?.phases?.[ph.id]?.audioTargetId ??
+                          ""}
+                        options={editor.audioTargetOptions}
+                        searchable={isAudioSearchable}
+                        ariaLabel={`${ph.label}の音声上書き`}
+                        full
+                        onchange={(val) => {
+                          editor.setStopPhaseOverride(stop, ph.id, {
+                            audioTargetId: String(val) || undefined,
+                          });
+                        }}
+                      />
+                    </div>
+
+                    <FileTrigger
+                      buttonLabel="音声"
+                      icon="audio_file"
+                      accept="audio/*"
+                      variant="outlined"
+                      disabled={editor.isConverting}
+                      onFiles={(files) =>
+                        void editor.assignAudioFileToStop(stop, files, ph.id)}
+                    />
+
+                    <Select
+                      value={stop.override?.phases?.[ph.id]?.lcdGroupNo !==
+                      undefined
+                        ? String(stop.override?.phases?.[ph.id]?.lcdGroupNo)
+                        : ""}
+                      options={editor.lcdGroupOptions}
+                      ariaLabel={`${ph.label}のLCD上書き`}
+                      onchange={(val) => {
+                        const s = String(val);
+                        editor.setStopPhaseOverride(stop, ph.id, {
+                          lcdGroupNo: s ? Number(s) : undefined,
                         });
                       }}
                     />
                   </div>
+                {/each}
 
-                  <FieldFileButton
-                    label="音声"
-                    icon="audio_file"
-                    accept="audio/*"
-                    disabled={editor.isConverting}
-                    variant="border small"
-                    onselect={(files) =>
-                      void editor.assignAudioFileToStop(stop, files, ph.id)}
-                  />
-
-                  <FieldDropdown
-                    value={stop.override?.phases?.[ph.id]?.lcdGroupNo !==
-                    undefined
-                      ? String(stop.override?.phases?.[ph.id]?.lcdGroupNo)
-                      : ""}
-                    options={editor.lcdGroupOptions}
-                    ariaLabel={`${ph.label}のLCD上書き`}
-                    onchange={(val) => {
-                      editor.setStopPhaseOverride(stop, ph.id, {
-                        lcdGroupNo: val ? Number(val) : undefined,
-                      });
-                    }}
-                  />
+                <div class="aq-cluster sub-panel-head">
+                  <strong class="sub-panel-title">直後の追加放送</strong>
+                  <Button
+                    variant="outlined"
+                    size="sm"
+                    icon="add"
+                    onclick={() => editor.addStopAfterStep(stop)}
+                  >
+                    追加
+                  </Button>
                 </div>
-              {/each}
 
-              <div class="small-space"></div>
+                {#if (stop.override?.afterSteps ?? []).length > 0}
+                  <div class="aq-stack aq-gap-2">
+                    {#each stop.override?.afterSteps ?? [] as ex, exIdx (ex.id)}
+                      <div class="aq-cluster sub-step-row">
+                        <div class="step-label-grow">
+                          <TextInput
+                            bind:value={ex.label}
+                            ariaLabel="例外ステップ名"
+                            placeholder="例外ステップ名"
+                          />
+                        </div>
 
-              <div class="row wrap">
-                <span class="small-text bold max">直後の追加放送</span>
-                <button
-                  type="button"
-                  class="border small no-margin"
-                  onclick={() => editor.addStopAfterStep(stop)}
-                >
-                  <i>add</i>
-                  <span>追加</span>
-                </button>
-              </div>
+                        <div class="step-select-grow">
+                          <Select
+                            value={ex.playAudioId ?? ""}
+                            options={editor.audioTargetOptions}
+                            searchable={isAudioSearchable}
+                            ariaLabel="例外ステップの音声"
+                            full
+                            onchange={(val) => {
+                              ex.playAudioId = String(val) || undefined;
+                            }}
+                          />
+                        </div>
 
-              {#if (stop.override?.afterSteps ?? []).length > 0}
-                <div class="sub-step-list">
-                  {#each stop.override?.afterSteps ?? [] as ex, exIdx (ex.id)}
-                    <div class="row wrap sub-step-row">
-                      <div class="field border small max no-margin">
-                        <input
-                          id={`after-step-label-${ex.id}`}
-                          name={`afterStepLabel_${ex.id}`}
-                          type="text"
-                          bind:value={ex.label}
-                          aria-label="例外ステップ名"
-                          placeholder="例外ステップ名"
+                        <FileTrigger
+                          buttonLabel="音声"
+                          icon="audio_file"
+                          accept="audio/*"
+                          variant="outlined"
+                          disabled={editor.isConverting}
+                          onFiles={(files) =>
+                            void editor.assignAudioFileToExceptionStep(
+                              ex,
+                              files,
+                            )}
                         />
-                      </div>
-                      <div class="sub-step-dropdown">
-                        <FieldDropdown
-                          value={ex.playAudioId ?? ""}
-                          options={editor.audioTargetOptions}
-                          ariaLabel="例外ステップの音声"
-                          full={true}
-                          onchange={(val) => {
-                            ex.playAudioId = val || undefined;
-                          }}
-                        />
-                      </div>
-                      <FieldFileButton
-                        label="音声"
-                        icon="audio_file"
-                        accept="audio/*"
-                        disabled={editor.isConverting}
-                        variant="border small"
-                        onselect={(files) =>
-                          void editor.assignAudioFileToExceptionStep(ex, files)}
-                      />
-                      {#if editor.voicevox.status.available}
-                        <button
-                          type="button"
-                          class="border small no-margin"
-                          disabled={editor.voicevox.isSynthesizing ||
-                            editor.voicevox.batchProgress !== null}
-                          title="VOICEVOX でこの例外ステップの音声を合成"
+
+                        {#if editor.voicevox.status.available}
+                          <Button
+                            variant="outlined"
+                            size="sm"
+                            icon="record_voice_over"
+                            disabled={editor.voicevox.isSynthesizing ||
+                              editor.voicevox.batchProgress !== null}
+                            title="VOICEVOX でこの例外ステップの音声を合成"
+                            onclick={() =>
+                              void editor.voicevox.synthesizeExceptionStep(ex)}
+                          >
+                            合成
+                          </Button>
+                        {/if}
+
+                        <div class="step-lcd-select">
+                          <Select
+                            value={ex.setLcdGroupNo !== undefined
+                              ? String(ex.setLcdGroupNo)
+                              : ""}
+                            options={editor.lcdGroupOptions}
+                            ariaLabel="例外ステップのLCD"
+                            full
+                            onchange={(val) => {
+                              const s = String(val);
+                              ex.setLcdGroupNo = s ? Number(s) : undefined;
+                            }}
+                          />
+                        </div>
+
+                        <IconButton
+                          icon="delete"
+                          size="sm"
+                          ariaLabel="例外ステップを削除"
                           onclick={() =>
-                            void editor.voicevox.synthesizeExceptionStep(ex)}
-                        >
-                          <i>record_voice_over</i>
-                          <span>合成</span>
-                        </button>
-                      {/if}
-                      <div class="sub-step-dropdown">
-                        <FieldDropdown
-                          value={ex.setLcdGroupNo !== undefined
-                            ? String(ex.setLcdGroupNo)
-                            : ""}
-                          options={editor.lcdGroupOptions}
-                          ariaLabel="例外ステップのLCD"
-                          full={true}
-                          onchange={(val) => {
-                            ex.setLcdGroupNo = val ? Number(val) : undefined;
-                          }}
+                            editor.removeStopAfterStep(stop, exIdx)}
                         />
                       </div>
-                      <button
-                        type="button"
-                        class="circle transparent small"
-                        aria-label="例外ステップを削除"
-                        onclick={() => editor.removeStopAfterStep(stop, exIdx)}
-                      >
-                        <i>delete</i>
-                      </button>
-                    </div>
-                  {/each}
-                </div>
-              {/if}
-            </div>
-          {/if}
-        </div>
-      {/each}
-    </div>
-  {/if}
+                    {/each}
+                  </div>
+                {/if}
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
 
-  <div class="small-space"></div>
-  <div class="row wrap">
-    <div class="field border small max no-margin">
-      <input
-        id="new-stop-name-input"
-        name="newStopName"
-        type="text"
-        bind:value={editor.newStopName}
-        aria-label="追加する停留所名"
-        placeholder="停留所名"
-      />
+    <div class="aq-cluster add-stop-row">
+      <div class="step-label-grow">
+        <TextInput
+          bind:value={editor.newStopName}
+          ariaLabel="追加する停留所名"
+          placeholder="新規追加する停留所名"
+          onEnter={() => editor.addMasterStop()}
+        />
+      </div>
+      <Button
+        variant="outlined"
+        size="sm"
+        icon="add"
+        onclick={() => editor.addMasterStop()}
+      >
+        停留所を追加
+      </Button>
     </div>
-    <button
-      type="button"
-      class="border small"
-      onclick={() => editor.addMasterStop()}
-    >
-      <i>add</i>
-      <span>追加</span>
-    </button>
   </div>
-</article>
+</Card>
 
 <style>
-  .dir-label-input {
-    max-inline-size: 10rem;
+  .add-stop-row,
+  .phase-override-row,
+  .stop-main-row,
+  .sub-step-row {
+    align-items: center;
   }
 
-  .dir-switch-group {
-    display: inline-flex;
-    gap: 0.3rem;
-  }
-
-  .muted-text {
-    opacity: 0.78;
-  }
-
-  .phase-audio-dropdown {
-    flex: 1 1 12rem;
-    min-width: 0;
+  .dir-label-box {
+    max-inline-size: 9.5rem;
   }
 
   .phase-badge {
-    min-inline-size: 5.5rem;
+    min-inline-size: 4rem;
   }
 
-  .phase-override-row {
-    align-items: center;
-    gap: 0.45rem;
-    padding-block: 0.2rem;
+  .step-label-grow {
+    flex: 1 1 10rem;
+    min-inline-size: 0;
   }
 
-  .pre-start-box {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
+  .step-lcd-select {
+    flex: 0.85 1 9.5rem;
+    min-inline-size: 0;
   }
 
-  .section-heading {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    font-size: 1rem;
-    font-weight: 700;
-    line-height: 1.35;
+  .step-select-grow {
+    flex: 1.2 1 12rem;
+    min-inline-size: 0;
   }
 
   .stop-audio-field {
-    flex: 1 1 13rem;
-    min-width: 0;
+    flex: 1.3 1 13rem;
+    min-inline-size: 0;
   }
 
-  .stop-card {
-    padding: 0.45rem 0.65rem;
+  .stop-card,
+  .sub-panel {
+    padding: var(--aq-space-2) var(--aq-space-3);
+    background-color: var(--surface-container-low);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-md);
   }
 
   .stop-child-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    margin-top: 0.5rem;
-    padding-top: 0.6rem;
-    border-top: 1px solid rgba(128, 128, 128, 0.25);
-  }
-
-  .stop-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .stop-main-row {
-    align-items: center;
-    gap: 0.4rem;
+    margin-block-start: var(--aq-space-2);
+    padding-block-start: var(--aq-space-2);
+    border-block-start: 1px solid var(--outline-variant);
   }
 
   .stop-name-field {
     flex: 1 1 9.5rem;
-    min-width: 0;
+    min-inline-size: 0;
   }
 
   .stop-reading-field {
-    flex: 0.85 1 8rem;
-    min-width: 0;
+    flex: 0.85 1 7.5rem;
+    min-inline-size: 0;
   }
 
-  .sub-step-dropdown {
-    flex: 1 1 12rem;
-    min-width: 0;
+  .sub-note {
+    margin: 0;
+    font-size: 0.85rem;
   }
 
-  .sub-step-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-  }
-
-  .sub-step-row {
+  .sub-panel-head {
+    justify-content: space-between;
     align-items: center;
-    gap: 0.4rem;
   }
 
-  .sub-step-row .field.max {
-    flex: 1 1 10rem;
-    min-width: 0;
+  .sub-panel-title {
+    font-size: 0.86rem;
   }
 </style>

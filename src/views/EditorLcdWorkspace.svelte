@@ -1,14 +1,23 @@
 <script lang="ts">
   // --- Imports ---
 
-  import FieldDropdown from "../components/FieldDropdown.svelte";
-  import FieldFileButton from "../components/FieldFileButton.svelte";
+  import type { SegmentedItem } from "aquarim";
+  import {
+    Accordion,
+    Button,
+    Checkbox,
+    Chip,
+    FileTrigger,
+    Icon,
+    IconButton,
+    SegmentedButton,
+    Select,
+    TectLayout,
+    TextInput,
+  } from "aquarim/svelte";
   import { IS_TAURI } from "../core/platform.ts";
   import type { DirectionId, RoutePreset } from "../core/types.ts";
-  import type {
-    EditorState,
-    LcdMobilePane,
-  } from "../states/editorState.svelte.ts";
+  import type { EditorState } from "../states/editorState.svelte.ts";
   import EditorLcdCanvas from "./EditorLcdCanvas.svelte";
   import EditorLcdInspector from "./EditorLcdInspector.svelte";
 
@@ -24,11 +33,14 @@
     editor: EditorState;
   } = $props();
 
-  const mobileTabs: { id: LcdMobilePane; label: string; icon: string }[] = [
-    { id: "layers", label: "レイヤー", icon: "layers" },
-    { id: "canvas", label: "キャンバス", icon: "tv" },
-    { id: "inspector", label: "プロパティ", icon: "tune" },
-  ];
+  let previewDirectionItems = $derived<readonly SegmentedItem<DirectionId>[]>(
+    (["outbound", "inbound"] as const).map((dir) => ({
+      value: dir,
+      label:
+        preset.directions[dir].label.trim() ||
+        (dir === "inbound" ? "上り" : "下り"),
+    })),
+  );
 
   let previewTripOptions = $derived(
     editor.previewTrips.length === 0
@@ -69,516 +81,444 @@
   );
 </script>
 
-<!-- ワークスペース②：LCD Studio（固定3ペイン／モバイル切替） -->
-<div class="lcd-studio-shell">
-  <!-- モバイル幅向けペイン切替バー -->
-  <nav class="mobile-pane-tabs" aria-label="LCDペイン切替">
-    {#each mobileTabs as tab (tab.id)}
-      <button
-        type="button"
-        class={editor.lcdMobilePane === tab.id
-          ? "primary small max no-margin"
-          : "border small max no-margin"}
-        onclick={() => (editor.lcdMobilePane = tab.id)}
-      >
-        <i>{tab.icon}</i>
-        <span>{tab.label}</span>
-      </button>
-    {/each}
-  </nav>
-
-  <div class="lcd-three-pane">
-    <!-- 左ペイン：LCDグループ・スライド・要素レイヤースタック -->
-    <aside
-      class={[
-        "pane-column surface-container-low border small-round",
-        editor.lcdMobilePane !== "layers" && "mobile-hidden",
-      ]}
-    >
-      <div class="pane-scroll">
+<!-- ワークスペース②：LCD Studio（TectLayout 自律ドロワー退避 3 ペイン） -->
+<div class="lcd-studio-frame">
+  <TectLayout
+    startMin={256}
+    startWidth={288}
+    startLabel="グループ・レイヤー"
+    startIcon="layers"
+    mainMin={400}
+    endMin={272}
+    endWidth={312}
+    endLabel="プロパティ"
+    endIcon="tune"
+    resizable
+  >
+    {#snippet start()}
+      <div class="aq-stack aq-gap-3 aq-p-3">
         <!-- 他の .mchrn から LCD のみ読込 -->
         {#if IS_TAURI}
-          <button
-            type="button"
-            class="border small no-margin"
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="download"
+            full
             disabled={editor.isConverting}
             onclick={() => void editor.importLcdFromNativeDialog()}
           >
-            <i aria-hidden="true">download</i>
-            <span>他の .mchrn から LCD を読込</span>
-          </button>
+            他の .mchrn から LCD を読込
+          </Button>
         {:else}
-          <FieldFileButton
-            label="他の .mchrn から LCD を読込"
+          <FileTrigger
+            buttonLabel="他の .mchrn から LCD を読込"
             icon="download"
             accept=".mchrn,.zip"
+            variant="outlined"
             disabled={editor.isConverting}
-            variant="border small no-margin"
-            onselect={(files) => void editor.importLcdFromBrowserFiles(files)}
+            onFiles={(files) => void editor.importLcdFromBrowserFiles(files)}
           />
         {/if}
 
-        <hr />
+        <hr class="pane-divider" />
 
         <!-- LCD グループ -->
-        <div class="row compact-row">
-          <span class="small-text bold max truncate">グループ</span>
-          <button
-            type="button"
-            class="circle transparent small layer-icon-btn"
-            title="LCD グループを追加"
-            aria-label="LCD グループを追加"
-            onclick={() => editor.addLcdGroup()}
-          >
-            <i>add</i>
-          </button>
-          <button
-            type="button"
-            class="circle transparent small layer-icon-btn"
-            disabled={selectedGroupIndex <= 0}
-            title="選択中グループを上へ"
-            aria-label="選択中グループを上へ"
-            onclick={() => editor.moveLcdGroup(editor.selectedLcdGroupNo, -1)}
-          >
-            <i>arrow_upward</i>
-          </button>
-          <button
-            type="button"
-            class="circle transparent small layer-icon-btn"
-            disabled={selectedGroupIndex < 0 ||
-              selectedGroupIndex >= editor.sortedLcdGroups.length - 1}
-            title="選択中グループを下へ"
-            aria-label="選択中グループを下へ"
-            onclick={() => editor.moveLcdGroup(editor.selectedLcdGroupNo, 1)}
-          >
-            <i>arrow_downward</i>
-          </button>
-          <button
-            type="button"
-            class="circle transparent small layer-icon-btn"
-            disabled={editor.sortedLcdGroups.length <= 1 ||
-              selectedGroupIndex < 0}
-            title="選択中グループを削除"
-            aria-label="選択中グループを削除"
-            onclick={() => editor.removeLcdGroup(editor.selectedLcdGroupNo)}
-          >
-            <i>delete</i>
-          </button>
+        <div class="aq-cluster pane-section-head">
+          <strong class="pane-section-title">グループ</strong>
+          <div class="aq-cluster aq-gap-1">
+            <IconButton
+              icon="add"
+              size="sm"
+              ariaLabel="LCD グループを追加"
+              onclick={() => editor.addLcdGroup()}
+            />
+            <IconButton
+              icon="arrow_upward"
+              size="sm"
+              ariaLabel="選択中グループを上へ"
+              disabled={selectedGroupIndex <= 0}
+              onclick={() => editor.moveLcdGroup(editor.selectedLcdGroupNo, -1)}
+            />
+            <IconButton
+              icon="arrow_downward"
+              size="sm"
+              ariaLabel="選択中グループを下へ"
+              disabled={selectedGroupIndex < 0 ||
+                selectedGroupIndex >= editor.sortedLcdGroups.length - 1}
+              onclick={() => editor.moveLcdGroup(editor.selectedLcdGroupNo, 1)}
+            />
+            <IconButton
+              icon="delete"
+              size="sm"
+              ariaLabel="選択中グループを削除"
+              disabled={editor.sortedLcdGroups.length <= 1 ||
+                selectedGroupIndex < 0}
+              onclick={() => editor.removeLcdGroup(editor.selectedLcdGroupNo)}
+            />
+          </div>
         </div>
 
-        <div class="group-list">
+        <div class="aq-stack aq-gap-1">
           {#each editor.sortedLcdGroups as [groupNo, grp] (groupNo)}
-            <div
+            <button
+              type="button"
               class={[
-                "group-item small-round",
-                editor.selectedLcdGroupNo === groupNo && "selected",
+                "selectable-item",
+                editor.selectedLcdGroupNo === groupNo && "is-selected",
               ]}
+              title={`#${groupNo} ${grp.name}`}
+              onclick={() => {
+                editor.selectedLcdGroupNo = groupNo;
+                editor.selectedSlideIndex = 0;
+                editor.selectedElementId = "";
+              }}
             >
-              <button
-                type="button"
-                class="transparent max left-align item-name-btn"
-                title={`#${groupNo} ${grp.name}`}
-                onclick={() => {
-                  editor.selectedLcdGroupNo = groupNo;
-                  editor.selectedSlideIndex = 0;
-                  editor.selectedElementId = "";
-                }}
-              >
-                <span class="bold group-no-badge mono-num">#{groupNo}</span>
-                <span class="truncate item-name-text">{grp.name}</span>
-              </button>
-            </div>
+              <span class="mono-num group-no-badge">#{groupNo}</span>
+              <span class="aq-truncate item-name-text">{grp.name}</span>
+            </button>
           {/each}
         </div>
 
         {#if editor.currentLcdGroup}
-          <div class="row compact-row">
-            <div class="field border small max no-margin">
-              <input
-                id={`lcd-group-name-${editor.selectedLcdGroupNo}`}
-                name={`lcdGroupName_${editor.selectedLcdGroupNo}`}
-                type="text"
+          <div class="aq-cluster group-edit-row">
+            <div class="group-name-grow">
+              <TextInput
                 bind:value={editor.currentLcdGroup.name}
-                aria-label="選択中グループ名"
+                ariaLabel="選択中グループ名"
               />
             </div>
-            <label class="checkbox">
-              <input
-                id={`lcd-group-loop-${editor.selectedLcdGroupNo}`}
-                name={`lcdGroupLoop_${editor.selectedLcdGroupNo}`}
-                type="checkbox"
-                bind:checked={editor.currentLcdGroup.loop}
-              />
-              <span class="small-text">ループ</span>
-            </label>
+            <Checkbox
+              bind:checked={editor.currentLcdGroup.loop}
+              label="ループ"
+            />
           </div>
 
-          <hr />
+          <hr class="pane-divider" />
 
           <!-- スライド切替 -->
-          <div class="row">
-            <span class="small-text bold max">スライド</span>
-            <button
-              type="button"
-              class="circle transparent small"
-              title="スライド追加"
-              aria-label="スライド追加"
-              onclick={() => editor.addSlide()}
-            >
-              <i>add</i>
-            </button>
-            <button
-              type="button"
-              class="circle transparent small"
-              title="スライド複製"
-              aria-label="スライド複製"
-              onclick={() => editor.duplicateCurrentSlide()}
-            >
-              <i>content_copy</i>
-            </button>
-            <button
-              type="button"
-              class="circle transparent small"
-              disabled={editor.currentLcdGroup.slides.length <= 1}
-              title="スライド削除"
-              aria-label="スライド削除"
-              onclick={() => editor.removeCurrentSlide()}
-            >
-              <i>delete</i>
-            </button>
+          <div class="aq-cluster pane-section-head">
+            <strong class="pane-section-title">スライド</strong>
+            <div class="aq-cluster aq-gap-1">
+              <IconButton
+                icon="add"
+                size="sm"
+                ariaLabel="スライド追加"
+                onclick={() => editor.addSlide()}
+              />
+              <IconButton
+                icon="content_copy"
+                size="sm"
+                ariaLabel="スライド複製"
+                onclick={() => editor.duplicateCurrentSlide()}
+              />
+              <IconButton
+                icon="delete"
+                size="sm"
+                ariaLabel="スライド削除"
+                disabled={editor.currentLcdGroup.slides.length <= 1}
+                onclick={() => editor.removeCurrentSlide()}
+              />
+            </div>
           </div>
 
-          <div class="slide-chips">
+          <div class="aq-cluster aq-gap-1">
             {#each editor.currentLcdGroup.slides as _, sIdx (sIdx)}
-              <button
-                type="button"
-                class={sIdx === editor.selectedSlideIndex
-                  ? "chip tiny primary no-margin mono-num"
-                  : "chip tiny border no-margin mono-num"}
+              <Chip
+                label={`#${sIdx + 1}`}
+                selected={sIdx === editor.selectedSlideIndex}
                 onclick={() => {
                   editor.selectedSlideIndex = sIdx;
                   editor.selectedElementId = "";
                 }}
-              >
-                #{sIdx + 1}
-              </button>
+              />
             {/each}
           </div>
         {/if}
 
-        <hr />
+        <hr class="pane-divider" />
 
         <!-- 要素レイヤースタック -->
-        <div class="row">
-          <span class="small-text bold max">レイヤー</span>
-        </div>
+        <strong class="pane-section-title">レイヤー追加・操作</strong>
 
-        <div class="add-element-bar">
-          <button
-            type="button"
-            class="border small no-margin"
+        <div class="add-element-grid">
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="title"
             onclick={() => editor.addElement("text")}
           >
-            <i>title</i>
-            <span>文字</span>
-          </button>
-          <button
-            type="button"
-            class="border small no-margin"
+            文字
+          </Button>
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="shapes"
             onclick={() => editor.addElement("shape")}
           >
-            <i>shapes</i>
-            <span>図形</span>
-          </button>
-          <button
-            type="button"
-            class="border small no-margin"
+            図形
+          </Button>
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="image"
             onclick={() => editor.addElement("image")}
           >
-            <i>image</i>
-            <span>画像</span>
-          </button>
+            画像
+          </Button>
         </div>
 
-        <button
-          type="button"
-          class="border small no-margin"
-          onclick={() => editor.addCreditTextElement()}
-        >
-          <i>copyright</i>
-          <span>クレジット表記を追加</span>
-        </button>
-
-        <button
-          type="button"
-          class="border small no-margin"
-          onclick={() =>
-            editor.fareStage.openDialog({
-              slotKey: "fare",
-              direction: editor.previewDirection,
-            })}
-        >
-          <i aria-hidden="true">table_chart</i>
-          <span>運賃表・ステージ設定</span>
-        </button>
+        <div class="aq-stack aq-gap-1">
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="copyright"
+            full
+            onclick={() => editor.addCreditTextElement()}
+          >
+            クレジット表記を追加
+          </Button>
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="table_chart"
+            full
+            onclick={() =>
+              editor.fareStage.openDialog({
+                slotKey: "fare",
+                direction: editor.previewDirection,
+              })}
+          >
+            運賃表・ステージ設定
+          </Button>
+        </div>
 
         <div
-          class="layer-action-bar"
+          class="layer-order-grid"
           role="group"
           aria-label="選択中レイヤー操作"
         >
-          <button
-            type="button"
-            class="border small no-margin"
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="arrow_upward"
+            title="選択中の要素を前面へ移動"
             disabled={selectedElementIndex < 0 ||
               selectedElementIndex >= elementCount - 1}
-            title="選択中の要素を前面へ移動"
-            aria-label="前面へ"
             onclick={() => editor.moveElementOrder(editor.selectedElementId, 1)}
           >
-            <i>arrow_upward</i>
-            <span>前面</span>
-          </button>
-          <button
-            type="button"
-            class="border small no-margin"
-            disabled={selectedElementIndex <= 0}
+            前面
+          </Button>
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="arrow_downward"
             title="選択中の要素を背面へ移動"
-            aria-label="背面へ"
+            disabled={selectedElementIndex <= 0}
             onclick={() =>
               editor.moveElementOrder(editor.selectedElementId, -1)}
           >
-            <i>arrow_downward</i>
-            <span>背面</span>
-          </button>
-          <button
-            type="button"
-            class="border small no-margin"
-            disabled={selectedElementIndex < 0}
+            背面
+          </Button>
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="content_copy"
             title="選択中の要素を複製"
-            aria-label="複製"
+            disabled={selectedElementIndex < 0}
             onclick={() => editor.duplicateSelectedElement()}
           >
-            <i>content_copy</i>
-            <span>複製</span>
-          </button>
-          <button
-            type="button"
-            class="border small no-margin"
-            disabled={selectedElementIndex < 0}
+            複製
+          </Button>
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="delete"
             title="選択中の要素を削除"
-            aria-label="要素削除"
+            disabled={selectedElementIndex < 0}
             onclick={() => editor.removeElement(editor.selectedElementId)}
           >
-            <i>delete</i>
-            <span>削除</span>
-          </button>
+            削除
+          </Button>
         </div>
 
         {#if editor.currentSlide}
           {#if reversedElements.length === 0}
-            <p class="small-text muted-text">要素がありません。</p>
+            <p class="aq-muted empty-layer-note">要素がありません。</p>
           {:else}
-            <div class="layer-stack">
+            <div class="aq-stack aq-gap-1">
               {#each reversedElements as el (el.id)}
                 <div
                   class={[
-                    "layer-row small-round",
-                    editor.selectedElementId === el.id && "selected",
-                    !el.visible && "hidden-layer",
+                    "layer-row",
+                    editor.selectedElementId === el.id && "is-selected",
+                    !el.visible && "is-hidden",
                   ]}
                 >
                   <button
                     type="button"
-                    class="transparent max left-align item-name-btn"
+                    class="layer-select-btn"
                     title={el.name}
                     onclick={() => (editor.selectedElementId = el.id)}
                   >
-                    <i class="small layer-type-icon">
-                      {el.type === "text"
+                    <Icon
+                      name={el.type === "text"
                         ? "title"
                         : el.type === "image"
                           ? "image"
                           : "shapes"}
-                    </i>
-                    <span class="truncate item-name-text">{el.name}</span>
+                      size="1rem"
+                    />
+                    <span class="aq-truncate item-name-text">{el.name}</span>
                   </button>
-                  <button
-                    type="button"
-                    class="circle transparent small layer-icon-btn"
-                    title={el.visible ? "非表示にする" : "表示する"}
-                    aria-label={el.visible ? "非表示にする" : "表示する"}
+                  <IconButton
+                    icon={el.visible ? "visibility" : "visibility_off"}
+                    size="sm"
+                    ariaLabel={el.visible ? "非表示にする" : "表示する"}
                     onclick={() => (el.visible = !el.visible)}
-                  >
-                    <i>{el.visible ? "visibility" : "visibility_off"}</i>
-                  </button>
-                  <button
-                    type="button"
-                    class="circle transparent small layer-icon-btn"
-                    title={el.locked ? "ロック解除" : "ロック"}
-                    aria-label={el.locked ? "ロック解除" : "ロック"}
+                  />
+                  <IconButton
+                    icon={el.locked ? "lock" : "lock_open"}
+                    size="sm"
+                    ariaLabel={el.locked ? "ロック解除" : "ロック"}
                     onclick={() => (el.locked = !el.locked)}
-                  >
-                    <i>{el.locked ? "lock" : "lock_open"}</i>
-                  </button>
+                  />
                 </div>
               {/each}
             </div>
           {/if}
         {/if}
 
-        <hr />
+        <hr class="pane-divider" />
 
         <!-- 停留所連動画像スロット管理 -->
-        <details>
-          <summary class="small-text bold">連動画像枠</summary>
-          <div class="small-space"></div>
-          <div class="row compact-row">
-            <div class="field border small max no-margin">
-              <input
-                id="new-layer-slot-name-input"
-                name="newLayerSlotName"
-                type="text"
-                bind:value={editor.newLayerSlotName}
-                aria-label="新規スロット名"
-                placeholder="新規スロット名"
+        <Accordion title="連動画像枠" icon="layers">
+          <div class="aq-stack aq-gap-2">
+            <div class="aq-cluster group-edit-row">
+              <div class="group-name-grow">
+                <TextInput
+                  bind:value={editor.newLayerSlotName}
+                  ariaLabel="新規スロット名"
+                  placeholder="新規スロット名"
+                  onEnter={() => editor.addLayerSlot()}
+                />
+              </div>
+              <IconButton
+                variant="outlined"
+                size="sm"
+                icon="add"
+                ariaLabel="連動画像枠を追加"
+                onclick={() => editor.addLayerSlot()}
               />
             </div>
-            <button
-              type="button"
-              class="border small no-margin"
-              onclick={() => editor.addLayerSlot()}
-            >
-              <i>add</i>
-            </button>
-          </div>
-          <div class="small-space"></div>
-          {#each Object.entries(preset.layerSlots) as [slotKey, slot] (slotKey)}
-            <div class="row compact-row">
-              <span class="small-text truncate max">{slot.name}</span>
-              <button
-                type="button"
-                class="border small no-margin"
-                onclick={() =>
-                  editor.fareStage.openDialog({
-                    slotKey,
-                    direction: editor.previewDirection,
-                  })}
-              >
-                <span>ステージ</span>
-              </button>
-              <button
-                type="button"
-                class="circle transparent small"
-                aria-label="スロット削除"
-                onclick={() => editor.removeLayerSlot(slotKey)}
-              >
-                <i>delete</i>
-              </button>
-            </div>
-          {/each}
-        </details>
-      </div>
-    </aside>
 
-    <!-- 中央ペイン：16:9 インタラクティブ Canvas + プレビュー検証バー -->
-    <section
-      class={[
-        "canvas-column",
-        editor.lcdMobilePane !== "canvas" && "mobile-hidden",
-      ]}
-    >
-      <!-- プレビュー検証バー -->
-      <article class="border round surface-container-low small-padding">
-        <div class="row wrap preview-bar-row">
-          {#if !editor.isSingleDirectionRoute}
-            <div class="dir-switch-group">
-              {#each ["outbound", "inbound"] as DirectionId[] as dir (dir)}
-                <button
-                  type="button"
-                  class={editor.previewDirection === dir
-                    ? "primary small no-margin"
-                    : "border small no-margin"}
-                  onclick={() => {
-                    editor.previewDirection = dir;
-                    editor.previewTripId = "";
-                    editor.previewActionIdx = 0;
-                  }}
+            {#each Object.entries(preset.layerSlots) as [slotKey, slot] (slotKey)}
+              <div class="aq-cluster slot-row">
+                <span class="aq-truncate slot-name">{slot.name}</span>
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  onclick={() =>
+                    editor.fareStage.openDialog({
+                      slotKey,
+                      direction: editor.previewDirection,
+                    })}
                 >
-                  {preset.directions[dir].label}
-                </button>
-              {/each}
-            </div>
-          {/if}
+                  ステージ
+                </Button>
+                <IconButton
+                  icon="delete"
+                  size="sm"
+                  ariaLabel="スロット削除"
+                  onclick={() => editor.removeLayerSlot(slotKey)}
+                />
+              </div>
+            {/each}
+          </div>
+        </Accordion>
+      </div>
+    {/snippet}
 
-          {#if previewPatternOptions.length > 0}
-            <FieldDropdown
+    <!-- 中央ペイン：プレビュー検証バー + 16:9 インタラクティブ Canvas + 変数確認ストリップ -->
+    <div class="aq-stack aq-gap-3 aq-p-3 canvas-workspace">
+      <div class="aq-cluster preview-toolbar">
+        {#if !editor.isSingleDirectionRoute}
+          <SegmentedButton
+            value={editor.previewDirection}
+            options={previewDirectionItems}
+            size="sm"
+            ariaLabel="プレビュー方向"
+            onchange={(dir) => {
+              editor.previewDirection = dir as DirectionId;
+              editor.previewTripId = "";
+              editor.previewActionIdx = 0;
+            }}
+          />
+        {/if}
+
+        {#if previewPatternOptions.length > 0}
+          <div class="preview-pattern-wrap">
+            <Select
               value={editor.previewPattern?.id ?? ""}
               options={previewPatternOptions}
               ariaLabel="プレビュー運行パターン"
               onchange={(val) => {
-                editor.previewPatternId = val;
+                editor.previewPatternId = String(val);
                 editor.previewTripId = "";
                 editor.previewActionIdx = 0;
               }}
             />
-          {/if}
-
-          <div class="preview-dropdown-wrap">
-            <FieldDropdown
-              value={editor.previewTrip?.id ?? ""}
-              options={previewTripOptions}
-              ariaLabel="プレビュー運行便"
-              onchange={(val) => {
-                editor.previewTripId = val;
-                editor.previewActionIdx = 0;
-              }}
-            />
           </div>
+        {/if}
 
-          <div class="step-controls">
-            <button
-              type="button"
-              class="circle border small no-margin"
-              disabled={editor.previewActionIdx <= 0}
-              aria-label="前のステップへ"
-              onclick={() => editor.stepPreviewAction(-1)}
-            >
-              <i>skip_previous</i>
-            </button>
-            <span class="small-text bold truncate preview-step-label mono-num">
-              {currentPreviewStep
-                ? `${editor.previewActionIdx + 1}/${editor.previewActions.length} ${currentPreviewStep.label}`
-                : "未設定"}
-            </span>
-            <button
-              type="button"
-              class="circle border small no-margin"
-              disabled={editor.previewActionIdx >=
-                editor.previewActions.length - 1}
-              aria-label="次のステップへ"
-              onclick={() => editor.stepPreviewAction(1)}
-            >
-              <i>skip_next</i>
-            </button>
-            <button
-              type="button"
-              class="circle primary small no-margin"
-              disabled={!currentPreviewStep}
-              aria-label="このステップの音声を試聴"
-              title="このステップの音声を試聴"
-              onclick={() => editor.playPreviewActionAudio()}
-            >
-              <i>play_arrow</i>
-            </button>
-          </div>
+        <div class="preview-trip-wrap">
+          <Select
+            value={editor.previewTrip?.id ?? ""}
+            options={previewTripOptions}
+            searchable={previewTripOptions.length >= 8}
+            ariaLabel="プレビュー運行便"
+            onchange={(val) => {
+              editor.previewTripId = String(val);
+              editor.previewActionIdx = 0;
+            }}
+          />
         </div>
-      </article>
+
+        <div class="aq-cluster aq-gap-1 step-controls">
+          <IconButton
+            variant="outlined"
+            size="sm"
+            icon="skip_previous"
+            ariaLabel="前のステップへ"
+            disabled={editor.previewActionIdx <= 0}
+            onclick={() => editor.stepPreviewAction(-1)}
+          />
+          <span class="aq-truncate mono-num preview-step-label">
+            {currentPreviewStep
+              ? `${editor.previewActionIdx + 1}/${editor.previewActions.length} ${currentPreviewStep.label}`
+              : "未設定"}
+          </span>
+          <IconButton
+            variant="outlined"
+            size="sm"
+            icon="skip_next"
+            ariaLabel="次のステップへ"
+            disabled={editor.previewActionIdx >=
+              editor.previewActions.length - 1}
+            onclick={() => editor.stepPreviewAction(1)}
+          />
+          <IconButton
+            variant="filled"
+            size="sm"
+            icon="play_arrow"
+            ariaLabel="このステップの音声を試聴"
+            disabled={!currentPreviewStep}
+            onclick={() => editor.playPreviewActionAudio()}
+          />
+        </div>
+      </div>
 
       <!-- 16:9 Canvas 本体 -->
-      <article
-        class="border round surface-container-high no-padding canvas-card"
-      >
+      <div class="canvas-card">
         <EditorLcdCanvas
           slide={editor.currentSlide}
           variables={editor.previewVariables}
@@ -594,280 +534,211 @@
           onselectelement={(id) => (editor.selectedElementId = id)}
           onupdatebounds={(id, rect) => editor.updateElementBounds(id, rect)}
         />
-      </article>
+      </div>
 
       <!-- 解決済み動的変数の確認バー -->
-      <div
-        class="var-preview-strip surface-container-low border round small-padding"
-      >
-        <span class="chip tiny border no-margin">
-          <span class="truncate">
-            現在: {editor.previewVariables.stop_name || "-"}
-          </span>
-        </span>
-        <span class="chip tiny border no-margin">
-          <span class="truncate">
-            前: {editor.previewVariables.prev_stop || "-"}
-          </span>
-        </span>
-        <span class="chip tiny border no-margin">
-          <span class="truncate">
-            次: {editor.previewVariables.next_stop || "-"}
-          </span>
-        </span>
-        <span class="chip tiny border no-margin">
-          <span class="truncate">
-            行先: {editor.previewVariables.destination || "-"}
-          </span>
-        </span>
-        <span class="chip tiny border no-margin">
-          <span class="truncate">
-            クレジット: {editor.previewVariables.credit || "-"}
-          </span>
-        </span>
+      <div class="aq-cluster aq-gap-1 var-preview-strip">
+        <Chip label={`現在: ${editor.previewVariables.stop_name || "-"}`} />
+        <Chip label={`前: ${editor.previewVariables.prev_stop || "-"}`} />
+        <Chip label={`次: ${editor.previewVariables.next_stop || "-"}`} />
+        <Chip label={`行先: ${editor.previewVariables.destination || "-"}`} />
+        <Chip label={`クレジット: ${editor.previewVariables.credit || "-"}`} />
         {#if editor.previewVariables.audio_credit}
-          <span class="chip tiny primary no-margin">
-            <span class="truncate">
-              音声: {editor.previewVariables.audio_credit}
-            </span>
-          </span>
+          <Chip
+            label={`音声: ${editor.previewVariables.audio_credit}`}
+            tone="primary"
+          />
         {/if}
       </div>
-    </section>
+    </div>
 
-    <!-- 右ペイン：スライド設定 & 選択中要素インスペクタ -->
-    <EditorLcdInspector {editor} />
-  </div>
+    {#snippet end()}
+      <EditorLcdInspector {editor} />
+    {/snippet}
+  </TectLayout>
 </div>
 
 <style>
-  .add-element-bar {
+  .add-element-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.35rem;
   }
 
-  .add-element-bar button {
-    gap: 0.2rem;
-    padding-inline: 0.35rem;
-    white-space: nowrap;
-  }
-
   .canvas-card {
     inline-size: 100%;
-    max-inline-size: calc((100vh - 18rem) * 16 / 9);
+    max-inline-size: calc((100dvh - 18.5rem) * 16 / 9);
     margin-inline: auto;
     overflow: hidden;
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-md);
+    box-shadow: var(--aq-shadow-1);
   }
 
-  .canvas-column {
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-    min-width: 0;
+  .canvas-workspace {
+    min-inline-size: 0;
   }
 
-  .compact-row {
+  .empty-layer-note {
+    margin: 0;
+    font-size: 0.84rem;
+  }
+
+  .group-edit-row,
+  .slot-row {
     align-items: center;
-    gap: 0.35rem;
   }
 
-  .dir-switch-group {
-    display: inline-flex;
-    gap: 0.25rem;
-  }
-
-  .group-item,
-  .layer-row {
-    display: flex;
-    align-items: center;
-    gap: 0.15rem;
-    padding: 0.12rem 0.25rem;
-    border-left: 3px solid transparent;
-  }
-
-  .group-item.selected,
-  .layer-row.selected {
-    background-color: color-mix(in srgb, var(--primary) 16%, transparent);
-    border-left-color: var(--primary);
-  }
-
-  .group-item.selected .item-name-text,
-  .layer-row.selected .item-name-text {
-    font-weight: 700;
-  }
-
-  .group-list,
-  .layer-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
+  .group-name-grow {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
   }
 
   .group-no-badge {
     flex-shrink: 0;
-    font-size: 0.85rem;
-    opacity: 0.82;
-  }
-
-  .hidden-layer .item-name-btn {
-    opacity: 0.55;
-  }
-
-  .item-name-btn {
-    flex: 1 1 auto;
-    justify-content: flex-start;
-    gap: 0.45rem;
-    min-width: 0;
-    block-size: auto;
-    min-block-size: 2.3rem;
-    margin: 0;
-    padding: 0.32rem 0.45rem;
-    font-size: 0.95rem;
-    line-height: 1.35;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--on-surface-variant);
   }
 
   .item-name-text {
-    font-size: 0.95rem;
+    font-size: 0.88rem;
     font-weight: 500;
   }
 
-  .layer-action-bar {
+  .layer-order-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.3rem;
-  }
-
-  .layer-action-bar button {
-    gap: 0.15rem;
-    padding-inline: 0.25rem;
-    white-space: nowrap;
-  }
-
-  .layer-icon-btn {
-    flex-shrink: 0;
-    inline-size: 1.9rem;
-    block-size: 1.9rem;
-    margin: 0;
-    padding: 0;
-  }
-
-  .layer-type-icon {
-    flex-shrink: 0;
-    opacity: 0.82;
-  }
-
-  .lcd-studio-shell {
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-  }
-
-  .lcd-three-pane {
-    display: grid;
-    grid-template-columns: clamp(20rem, 24vw, 32rem) minmax(0, 1fr) clamp(
-        19.5rem,
-        23vw,
-        30rem
-      );
-    align-items: start;
-    gap: 0.75rem;
-  }
-
-  .mobile-pane-tabs {
-    display: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.35rem;
   }
 
-  .muted-text {
-    opacity: 0.78;
+  .layer-row,
+  .selectable-item {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    inline-size: 100%;
+    padding: 0.2rem 0.4rem;
+    text-align: start;
+    color: var(--on-surface);
+    background: transparent;
+    border: 0;
+    border-inline-start: 3px solid transparent;
+    border-radius: var(--aq-radius-xs);
   }
 
-  .pane-column {
-    min-width: 0;
-    max-block-size: calc(100vh - 12.5rem);
-    padding: 0.85rem;
-    overflow: hidden;
+  .selectable-item {
+    min-block-size: 2.2rem;
+    cursor: pointer;
   }
 
-  .pane-scroll {
+  .layer-row.is-selected,
+  .selectable-item.is-selected {
+    background-color: color-mix(in oklab, var(--primary) 15%, transparent);
+    border-inline-start-color: var(--primary);
+  }
+
+  .layer-row.is-selected .item-name-text,
+  .selectable-item.is-selected .item-name-text {
+    font-weight: 700;
+  }
+
+  .layer-row.is-hidden .layer-select-btn {
+    opacity: 0.55;
+  }
+
+  .layer-select-btn {
+    display: inline-flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 0.4rem;
+    min-inline-size: 0;
+    min-block-size: 2rem;
+    padding: 0.2rem 0.25rem;
+    text-align: start;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .lcd-studio-frame {
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
-    max-block-size: calc(100vh - 14.5rem);
-    padding: 0.1rem 0.25rem 0.25rem 0.1rem;
-    overflow-y: auto;
+    inline-size: 100%;
+    block-size: calc(100dvh - 8.5rem);
+    min-block-size: 34rem;
+    overflow: hidden;
+    background-color: var(--surface);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-lg);
   }
 
-  .preview-bar-row {
+  .pane-divider {
+    inline-size: 100%;
+    margin: 0;
+    border: 0;
+    border-block-start: 1px solid var(--outline-variant);
+  }
+
+  .pane-section-head {
+    justify-content: space-between;
     align-items: center;
-    gap: 0.45rem;
   }
 
-  .preview-dropdown-wrap {
-    max-inline-size: min(100%, 16rem);
-    min-width: 0;
+  .pane-section-title {
+    font-size: 0.84rem;
+  }
+
+  .preview-pattern-wrap {
+    max-inline-size: 12rem;
+    min-inline-size: 0;
   }
 
   .preview-step-label {
     max-inline-size: 13rem;
+    padding-inline: 0.25rem;
+    font-size: 0.82rem;
+    font-weight: 700;
   }
 
-  .slide-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
+  .preview-toolbar {
+    align-items: center;
+    padding: var(--aq-space-2) var(--aq-space-3);
+    background-color: var(--surface-container-low);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-md);
+  }
+
+  .preview-trip-wrap {
+    max-inline-size: min(100%, 16rem);
+    min-inline-size: 0;
+  }
+
+  .slot-name {
+    flex: 1 1 auto;
+    font-size: 0.84rem;
   }
 
   .step-controls {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    min-width: 0;
     margin-inline-start: auto;
   }
 
-  .truncate {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .var-preview-strip {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem;
+    padding: var(--aq-space-2) var(--aq-space-3);
+    background-color: var(--surface-container-low);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-md);
   }
 
-  .var-preview-strip .chip {
-    max-inline-size: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  @media (max-width: 1120px) {
+  @media (max-width: 900px) {
     .canvas-card {
       max-inline-size: none;
     }
 
-    .lcd-three-pane {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    .mobile-hidden {
-      display: none;
-    }
-
-    .mobile-pane-tabs {
-      display: flex;
-    }
-
-    .pane-column,
-    .pane-scroll {
-      max-block-size: none;
+    .lcd-studio-frame {
+      block-size: calc(100dvh - 10rem);
+      min-block-size: 28rem;
     }
   }
 </style>

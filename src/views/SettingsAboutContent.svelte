@@ -1,14 +1,15 @@
 <script lang="ts">
   // --- Imports ---
 
-  import { SettingsAboutPanel } from "@ankred/toolkit-ui/svelte";
-  import type { SettingsLicenseItem } from "@ankred/toolkit-ui/types";
+  import type { LicenseNoticeItem } from "aquarim";
+  import { AboutPanel, Accordion, Button, UpdatePanel } from "aquarim/svelte";
   import { IS_TAURI } from "../core/platform.ts";
   import type {
     AvailableUpdateInfo,
+    UpdateChannel,
     UpdateProgressEvent,
   } from "../core/types.ts";
-  import { InfoState } from "../states/infoState.svelte.ts";
+  import type { InfoState } from "../states/infoState.svelte.ts";
 
   // --- Props ---
 
@@ -46,7 +47,7 @@
     infoState.formatDownloadBytes(updateProgressEvent),
   );
 
-  const licenses = $derived<readonly SettingsLicenseItem[]>(
+  const licenses = $derived<readonly LicenseNoticeItem[]>(
     infoState.licenseAttributions.map((item) => ({
       name: item.name,
       license: item.license,
@@ -78,9 +79,9 @@
   }
 </script>
 
-<!-- 共通 SettingsAboutPanel + 自動更新・使い方ガイド -->
-<div class="about-panel-wrap" {@attach delegateExternalLinks}>
-  <SettingsAboutPanel
+<!-- 共通 AboutPanel + UpdatePanel + 内蔵使い方ガイド -->
+<div class="aq-stack aq-gap-4" {@attach delegateExternalLinks}>
+  <AboutPanel
     appName={infoState.title}
     version={infoState.version}
     description={infoState.description}
@@ -92,304 +93,88 @@
     iconSrc={`${import.meta.env.BASE_URL}icon.svg`}
     iconAlt={infoState.title}
     {licenses}
-    changelog={infoState.aboutChangelog}
-    includeDevCommits={false}
+    releases={infoState.aboutReleases}
   >
-    {#snippet updateSection()}
-      <div class="about-links-row">
+    {#snippet extraSection()}
+      <div class="aq-cluster">
         {#if infoState.issuesUrl}
-          <button
-            type="button"
-            class="border small action-btn"
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="bug_report"
             onclick={() => void infoState.openExternalUrl(infoState.issuesUrl)}
           >
-            <i>bug_report</i>
-            <span>Issues</span>
-          </button>
+            不具合報告・要望 (Issues)
+          </Button>
         {/if}
         {#if infoState.homepageUrl && infoState.homepageUrl !== infoState.repositoryUrl}
-          <button
-            type="button"
-            class="border small action-btn"
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="public"
             onclick={() =>
               void infoState.openExternalUrl(infoState.homepageUrl)}
           >
-            <i>public</i>
-            <span>公式サイト</span>
-          </button>
+            公式サイト
+          </Button>
         {/if}
       </div>
 
-      {#if IS_TAURI}
-        <section class="update-box fill round" aria-label="ソフトウェア更新">
-          <div class="update-header">
-            <strong class="small-text update-heading">
-              <i>system_update</i>
-              <span>ソフトウェア更新</span>
-            </strong>
-
-            <div class="channel-controls">
-              <div
-                class="channel-toggle-group"
-                role="group"
-                aria-label="更新チャンネル"
-              >
-                {#each infoState.channelOptions as opt (opt.value)}
-                  <button
-                    type="button"
-                    class={infoState.updateChannel === opt.value
-                      ? "primary small action-btn"
-                      : "border small action-btn"}
-                    aria-pressed={infoState.updateChannel === opt.value}
-                    disabled={infoState.isCheckingUpdate || isUpdating}
-                    onclick={() => {
-                      if (infoState.updateChannel !== opt.value) {
-                        void infoState.changeChannel(
-                          opt.value,
-                          (summary) => {
-                            availableUpdate = summary.sameMajor;
-                            availableMajorUpdate = summary.majorUpgrade;
-                          },
-                          isUpdating,
-                        );
-                      }
-                    }}
-                  >
-                    <span>{opt.label}</span>
-                  </button>
-                {/each}
-              </div>
-
-              <button
-                type="button"
-                class="border small action-btn"
-                disabled={infoState.isCheckingUpdate || isUpdating}
-                onclick={() =>
-                  void infoState.checkUpdate((summary) => {
-                    availableUpdate = summary.sameMajor;
-                    availableMajorUpdate = summary.majorUpgrade;
-                  }, isUpdating)}
-              >
-                <i>refresh</i>
-                <span>
-                  {infoState.isCheckingUpdate ? "確認中..." : "更新を確認"}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {#if infoState.isCheckingUpdate}
-            <div class="status-row small-text muted">
-              <progress class="circle small"></progress>
-              <span>最新リリースを確認しています...</span>
-            </div>
-          {:else if isUpdating}
-            <div class="download-box">
-              <div class="status-row">
-                <span class="small-text bold max">
-                  アップデートをダウンロード・適用しています...
-                </span>
-                <span class="small-text bold mono-num">{updateProgress}%</span>
-              </div>
-              <progress value={updateProgress} max="100"></progress>
-              {#if downloadBytesLabel}
-                <span class="small-text muted mono-num">
-                  {downloadBytesLabel}
-                </span>
-              {/if}
-            </div>
-          {:else if availableUpdate}
-            <div class="update-ready surface round">
-              <div class="update-header">
-                <div class="min-zero max">
-                  <div class="bold">
-                    新しいバージョン
-                    <span class="mono-num">v{availableUpdate.version}</span>
-                    が利用可能です
-                  </div>
-                  <div class="small-text muted top-margin">
-                    現在: <span class="mono-num">v{infoState.version}</span>
-                    {#if availableUpdate.date}
-                      / 公開日:
-                      <span class="mono-num">{availableUpdate.date}</span>
-                    {/if}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  class="primary small action-btn"
-                  disabled={isUpdating}
-                  onclick={() => onupdate?.()}
-                >
-                  <i>download</i>
-                  <span>ダウンロードして更新・再起動</span>
-                </button>
-              </div>
-              {#if availableUpdate.body}
-                <pre
-                  class="release-notes small-text">{availableUpdate.body}</pre>
-              {/if}
-            </div>
-          {:else if infoState.updateErrorMessage}
-            <div class="status-panel error-container round small-text">
-              <i>error</i>
-              <span class="wrap-anywhere">{infoState.updateErrorMessage}</span>
-            </div>
-          {:else if infoState.updateStatusMessage}
-            <div class="status-row small-text">
-              <i class="primary-text">check_circle</i>
-              <span class="wrap-anywhere">{infoState.updateStatusMessage}</span>
-            </div>
-          {:else}
-            <p class="small-text muted no-margin">
-              「更新を確認」で最新リリースを確認できます。
-            </p>
-          {/if}
-
-          {#if !infoState.isCheckingUpdate && !isUpdating && availableMajorUpdate}
-            <div class="major-update-panel round">
-              <div class="update-header">
-                <div class="min-zero max">
-                  <div class="status-row wrap">
-                    <i class="major-warning-icon">warning</i>
-                    <span class="chip tiny bold major-badge no-margin">
-                      大型のアップデート
-                    </span>
-                    <span class="bold">
-                      メジャーアップデート
-                      <span class="mono-num">
-                        v{availableMajorUpdate.version}
-                      </span>
-                      が利用可能です
-                    </span>
-                  </div>
-                  <div class="small-text muted top-margin">
-                    現在: <span class="mono-num">v{infoState.version}</span>
-                    {#if availableMajorUpdate.date}
-                      / 公開日:
-                      <span class="mono-num">{availableMajorUpdate.date}</span>
-                    {/if}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  class={availableUpdate
-                    ? "border small action-btn"
-                    : "small action-btn major-apply-btn"}
-                  disabled={isUpdating || availableUpdate !== null}
-                  onclick={() => onmajorupdate?.()}
-                >
-                  <i>{availableUpdate ? "lock" : "upgrade"}</i>
-                  <span>
-                    {availableUpdate
-                      ? `先に v${availableUpdate.version} を適用してください`
-                      : `大型アップデート (v${availableMajorUpdate.version}) を適用・再起動`}
-                  </span>
-                </button>
-              </div>
-              <p class="small-text no-margin">
-                メジャーバージョンの引き上げには、データ形式や操作方法などの大きな変更が含まれます。必ず変更内容をご確認のうえ適用してください。
-              </p>
-              {#if availableMajorUpdate.body}
-                <pre
-                  class="release-notes small-text">{availableMajorUpdate.body}</pre>
-              {/if}
-            </div>
-          {/if}
-        </section>
-      {/if}
+      <UpdatePanel
+        currentVersion={infoState.version}
+        channel={infoState.updateChannel}
+        channels={infoState.channelOptions}
+        isSupported={IS_TAURI}
+        isChecking={infoState.isCheckingUpdate}
+        {isUpdating}
+        progressPercent={updateProgress}
+        progressDetail={downloadBytesLabel || undefined}
+        {availableUpdate}
+        {availableMajorUpdate}
+        errorMessage={infoState.updateErrorMessage || undefined}
+        statusMessage={infoState.updateStatusMessage || undefined}
+        onChannelChange={(next) => {
+          const ch: UpdateChannel =
+            next === "pre-release" ? "pre-release" : "stable";
+          if (infoState.updateChannel !== ch) {
+            void infoState.changeChannel(
+              ch,
+              (summary) => {
+                availableUpdate = summary.sameMajor;
+                availableMajorUpdate = summary.majorUpgrade;
+              },
+              isUpdating,
+            );
+          }
+        }}
+        onCheck={() =>
+          void infoState.checkUpdate((summary) => {
+            availableUpdate = summary.sameMajor;
+            availableMajorUpdate = summary.majorUpgrade;
+          }, isUpdating)}
+        onInstall={(scope) => {
+          if (scope === "major") {
+            onmajorupdate?.();
+          } else {
+            onupdate?.();
+          }
+        }}
+      />
     {/snippet}
-  </SettingsAboutPanel>
+  </AboutPanel>
 
   {#if infoState.readmeHtml}
-    <details class="readme-details border round">
-      <summary class="readme-summary small-text bold">
-        <i>menu_book</i>
-        <span>使い方・概要ガイド</span>
-      </summary>
+    <Accordion title="使い方・概要ガイド" icon="menu_book">
       <div class="readme-content">
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
         {@html infoState.readmeHtml}
       </div>
-    </details>
+    </Accordion>
   {/if}
 </div>
 
 <style>
-  .about-links-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-
-  .about-panel-wrap {
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-  }
-
-  .action-btn {
-    margin: 0;
-  }
-
-  .channel-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem;
-  }
-
-  .channel-toggle-group {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-  }
-
-  .download-box {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .major-apply-btn {
-    color: #fff;
-    background-color: #d97706;
-    border-color: #d97706;
-  }
-
-  .major-badge {
-    color: inherit;
-    background-color: rgb(245 158 11 / 22%);
-    border: 1px solid rgb(245 158 11 / 65%);
-  }
-
-  .major-update-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-    padding: 0.85rem 1rem;
-    background-color: color-mix(
-      in srgb,
-      #f59e0b 10%,
-      var(--surface-container, transparent)
-    );
-    border: 1px solid rgb(245 158 11 / 55%);
-  }
-
-  .major-warning-icon {
-    color: #f59e0b;
-  }
-
-  .min-zero {
-    min-width: 0;
-  }
-
-  .muted {
-    opacity: 0.78;
-  }
-
   .readme-content {
-    padding: 0.25rem 1rem 1rem;
     line-height: 1.65;
     overflow-wrap: anywhere;
   }
@@ -404,35 +189,35 @@
   }
 
   .readme-content :global(h1) {
-    margin-top: 0;
+    margin-block-start: 0;
     font-size: 1.15rem;
   }
 
   .readme-content :global(h2) {
-    padding-bottom: 0.2rem;
+    padding-block-end: 0.2rem;
     font-size: 1rem;
-    border-bottom: 1px solid rgb(128 128 128 / 25%);
+    border-block-end: 1px solid var(--outline-variant);
   }
 
   .readme-content :global(img) {
     display: block;
-    max-width: 100%;
-    height: auto;
-    margin: 0.65rem 0;
-    border-radius: 0.5rem;
+    max-inline-size: 100%;
+    block-size: auto;
+    margin-block: 0.65rem;
+    border-radius: var(--aq-radius-sm);
   }
 
   .readme-content :global(pre) {
     padding: 0.75rem 0.9rem;
     overflow-x: auto;
-    background-color: rgb(0 0 0 / 22%);
-    border-radius: 0.5rem;
+    background-color: var(--surface-container-high);
+    border-radius: var(--aq-radius-sm);
   }
 
   .readme-content :global(table) {
     display: block;
-    max-width: 100%;
-    margin: 0.65rem 0;
+    max-inline-size: 100%;
+    margin-block: 0.65rem;
     overflow-x: auto;
     border-collapse: collapse;
   }
@@ -440,82 +225,7 @@
   .readme-content :global(th),
   .readme-content :global(td) {
     padding: 0.35rem 0.6rem;
-    text-align: left;
-    border: 1px solid rgb(128 128 128 / 28%);
-  }
-
-  .readme-summary {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.75rem 1rem;
-    cursor: pointer;
-    user-select: none;
-  }
-
-  .release-notes {
-    max-block-size: 12rem;
-    margin: 0;
-    padding: 0.7rem 0.85rem;
-    overflow: auto;
-    line-height: 1.45;
-    white-space: pre-wrap;
-    word-break: break-word;
-    background-color: rgb(0 0 0 / 22%);
-    border-radius: 0.45rem;
-  }
-
-  .status-panel {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.75rem 0.9rem;
-  }
-
-  .status-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .status-row.wrap {
-    flex-wrap: wrap;
-  }
-
-  .top-margin {
-    margin-top: 0.25rem;
-  }
-
-  .update-box {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    padding: 0.95rem 1.05rem;
-  }
-
-  .update-header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.65rem;
-  }
-
-  .update-heading {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-  }
-
-  .update-ready {
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-    padding: 0.85rem 0.95rem;
-  }
-
-  .wrap-anywhere {
-    min-width: 0;
-    overflow-wrap: anywhere;
+    text-align: start;
+    border: 1px solid var(--outline-variant);
   }
 </style>

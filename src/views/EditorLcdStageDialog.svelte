@@ -1,13 +1,26 @@
 <script lang="ts">
   // --- Imports ---
 
-  import FieldDropdown from "../components/FieldDropdown.svelte";
-  import FieldFileButton from "../components/FieldFileButton.svelte";
+  import type { SegmentedItem } from "aquarim";
+  import {
+    Badge,
+    Button,
+    Callout,
+    Chip,
+    Dialog,
+    FileTrigger,
+    IconButton,
+    NumberInput,
+    SegmentedButton,
+    Select,
+    TextInput,
+  } from "aquarim/svelte";
   import {
     MAX_FARE_STAGE_COUNT,
     MIN_FARE_STAGE_COUNT,
   } from "../core/lcdFareStage.ts";
   import type { DirectionId, RoutePreset } from "../core/types.ts";
+  import type { FareStageDialogTab } from "../states/editorFareStageState.svelte.ts";
   import type { EditorState } from "../states/editorState.svelte.ts";
 
   // --- Props ---
@@ -20,13 +33,35 @@
     editor: EditorState;
   } = $props();
 
-  let dialogEl = $state<HTMLDialogElement | null>(null);
   const fs = $derived(editor.fareStage);
 
   let slotOptions = $derived(
     Object.entries(preset.layerSlots).map(([key, slot]) => ({
       value: key,
       label: slot.name,
+    })),
+  );
+
+  let tabItems = $derived<readonly SegmentedItem<FareStageDialogTab>[]>([
+    {
+      value: "transitions",
+      label: "停留所ごとのステージ移行",
+      icon: "alt_route",
+      badge: fs.transitionCount,
+    },
+    {
+      value: "builder",
+      label: "運賃表画像を自動生成・一括読込",
+      icon: "auto_awesome",
+    },
+  ]);
+
+  let directionItems = $derived<readonly SegmentedItem<DirectionId>[]>(
+    (["outbound", "inbound"] as const).map((dir) => ({
+      value: dir,
+      label:
+        preset.directions[dir].label.trim() ||
+        (dir === "inbound" ? "上り" : "下り"),
     })),
   );
 
@@ -47,565 +82,406 @@
       fs.targetDirection === "outbound" ? "inbound" : "outbound"
     ]?.label || (fs.targetDirection === "outbound" ? "上り" : "下り"),
   );
-
-  $effect(() => {
-    const dlg = dialogEl;
-    if (!dlg) return;
-    if (fs.dialogOpen) {
-      if (!dlg.open) {
-        dlg.showModal();
-      }
-    } else if (dlg.open) {
-      dlg.close();
-    }
-  });
-
-  function handleBackdropClick(e: MouseEvent): void {
-    if (e.target === dialogEl) {
-      fs.closeDialog();
-    }
-  }
 </script>
 
 <!-- 運賃表自動生成 & 停留所ごとのステージ移行設定ダイアログ -->
-<dialog
-  bind:this={dialogEl}
-  class="stage-dialog surface-container border round"
-  aria-label="運賃表・連動画像ステージ設定"
-  oncancel={(e) => {
-    e.preventDefault();
-    fs.closeDialog();
-  }}
-  onclick={handleBackdropClick}
+<Dialog
+  bind:open={fs.dialogOpen}
+  title="運賃表・ステージ移行設定"
+  icon="table_chart"
+  size="xl"
+  fillHeight
+  mobileFullscreen
+  onClose={() => fs.closeDialog()}
 >
-  <div class="stage-dialog-inner">
-    <!-- ヘッダー -->
-    <header class="row wrap dialog-header">
-      <h2 class="dialog-title max no-margin">
-        <i aria-hidden="true">table_chart</i>
-        <span>運賃表・ステージ移行設定</span>
-      </h2>
+  {#snippet headerActions()}
+    {#if slotOptions.length > 1}
+      <div class="header-slot-select">
+        <Select
+          value={fs.targetSlotKey}
+          options={slotOptions}
+          ariaLabel="対象の連動画像枠"
+          full
+          onchange={(val) => {
+            fs.targetSlotKey = String(val);
+          }}
+        />
+      </div>
+    {/if}
+  {/snippet}
 
-      {#if slotOptions.length > 1}
-        <div class="header-slot-dropdown">
-          <FieldDropdown
-            value={fs.targetSlotKey}
-            options={slotOptions}
-            ariaLabel="対象の連動画像枠"
-            full={true}
-            onchange={(val) => {
-              fs.targetSlotKey = val;
-            }}
-          />
-        </div>
-      {/if}
+  <div class="aq-stack aq-gap-4">
+    <SegmentedButton
+      bind:value={fs.activeTab}
+      options={tabItems}
+      ariaLabel="ステージ設定メニュー"
+    />
 
-      <button
-        type="button"
-        class="circle transparent small no-margin"
-        aria-label="閉じる"
-        onclick={() => fs.closeDialog()}
-      >
-        <i aria-hidden="true">close</i>
-      </button>
-    </header>
-
-    <!-- セクション切替タブ -->
-    <div class="tab-bar" role="tablist" aria-label="ステージ設定メニュー">
-      <button
-        type="button"
-        role="tab"
-        aria-selected={fs.activeTab === "transitions"}
-        class={fs.activeTab === "transitions"
-          ? "primary small no-margin"
-          : "border small no-margin"}
-        onclick={() => (fs.activeTab = "transitions")}
-      >
-        <i aria-hidden="true">alt_route</i>
-        <span>
-          停留所ごとのステージ移行 (<span class="mono-num"
-            >{fs.transitionCount}</span
-          >)
-        </span>
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={fs.activeTab === "builder"}
-        class={fs.activeTab === "builder"
-          ? "primary small no-margin"
-          : "border small no-margin"}
-        onclick={() => (fs.activeTab = "builder")}
-      >
-        <i aria-hidden="true">auto_awesome</i>
-        <span>運賃表画像を自動生成・一括読込</span>
-      </button>
-    </div>
-
-    <!-- 本体スクロール領域 -->
-    <div class="dialog-body">
-      {#if fs.activeTab === "transitions"}
-        <!-- 1. 停留所ごとのステージ移行一覧 -->
-        <div class="row wrap toolbar-row">
+    {#if fs.activeTab === "transitions"}
+      <!-- 1. 停留所ごとのステージ移行一覧 -->
+      <div class="aq-stack aq-gap-3">
+        <div class="aq-cluster toolbar-row">
           {#if !editor.isSingleDirectionRoute}
-            <div class="dir-group" role="group" aria-label="対象方向">
-              {#each ["outbound", "inbound"] as DirectionId[] as dir (dir)}
-                <button
-                  type="button"
-                  class={fs.targetDirection === dir
-                    ? "primary small no-margin"
-                    : "border small no-margin"}
-                  aria-pressed={fs.targetDirection === dir}
-                  onclick={() => (fs.targetDirection = dir)}
-                >
-                  {preset.directions[dir].label}
-                </button>
-              {/each}
-            </div>
+            <SegmentedButton
+              bind:value={fs.targetDirection}
+              options={directionItems}
+              size="sm"
+              ariaLabel="対象方向"
+            />
           {/if}
 
-          <FieldFileButton
-            label="手持ち画像を一括追加"
+          <FileTrigger
+            buttonLabel="手持ち画像を一括追加"
             icon="upload_file"
             accept="image/*"
-            multiple={true}
+            multiple
+            variant="outlined"
             disabled={editor.isConverting}
-            variant="border small"
-            onselect={(files) => void fs.importStageImageFiles(files)}
+            onFiles={(files) => void fs.importStageImageFiles(files)}
           />
 
-          <button
-            type="button"
-            class="border small no-margin"
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="auto_fix_high"
             disabled={fs.candidateStageIds.length === 0 ||
               fs.stopAssignments.length === 0}
             title="登録済みのステージ画像を始発から終点まで均等間隔の停留所へ自動配置します"
             onclick={() => fs.applyEvenDistribution()}
           >
-            <i aria-hidden="true">auto_fix_high</i>
-            <span>均等に割り振る</span>
-          </button>
+            均等に割り振る
+          </Button>
 
-          <button
-            type="button"
-            class="border small no-margin"
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="format_list_numbered"
             disabled={fs.candidateStageIds.length === 0 ||
               fs.stopAssignments.length === 0}
             title="始発から1停留所進むごとに次のステージへ移行するよう設定します"
             onclick={() => fs.applyStepwiseDistribution()}
           >
-            <i aria-hidden="true">format_list_numbered</i>
-            <span>1停留所ずつ進める</span>
-          </button>
+            1停留所ずつ進める
+          </Button>
 
           {#if !editor.isSingleDirectionRoute && fs.hasOppositeTransitions}
-            <button
-              type="button"
-              class="border small no-margin"
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="swap_horiz"
               disabled={fs.stopAssignments.length === 0}
               title={`${oppositeDirectionLabel}に設定したステージ切替区間をもとに逆順で設定します`}
               onclick={() => fs.applyMirrorFromOpposite()}
             >
-              <i aria-hidden="true">swap_horiz</i>
-              <span>{oppositeDirectionLabel}から逆順反映</span>
-            </button>
+              {oppositeDirectionLabel}から逆順反映
+            </Button>
           {/if}
 
-          <button
-            type="button"
-            class="border small no-margin"
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="ink_eraser"
             disabled={fs.transitionCount === 0}
             onclick={() => fs.clearCurrentDirectionAssignments()}
           >
-            <i aria-hidden="true">ink_eraser</i>
-            <span>すべて解除</span>
-          </button>
+            すべて解除
+          </Button>
         </div>
 
         {#if editor.sortedImageAssets.length === 0}
-          <article class="surface-container-low border round small-padding">
-            <p class="small-text no-margin">
-              ステージ画像がまだ登録されていません。「運賃表画像を自動生成・一括読込」タブから自動生成するか、「手持ち画像を一括追加」から読み込んでください。
-            </p>
-            <div class="small-space"></div>
-            <button
-              type="button"
-              class="primary small no-margin"
-              onclick={() => (fs.activeTab = "builder")}
-            >
-              <i aria-hidden="true">auto_awesome</i>
-              <span>運賃表を自動生成する</span>
-            </button>
-          </article>
+          <Callout tone="info" title="ステージ画像が未登録です">
+            「運賃表画像を自動生成・一括読込」タブから自動生成するか、「手持ち画像を一括追加」から読み込んでください。
+            {#snippet actions()}
+              <Button
+                variant="filled"
+                size="sm"
+                icon="auto_awesome"
+                onclick={() => (fs.activeTab = "builder")}
+              >
+                運賃表を自動生成する
+              </Button>
+            {/snippet}
+          </Callout>
         {/if}
 
         {#if fs.stopAssignments.length === 0}
-          <p class="small-text muted-text">
-            この方向にはまだ停留所が登録されていません。先に「運行」からダイヤ読込または停留所追加を行ってください。
+          <p class="aq-muted guide-note">
+            この方向にはまだ停留所が登録されていません。先に「運行・ダイヤ」からダイヤ読込または停留所追加を行ってください。
           </p>
         {:else}
-          <p class="small-text muted-text no-margin">
+          <p class="aq-muted guide-note">
             運賃が変わる停留所だけ画像を選ぶと、次の切替停留所まで自動的にそのステージ画像が引き継がれます。
           </p>
 
-          <div class="stop-stage-list">
+          <div class="aq-stack aq-gap-1">
             {#each fs.stopAssignments as row (row.stopId)}
               <div
                 class={[
-                  "stop-stage-row surface-container-low round",
+                  "aq-cluster stop-stage-row",
                   row.isTransition && "is-transition",
                 ]}
               >
-                <span class="chip tiny border no-margin mono-num">
-                  #{row.stopIndex + 1}
-                </span>
-                <span class="stop-label bold truncate">{row.stopName}</span>
+                <Badge value={`#${row.stopIndex + 1}`} tone="neutral" />
+                <strong class="aq-truncate stop-label">{row.stopName}</strong>
 
-                <div class="stage-select-wrap">
-                  <FieldDropdown
+                <div class="stage-select-grow">
+                  <Select
                     value={row.explicitImageId}
                     options={stageImageOptions}
+                    searchable={stageImageOptions.length >= 10}
                     ariaLabel={`${row.stopName} のステージ移行設定`}
-                    full={true}
-                    onchange={(val) => fs.assignStopStage(row.stopIndex, val)}
+                    full
+                    onchange={(val) =>
+                      fs.assignStopStage(row.stopIndex, String(val))}
                   />
                 </div>
 
-                <span
-                  class={row.isTransition
-                    ? "chip tiny primary no-margin effective-chip"
-                    : "chip tiny border no-margin effective-chip muted-chip"}
-                  title={`この停留所で表示: ${row.effectiveLabel}`}
-                >
-                  <span class="truncate">
-                    {row.isTransition
-                      ? `移行: ${row.effectiveLabel}`
-                      : `継続: ${row.effectiveLabel}`}
-                  </span>
-                </span>
+                <Chip
+                  label={row.isTransition
+                    ? `移行: ${row.effectiveLabel}`
+                    : `継続: ${row.effectiveLabel}`}
+                  tone={row.isTransition ? "primary" : "neutral"}
+                />
               </div>
             {/each}
           </div>
         {/if}
-      {:else}
-        <!-- 2. 運賃表ステージ画像の自動生成ビルダー -->
-        <div class="builder-stack">
-          <div class="builder-top-grid">
-            <div class="field label border small no-margin">
-              <input
-                id="fare-stage-count"
-                name="fareStageCount"
-                type="number"
-                class="mono-num"
-                min={MIN_FARE_STAGE_COUNT}
-                max={MAX_FARE_STAGE_COUNT}
-                value={fs.builderConfig.stageCount}
-                onchange={(e) => {
-                  fs.setStageCount(e.currentTarget.value);
-                  e.currentTarget.value = String(fs.builderConfig.stageCount);
-                }}
-              />
-              <label for="fare-stage-count">ステージ数 (1〜12)</label>
-            </div>
+      </div>
+    {:else}
+      <!-- 2. 運賃表ステージ画像の自動生成ビルダー -->
+      <div class="aq-stack aq-gap-4">
+        <div class="builder-top-grid">
+          <NumberInput
+            value={fs.builderConfig.stageCount}
+            min={MIN_FARE_STAGE_COUNT}
+            max={MAX_FARE_STAGE_COUNT}
+            label="ステージ数 (1〜12)"
+            onchange={(v) => fs.setStageCount(v)}
+          />
 
-            <FieldDropdown
-              value={String(fs.builderConfig.columns)}
-              label="横の列数"
-              full={true}
-              options={[
-                { value: "2", label: "2 列" },
-                { value: "3", label: "3 列（標準）" },
-                { value: "4", label: "4 列" },
-              ]}
-              onchange={(val) => fs.setColumns(Number(val))}
-            />
+          <Select
+            value={String(fs.builderConfig.columns)}
+            label="横の列数"
+            full
+            options={[
+              { value: "2", label: "2 列" },
+              { value: "3", label: "3 列（標準）" },
+              { value: "4", label: "4 列" },
+            ]}
+            onchange={(val) => fs.setColumns(Number(val))}
+          />
 
-            <FieldDropdown
-              value={fs.builderConfig.styleMode}
-              label="描画スタイル"
-              full={true}
-              options={[
-                {
-                  value: "text-only",
-                  label: "文字のみ（透過・背景枠重ね用）",
-                },
-                {
-                  value: "boxed",
-                  label: "整理券番号・枠付き（単体表示用）",
-                },
-              ]}
-              onchange={(val) =>
-                fs.setStyleMode(val === "boxed" ? "boxed" : "text-only")}
-            />
+          <Select
+            value={fs.builderConfig.styleMode}
+            label="描画スタイル"
+            full
+            options={[
+              {
+                value: "text-only",
+                label: "文字のみ（透過・背景枠重ね用）",
+              },
+              {
+                value: "boxed",
+                label: "整理券番号・枠付き（単体表示用）",
+              },
+            ]}
+            onchange={(val) =>
+              fs.setStyleMode(val === "boxed" ? "boxed" : "text-only")}
+          />
 
-            <div class="field label border small no-margin">
-              <input
-                id="fare-unit-suffix"
-                name="fareUnitSuffix"
-                type="text"
-                bind:value={fs.builderConfig.unitSuffix}
-              />
-              <label for="fare-unit-suffix">単位</label>
-            </div>
-          </div>
+          <TextInput bind:value={fs.builderConfig.unitSuffix} label="単位" />
+        </div>
 
-          <!-- 運賃区分と初乗り・加算額 -->
-          <div class="surface-container-low round small-padding category-box">
-            <div class="row wrap">
-              <span class="small-text bold max">
-                運賃区分（大人・子供・まめ等）
-              </span>
-              <button
-                type="button"
-                class="border small no-margin"
+        <!-- 運賃区分と初乗り・加算額 -->
+        <div class="aq-stack aq-gap-3 sub-box">
+          <div class="aq-cluster box-head">
+            <strong class="box-title">運賃区分（大人・子供・まめ等）</strong>
+            <div class="aq-cluster">
+              <Button
+                variant="outlined"
+                size="sm"
+                icon="add"
                 disabled={fs.builderConfig.categories.length >= 4}
                 onclick={() => fs.addCategory()}
               >
-                <i aria-hidden="true">add</i>
-                <span>区分を追加</span>
-              </button>
-              <button
-                type="button"
-                class="border small no-margin"
+                区分を追加
+              </Button>
+              <Button
+                variant="outlined"
+                size="sm"
+                icon="calculate"
                 onclick={() => fs.recalculateFromStep()}
               >
-                <i aria-hidden="true">calculate</i>
-                <span>初乗り＋加算額で全ステージ再計算</span>
-              </button>
+                初乗り＋加算額で全ステージ再計算
+              </Button>
             </div>
-
-            {#each fs.builderConfig.categories as cat, cIdx (cat.id)}
-              <div class="category-row">
-                <div class="field label border small no-margin">
-                  <input
-                    id={`fare-cat-label-${cat.id}`}
-                    name={`fareCatLabel_${cat.id}`}
-                    type="text"
-                    bind:value={cat.label}
-                  />
-                  <label for={`fare-cat-label-${cat.id}`}>区分名</label>
-                </div>
-                <div class="field label border small no-margin">
-                  <input
-                    id={`fare-cat-base-${cat.id}`}
-                    name={`fareCatBase_${cat.id}`}
-                    type="number"
-                    class="mono-num"
-                    min="0"
-                    step="10"
-                    value={cat.baseFare}
-                    onchange={(e) => {
-                      fs.setCategoryLinearFare(
-                        cIdx,
-                        "baseFare",
-                        e.currentTarget.value,
-                      );
-                      e.currentTarget.value = String(cat.baseFare);
-                    }}
-                  />
-                  <label for={`fare-cat-base-${cat.id}`}>初乗り</label>
-                </div>
-                <div class="field label border small no-margin">
-                  <input
-                    id={`fare-cat-step-${cat.id}`}
-                    name={`fareCatStep_${cat.id}`}
-                    type="number"
-                    class="mono-num"
-                    min="0"
-                    step="10"
-                    value={cat.stepFare}
-                    onchange={(e) => {
-                      fs.setCategoryLinearFare(
-                        cIdx,
-                        "stepFare",
-                        e.currentTarget.value,
-                      );
-                      e.currentTarget.value = String(cat.stepFare);
-                    }}
-                  />
-                  <label for={`fare-cat-step-${cat.id}`}>加算額</label>
-                </div>
-                <button
-                  type="button"
-                  class="circle transparent small no-margin"
-                  disabled={fs.builderConfig.categories.length <= 1}
-                  aria-label={`${cat.label} を削除`}
-                  onclick={() => fs.removeCategory(cIdx)}
-                >
-                  <i aria-hidden="true">delete</i>
-                </button>
-              </div>
-            {/each}
           </div>
 
-          <!-- 各ステージの個別金額テーブル -->
-          <div class="surface-container-low round small-padding matrix-box">
-            <span class="small-text bold">
-              ステージ別の金額（個別変更もできます）
-            </span>
-            <div class="matrix-scroll">
-              <table class="fare-matrix-table">
-                <thead>
+          {#each fs.builderConfig.categories as cat, cIdx (cat.id)}
+            <div class="category-row">
+              <TextInput bind:value={cat.label} label="区分名" />
+              <NumberInput
+                value={cat.baseFare}
+                min={0}
+                step={10}
+                label="初乗り"
+                onchange={(v) =>
+                  fs.setCategoryLinearFare(cIdx, "baseFare", String(v))}
+              />
+              <NumberInput
+                value={cat.stepFare}
+                min={0}
+                step={10}
+                label="加算額"
+                onchange={(v) =>
+                  fs.setCategoryLinearFare(cIdx, "stepFare", String(v))}
+              />
+              <div class="cat-remove-align">
+                <IconButton
+                  icon="delete"
+                  size="sm"
+                  ariaLabel={`${cat.label} を削除`}
+                  disabled={fs.builderConfig.categories.length <= 1}
+                  onclick={() => fs.removeCategory(cIdx)}
+                />
+              </div>
+            </div>
+          {/each}
+        </div>
+
+        <!-- 各ステージの個別金額テーブル -->
+        <div class="aq-stack aq-gap-2 sub-box">
+          <strong class="box-title">
+            ステージ別の金額（個別変更もできます）
+          </strong>
+          <div class="matrix-scroll">
+            <table class="fare-matrix-table">
+              <thead>
+                <tr>
+                  <th scope="col">区分</th>
+                  {#each stageNumbers as stNo (stNo)}
+                    <th scope="col" class="mono-num">ステージ {stNo}</th>
+                  {/each}
+                </tr>
+              </thead>
+              <tbody>
+                {#each fs.builderConfig.categories as cat, cIdx (cat.id)}
                   <tr>
-                    <th>区分</th>
-                    {#each stageNumbers as stNo (stNo)}
-                      <th class="mono-num">ステージ {stNo}</th>
+                    <th scope="row" class="row-cat-label">{cat.label}</th>
+                    {#each stageNumbers as stNo, sIdx (stNo)}
+                      <td>
+                        <div class="aq-input-box cell-input">
+                          <input
+                            id={`fare-stage-cell-${cat.id}-${stNo}`}
+                            type="number"
+                            class="aq-input mono-num"
+                            min="0"
+                            step="10"
+                            aria-label={`${cat.label} ステージ ${stNo} の金額`}
+                            value={cat.stageFares[sIdx] ?? 0}
+                            onchange={(e) => {
+                              fs.setCategoryStageFare(
+                                cIdx,
+                                sIdx,
+                                e.currentTarget.value,
+                              );
+                              e.currentTarget.value = String(
+                                cat.stageFares[sIdx] ?? 0,
+                              );
+                            }}
+                          />
+                        </div>
+                      </td>
                     {/each}
                   </tr>
-                </thead>
-                <tbody>
-                  {#each fs.builderConfig.categories as cat, cIdx (cat.id)}
-                    <tr>
-                      <td class="bold">{cat.label}</td>
-                      {#each stageNumbers as stNo, sIdx (stNo)}
-                        <td>
-                          <div class="field border small no-margin cell-input">
-                            <input
-                              id={`fare-stage-cell-${cat.id}-${stNo}`}
-                              name={`fareStageCell_${cat.id}_${stNo}`}
-                              type="number"
-                              class="mono-num"
-                              min="0"
-                              step="10"
-                              aria-label={`${cat.label} ステージ ${stNo} の金額`}
-                              value={cat.stageFares[sIdx] ?? 0}
-                              onchange={(e) => {
-                                fs.setCategoryStageFare(
-                                  cIdx,
-                                  sIdx,
-                                  e.currentTarget.value,
-                                );
-                                e.currentTarget.value = String(
-                                  cat.stageFares[sIdx] ?? 0,
-                                );
-                              }}
-                            />
-                          </div>
-                        </td>
-                      {/each}
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="row wrap builder-actions">
-            <FieldFileButton
-              label="手持ちのステージ画像を一括読込"
-              icon="upload_file"
-              accept="image/*"
-              multiple={true}
-              disabled={fs.isGenerating || editor.isConverting}
-              variant="border"
-              onselect={(files) => void fs.importStageImageFiles(files)}
-            />
-            <span class="max"></span>
-            <button
-              type="button"
-              class="primary no-margin"
-              disabled={fs.isGenerating || editor.isConverting}
-              onclick={() => void fs.generateAndApplyFareStages()}
-            >
-              <i aria-hidden="true">
-                {fs.isGenerating ? "sync" : "auto_awesome"}
-              </i>
-              <span>
-                {fs.isGenerating
-                  ? "運賃表画像を生成中..."
-                  : `${fs.builderConfig.stageCount} ステージ分の運賃表を生成して LCD に配置`}
-              </span>
-            </button>
+                {/each}
+              </tbody>
+            </table>
           </div>
         </div>
-      {/if}
-    </div>
+
+        <div class="aq-cluster builder-footer">
+          <FileTrigger
+            buttonLabel="手持ちのステージ画像を一括読込"
+            icon="upload_file"
+            accept="image/*"
+            multiple
+            variant="outlined"
+            disabled={fs.isGenerating || editor.isConverting}
+            onFiles={(files) => void fs.importStageImageFiles(files)}
+          />
+          <Button
+            variant="filled"
+            icon="auto_awesome"
+            loading={fs.isGenerating}
+            disabled={fs.isGenerating || editor.isConverting}
+            onclick={() => void fs.generateAndApplyFareStages()}
+          >
+            {fs.isGenerating
+              ? "運賃表画像を生成中..."
+              : `${fs.builderConfig.stageCount} ステージ分の運賃表を生成して LCD に配置`}
+          </Button>
+        </div>
+      </div>
+    {/if}
   </div>
-</dialog>
+</Dialog>
 
 <style>
-  .builder-actions {
+  .box-head,
+  .builder-footer {
+    justify-content: space-between;
     align-items: center;
-    gap: 0.5rem;
   }
 
-  .builder-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
+  .box-title {
+    font-size: 0.88rem;
   }
 
   .builder-top-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-    gap: 0.55rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+    gap: var(--aq-space-3);
   }
 
-  .category-box,
-  .matrix-box {
+  .cat-remove-align {
     display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
+    align-items: flex-end;
+    padding-block-end: 0.2rem;
   }
 
   .category-row {
     display: grid;
     grid-template-columns:
-      minmax(7rem, 1.4fr) repeat(2, minmax(5.5rem, 1fr))
+      minmax(7rem, 1.3fr) repeat(2, minmax(7rem, 1fr))
       auto;
-    align-items: center;
-    gap: 0.45rem;
+    align-items: end;
+    gap: var(--aq-space-2);
   }
 
   .cell-input {
-    min-inline-size: 5.2rem;
-  }
-
-  .dialog-body {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    gap: 0.65rem;
-    min-block-size: 0;
-    padding-block-end: 0.25rem;
-    overflow-y: auto;
-  }
-
-  .dialog-header {
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .dialog-title {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    font-size: 1.05rem;
-    font-weight: 700;
-  }
-
-  .dir-group {
-    display: inline-flex;
-    gap: 0.25rem;
-  }
-
-  .effective-chip {
-    max-inline-size: 12rem;
+    min-inline-size: 5.5rem;
   }
 
   .fare-matrix-table {
     inline-size: 100%;
     border-collapse: collapse;
+    font-size: 0.85rem;
   }
 
   .fare-matrix-table th,
   .fare-matrix-table td {
-    padding: 0.3rem 0.35rem;
-    text-align: left;
+    padding: 0.35rem 0.4rem;
+    text-align: start;
     white-space: nowrap;
   }
 
-  .header-slot-dropdown {
+  .guide-note {
+    margin: 0;
+    font-size: 0.85rem;
+  }
+
+  .header-slot-select {
     min-inline-size: 11rem;
     max-inline-size: 15rem;
   }
@@ -615,81 +491,42 @@
     overflow-x: auto;
   }
 
-  .muted-chip {
-    opacity: 0.78;
+  .row-cat-label {
+    font-weight: 700;
   }
 
-  .muted-text {
-    opacity: 0.78;
-  }
-
-  .stage-dialog:not([open]) {
-    display: none;
-  }
-
-  .stage-dialog {
-    z-index: var(--ank-z-dialog, 100);
-    inline-size: min(94vw, 56rem);
-    max-inline-size: 56rem;
-    max-block-size: 88vh;
-    padding: 0;
-    overflow: hidden;
-  }
-
-  .stage-dialog-inner {
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-    box-sizing: border-box;
-    max-block-size: 88vh;
-    padding: 1rem;
-  }
-
-  .stage-select-wrap {
+  .stage-select-grow {
     flex: 1 1 14rem;
-    min-width: 0;
+    min-inline-size: 0;
   }
 
   .stop-label {
     flex: 0.9 1 8rem;
-    min-width: 0;
-  }
-
-  .stop-stage-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
+    font-size: 0.88rem;
   }
 
   .stop-stage-row {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 0.45rem;
-    padding: 0.4rem 0.6rem;
-    border-left: 3px solid transparent;
+    padding: 0.4rem 0.65rem;
+    background-color: var(--surface-container-low);
+    border: 1px solid var(--outline-variant);
+    border-inline-start: 3px solid var(--outline-variant);
+    border-radius: var(--aq-radius-sm);
   }
 
   .stop-stage-row.is-transition {
-    border-left-color: var(--primary);
+    border-inline-start-color: var(--primary);
   }
 
-  .tab-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
+  .sub-box {
+    padding: var(--aq-space-3);
+    background-color: var(--surface-container-low);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-md);
   }
 
   .toolbar-row {
     align-items: center;
-    gap: 0.4rem;
-  }
-
-  .truncate {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   @media (max-width: 680px) {

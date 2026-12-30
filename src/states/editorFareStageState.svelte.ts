@@ -386,7 +386,7 @@ export class EditorFareStageState {
   }
 
   /** 複数枚の外部画像ファイルを自然順で一括読込し、対象連動画像枠のステージ候補へ登録する */
-  async importStageImageFiles(files: FileList | null): Promise<void> {
+  async importStageImageFiles(files: ArrayLike<File> | null): Promise<void> {
     if (!files || files.length === 0) return;
     const preset = this.host.media.getPreset();
     const sortedFiles = Array.from(files).sort((a, b) =>

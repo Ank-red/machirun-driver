@@ -1,7 +1,15 @@
 <script lang="ts">
   // --- Imports ---
 
-  import FieldFileButton from "../components/FieldFileButton.svelte";
+  import {
+    Badge,
+    Button,
+    Card,
+    Chip,
+    FileTrigger,
+    IconButton,
+    TextInput,
+  } from "aquarim/svelte";
   import { DEFAULT_ROUTE_COLOR } from "../core/preset.ts";
   import type { RoutePreset } from "../core/types.ts";
   import type { EditorState } from "../states/editorState.svelte.ts";
@@ -28,8 +36,8 @@
 </script>
 
 <!-- ダイヤ取込 & 運行パターン管理 -->
-<article
-  class="border round surface-container-low"
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
   ondragover={(e) => e.preventDefault()}
   ondrop={(e) =>
     editor.handleFileDrop(
@@ -37,203 +45,195 @@
       (files) => void editor.importTimetableFiles(files),
     )}
 >
-  <div class="row wrap">
-    <h2 class="section-heading max no-margin">
-      <i>calendar_month</i>
-      <span>ダイヤ</span>
-    </h2>
-    <span class="chip small border no-margin mono-num">
-      {preset.trips.length} 便
-    </span>
-    <FieldFileButton
-      label="ダイヤ読込"
-      icon="upload_file"
-      accept=".optd,.optdia,.oud2,.xlsx,.ods,application/gzip,application/json,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet"
-      variant="primary small"
-      onselect={(files) => void editor.importTimetableFiles(files)}
-    />
-  </div>
+  <Card
+    as="article"
+    headingLevel={2}
+    title="ダイヤ・運行パターン"
+    subtitle="OptDia (.optd: 2026.11.001)・OuDiaSecond (.oud2)・Excel (.xlsx)・ODS (.ods) を選択またはドロップ"
+    icon="calendar_month"
+  >
+    {#snippet headerActions()}
+      <Badge value={`${preset.trips.length} 便`} tone="secondary" />
+      <FileTrigger
+        buttonLabel="ダイヤ読込"
+        icon="upload_file"
+        accept=".optd,.optdia,.oud2,.xlsx,.ods,application/gzip,application/json,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet"
+        variant="filled"
+        onFiles={(files) => void editor.importTimetableFiles(files)}
+      />
+    {/snippet}
 
-  <p class="small-text muted-text">
-    OptDia (<code>.optd</code> / <code>.optdia</code>: スキーマ
-    2026.11.001)、OuDiaSecond (<code>.oud2</code>)、Excel (<code>.xlsx</code
-    >)、ODS (<code>.ods</code>) に対応
-  </p>
+    <div class="aq-stack aq-gap-3">
+      {#if editor.pendingOptDiaImport}
+        <div class="aq-stack aq-gap-2 optdia-picker">
+          <div class="aq-cluster picker-head">
+            <strong class="picker-title">
+              取り込む路線を選択（{editor.pendingOptDiaImport.fileName}）
+            </strong>
+            <Button
+              variant="outlined"
+              size="sm"
+              onclick={() => editor.cancelOptDiaRouteImport()}
+            >
+              キャンセル
+            </Button>
+          </div>
+          <div class="aq-stack aq-gap-1">
+            {#each editor.pendingOptDiaImport.routes as route (route.routeId)}
+              <button
+                type="button"
+                class="optdia-route-btn"
+                onclick={() => editor.confirmOptDiaRouteImport(route.routeId)}
+              >
+                <span
+                  class="optdia-route-dot"
+                  style:background-color={route.routeColor ??
+                    DEFAULT_ROUTE_COLOR}
+                ></span>
+                <span class="aq-truncate optdia-route-name">
+                  {route.routeName}
+                </span>
+                <span class="aq-muted mono-num optdia-route-meta">
+                  下り {route.outboundTripCount} / 上り {route.inboundTripCount}
+                  {#if route.outboundTripCount + route.inboundTripCount === 0}
+                    （時刻設定済みの便なし）
+                  {/if}
+                </span>
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
 
-  {#if editor.pendingOptDiaImport}
-    <div class="surface-container round small-padding optdia-route-picker">
-      <div class="row wrap">
-        <span class="small-text bold max">
-          取り込む路線を選択（{editor.pendingOptDiaImport.fileName}）
-        </span>
-        <button
-          type="button"
-          class="border small no-margin"
-          onclick={() => editor.cancelOptDiaRouteImport()}
-        >
-          キャンセル
-        </button>
-      </div>
-      <div class="optdia-route-list">
-        {#each editor.pendingOptDiaImport.routes as route (route.routeId)}
-          <button
-            type="button"
-            class="border small optdia-route-btn no-margin"
-            onclick={() => editor.confirmOptDiaRouteImport(route.routeId)}
-          >
-            <span
-              class="optdia-route-dot"
-              style:background-color={route.routeColor ?? DEFAULT_ROUTE_COLOR}
-            ></span>
-            <span class="max left-align truncate">{route.routeName}</span>
-            <span class="small-text muted-text mono-num">
-              下り {route.outboundTripCount} / 上り {route.inboundTripCount}
-              {#if route.outboundTripCount + route.inboundTripCount === 0}
-                （時刻設定済みの便なし）
+      <div class="aq-stack aq-gap-2">
+        {#each preset.servicePatterns as pattern (pattern.id)}
+          <div class="aq-stack aq-gap-2 pattern-card">
+            <div class="aq-cluster pattern-head">
+              <div class="pattern-name-grow">
+                <TextInput
+                  bind:value={pattern.name}
+                  ariaLabel="運行パターン名"
+                  placeholder="パターン名"
+                />
+              </div>
+              <Badge
+                value={`${patternTripCounts.get(pattern.id) ?? 0} 便`}
+                tone="neutral"
+              />
+              <IconButton
+                icon="delete"
+                size="sm"
+                ariaLabel="運行パターンを削除"
+                disabled={preset.servicePatterns.length <= 1}
+                onclick={() => editor.removeServicePattern(pattern.id)}
+              />
+            </div>
+
+            <div class="aq-cluster weekday-row">
+              <span class="aq-muted weekday-caption">自動適用する曜日:</span>
+              {#each weekDayLabels as label, dayIdx (dayIdx)}
+                <Chip
+                  {label}
+                  selected={pattern.autoMatchDays.includes(dayIdx)}
+                  onclick={() => editor.togglePatternDay(pattern.id, dayIdx)}
+                />
+              {/each}
+              {#if pattern.autoMatchDays.length === 0}
+                <span class="aq-muted weekday-caption">（手動選択のみ）</span>
               {/if}
-            </span>
-          </button>
+            </div>
+          </div>
         {/each}
       </div>
-    </div>
-    <div class="small-space"></div>
-  {/if}
 
-  <div class="pattern-list">
-    {#each preset.servicePatterns as pattern (pattern.id)}
-      <div class="pattern-row surface-container round small-padding">
-        <div class="row wrap">
-          <div class="field border small max no-margin">
-            <input
-              id={`pattern-name-${pattern.id}`}
-              name={`patternName_${pattern.id}`}
-              type="text"
-              bind:value={pattern.name}
-              aria-label="運行パターン名"
-              placeholder="パターン名"
-            />
-          </div>
-          <span class="chip tiny border no-margin mono-num">
-            {patternTripCounts.get(pattern.id) ?? 0} 便
-          </span>
-          <button
-            type="button"
-            class="circle transparent small"
-            disabled={preset.servicePatterns.length <= 1}
-            aria-label="運行パターンを削除"
-            onclick={() => editor.removeServicePattern(pattern.id)}
-          >
-            <i>delete</i>
-          </button>
+      <div class="aq-cluster add-pattern-row">
+        <div class="pattern-name-grow">
+          <TextInput
+            bind:value={editor.newPatternName}
+            ariaLabel="追加する運行パターン名"
+            placeholder="追加するパターン名（例: 臨時・休日ダイヤ）"
+            onEnter={() => editor.addServicePattern()}
+          />
         </div>
-        <div class="row wrap weekday-row">
-          <span class="small-text muted-text">曜日:</span>
-          {#each weekDayLabels as label, dayIdx (dayIdx)}
-            <button
-              type="button"
-              class={pattern.autoMatchDays.includes(dayIdx)
-                ? "chip tiny primary no-margin"
-                : "chip tiny border no-margin"}
-              aria-pressed={pattern.autoMatchDays.includes(dayIdx)}
-              onclick={() => editor.togglePatternDay(pattern.id, dayIdx)}
-            >
-              {label}
-            </button>
-          {/each}
-          {#if pattern.autoMatchDays.length === 0}
-            <span class="small-text muted-text">手動</span>
-          {/if}
-        </div>
+        <Button
+          variant="outlined"
+          size="sm"
+          icon="add"
+          onclick={() => editor.addServicePattern()}
+        >
+          パターン追加
+        </Button>
       </div>
-    {/each}
-  </div>
-
-  <div class="small-space"></div>
-  <div class="row wrap">
-    <div class="field border small max no-margin">
-      <input
-        id="new-pattern-name-input"
-        name="newPatternName"
-        type="text"
-        bind:value={editor.newPatternName}
-        aria-label="追加する運行パターン名"
-        placeholder="パターン名（例: 臨時）"
-      />
     </div>
-    <button
-      type="button"
-      class="border small"
-      onclick={() => editor.addServicePattern()}
-    >
-      <i>add</i>
-      <span>追加</span>
-    </button>
-  </div>
-</article>
+  </Card>
+</div>
 
 <style>
-  .muted-text {
-    opacity: 0.78;
+  .add-pattern-row,
+  .pattern-head,
+  .weekday-row {
+    align-items: center;
+  }
+
+  .optdia-picker,
+  .pattern-card {
+    padding: var(--aq-space-3);
+    background-color: var(--surface-container-low);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-md);
   }
 
   .optdia-route-btn {
     display: flex;
-    justify-content: flex-start;
     align-items: center;
-    gap: 0.5rem;
-    width: 100%;
+    gap: var(--aq-space-2);
+    inline-size: 100%;
+    padding: 0.5rem 0.75rem;
+    text-align: start;
+    background-color: var(--surface-container);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-sm);
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    .optdia-route-btn:hover {
+      background-color: var(--surface-container-high);
+    }
   }
 
   .optdia-route-dot {
     flex-shrink: 0;
-    width: 0.75rem;
-    height: 0.75rem;
-    border-radius: 50%;
+    inline-size: 0.75rem;
+    block-size: 0.75rem;
+    border-radius: var(--aq-radius-full);
   }
 
-  .optdia-route-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    margin-top: 0.5rem;
+  .optdia-route-meta {
+    flex-shrink: 0;
+    font-size: 0.8rem;
   }
 
-  .optdia-route-picker {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
+  .optdia-route-name {
+    flex: 1 1 auto;
+    font-weight: 600;
   }
 
-  .pattern-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
+  .pattern-name-grow {
+    flex: 1 1 12rem;
+    min-inline-size: 0;
   }
 
-  .pattern-row {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-
-  .section-heading {
-    display: inline-flex;
+  .picker-head {
+    justify-content: space-between;
     align-items: center;
-    gap: 0.45rem;
-    font-size: 1rem;
-    font-weight: 700;
-    line-height: 1.35;
   }
 
-  .truncate {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .picker-title {
+    font-size: 0.86rem;
   }
 
-  .weekday-row {
-    align-items: center;
-    gap: 0.3rem;
+  .weekday-caption {
+    font-size: 0.8rem;
   }
 </style>

@@ -38,24 +38,22 @@ function isEditableElementFocused(target?: EventTarget | null): boolean {
   return false;
 }
 
-/** カスタムドロップダウンまたはタイトルバーメニューが展開中か判定する */
+/** Top Layer ポップオーバーメニュー・セレクト・ドロワーが展開中か判定する（トースト・ツールチップは除外） */
 function isUiDropdownOpen(): boolean {
   if (typeof document === "undefined") return false;
   return Boolean(
     document.querySelector(
-      "[data-field-dropdown-panel], [data-titlebar-dropdown-open], .ank-dropdown.is-open",
+      ".aq-popover-panel:popover-open, .aq-tect-pane:popover-open, [data-aq-menu-dropdown]:popover-open",
     ),
   );
 }
 
-/** 入力欄・ドロップダウン・別ダイアログが開いているためショートカットをブロックすべきか判定する */
+/** 入力欄・ドロップダウン・モーダルダイアログが開いているためショートカットをブロックすべきか判定する */
 export function isShortcutBlockedByUi(): boolean {
   if (typeof document === "undefined") return false;
   if (
     isUiDropdownOpen() ||
-    document.querySelector(
-      "dialog.active:not(.driver-console-dialog), dialog[open]:not(.driver-console-dialog)",
-    )
+    document.querySelector("dialog[open]:not(.driver-console-dialog)")
   ) {
     return true;
   }

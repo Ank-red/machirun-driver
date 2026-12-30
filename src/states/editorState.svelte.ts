@@ -95,13 +95,10 @@ import type {
 import { ensureCreditTextElementOnSlide } from "../core/voicevoxSynthesis.ts";
 import { EditorFareStageState } from "./editorFareStageState.svelte.ts";
 import { EditorPreviewState } from "./editorPreviewState.svelte.ts";
-import type { LcdMobilePane } from "./editorPreviewState.svelte.ts";
 import { EditorVoicevoxState } from "./editorVoicevoxState.svelte.ts";
 
 /** エディタの 3 ワークスペース種別 */
 export type EditorWorkspaceTab = "route" | "lcd" | "audio";
-
-export type { LcdMobilePane };
 
 /** EditorState 初期化時に親コンポーネントから受け取るリアクティブ依存 */
 export type EditorDeps = MediaRegisterDeps;
@@ -179,12 +176,6 @@ export class EditorState {
 
   // --- Forwarded LCD Studio State (API 互換) ---
 
-  get lcdMobilePane(): LcdMobilePane {
-    return this.preview.lcdMobilePane;
-  }
-  set lcdMobilePane(value: LcdMobilePane) {
-    this.preview.lcdMobilePane = value;
-  }
   get selectedLcdGroupNo(): string {
     return this.preview.selectedLcdGroupNo;
   }
@@ -465,7 +456,7 @@ export class EditorState {
 
   // --- Workspace 1: Route, Timetable, Stops & Interrupts ---
 
-  async importTimetableFiles(files: FileList | null): Promise<void> {
+  async importTimetableFiles(files: ArrayLike<File> | null): Promise<void> {
     const file = files?.[0];
     if (!file) return;
     this.pendingOptDiaImport = null;
@@ -609,7 +600,7 @@ export class EditorState {
 
   async assignAudioFileToStop(
     stop: MasterStop,
-    files: FileList | null,
+    files: ArrayLike<File> | null,
     phaseId?: StandardPhaseId,
   ): Promise<void> {
     const file = files?.[0];
@@ -625,7 +616,7 @@ export class EditorState {
 
   async assignAudioFileToExceptionStep(
     step: StopExceptionStep,
-    files: FileList | null,
+    files: ArrayLike<File> | null,
   ): Promise<void> {
     const file = files?.[0];
     if (!file) return;
@@ -643,7 +634,7 @@ export class EditorState {
 
   async replaceInterruptAudio(
     idx: number,
-    files: FileList | null,
+    files: ArrayLike<File> | null,
   ): Promise<void> {
     const file = files?.[0];
     const intr = this.deps.getPreset().interrupts[idx];
@@ -724,7 +715,9 @@ export class EditorState {
   }
 
   /** ブラウザのファイル入力から他の `.mchrn` の LCD 構成のみを取り込む */
-  async importLcdFromBrowserFiles(files: FileList | null): Promise<void> {
+  async importLcdFromBrowserFiles(
+    files: ArrayLike<File> | null,
+  ): Promise<void> {
     const file = files?.[0];
     if (!file) return;
     this.convertingCount++;
@@ -897,7 +890,9 @@ export class EditorState {
     }
     this.preview.saveLayoutPrefs();
   }
-  async replaceSelectedImageElementFile(files: FileList | null): Promise<void> {
+  async replaceSelectedImageElementFile(
+    files: ArrayLike<File> | null,
+  ): Promise<void> {
     const file = files?.[0];
     const el = this.preview.selectedElement;
     if (!file || !el || el.type !== "image") return;
@@ -926,7 +921,7 @@ export class EditorState {
 
   // --- Workspace 3: Audio Library & Audio Groups ---
 
-  importAudioFilesBatch(files: FileList | null): Promise<void> {
+  importAudioFilesBatch(files: ArrayLike<File> | null): Promise<void> {
     return importEditorAudioFilesBatch(this, files);
   }
   getScopedCommonAudio(slot: CommonAudioSlotKey): string {
@@ -946,7 +941,7 @@ export class EditorState {
   }
   assignCommonAudioFile(
     slot: CommonAudioSlotKey,
-    files: FileList | null,
+    files: ArrayLike<File> | null,
   ): Promise<void> {
     return assignEditorCommonAudioFile(this, slot, files);
   }
@@ -968,7 +963,7 @@ export class EditorState {
   }
   appendFileAudioToGroup(
     groupNo: string,
-    files: FileList | null,
+    files: ArrayLike<File> | null,
   ): Promise<void> {
     return appendFileEditorAudioToGroup(this, groupNo, files);
   }
@@ -1017,7 +1012,7 @@ export class EditorState {
 
   handleFileDrop(
     e: DragEvent,
-    handler: (files: FileList | null) => void,
+    handler: (files: ArrayLike<File> | null) => void,
   ): void {
     e.preventDefault();
     if (this.convertingCount < 0) return;

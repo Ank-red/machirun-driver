@@ -2,11 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": ["scripts/*.ts", "src/main.ts", "tests/**/*.test.ts"],
   "project": ["scripts/**/*.ts", "src/**/*.{ts,svelte}", "tests/**/*.ts"],
-  "ignoreDependencies": [
-    "@tauri-apps/plugin-updater",
-    "@typescript/native",
-    "svelte-check"
-  ],
+  "ignoreDependencies": ["@tauri-apps/plugin-updater", "svelte-check"],
   "ignoreExportsUsedInFile": {
     "interface": true,
     "type": true

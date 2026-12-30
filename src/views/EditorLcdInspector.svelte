@@ -1,8 +1,18 @@
 <script lang="ts">
   // --- Imports ---
 
-  import FieldDropdown from "../components/FieldDropdown.svelte";
-  import FieldFileButton from "../components/FieldFileButton.svelte";
+  import {
+    Button,
+    Chip,
+    ControlField,
+    FileTrigger,
+    IconButton,
+    NumberInput,
+    Select,
+    TextArea,
+    TextInput,
+    Toolbar,
+  } from "aquarim/svelte";
   import {
     evaluateLayoutExpression,
     isCompoundLayoutExpression,
@@ -83,6 +93,20 @@
       value: v.token,
       label: `${v.token} (${v.label})`,
     })),
+  ];
+
+  const boundsFields: { key: BoundsFieldKey; label: string }[] = [
+    { key: "x", label: "X" },
+    { key: "y", label: "Y" },
+    { key: "width", label: "幅" },
+    { key: "height", label: "高さ" },
+  ];
+
+  const marginSides: { key: keyof LcdAlignMargins; label: string }[] = [
+    { key: "top", label: "上" },
+    { key: "bottom", label: "下" },
+    { key: "left", label: "左" },
+    { key: "right", label: "右" },
   ];
 
   let el = $derived(editor.selectedElement);
@@ -309,857 +333,549 @@
       targetInput.blur();
     }
   }
-
-  function applyClampedNumberInput(
-    rawValue: string,
-    opts: { min: number; max: number; integer?: boolean },
-    assign: (val: number) => void,
-  ): void {
-    const trimmed = rawValue.trim();
-    if (!trimmed) return;
-    const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed)) return;
-    const clamped = Math.min(opts.max, Math.max(opts.min, parsed));
-    assign(opts.integer ? Math.round(clamped) : clamped);
-  }
 </script>
 
 <!-- LCD Studio 右ペイン：スライド設定 & 選択中要素インスペクタ -->
-<aside
-  class={[
-    "pane-column surface-container-low border small-round",
-    editor.lcdMobilePane !== "inspector" && "mobile-hidden",
-  ]}
->
-  <div class="pane-scroll">
-    {#if editor.currentSlide}
-      <span class="small-text bold">スライド</span>
-      <div class="prop-grid-2">
-        <div class="field label border small no-margin">
-          <input
-            id="lcd-slide-bg"
-            name="slideBackgroundColor"
-            type="text"
-            bind:value={editor.currentSlide.backgroundColor}
-          />
-          <label for="lcd-slide-bg">背景色</label>
-        </div>
-        <div class="field label border small no-margin">
-          <input
-            id="lcd-slide-sec"
-            name="slideDurationSec"
-            type="number"
-            class="mono-num"
-            min="1"
-            max="300"
-            value={editor.currentSlide.durationSec}
-            oninput={(e) =>
-              editor.updateCurrentSlideDuration(e.currentTarget.value, false)}
-            onchange={(e) => {
-              editor.updateCurrentSlideDuration(e.currentTarget.value, true);
-              if (editor.currentSlide) {
-                e.currentTarget.value = String(editor.currentSlide.durationSec);
-              }
-            }}
-          />
-          <label for="lcd-slide-sec">秒数</label>
-        </div>
-      </div>
-      <hr />
-    {/if}
+<div class="aq-stack aq-gap-3 aq-p-3">
+  {#if editor.currentSlide}
+    <strong class="inspector-title">スライド設定</strong>
+    <div class="prop-grid-2">
+      <TextInput
+        bind:value={editor.currentSlide.backgroundColor}
+        label="背景色"
+      />
+      <NumberInput
+        value={editor.currentSlide.durationSec}
+        min={1}
+        max={300}
+        unit="秒"
+        showSteppers={false}
+        label="表示秒数"
+        onchange={(v) => editor.updateCurrentSlideDuration(String(v), true)}
+      />
+    </div>
+    <hr class="pane-divider" />
+  {/if}
 
-    {#if !el}
-      <p class="small-text muted-text">レイヤーを選ぶと設定できます</p>
-    {:else}
-      <div class="row">
-        <span class="small-text bold max">プロパティ</span>
-        <button
-          type="button"
-          class="circle transparent small"
-          title="複製"
-          aria-label="複製"
+  {#if !el}
+    <p class="aq-muted empty-hint">
+      キャンバスまたはレイヤー一覧から要素を選ぶとプロパティを編集できます。
+    </p>
+  {:else}
+    <div class="aq-cluster section-head">
+      <strong class="inspector-title">要素プロパティ</strong>
+      <div class="aq-cluster aq-gap-1">
+        <IconButton
+          icon="content_copy"
+          size="sm"
+          ariaLabel="要素を複製"
           onclick={() => editor.duplicateSelectedElement()}
-        >
-          <i>content_copy</i>
-        </button>
-        <button
-          type="button"
-          class="circle transparent small"
-          title="削除"
-          aria-label="削除"
-          onclick={() => editor.removeElement(el.id)}
-        >
-          <i>delete</i>
-        </button>
-      </div>
-
-      <div class="field label border small no-margin">
-        <input
-          id="el-name"
-          name="elementName"
-          type="text"
-          bind:value={el.name}
         />
-        <label for="el-name">名前</label>
+        <IconButton
+          icon="delete"
+          size="sm"
+          ariaLabel="要素を削除"
+          onclick={() => editor.removeElement(el.id)}
+        />
+      </div>
+    </div>
+
+    <TextInput bind:value={el.name} label="要素名" />
+
+    <!-- 配置・端マージン整列・スナップ設定 -->
+    <div class="aq-stack aq-gap-2 assist-box">
+      <div class="aq-cluster section-head">
+        <strong class="sub-title">配置・整列</strong>
+        <div class="aq-cluster aq-gap-1">
+          <Chip
+            label="スナップ"
+            icon="grid_guides"
+            selected={layoutPrefs.snapEnabled}
+            onclick={() => editor.toggleLcdSnapEnabled()}
+          />
+          <Chip
+            label="余白枠"
+            icon="crop_free"
+            selected={layoutPrefs.showMarginGuide}
+            onclick={() => editor.toggleLcdMarginGuide()}
+          />
+        </div>
       </div>
 
-      <!-- 配置・端マージン整列・スナップ設定 -->
-      <div class="layout-assist-box surface-container round small-padding">
-        <div class="row wrap compact-assist-row">
-          <span class="small-text bold max">配置・整列</span>
-          <button
-            type="button"
-            class={layoutPrefs.snapEnabled
-              ? "chip tiny primary no-margin"
-              : "chip tiny border no-margin"}
-            aria-pressed={layoutPrefs.snapEnabled}
-            title="ドラッグ・リサイズ時に他要素の角・中心や画面マージンへ吸着します（Alt押下中は一時解除）"
-            onclick={() => editor.toggleLcdSnapEnabled()}
-          >
-            <i>grid_guides</i>
-            <span>スナップ</span>
-          </button>
-          <button
-            type="button"
-            class={layoutPrefs.showMarginGuide
-              ? "chip tiny primary no-margin"
-              : "chip tiny border no-margin"}
-            aria-pressed={layoutPrefs.showMarginGuide}
-            title="キャンバス上に端マージンの基準枠を常時表示します"
-            onclick={() => editor.toggleLcdMarginGuide()}
-          >
-            <i>crop_free</i>
-            <span>余白枠</span>
-          </button>
-        </div>
+      <div class="aq-cluster aq-gap-2">
+        <Toolbar ariaLabel="横方向のマージン整列">
+          {#each horizontalAlignButtons as btn (btn.action)}
+            <IconButton
+              icon={btn.icon}
+              size="sm"
+              ariaLabel={btn.label}
+              disabled={el.locked}
+              onclick={() => editor.alignSelectedElement(btn.action)}
+            />
+          {/each}
+        </Toolbar>
 
-        <div
-          class="align-toolbar-grid"
-          role="toolbar"
-          aria-label="要素のマージン整列"
-        >
-          <div class="align-btn-group" role="group" aria-label="横方向の整列">
-            {#each horizontalAlignButtons as btn (btn.action)}
-              <button
-                type="button"
-                class="border small no-margin align-icon-btn"
-                disabled={el.locked}
-                aria-label={btn.label}
-                title={btn.label}
-                onclick={() => editor.alignSelectedElement(btn.action)}
-              >
-                <i>{btn.icon}</i>
-              </button>
-            {/each}
-          </div>
-          <div class="align-btn-group" role="group" aria-label="縦方向の整列">
-            {#each verticalAlignButtons as btn (btn.action)}
-              <button
-                type="button"
-                class="border small no-margin align-icon-btn"
-                disabled={el.locked}
-                aria-label={btn.label}
-                title={btn.label}
-                onclick={() => editor.alignSelectedElement(btn.action)}
-              >
-                <i>{btn.icon}</i>
-              </button>
-            {/each}
-          </div>
-        </div>
+        <Toolbar ariaLabel="縦方向のマージン整列">
+          {#each verticalAlignButtons as btn (btn.action)}
+            <IconButton
+              icon={btn.icon}
+              size="sm"
+              ariaLabel={btn.label}
+              disabled={el.locked}
+              onclick={() => editor.alignSelectedElement(btn.action)}
+            />
+          {/each}
+        </Toolbar>
+      </div>
 
-        <div class="row wrap compact-assist-row">
-          <span class="small-text muted-text max">画面端マージン (px)</span>
-          <button
-            type="button"
-            class={layoutPrefs.uniformMargin
-              ? "chip tiny primary no-margin"
-              : "chip tiny border no-margin"}
-            aria-pressed={layoutPrefs.uniformMargin}
-            title="上下左右のマージンを同じ値で連動させるか、個別指定するか切り替えます"
-            onclick={() => editor.toggleLcdUniformMargin()}
-          >
-            <i>{layoutPrefs.uniformMargin ? "link" : "link_off"}</i>
-            <span>{layoutPrefs.uniformMargin ? "4辺共通" : "上下左右個別"}</span
-            >
-          </button>
-        </div>
+      <div class="aq-cluster section-head">
+        <span class="aq-muted margin-caption">画面端マージン (px)</span>
+        <Chip
+          label={layoutPrefs.uniformMargin ? "4辺共通" : "上下左右個別"}
+          icon={layoutPrefs.uniformMargin ? "link" : "link_off"}
+          selected={layoutPrefs.uniformMargin}
+          onclick={() => editor.toggleLcdUniformMargin()}
+        />
+      </div>
 
-        {#if layoutPrefs.uniformMargin}
-          <div class="field label border small no-margin">
+      {#if layoutPrefs.uniformMargin}
+        <ControlField label="上下左右マージン" htmlFor="lcd-margin-all">
+          <div class="aq-input-box">
             <input
               id="lcd-margin-all"
-              name="lcdMarginAll"
               type="text"
               inputmode="decimal"
-              class="mono-num"
+              class="aq-input mono-num"
               value={getMarginDisplayValue("all")}
               onfocus={() => handleMarginFocus("all")}
               oninput={(e) => (marginDraft = e.currentTarget.value)}
               onblur={(e) => commitMarginExpression("all", e.currentTarget)}
               onkeydown={(e) => handleMarginKeyDown(e, "all")}
             />
-            <label for="lcd-margin-all">上下左右マージン</label>
           </div>
-        {:else}
-          <div class="prop-grid-4">
-            <div class="field label border small no-margin">
-              <input
-                id="lcd-margin-top"
-                name="lcdMarginTop"
-                type="text"
-                inputmode="decimal"
-                class="mono-num"
-                value={getMarginDisplayValue("top")}
-                onfocus={() => handleMarginFocus("top")}
-                oninput={(e) => (marginDraft = e.currentTarget.value)}
-                onblur={(e) => commitMarginExpression("top", e.currentTarget)}
-                onkeydown={(e) => handleMarginKeyDown(e, "top")}
-              />
-              <label for="lcd-margin-top">上</label>
-            </div>
-            <div class="field label border small no-margin">
-              <input
-                id="lcd-margin-bottom"
-                name="lcdMarginBottom"
-                type="text"
-                inputmode="decimal"
-                class="mono-num"
-                value={getMarginDisplayValue("bottom")}
-                onfocus={() => handleMarginFocus("bottom")}
-                oninput={(e) => (marginDraft = e.currentTarget.value)}
-                onblur={(e) =>
-                  commitMarginExpression("bottom", e.currentTarget)}
-                onkeydown={(e) => handleMarginKeyDown(e, "bottom")}
-              />
-              <label for="lcd-margin-bottom">下</label>
-            </div>
-            <div class="field label border small no-margin">
-              <input
-                id="lcd-margin-left"
-                name="lcdMarginLeft"
-                type="text"
-                inputmode="decimal"
-                class="mono-num"
-                value={getMarginDisplayValue("left")}
-                onfocus={() => handleMarginFocus("left")}
-                oninput={(e) => (marginDraft = e.currentTarget.value)}
-                onblur={(e) => commitMarginExpression("left", e.currentTarget)}
-                onkeydown={(e) => handleMarginKeyDown(e, "left")}
-              />
-              <label for="lcd-margin-left">左</label>
-            </div>
-            <div class="field label border small no-margin">
-              <input
-                id="lcd-margin-right"
-                name="lcdMarginRight"
-                type="text"
-                inputmode="decimal"
-                class="mono-num"
-                value={getMarginDisplayValue("right")}
-                onfocus={() => handleMarginFocus("right")}
-                oninput={(e) => (marginDraft = e.currentTarget.value)}
-                onblur={(e) => commitMarginExpression("right", e.currentTarget)}
-                onkeydown={(e) => handleMarginKeyDown(e, "right")}
-              />
-              <label for="lcd-margin-right">右</label>
-            </div>
-          </div>
-        {/if}
-
-        <div class="chip-wrap">
-          {#each marginPresets as presetPx (presetPx)}
-            <button
-              type="button"
-              class={layoutPrefs.uniformMargin &&
-              layoutPrefs.margins.left === presetPx
-                ? "chip tiny primary no-margin mono-num"
-                : "chip tiny border no-margin mono-num"}
-              onclick={() => editor.setLcdMargin("all", presetPx)}
-            >
-              {presetPx}px
-            </button>
+        </ControlField>
+      {:else}
+        <div class="prop-grid-2">
+          {#each marginSides as side (side.key)}
+            <ControlField label={side.label} htmlFor={`lcd-margin-${side.key}`}>
+              <div class="aq-input-box">
+                <input
+                  id={`lcd-margin-${side.key}`}
+                  type="text"
+                  inputmode="decimal"
+                  class="aq-input mono-num"
+                  value={getMarginDisplayValue(side.key)}
+                  onfocus={() => handleMarginFocus(side.key)}
+                  oninput={(e) => (marginDraft = e.currentTarget.value)}
+                  onblur={(e) =>
+                    commitMarginExpression(side.key, e.currentTarget)}
+                  onkeydown={(e) => handleMarginKeyDown(e, side.key)}
+                />
+              </div>
+            </ControlField>
           {/each}
         </div>
-      </div>
-
-      <!-- 座標・サイズ（計算式入力対応） -->
-      <div class="prop-grid-2">
-        <div class="field label border small no-margin">
-          <input
-            id="el-x"
-            name="elementX"
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            class="mono-num"
-            disabled={el.locked}
-            value={getBoundsDisplayValue("x")}
-            onfocus={() => handleBoundsFocus("x")}
-            oninput={(e) => (boundsDraft = e.currentTarget.value)}
-            onblur={(e) => commitBoundsExpression("x", e.currentTarget)}
-            onkeydown={(e) => handleBoundsKeyDown(e, "x")}
-          />
-          <label for="el-x">X</label>
-        </div>
-        <div class="field label border small no-margin">
-          <input
-            id="el-y"
-            name="elementY"
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            class="mono-num"
-            disabled={el.locked}
-            value={getBoundsDisplayValue("y")}
-            onfocus={() => handleBoundsFocus("y")}
-            oninput={(e) => (boundsDraft = e.currentTarget.value)}
-            onblur={(e) => commitBoundsExpression("y", e.currentTarget)}
-            onkeydown={(e) => handleBoundsKeyDown(e, "y")}
-          />
-          <label for="el-y">Y</label>
-        </div>
-        <div class="field label border small no-margin">
-          <input
-            id="el-w"
-            name="elementWidth"
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            class="mono-num"
-            disabled={el.locked}
-            value={getBoundsDisplayValue("width")}
-            onfocus={() => handleBoundsFocus("width")}
-            oninput={(e) => (boundsDraft = e.currentTarget.value)}
-            onblur={(e) => commitBoundsExpression("width", e.currentTarget)}
-            onkeydown={(e) => handleBoundsKeyDown(e, "width")}
-          />
-          <label for="el-w">幅</label>
-        </div>
-        <div class="field label border small no-margin">
-          <input
-            id="el-h"
-            name="elementHeight"
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            class="mono-num"
-            disabled={el.locked}
-            value={getBoundsDisplayValue("height")}
-            onfocus={() => handleBoundsFocus("height")}
-            oninput={(e) => (boundsDraft = e.currentTarget.value)}
-            onblur={(e) => commitBoundsExpression("height", e.currentTarget)}
-            onkeydown={(e) => handleBoundsKeyDown(e, "height")}
-          />
-          <label for="el-h">高さ</label>
-        </div>
-      </div>
-
-      {#if boundsFormulaPreview}
-        <div
-          class={[
-            "formula-preview-chip small-round mono-num",
-            !boundsFormulaPreview.valid && "invalid",
-          ]}
-          role="status"
-        >
-          {boundsFormulaPreview.text}
-        </div>
-      {:else}
-        <p class="small-text muted-text formula-hint no-margin">
-          式入力対応（例: <code class="mono-num">1280-w-24</code>,
-          <code class="mono-num">W/2</code>, <code class="mono-num">50%</code>）
-        </p>
       {/if}
 
-      <div class="field label border small no-margin">
-        <input
-          id="el-opacity"
-          name="elementOpacity"
-          type="number"
-          class="mono-num"
-          min="0"
-          max="1"
-          step="0.05"
-          value={el.opacity}
-          oninput={(e) =>
-            applyClampedNumberInput(
-              e.currentTarget.value,
-              { min: 0, max: 1 },
-              (v) => {
-                if (el) el.opacity = Number(v.toFixed(3));
-              },
-            )}
-          onchange={(e) => {
-            applyClampedNumberInput(
-              e.currentTarget.value,
-              { min: 0, max: 1 },
-              (v) => {
-                if (el) el.opacity = Number(v.toFixed(3));
-              },
-            );
-            if (el) e.currentTarget.value = String(el.opacity);
-          }}
-        />
-        <label for="el-opacity">不透明度</label>
+      <div class="aq-cluster aq-gap-1">
+        {#each marginPresets as presetPx (presetPx)}
+          <Chip
+            label={`${presetPx}px`}
+            selected={layoutPrefs.uniformMargin &&
+              layoutPrefs.margins.left === presetPx}
+            onclick={() => editor.setLcdMargin("all", presetPx)}
+          />
+        {/each}
       </div>
+    </div>
 
-      <FieldDropdown
-        value={el.hideWhenEmptyVar ?? ""}
-        options={hideVarOptions}
-        label="空なら隠す"
-        full={true}
+    <!-- 座標・サイズ（計算式入力対応） -->
+    <div class="prop-grid-2">
+      {#each boundsFields as bf (bf.key)}
+        <ControlField label={bf.label} htmlFor={`el-bounds-${bf.key}`}>
+          <div class="aq-input-box">
+            <input
+              id={`el-bounds-${bf.key}`}
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              class="aq-input mono-num"
+              disabled={el.locked}
+              value={getBoundsDisplayValue(bf.key)}
+              onfocus={() => handleBoundsFocus(bf.key)}
+              oninput={(e) => (boundsDraft = e.currentTarget.value)}
+              onblur={(e) => commitBoundsExpression(bf.key, e.currentTarget)}
+              onkeydown={(e) => handleBoundsKeyDown(e, bf.key)}
+            />
+          </div>
+        </ControlField>
+      {/each}
+    </div>
+
+    {#if boundsFormulaPreview}
+      <div
+        class={[
+          "formula-preview mono-num",
+          !boundsFormulaPreview.valid && "is-invalid",
+        ]}
+        role="status"
+      >
+        {boundsFormulaPreview.text}
+      </div>
+    {:else}
+      <p class="aq-muted formula-hint">
+        式入力対応（例: <code class="mono-num">1280-w-24</code>,
+        <code class="mono-num">W/2</code>, <code class="mono-num">50%</code>）
+      </p>
+    {/if}
+
+    <NumberInput
+      value={el.opacity}
+      min={0}
+      max={1}
+      step={0.05}
+      label="不透明度"
+      onchange={(v) => {
+        if (el) el.opacity = Number(v.toFixed(3));
+      }}
+    />
+
+    <Select
+      value={el.hideWhenEmptyVar ?? ""}
+      options={hideVarOptions}
+      label="空なら隠す"
+      full
+      onchange={(val) => {
+        if (el) el.hideWhenEmptyVar = String(val) || undefined;
+      }}
+    />
+
+    <hr class="pane-divider" />
+
+    {#if el.type === "shape"}
+      <Select
+        value={el.shapeKind}
+        label="図形種別"
+        full
+        options={[
+          { value: "rect", label: "長方形 (角丸対応)" },
+          { value: "ellipse", label: "楕円" },
+          { value: "line", label: "線分" },
+        ]}
         onchange={(val) => {
-          el.hideWhenEmptyVar = val || undefined;
+          if (el && el.type === "shape") {
+            el.shapeKind = val as "rect" | "ellipse" | "line";
+          }
         }}
       />
 
-      <hr />
-
-      {#if el.type === "shape"}
-        <FieldDropdown
-          bind:value={el.shapeKind}
-          label="図形種別"
-          full={true}
-          options={[
-            { value: "rect", label: "長方形 (角丸対応)" },
-            { value: "ellipse", label: "楕円" },
-            { value: "line", label: "線分" },
-          ]}
-        />
-
-        {#if el.shapeKind === "rect"}
-          <div class="field label border small no-margin">
-            <input
-              id="shape-radius"
-              name="shapeBorderRadius"
-              type="number"
-              class="mono-num"
-              min="0"
-              max="720"
-              value={el.borderRadius ?? 0}
-              oninput={(e) =>
-                applyClampedNumberInput(
-                  e.currentTarget.value,
-                  { min: 0, max: 720, integer: true },
-                  (v) => {
-                    if (el && el.type === "shape") el.borderRadius = v;
-                  },
-                )}
-              onchange={(e) => {
-                applyClampedNumberInput(
-                  e.currentTarget.value,
-                  { min: 0, max: 720, integer: true },
-                  (v) => {
-                    if (el && el.type === "shape") el.borderRadius = v;
-                  },
-                );
-                if (el && el.type === "shape") {
-                  e.currentTarget.value = String(el.borderRadius ?? 0);
-                }
-              }}
-            />
-            <label for="shape-radius">角丸半径 (px)</label>
-          </div>
-        {/if}
-
-        <div class="field label border small no-margin">
-          <input
-            id="shape-fill"
-            name="shapeFillColor"
-            type="text"
-            bind:value={el.fillColor}
-          />
-          <label for="shape-fill">塗りつぶし色</label>
-        </div>
-        <div class="chip-wrap">
-          <button
-            type="button"
-            class="chip tiny border no-margin"
-            onclick={() => (el.fillColor = "{route_color}")}
-          >
-            &#123;route_color&#125;
-          </button>
-          <button
-            type="button"
-            class="chip tiny border no-margin"
-            onclick={() => (el.fillColor = "{custom_color}")}
-          >
-            &#123;custom_color&#125;
-          </button>
-          <button
-            type="button"
-            class="chip tiny border no-margin"
-            onclick={() => (el.fillColor = "transparent")}
-          >
-            透明
-          </button>
-        </div>
-
-        <div class="prop-grid-2">
-          <div class="field label border small no-margin">
-            <input
-              id="shape-stroke"
-              name="shapeStrokeColor"
-              type="text"
-              bind:value={el.strokeColor}
-            />
-            <label for="shape-stroke">枠線色</label>
-          </div>
-          <div class="field label border small no-margin">
-            <input
-              id="shape-sw"
-              name="shapeStrokeWidth"
-              type="number"
-              class="mono-num"
-              min="0"
-              max="64"
-              value={el.strokeWidth}
-              oninput={(e) =>
-                applyClampedNumberInput(
-                  e.currentTarget.value,
-                  { min: 0, max: 64, integer: true },
-                  (v) => {
-                    if (el && el.type === "shape") el.strokeWidth = v;
-                  },
-                )}
-              onchange={(e) => {
-                applyClampedNumberInput(
-                  e.currentTarget.value,
-                  { min: 0, max: 64, integer: true },
-                  (v) => {
-                    if (el && el.type === "shape") el.strokeWidth = v;
-                  },
-                );
-                if (el && el.type === "shape") {
-                  e.currentTarget.value = String(el.strokeWidth);
-                }
-              }}
-            />
-            <label for="shape-sw">枠線太さ</label>
-          </div>
-        </div>
-      {:else if el.type === "text"}
-        <div class="field textarea label border small no-margin">
-          <textarea
-            id="text-template"
-            name="textTemplate"
-            rows="2"
-            bind:value={el.template}></textarea>
-          <label for="text-template">テキスト</label>
-        </div>
-
-        <div class="small-text bold">変数</div>
-        <div class="chip-wrap">
-          {#each LCD_VARIABLE_DEFINITIONS.filter((v) => !v.isColor) as v (v.key)}
-            <button
-              type="button"
-              class="chip tiny border no-margin"
-              title={v.label}
-              onclick={() => editor.insertVariableIntoSelectedText(v.token)}
-            >
-              {v.token}
-            </button>
-          {/each}
-        </div>
-
-        <div class="prop-grid-2">
-          <div class="field label border small no-margin">
-            <input
-              id="text-size"
-              name="textFontSize"
-              type="number"
-              class="mono-num"
-              min="8"
-              max="300"
-              value={el.fontSize}
-              oninput={(e) =>
-                applyClampedNumberInput(
-                  e.currentTarget.value,
-                  { min: 8, max: 300, integer: true },
-                  (v) => {
-                    if (el && el.type === "text") el.fontSize = v;
-                  },
-                )}
-              onchange={(e) => {
-                applyClampedNumberInput(
-                  e.currentTarget.value,
-                  { min: 8, max: 300, integer: true },
-                  (v) => {
-                    if (el && el.type === "text") el.fontSize = v;
-                  },
-                );
-                if (el && el.type === "text") {
-                  e.currentTarget.value = String(el.fontSize);
-                }
-              }}
-            />
-            <label for="text-size">文字サイズ</label>
-          </div>
-          <FieldDropdown
-            bind:value={el.fontWeight}
-            label="太さ"
-            full={true}
-            options={[
-              { value: 400, label: "通常 (400)" },
-              { value: 700, label: "太字 (700)" },
-              { value: 900, label: "極太 (900)" },
-            ]}
-          />
-        </div>
-
-        <div class="prop-grid-2">
-          <div class="field label border small no-margin">
-            <input
-              id="text-color"
-              name="textColor"
-              type="text"
-              bind:value={el.color}
-            />
-            <label for="text-color">文字色</label>
-          </div>
-          <div class="field label border small no-margin">
-            <input
-              id="text-stroke-w"
-              name="textStrokeWidth"
-              type="number"
-              class="mono-num"
-              min="0"
-              max="32"
-              value={el.strokeWidth}
-              oninput={(e) =>
-                applyClampedNumberInput(
-                  e.currentTarget.value,
-                  { min: 0, max: 32, integer: true },
-                  (v) => {
-                    if (el && el.type === "text") el.strokeWidth = v;
-                  },
-                )}
-              onchange={(e) => {
-                applyClampedNumberInput(
-                  e.currentTarget.value,
-                  { min: 0, max: 32, integer: true },
-                  (v) => {
-                    if (el && el.type === "text") el.strokeWidth = v;
-                  },
-                );
-                if (el && el.type === "text") {
-                  e.currentTarget.value = String(el.strokeWidth);
-                }
-              }}
-            />
-            <label for="text-stroke-w">縁取り太さ</label>
-          </div>
-        </div>
-
-        <div class="field label border small no-margin">
-          <input
-            id="text-stroke-c"
-            name="textStrokeColor"
-            type="text"
-            bind:value={el.strokeColor}
-          />
-          <label for="text-stroke-c">縁取り色</label>
-        </div>
-
-        <div class="prop-grid-2">
-          <FieldDropdown
-            bind:value={el.align}
-            label="横揃え"
-            full={true}
-            options={[
-              { value: "left", label: "左揃え" },
-              { value: "center", label: "中央揃え" },
-              { value: "right", label: "右揃え" },
-            ]}
-          />
-          <FieldDropdown
-            bind:value={el.verticalAlign}
-            label="縦揃え"
-            full={true}
-            options={[
-              { value: "top", label: "上" },
-              { value: "middle", label: "中央" },
-              { value: "bottom", label: "下" },
-            ]}
-          />
-        </div>
-
-        <FieldDropdown
-          bind:value={el.overflow}
-          label="はみ出し"
-          full={true}
-          options={[
-            { value: "shrink", label: "自動縮小" },
-            { value: "truncate", label: "省略 (...)" },
-            { value: "wrap", label: "折り返し" },
-          ]}
-        />
-      {:else if el.type === "image"}
-        <FieldDropdown
-          bind:value={el.sourceMode}
-          label="種別"
-          full={true}
-          options={[
-            { value: "static", label: "固定画像" },
-            { value: "slot", label: "連動画像枠" },
-          ]}
-        />
-
-        {#if el.sourceMode === "static"}
-          <FieldDropdown
-            value={el.imageId ?? ""}
-            options={editor.imageOptions}
-            label="画像"
-            full={true}
-            onchange={(val) => {
-              el.imageId = val;
-              editor.pruneUnusedImages();
-            }}
-          />
-        {:else}
-          <FieldDropdown
-            value={el.layerSlotKey ?? ""}
-            options={editor.layerSlotOptions}
-            label="連動枠"
-            full={true}
-            onchange={(val) => {
-              el.layerSlotKey = val;
-            }}
-          />
-          <button
-            type="button"
-            class="border small no-margin"
-            onclick={() =>
-              editor.fareStage.openDialog({
-                slotKey: el.layerSlotKey || "fare",
-                direction: editor.previewDirection,
-              })}
-          >
-            <i aria-hidden="true">table_chart</i>
-            <span>ステージ移行・運賃表を設定</span>
-          </button>
-        {/if}
-
-        <FieldFileButton
-          label="画像を選択"
-          icon="add_photo_alternate"
-          accept="image/*"
-          disabled={editor.isConverting}
-          variant="border small"
-          onselect={(files) =>
-            void editor.replaceSelectedImageElementFile(files)}
-        />
-
-        <FieldDropdown
-          bind:value={el.fit}
-          label="表示方法"
-          full={true}
-          options={[
-            { value: "contain", label: "全体を表示" },
-            { value: "cover", label: "切り抜き" },
-            { value: "fill", label: "引き伸ばし" },
-          ]}
+      {#if el.shapeKind === "rect"}
+        <NumberInput
+          value={el.borderRadius ?? 0}
+          min={0}
+          max={720}
+          step={2}
+          unit="px"
+          label="角丸半径"
+          onchange={(v) => {
+            if (el && el.type === "shape") el.borderRadius = Math.round(v);
+          }}
         />
       {/if}
+
+      <TextInput bind:value={el.fillColor} label="塗りつぶし色" />
+      <div class="aq-cluster aq-gap-1">
+        <Chip
+          label={"{route_color}"}
+          onclick={() => {
+            if (el && el.type === "shape") el.fillColor = "{route_color}";
+          }}
+        />
+        <Chip
+          label={"{custom_color}"}
+          onclick={() => {
+            if (el && el.type === "shape") el.fillColor = "{custom_color}";
+          }}
+        />
+        <Chip
+          label="透明"
+          onclick={() => {
+            if (el && el.type === "shape") el.fillColor = "transparent";
+          }}
+        />
+      </div>
+
+      <div class="prop-grid-2">
+        <TextInput bind:value={el.strokeColor} label="枠線色" />
+        <NumberInput
+          value={el.strokeWidth}
+          min={0}
+          max={64}
+          unit="px"
+          showSteppers={false}
+          label="枠線太さ"
+          onchange={(v) => {
+            if (el && el.type === "shape") el.strokeWidth = Math.round(v);
+          }}
+        />
+      </div>
+    {:else if el.type === "text"}
+      <TextArea bind:value={el.template} rows={2} label="テキスト" />
+
+      <div class="aq-stack aq-gap-1">
+        <strong class="sub-title">動的変数を挿入</strong>
+        <div class="aq-cluster aq-gap-1">
+          {#each LCD_VARIABLE_DEFINITIONS.filter((v) => !v.isColor) as v (v.key)}
+            <Chip
+              label={v.token}
+              onclick={() => editor.insertVariableIntoSelectedText(v.token)}
+            />
+          {/each}
+        </div>
+      </div>
+
+      <div class="prop-grid-2">
+        <NumberInput
+          value={el.fontSize}
+          min={8}
+          max={300}
+          unit="px"
+          showSteppers={false}
+          label="文字サイズ"
+          onchange={(v) => {
+            if (el && el.type === "text") el.fontSize = Math.round(v);
+          }}
+        />
+        <Select
+          value={el.fontWeight}
+          label="太さ"
+          full
+          options={[
+            { value: 400, label: "通常 (400)" },
+            { value: 700, label: "太字 (700)" },
+            { value: 900, label: "極太 (900)" },
+          ]}
+          onchange={(val) => {
+            if (el && el.type === "text") {
+              el.fontWeight = Number(val) as 400 | 700 | 900;
+            }
+          }}
+        />
+      </div>
+
+      <div class="prop-grid-2">
+        <TextInput bind:value={el.color} label="文字色" />
+        <NumberInput
+          value={el.strokeWidth}
+          min={0}
+          max={32}
+          unit="px"
+          showSteppers={false}
+          label="縁取り太さ"
+          onchange={(v) => {
+            if (el && el.type === "text") el.strokeWidth = Math.round(v);
+          }}
+        />
+      </div>
+
+      <TextInput bind:value={el.strokeColor} label="縁取り色" />
+
+      <div class="prop-grid-2">
+        <Select
+          value={el.align}
+          label="横揃え"
+          full
+          options={[
+            { value: "left", label: "左揃え" },
+            { value: "center", label: "中央揃え" },
+            { value: "right", label: "右揃え" },
+          ]}
+          onchange={(val) => {
+            if (el && el.type === "text") {
+              el.align = val as "left" | "center" | "right";
+            }
+          }}
+        />
+        <Select
+          value={el.verticalAlign}
+          label="縦揃え"
+          full
+          options={[
+            { value: "top", label: "上" },
+            { value: "middle", label: "中央" },
+            { value: "bottom", label: "下" },
+          ]}
+          onchange={(val) => {
+            if (el && el.type === "text") {
+              el.verticalAlign = val as "top" | "middle" | "bottom";
+            }
+          }}
+        />
+      </div>
+
+      <Select
+        value={el.overflow}
+        label="はみ出し"
+        full
+        options={[
+          { value: "shrink", label: "自動縮小" },
+          { value: "truncate", label: "省略 (...)" },
+          { value: "wrap", label: "折り返し" },
+        ]}
+        onchange={(val) => {
+          if (el && el.type === "text") {
+            el.overflow = val as "shrink" | "truncate" | "wrap";
+          }
+        }}
+      />
+    {:else if el.type === "image"}
+      <Select
+        value={el.sourceMode}
+        label="画像ソース種別"
+        full
+        options={[
+          { value: "static", label: "固定画像" },
+          { value: "slot", label: "連動画像枠" },
+        ]}
+        onchange={(val) => {
+          if (el && el.type === "image") {
+            el.sourceMode = val as "static" | "slot";
+          }
+        }}
+      />
+
+      {#if el.sourceMode === "static"}
+        <Select
+          value={el.imageId ?? ""}
+          options={editor.imageOptions}
+          searchable={editor.imageOptions.length >= 10}
+          label="画像"
+          full
+          onchange={(val) => {
+            if (el && el.type === "image") {
+              el.imageId = String(val);
+              editor.pruneUnusedImages();
+            }
+          }}
+        />
+      {:else}
+        <Select
+          value={el.layerSlotKey ?? ""}
+          options={editor.layerSlotOptions}
+          label="連動枠"
+          full
+          onchange={(val) => {
+            if (el && el.type === "image") {
+              el.layerSlotKey = String(val);
+            }
+          }}
+        />
+        <Button
+          variant="outlined"
+          size="sm"
+          icon="table_chart"
+          full
+          onclick={() =>
+            editor.fareStage.openDialog({
+              slotKey: (el.type === "image" && el.layerSlotKey) || "fare",
+              direction: editor.previewDirection,
+            })}
+        >
+          ステージ移行・運賃表を設定
+        </Button>
+      {/if}
+
+      <FileTrigger
+        buttonLabel="画像ファイルを選択"
+        icon="add_photo_alternate"
+        accept="image/*"
+        variant="outlined"
+        disabled={editor.isConverting}
+        onFiles={(files) => void editor.replaceSelectedImageElementFile(files)}
+      />
+
+      <Select
+        value={el.fit}
+        label="表示方法"
+        full
+        options={[
+          { value: "contain", label: "全体を表示" },
+          { value: "cover", label: "切り抜き" },
+          { value: "fill", label: "引き伸ばし" },
+        ]}
+        onchange={(val) => {
+          if (el && el.type === "image") {
+            el.fit = val as "contain" | "cover" | "fill";
+          }
+        }}
+      />
     {/if}
-  </div>
-</aside>
+  {/if}
+</div>
 
 <style>
-  .chip-wrap {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
+  .assist-box {
+    padding: var(--aq-space-3);
+    background-color: var(--surface-container);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-md);
   }
 
-  .muted-text {
-    opacity: 0.78;
+  .empty-hint {
+    margin: 0;
+    font-size: 0.84rem;
+    line-height: 1.5;
   }
 
-  .pane-column {
-    min-width: 0;
-    max-block-size: calc(100vh - 12.5rem);
-    padding: 0.85rem;
-    overflow: hidden;
+  .formula-hint {
+    margin: 0;
+    font-size: 0.76rem;
+    line-height: 1.4;
   }
 
-  .pane-scroll {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-    max-block-size: calc(100vh - 14.5rem);
-    padding: 0.1rem 0.25rem 0.25rem 0.1rem;
-    overflow-y: auto;
+  .formula-preview {
+    padding: 0.25rem 0.55rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--on-primary-container);
+    background-color: var(--primary-container);
+    border: 1px solid var(--primary);
+    border-radius: var(--aq-radius-xs);
+  }
+
+  .formula-preview.is-invalid {
+    color: var(--on-error-container);
+    background-color: var(--error-container);
+    border-color: var(--error);
+  }
+
+  .inspector-title {
+    font-size: 0.88rem;
+  }
+
+  .margin-caption {
+    font-size: 0.78rem;
+  }
+
+  .pane-divider {
+    inline-size: 100%;
+    margin: 0;
+    border: 0;
+    border-block-start: 1px solid var(--outline-variant);
   }
 
   .prop-grid-2 {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.45rem;
+    gap: var(--aq-space-2);
   }
 
-  .prop-grid-4 {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.35rem;
-  }
-
-  .layout-assist-box {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-  }
-
-  .compact-assist-row {
+  .section-head {
+    justify-content: space-between;
     align-items: center;
-    gap: 0.3rem;
   }
 
-  .align-toolbar-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-  }
-
-  .align-btn-group {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.28rem;
-  }
-
-  .align-icon-btn {
-    justify-content: center;
-    min-inline-size: 0;
-    padding-inline: 0.2rem;
-  }
-
-  .formula-hint {
-    font-size: 0.74rem;
-    line-height: 1.35;
-  }
-
-  .formula-preview-chip {
-    padding: 0.25rem 0.5rem;
-    font-size: 0.8rem;
-    font-weight: 700;
-    background-color: color-mix(in srgb, var(--primary) 16%, transparent);
-    border: 1px solid color-mix(in srgb, var(--primary) 50%, transparent);
-  }
-
-  .formula-preview-chip.invalid {
-    background-color: color-mix(in srgb, var(--error) 16%, transparent);
-    border-color: color-mix(in srgb, var(--error) 55%, transparent);
-  }
-
-  @media (max-width: 1120px) {
-    .mobile-hidden {
-      display: none;
-    }
-
-    .pane-column,
-    .pane-scroll {
-      max-block-size: none;
-    }
+  .sub-title {
+    font-size: 0.82rem;
   }
 </style>

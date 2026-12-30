@@ -270,7 +270,7 @@ export async function openDriverNativeFiles(
 /** ブラウザ入力ファイルからプリセットを開く */
 export async function openDriverBrowserFiles(
   host: DriverPresetHost,
-  files: FileList,
+  files: ArrayLike<File>,
   replaceActive: boolean = false,
 ): Promise<void> {
   if (files.length === 0) return;

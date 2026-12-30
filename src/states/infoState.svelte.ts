@@ -1,7 +1,7 @@
 /** ソフトウェア情報画面の状態管理・アップデート確認・変更履歴整形 */
-import type { SettingsChangelogRelease } from "@ankred/toolkit-ui/types";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { buildAboutChangelogReleases } from "../core/changelog.ts";
+import type { ReleaseNoteEntry, UpdateChannelOption } from "aquarim";
+import { buildAquarimReleaseNotes } from "../core/changelog.ts";
 import type { RawChangelogRelease } from "../core/changelog.ts";
 import type {
   LicenseAttribution,
@@ -34,11 +34,18 @@ const LICENSE_ATTRIBUTIONS: LicenseAttribution[] = [
     url: "https://ffmpeg.org/",
   },
   {
-    name: "Tauri v2 / Svelte 5 / BeerCSS",
+    name: "Tauri v2 / Svelte 5",
     license: "MIT / Apache-2.0",
     description:
       "デスクトップアプリ基盤（Windows / Linux 両対応）およびリアクティブ UI フレームワーク。",
     url: "https://v2.tauri.app/",
+  },
+  {
+    name: "aquarim",
+    license: "MPL-2.0",
+    description:
+      "Material 3 (HCT) カラートークンと自律構造レイアウト基盤 Tect を備えた汎用 Web アプリケーション UI ライブラリ。",
+    url: "https://github.com/Ank-red/aquarim",
   },
   {
     name: "Noto Sans JP",
@@ -67,13 +74,6 @@ const LICENSE_ATTRIBUTIONS: LicenseAttribution[] = [
     description:
       "ルートマップ表示・経路探索・位置追跡・テレメトリ送信の共通基盤ライブラリ。",
     url: "https://github.com/Ank-red/toolkit-machirun",
-  },
-  {
-    name: "@ankred/toolkit-ui",
-    license: "MPL-2.0",
-    description:
-      "カスタムタイトルバー・テーマ制御などの共通 BeerCSS UI コンポーネント基盤。",
-    url: "https://github.com/Ank-red/toolkit-ui",
   },
 ];
 
@@ -119,11 +119,11 @@ export class InfoState {
   /** ライセンス・OSS 帰属一覧 */
   readonly licenseAttributions: LicenseAttribution[] = LICENSE_ATTRIBUTIONS;
 
-  /** 共通 `SettingsAboutPanel` 向けの変更履歴リリース配列 */
-  readonly aboutChangelog: readonly SettingsChangelogRelease[];
+  /** `AboutPanel` 向けの変更履歴リリース配列 */
+  readonly aboutReleases: readonly ReleaseNoteEntry[];
 
   /** アップデートチャンネルの選択肢 */
-  readonly channelOptions: { value: UpdateChannel; label: string }[] = [
+  readonly channelOptions: readonly UpdateChannelOption[] = [
     { value: "stable", label: "安定版" },
     { value: "pre-release", label: "プレリリース" },
   ];
@@ -149,7 +149,7 @@ export class InfoState {
     const rawChangelog = Array.isArray(__APP_CHANGELOG__)
       ? (__APP_CHANGELOG__ as readonly RawChangelogRelease[])
       : [];
-    this.aboutChangelog = buildAboutChangelogReleases(rawChangelog);
+    this.aboutReleases = buildAquarimReleaseNotes(rawChangelog);
   }
 
   /** ダウンロード進捗バイト表記を整形する */

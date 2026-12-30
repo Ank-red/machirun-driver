@@ -1,6 +1,16 @@
 <script lang="ts">
   // --- Imports ---
 
+  import type { SegmentedItem, ToneRole } from "aquarim";
+  import {
+    Button,
+    Callout,
+    Card,
+    Chip,
+    SegmentedButton,
+    Switch,
+    TextInput,
+  } from "aquarim/svelte";
   import {
     DEFAULT_OSC_BIND_MODE,
     DEFAULT_OSC_POSE_HOST,
@@ -22,34 +32,39 @@
 
   const STATUS_BADGE_SPEC: Record<
     OscRelayMode,
-    { label: string; chipClass: string; icon: string }
+    { label: string; tone: ToneRole; icon: string }
   > = {
     oscquery: {
       label: "動的ポート受信中 (OSCQuery)",
-      chipClass: "primary",
+      tone: "success",
       icon: "sensors",
     },
     leader: {
       label: "固定ポート受信中 (Leader)",
-      chipClass: "primary",
+      tone: "primary",
       icon: "sensors",
     },
     follower: {
       label: "アプリ間共有受信中 (Follower)",
-      chipClass: "secondary",
+      tone: "secondary",
       icon: "hub",
     },
     conflict: {
       label: "ポート競合エラー",
-      chipClass: "error",
+      tone: "error",
       icon: "error",
     },
     stopped: {
       label: "停止中",
-      chipClass: "border",
+      tone: "neutral",
       icon: "sensors_off",
     },
   };
+
+  const BIND_MODE_OPTIONS: readonly SegmentedItem<OscBindMode>[] = [
+    { value: "auto", label: "自動（空きポート）", icon: "auto_fix_high" },
+    { value: "manual", label: "固定ポート共有", icon: "hub" },
+  ];
 
   // --- Props ---
 
@@ -112,7 +127,7 @@
     !IS_TAURI
       ? {
           label: "デスクトップ専用",
-          chipClass: "border",
+          tone: "neutral" as ToneRole,
           icon: "desktop_windows",
         }
       : STATUS_BADGE_SPEC[status.mode],
@@ -138,8 +153,6 @@
       ? status.error || localPoseError
       : localPoseError,
   );
-
-  const validationError = $derived(hostValidationError || portValidationError);
 
   // --- Handlers ---
 
@@ -184,339 +197,146 @@
 </script>
 
 <!-- OSC 受信設定（VRChat 連携）独立カード -->
-<article class="border round info-card" id="osc-pose-settings-card">
-  <div class="card-header">
-    <h4 class="no-margin section-heading">
-      <i>settings_input_antenna</i>
-      <span>OSC 受信設定（VRChat 連携）</span>
-    </h4>
+<Card
+  as="article"
+  headingLevel={3}
+  title="OSC 受信設定（VRChat 連携）"
+  icon="settings_input_antenna"
+>
+  {#snippet headerActions()}
+    <Chip label={badgeSpec.label} icon={badgeSpec.icon} tone={badgeSpec.tone} />
+    <Switch
+      checked={IS_TAURI ? enabled : false}
+      disabled={!IS_TAURI || isApplying}
+      ariaLabel="OSC 座標受信のON/OFF"
+      onchange={(checked) => ontoggleenabled?.(checked)}
+    />
+  {/snippet}
 
-    <div class="header-controls">
-      <span
-        class={["chip small bold no-margin status-badge", badgeSpec.chipClass]}
+  <div class="aq-stack aq-gap-4">
+    {#if errorText}
+      <Callout
+        tone="error"
+        title={`OSC 接続（${status.host}:${status.port}）で競合・エラーが発生しました`}
       >
-        <i class="tiny">{badgeSpec.icon}</i>
-        <span>{badgeSpec.label}</span>
-      </span>
-
-      <label class="switch">
-        <input
-          id="settings-osc-pose-enabled"
-          name="oscPoseEnabled"
-          type="checkbox"
-          aria-label="OSC 座標受信のON/OFF"
-          checked={IS_TAURI ? enabled : false}
-          disabled={!IS_TAURI || isApplying}
-          onchange={(ev) => ontoggleenabled?.(ev.currentTarget.checked)}
-        />
-        <span></span>
-      </label>
-    </div>
-  </div>
-
-  {#if errorText}
-    <div
-      class="section-body error-banner round"
-      role="alert"
-      aria-live="assertive"
-    >
-      <div class="row compact-row error-banner-head">
-        <i>error</i>
-        <strong class="small-text">
-          OSC 接続（<span class="mono-num">{status.host}:{status.port}</span
-          >）で競合・エラーが発生しました
-        </strong>
-      </div>
-      <p class="small-text no-margin wrap-anywhere">{errorText}</p>
-    </div>
-  {/if}
-
-  <div class="section-body">
-    <p class="small-text muted no-margin">
-      VRChat の OSC カメラ座標（<code>/usercamera/Pose</code
-      >）を受信し、地図案内・VR
-      ミニマップへ反映します。既定の「自動（空きポート）」では OSCQuery
-      により空きポートが割り当てられるため、Navigator / Explorer / Beluga
-      や他の外部ツールと同時に起動しても 9001 番ポートの競合が発生しません。
-    </p>
-
-    <div class="row wrap compact-row top-margin endpoint-row small-text">
-      <span class="muted">受信先:</span>
-      <code class="mono-num">{endpointDisplay}</code>
-    </div>
-
-    {#if IS_TAURI && status.mode === "oscquery" && status.boundPort}
-      <p class="small-text no-margin top-margin status-detail">
-        <i>check_circle</i>
-        <span>
-          OSCQuery 動的ポート <code class="mono-num"
-            >UDP {status.boundPort}</code
-          >
-          で独立受信中（9001 番ポート非占有）
-        </span>
-      </p>
-    {:else if IS_TAURI && status.mode === "follower" && status.leaderPort}
-      <p class="small-text no-margin top-margin status-detail">
-        <i>hub</i>
-        <span>
-          共有元ポート <code class="mono-num"
-            >{status.host}:{status.leaderPort}</code
-          >
-          から中継受信中
-        </span>
-      </p>
+        {errorText}
+      </Callout>
     {/if}
-  </div>
 
-  <div class="section-body mode-section">
-    <div class="mode-row" role="group" aria-label="OSC ポート割当方式">
-      <button
-        type="button"
-        class={[
-          "small max action-btn",
-          effectiveBindMode === "auto" ? "primary" : "border",
-        ]}
-        aria-pressed={effectiveBindMode === "auto"}
-        disabled={!IS_TAURI || isApplying}
-        onclick={() => handleSelectMode("auto")}
-      >
-        <i>auto_fix_high</i>
-        <span>自動（空きポート）</span>
-      </button>
-      <button
-        type="button"
-        class={[
-          "small max action-btn",
-          effectiveBindMode === "manual" ? "primary" : "border",
-        ]}
-        aria-pressed={effectiveBindMode === "manual"}
-        disabled={!IS_TAURI || isApplying}
-        onclick={() => handleSelectMode("manual")}
-      >
-        <i>hub</i>
-        <span>固定ポート共有</span>
-      </button>
+    <div class="aq-stack aq-gap-2">
+      <p class="aq-muted osc-desc">
+        VRChat の OSC カメラ座標（<code>/usercamera/Pose</code
+        >）を受信し、地図案内・VR
+        ミニマップへ反映します。既定の「自動（空きポート）」では OSCQuery
+        により空きポートが割り当てられるため、Navigator / Explorer / Beluga
+        や他の外部ツールと同時に起動しても 9001 番ポートの競合が発生しません。
+      </p>
+
+      <div class="aq-cluster endpoint-row">
+        <span class="aq-muted">受信先:</span>
+        <code class="mono-num endpoint-code">{endpointDisplay}</code>
+      </div>
+
+      {#if IS_TAURI && status.mode === "oscquery" && status.boundPort}
+        <Callout tone="success" icon="check_circle">
+          OSCQuery 動的ポート
+          <code class="mono-num">UDP {status.boundPort}</code>
+          で独立受信中（9001 番ポート非占有）
+        </Callout>
+      {:else if IS_TAURI && status.mode === "follower" && status.leaderPort}
+        <Callout tone="info" icon="hub">
+          共有元ポート
+          <code class="mono-num">{status.host}:{status.leaderPort}</code>
+          から中継受信中
+        </Callout>
+      {/if}
     </div>
-    <p class="small-text muted no-margin">
-      {effectiveBindMode === "auto"
+
+    <SegmentedButton
+      value={effectiveBindMode}
+      options={BIND_MODE_OPTIONS}
+      label="OSC ポート割当方式"
+      description={effectiveBindMode === "auto"
         ? "OSCQuery で空きポートを自動割当し、固定ポート競合を回避します（推奨）。mDNS が利用できない環境ではフォールバックポートで共有受信します。"
         : "指定した固定ポートで待ち受け、対応する Machirun アプリ間で座標を共有中継します。"}
-    </p>
-  </div>
+      disabled={!IS_TAURI || isApplying}
+      onchange={(next) => handleSelectMode(next as OscBindMode)}
+    />
 
-  <form class="section-body port-form" onsubmit={handleApply} novalidate>
-    <div class="port-fields-grid">
-      <div class="field label border small no-margin">
-        <input
-          id="settings-osc-pose-host"
-          name="oscPoseHost"
-          type="text"
-          autocorrect="off"
-          autocapitalize="none"
-          spellcheck="false"
-          aria-invalid={hostValidationError ? "true" : undefined}
-          aria-describedby={validationError
-            ? "settings-osc-validation-error"
-            : undefined}
-          disabled={!IS_TAURI || isApplying}
+    <form class="aq-stack aq-gap-3" onsubmit={handleApply} novalidate>
+      <div class="port-fields-grid">
+        <TextInput
           bind:value={hostInput}
+          label="ホスト（127.0.0.1 / ::1）"
+          error={hostValidationError || undefined}
+          disabled={!IS_TAURI || isApplying}
           oninput={() => {
             if (hostValidationError) hostValidationError = "";
           }}
         />
-        <label for="settings-osc-pose-host"> ホスト（127.0.0.1 / ::1） </label>
-      </div>
 
-      <div class="field label border small no-margin">
-        <input
-          id="settings-osc-pose-port"
-          name="oscPosePort"
-          type="number"
-          class="mono-num"
-          min={MIN_OSC_POSE_PORT}
-          max={MAX_OSC_POSE_PORT}
-          step="1"
-          inputmode="numeric"
-          aria-invalid={portValidationError ? "true" : undefined}
-          aria-describedby={validationError
-            ? "settings-osc-validation-error"
-            : undefined}
-          disabled={!IS_TAURI || isApplying}
+        <TextInput
           bind:value={portInput}
+          label={effectiveBindMode === "auto"
+            ? `フォールバックポート（${MIN_OSC_POSE_PORT}〜${MAX_OSC_POSE_PORT}）`
+            : `OSC 受信ポート（${MIN_OSC_POSE_PORT}〜${MAX_OSC_POSE_PORT}）`}
+          error={portValidationError || undefined}
+          disabled={!IS_TAURI || isApplying}
           oninput={() => {
             if (portValidationError) portValidationError = "";
           }}
-          onkeydown={(e) => {
-            if (e.key === "Enter" && !e.isComposing) {
-              e.preventDefault();
-              handleApply();
-            }
-          }}
+          onEnter={() => handleApply()}
         />
-        <label for="settings-osc-pose-port">
-          {effectiveBindMode === "auto"
-            ? `フォールバックポート（${MIN_OSC_POSE_PORT}〜${MAX_OSC_POSE_PORT}）`
-            : `OSC 受信ポート（${MIN_OSC_POSE_PORT}〜${MAX_OSC_POSE_PORT}）`}
-        </label>
       </div>
-    </div>
 
-    <div class="row wrap compact-row action-group">
-      <button
-        type="submit"
-        class="primary small action-btn"
-        disabled={!IS_TAURI || isApplying}
-      >
-        <i>{isApplying ? "sync" : "check"}</i>
-        <span>{applyButtonLabel}</span>
-      </button>
+      <div class="aq-cluster">
+        <Button
+          type="submit"
+          variant="filled"
+          size="sm"
+          icon="check"
+          loading={isApplying}
+          disabled={!IS_TAURI || isApplying}
+        >
+          {applyButtonLabel}
+        </Button>
 
-      <button
-        type="button"
-        class="border small action-btn"
-        disabled={!IS_TAURI || isApplying}
-        onclick={handleReset}
-      >
-        <i>restart_alt</i>
-        <span>既定値に戻す</span>
-      </button>
-    </div>
-  </form>
-
-  {#if validationError}
-    <p
-      id="settings-osc-validation-error"
-      class="small-text error-text no-margin top-margin"
-      role="alert"
-    >
-      {validationError}
-    </p>
-  {/if}
-</article>
+        <Button
+          variant="outlined"
+          size="sm"
+          icon="restart_alt"
+          disabled={!IS_TAURI || isApplying}
+          onclick={handleReset}
+        >
+          既定値に戻す
+        </Button>
+      </div>
+    </form>
+  </div>
+</Card>
 
 <style>
-  .action-btn {
+  .endpoint-code {
+    padding: 0.15rem 0.5rem;
+    font-size: 0.84rem;
+    background-color: var(--surface-container-low);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-xs);
+  }
+
+  .endpoint-row {
+    font-size: 0.85rem;
+  }
+
+  .osc-desc {
     margin: 0;
-  }
-
-  .action-group {
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .card-header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.65rem 0.75rem;
-  }
-
-  .compact-row {
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .endpoint-row code {
-    padding: 0.15rem 0.45rem;
-  }
-
-  .error-banner {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    padding: 0.85rem 1rem;
-    line-height: 1.5;
-    color: var(--on-error-container);
-    background-color: var(--error-container);
-    border: 1px solid var(--error);
-  }
-
-  .error-banner-head i {
-    flex-shrink: 0;
-  }
-
-  .header-controls {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.6rem;
-  }
-
-  .info-card {
-    margin: 0;
-    padding: 1.3rem 1.45rem;
-  }
-
-  .mode-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-
-  .mode-section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-  }
-
-  .muted {
-    opacity: 0.78;
+    font-size: 0.86rem;
+    line-height: 1.55;
   }
 
   .port-fields-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr));
-    gap: 0.65rem;
-  }
-
-  .port-form {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  .section-body {
-    margin-top: 1rem;
-  }
-
-  .section-heading {
-    display: inline-flex;
-    flex: 1 1 13.5rem;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 0;
-    font-size: 1.05rem;
-    font-weight: 700;
-    line-height: 1.35;
-  }
-
-  .status-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-  }
-
-  .status-detail {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.35rem;
-    line-height: 1.45;
-    color: var(--primary);
-  }
-
-  .status-detail i {
-    flex-shrink: 0;
-    margin-top: 0.12rem;
-    font-size: 1rem;
-  }
-
-  .top-margin {
-    margin-top: 0.45rem;
-  }
-
-  .wrap-anywhere {
-    min-width: 0;
-    overflow-wrap: anywhere;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: var(--aq-space-3);
   }
 </style>

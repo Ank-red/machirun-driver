@@ -33,7 +33,7 @@ export interface EditorAudioActionsHost {
 /** 複数音声ファイルを順次 48kHz Opus 変換して登録する */
 export async function importEditorAudioFilesBatch(
   host: EditorAudioActionsHost,
-  files: FileList | null,
+  files: ArrayLike<File> | null,
 ): Promise<void> {
   if (!files || files.length === 0) return;
   let success = 0;
@@ -111,7 +111,7 @@ export function hasEditorDirectionalCommonOverride(
 export async function assignEditorCommonAudioFile(
   host: EditorAudioActionsHost,
   slot: CommonAudioSlotKey,
-  files: FileList | null,
+  files: ArrayLike<File> | null,
 ): Promise<void> {
   const file = files?.[0];
   if (!file) return;
@@ -185,7 +185,7 @@ export function appendExistingEditorAudioToGroup(
 export async function appendFileEditorAudioToGroup(
   host: EditorAudioActionsHost,
   groupNo: string,
-  files: FileList | null,
+  files: ArrayLike<File> | null,
 ): Promise<void> {
   if (!files) return;
   const addedIds: string[] = [];
