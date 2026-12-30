@@ -10,7 +10,7 @@ import {
   validateReleaseDownloadUrl,
 } from "../src/core/updater.ts";
 
-describe("updater (@ankred/toolkit-ui/updater) URL 厳格検証・SemVer 解析・比較", () => {
+describe("updater (aquarim) URL 厳格検証・SemVer 解析・比較", () => {
   test("validateReleaseDownloadUrl が許可ホストの HTTPS のみ許可し危険 URL を拒否する", () => {
     expect(
       validateReleaseDownloadUrl(

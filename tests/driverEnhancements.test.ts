@@ -6,8 +6,13 @@ import { describe, expect, test } from "bun:test";
 import type { WorldCoordinateTransform } from "@ankred/toolkit-machirun";
 import type { CloudMapBundle } from "@ankred/toolkit-machirun/cloud";
 import type { RenderNavigationMiniMapOptions } from "@ankred/toolkit-machirun/vr-minimap";
+import { resolveAquarimIconPath } from "aquarim";
 import { AudioPlayerService } from "../src/core/audioPlayer.ts";
-import { buildAboutChangelogReleases } from "../src/core/changelog.ts";
+import {
+  buildAboutChangelogReleases,
+  buildAquarimReleaseNotes,
+} from "../src/core/changelog.ts";
+import { registerDriverIcons } from "../src/core/driverIcons.ts";
 import { DriverRouteGuide } from "../src/core/driverRouteGuide.ts";
 import {
   resolveDoorToggleAction,
@@ -455,5 +460,86 @@ describe("ミニマップ路線上ルート案内生成とフォールバック�
         commits: [{ message: "Fix: 地図案内を修正" }],
       },
     ]);
+  });
+
+  test("buildAquarimReleaseNotes がプレフィックス別に ReleaseNoteEntry グループへ分類する", () => {
+    const notes = buildAquarimReleaseNotes([
+      {
+        version: "2.1.1",
+        date: "2026-12-30",
+        commits: [
+          "Add: LCD Studio を TectLayout へ移行",
+          "Change: UI ライブラリを aquarim へ刷新",
+          "Fix: テーマ復元時のコントラストを改善",
+          "Remove: BeerCSS 依存を廃止",
+          "Dev: 内部テスト整備",
+        ],
+      },
+    ]);
+    expect(notes).toEqual([
+      {
+        version: "v2.1.1",
+        date: "2026-12-30",
+        groups: [
+          {
+            id: "add",
+            label: "新機能・追加",
+            icon: "add_circle",
+            tone: "primary",
+            items: ["LCD Studio を TectLayout へ移行"],
+          },
+          {
+            id: "change",
+            label: "変更・改善",
+            icon: "sync",
+            tone: "secondary",
+            items: ["UI ライブラリを aquarim へ刷新"],
+          },
+          {
+            id: "fix",
+            label: "不具合修正",
+            icon: "bug_report",
+            tone: "info",
+            items: ["テーマ復元時のコントラストを改善"],
+          },
+          {
+            id: "remove",
+            label: "削除・廃止",
+            icon: "remove",
+            tone: "error",
+            items: ["BeerCSS 依存を廃止"],
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("registerDriverIcons 実行後に車載器・エディタ・VR 設定の主要アイコンがすべて解決できる", () => {
+    registerDriverIcons();
+    const requiredIcons = [
+      "directions_bus",
+      "door_open",
+      "door_front",
+      "skip_previous",
+      "skip_next",
+      "alt_route",
+      "tv",
+      "library_music",
+      "record_voice_over",
+      "vrpano",
+      "mic",
+      "mic_off",
+      "sensors",
+      "sensors_off",
+      "align_horizontal_center",
+      "align_vertical_center",
+      "fit_page_width",
+      "fit_page_height",
+    ];
+    for (const iconName of requiredIcons) {
+      const svgPath = resolveAquarimIconPath(iconName);
+      expect(svgPath).not.toBeNull();
+      expect((svgPath ?? "").length).toBeGreaterThan(10);
+    }
   });
 });
