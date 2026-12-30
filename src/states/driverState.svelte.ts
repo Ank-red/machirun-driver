@@ -328,7 +328,7 @@ export class DriverState {
     PresetService.buildEffectiveActions(
       this.preset,
       this.selectedDirection,
-      this.currentTrip?.stops,
+      this.currentTrip ? this.currentTrip.stops : [],
     ),
   );
   readonly hasPresetActions = $derived(this.effectiveActions.length > 0);

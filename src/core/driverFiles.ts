@@ -43,7 +43,7 @@ function isUiDropdownOpen(): boolean {
   if (typeof document === "undefined") return false;
   return Boolean(
     document.querySelector(
-      "[data-field-dropdown-panel], [data-titlebar-dropdown-open]",
+      "[data-field-dropdown-panel], [data-titlebar-dropdown-open], .ank-dropdown.is-open",
     ),
   );
 }
@@ -181,6 +181,43 @@ export function createEmptyLoadedPresetItem(): LoadedPresetItem {
   };
 }
 
+function integrateLoadedPresetItem(params: {
+  nextPresets: LoadedPresetItem[];
+  nextActivePresetId: string;
+  replaceTarget: LoadedPresetItem | null;
+  newItem: LoadedPresetItem;
+}): { nextActivePresetId: string; replaceTarget: LoadedPresetItem | null } {
+  const { nextPresets, newItem } = params;
+  let { nextActivePresetId } = params;
+  const { replaceTarget } = params;
+
+  if (replaceTarget) {
+    const replacedIdx = nextPresets.findIndex((p) => p.id === replaceTarget.id);
+    revokePresetObjectUrls(replaceTarget);
+    if (replacedIdx >= 0) {
+      nextPresets[replacedIdx] = newItem;
+    } else {
+      nextPresets.push(newItem);
+    }
+    return { nextActivePresetId: newItem.id, replaceTarget: null };
+  }
+
+  const existingIdx = nextPresets.findIndex(
+    (p) => p.filePath && p.filePath === newItem.filePath,
+  );
+  const existingItem = existingIdx >= 0 ? nextPresets[existingIdx] : undefined;
+  if (existingIdx >= 0 && existingItem) {
+    const wasActive = nextActivePresetId === existingItem.id;
+    revokePresetObjectUrls(existingItem);
+    nextPresets[existingIdx] = newItem;
+    if (wasActive) nextActivePresetId = newItem.id;
+  } else {
+    nextPresets.push(newItem);
+  }
+  if (!nextActivePresetId) nextActivePresetId = newItem.id;
+  return { nextActivePresetId, replaceTarget: null };
+}
+
 /** 生ファイル配列を解析してプリセット一覧へ反映する */
 export function mergeRawFilesIntoPresets(params: {
   rawFiles: { path: string; fileName: string; data: Uint8Array | number[] }[];
@@ -196,6 +233,7 @@ export function mergeRawFilesIntoPresets(params: {
 } {
   const nextPresets = [...params.loadedPresets];
   let nextActivePresetId = params.activePresetId;
+  let replaceTarget = params.replaceActive ? params.activeItem : null;
   let loadedCount = 0;
   const failedDetails: string[] = [];
 
@@ -208,42 +246,22 @@ export function mergeRawFilesIntoPresets(params: {
         loaded.preset,
         loaded.timetableCsv,
       );
-
-      if (params.replaceActive && params.activeItem) {
-        revokePresetObjectUrls(params.activeItem);
-        params.activeItem.fileName = raw.fileName;
-        params.activeItem.filePath = raw.path || undefined;
-        params.activeItem.preset = loaded.preset;
-        params.activeItem.timetableCsv = loaded.timetableCsv;
-        params.activeItem.imageBlobs = loaded.imageBlobs;
-        params.activeItem.imageUrls = loaded.imageUrls;
-        params.activeItem.audioBlobs = loaded.audioBlobs;
-        params.activeItem.audioUrls = loaded.audioUrls;
-        params.activeItem.savedSnapshot = savedSnapshot;
-      } else {
-        const existingIdx = nextPresets.findIndex(
-          (p) => p.filePath && p.filePath === raw.path,
-        );
-        const existingItem =
-          existingIdx >= 0 ? nextPresets[existingIdx] : undefined;
-        const id = existingItem
-          ? existingItem.id
-          : crypto.randomUUID().slice(0, 8);
-        const newItem: LoadedPresetItem = {
-          id,
-          fileName: raw.fileName,
-          filePath: raw.path || undefined,
-          savedSnapshot,
-          ...loaded,
-        };
-        if (existingIdx >= 0 && existingItem) {
-          revokePresetObjectUrls(existingItem);
-          nextPresets[existingIdx] = newItem;
-        } else {
-          nextPresets.push(newItem);
-        }
-        if (!nextActivePresetId) nextActivePresetId = id;
-      }
+      // 差し替え・同一パス再読込時も新しいアイテム ID を発行し、進行中の旧非同期変換から新プリセットを完全に隔離する
+      const newItem: LoadedPresetItem = {
+        id: crypto.randomUUID().slice(0, 8),
+        fileName: raw.fileName,
+        filePath: raw.path || undefined,
+        savedSnapshot,
+        ...loaded,
+      };
+      const updated = integrateLoadedPresetItem({
+        nextPresets,
+        nextActivePresetId,
+        replaceTarget,
+        newItem,
+      });
+      nextActivePresetId = updated.nextActivePresetId;
+      replaceTarget = updated.replaceTarget;
       loadedCount += 1;
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);

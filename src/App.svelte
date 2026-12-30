@@ -11,6 +11,7 @@
     resolveGlobalUiShortcutAction,
     resolveSaveShortcutAction,
   } from "./core/driverFiles.ts";
+  import { syncDriverGlobalKeysToRust } from "./core/driverRuntimeActions.ts";
   import { LcdSyncService } from "./core/lcdSync.ts";
   import { IS_TAURI } from "./core/platform.ts";
   import {
@@ -150,6 +151,16 @@
     ArchiveService.syncUnsavedState(driver.hasAnyDirtyPreset);
   });
 
+  // エディタ編集中または設定ダイアログ表示中はグローバルキー監視を停止し、文字入力中の誤爆を防ぐ
+  $effect(() => {
+    if (!IS_TAURI) return;
+    const effectiveGlobalKeys =
+      driver.globalKeysEnabled &&
+      driver.currentView === "driver" &&
+      !settingsOpen;
+    void syncDriverGlobalKeysToRust(effectiveGlobalKeys);
+  });
+
   $effect(() => {
     driver.syncRouteGuide();
   });
@@ -206,8 +217,10 @@
         settingsOpen = !settingsOpen;
       } else if (action === "close-overlay") {
         if (settingsOpen) {
-          e.preventDefault();
-          settingsOpen = false;
+          if (!driver.isUpdating) {
+            e.preventDefault();
+            settingsOpen = false;
+          }
         } else if (closeTopmostSubPanel()) {
           e.preventDefault();
         }
@@ -315,6 +328,8 @@
     onclose={() => win.close()}
     oncreatenew={() => void driver.handleCreateNewPreset()}
     onopenfiles={() => void driver.handleOpenNativeFiles(false)}
+    onopenbrowserfiles={(files) =>
+      void driver.handleOpenBrowserFiles(files, false)}
     onsave={() => void driver.handleSaveActivePreset(false)}
     onsaveas={() => void driver.handleSaveActivePreset(true)}
     onchangepreset={(id) => void driver.handlePresetChange(id)}
@@ -379,6 +394,15 @@
           onopenbrowserfiles={(files) =>
             void driver.handleOpenBrowserFiles(files, false)}
         />
+      {:else if driver.activeItem}
+        <section aria-label="エディタ">
+          {#key driver.activeItem.id}
+            <Editor
+              item={driver.activeItem}
+              onnotice={(msg) => driver.showNotice(msg)}
+            />
+          {/key}
+        </section>
       {:else if driver.isLoadingPresets}
         <section class="editor-empty-state" aria-label="エディタ">
           <article class="border round large-padding center-align">
@@ -387,19 +411,6 @@
               プリセットファイルを読み込み中...
             </h1>
           </article>
-        </section>
-      {:else if driver.activeItem}
-        <section aria-label="エディタ">
-          {#key driver.activeItem.id}
-            <Editor
-              bind:preset={driver.activeItem.preset}
-              bind:imageBlobs={driver.activeItem.imageBlobs}
-              bind:imageUrls={driver.activeItem.imageUrls}
-              bind:audioBlobs={driver.activeItem.audioBlobs}
-              bind:audioUrls={driver.activeItem.audioUrls}
-              onnotice={(msg) => driver.showNotice(msg)}
-            />
-          {/key}
         </section>
       {:else}
         <section class="editor-empty-state" aria-label="エディタ">

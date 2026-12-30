@@ -180,9 +180,19 @@ export class EditorFareStageState {
     if (options?.tab) {
       this.activeTab = options.tab;
     } else {
-      const hasAnyImages = Object.keys(preset.images).length > 0;
+      const slot = preset.layerSlots[desiredSlot];
+      const hasSlotImages =
+        Boolean(slot?.defaultItemId) ||
+        Object.values(slot?.items ?? {}).some(Boolean) ||
+        Object.values(slot?.directionItems ?? {}).some((dirMap) =>
+          Object.values(dirMap ?? {}).some(Boolean),
+        );
       this.activeTab =
-        desiredSlot === "fare" && !hasAnyImages ? "builder" : "transitions";
+        desiredSlot === "fare" &&
+        !hasSlotImages &&
+        this.recentStageImageIds.length === 0
+          ? "builder"
+          : "transitions";
     }
     this.dialogOpen = true;
   }
@@ -192,9 +202,13 @@ export class EditorFareStageState {
     this.dialogOpen = false;
   }
 
-  /** ステージ総数を変更する */
-  setStageCount(rawCount: number): void {
-    this.builderConfig = resizeFareTableStages(this.builderConfig, rawCount);
+  /** ステージ総数を変更する（空欄・非数値時は現在のステージ数を維持） */
+  setStageCount(rawCount: string | number): void {
+    const trimmed = String(rawCount).trim();
+    if (!trimmed) return;
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return;
+    this.builderConfig = resizeFareTableStages(this.builderConfig, parsed);
   }
 
   /** 1段あたりの横並び列数を変更する */
@@ -231,6 +245,28 @@ export class EditorFareStageState {
     this.builderConfig.categories.splice(catIdx, 1);
   }
 
+  /** 指定区分の初乗りまたは加算額を更新し、全ステージ金額へ即時反映する */
+  setCategoryLinearFare(
+    catIdx: number,
+    field: "baseFare" | "stepFare",
+    rawValue: string,
+  ): void {
+    const cat = this.builderConfig.categories[catIdx];
+    if (!cat) return;
+    const trimmed = rawValue.trim();
+    if (!trimmed) return;
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return;
+    const maxVal = field === "baseFare" ? 999_999 : 99_999;
+    const clamped = Math.min(maxVal, Math.max(0, Math.round(parsed)));
+    cat[field] = clamped;
+    const count = this.builderConfig.stageCount;
+    cat.stageFares = Array.from(
+      { length: count },
+      (_, idx) => cat.baseFare + cat.stepFare * idx,
+    );
+  }
+
   /** 個別ステージセルの金額を更新する */
   setCategoryStageFare(
     catIdx: number,
@@ -239,9 +275,14 @@ export class EditorFareStageState {
   ): void {
     const cat = this.builderConfig.categories[catIdx];
     if (!cat) return;
-    const parsed = Number(rawValue);
+    const trimmed = rawValue.trim();
+    if (!trimmed) return;
+    const parsed = Number(trimmed);
     if (!Number.isFinite(parsed)) return;
-    cat.stageFares[stageIdx] = Math.max(0, Math.round(parsed));
+    cat.stageFares[stageIdx] = Math.min(
+      999_999,
+      Math.max(0, Math.round(parsed)),
+    );
   }
 
   /** 現在のビルダー設定から全ステージの透過 AVIF 画像を生成し、スライド配置とステージ割当を行う */
@@ -274,8 +315,13 @@ export class EditorFareStageState {
       const nextBlobs = { ...this.host.media.getImageBlobs() };
       const nextUrls = { ...this.host.media.getImageUrls() };
       const generatedIds: string[] = [];
+      const createdUrls: string[] = [];
 
       for (let stageNo = 1; stageNo <= total; stageNo++) {
+        if (this.host.media.isDisposed?.()) {
+          for (const url of createdUrls) URL.revokeObjectURL(url);
+          return;
+        }
         renderFareStageOnCanvas(ctx, configSnapshot, stageNo);
         const imageData = ctx.getImageData(
           0,
@@ -288,6 +334,11 @@ export class EditorFareStageState {
           imageData,
           label,
         );
+        createdUrls.push(converted.objectUrl);
+        if (this.host.media.isDisposed?.()) {
+          for (const url of createdUrls) URL.revokeObjectURL(url);
+          return;
+        }
         preset.images[converted.hashId] = converted.asset;
         nextBlobs[converted.asset.fileName] = converted.binary;
         nextUrls[converted.hashId] = converted.objectUrl;
@@ -346,6 +397,7 @@ export class EditorFareStageState {
 
     try {
       for (const file of sortedFiles) {
+        if (this.host.media.isDisposed?.()) return;
         const hashId = await convertAndRegisterMedia(
           this.host.media,
           file,
@@ -353,7 +405,7 @@ export class EditorFareStageState {
         );
         if (hashId) importedIds.push(hashId);
       }
-      if (importedIds.length === 0) return;
+      if (importedIds.length === 0 || this.host.media.isDisposed?.()) return;
       this.recentStageImageIds = importedIds;
 
       const slide = this.host.getCurrentSlide();

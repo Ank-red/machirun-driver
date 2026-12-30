@@ -298,6 +298,9 @@ export function removeMasterStopAt(
           : stop,
       );
   }
+  preset.trips = preset.trips.filter(
+    (trip) => trip.direction !== direction || trip.stops.length > 0,
+  );
 
   for (const slot of Object.values(preset.layerSlots ?? {})) {
     if (slot.linkedToCsvStop === false) continue;

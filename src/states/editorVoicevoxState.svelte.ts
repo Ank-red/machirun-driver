@@ -62,7 +62,7 @@ export interface VoicevoxBatchProgress {
 
 function sanitizeFileSegment(raw: string): string {
   const cleaned = raw.trim().replace(/[/\\:*?"<>|\s]+/g, "_");
-  return cleaned.slice(0, 48) || "voice";
+  return Array.from(cleaned).slice(0, 48).join("") || "voice";
 }
 
 function wavBytesToFile(wavBytes: Uint8Array, fileName: string): File {
@@ -74,7 +74,8 @@ function wavBytesToFile(wavBytes: Uint8Array, fileName: string): File {
 /** エディタでの VOICEVOX 接続・手動セリフ合成・クレジット広告自動生成・一括合成を管理する状態クラス */
 export class EditorVoicevoxState {
   private readonly deps: MediaRegisterDeps;
-  private readonly previewAudio = new AudioPlayerService();
+  private readonly previewAudio: AudioPlayerService;
+  private readonly ownsPreviewAudio: boolean;
   private previewTempUrl: string | null = null;
   private cancelBatchRequested = false;
 
@@ -135,8 +136,10 @@ export class EditorVoicevoxState {
   /** プリセット内に既存のクレジット広告音声があるかどうか */
   readonly hasCreditAdAsset: boolean;
 
-  constructor(deps: MediaRegisterDeps) {
+  constructor(deps: MediaRegisterDeps, sharedAudio?: AudioPlayerService) {
     this.deps = deps;
+    this.previewAudio = sharedAudio ?? new AudioPlayerService();
+    this.ownsPreviewAudio = !sharedAudio;
     this.styleOptions = $derived(
       buildVoicevoxStyleOptions(this.status.speakers),
     );
@@ -152,10 +155,14 @@ export class EditorVoicevoxState {
     void this.restoreCachedAccentDict();
   }
 
-  /** 破棄時に一時 Object URL と試聴プレイヤーを解放する */
+  /** 破棄時に一括合成を停止し、一時 Object URL と試聴プレイヤーを解放する */
   dispose(): void {
+    this.cancelBatchRequested = true;
+    this.previewAudio.stop();
     this.revokePreviewTempUrl();
-    this.previewAudio.dispose();
+    if (this.ownsPreviewAudio) {
+      this.previewAudio.dispose();
+    }
   }
 
   /** 現在の設定を localStorage へ保存する */
@@ -236,6 +243,7 @@ export class EditorVoicevoxState {
         speakerInfo.style.id,
         text,
       );
+      if (this.deps.isDisposed?.()) return;
       this.revokePreviewTempUrl();
       const copy = new Uint8Array(wavBytes.byteLength);
       copy.set(wavBytes);
@@ -266,6 +274,7 @@ export class EditorVoicevoxState {
       speakerInfo.style.id,
       params.text,
     );
+    if (this.deps.isDisposed?.()) return null;
     const file = wavBytesToFile(wavBytes, params.fileName);
     const credit = createVoicevoxAssetCredit(speakerInfo.speaker.name);
     const hashId = await registerAudioFileWithOptions(this.deps, file, {
@@ -384,7 +393,10 @@ export class EditorVoicevoxState {
       destinationName,
       routeName,
     });
-    if (!text) return;
+    if (!text) {
+      this.deps.onNotice?.("停留所名または読み上げるセリフを入力してください");
+      return;
+    }
 
     this.isSynthesizing = true;
     try {
@@ -556,7 +568,7 @@ export class EditorVoicevoxState {
       }
 
       for (const job of jobs) {
-        if (this.cancelBatchRequested) break;
+        if (this.cancelBatchRequested || this.deps.isDisposed?.()) break;
         step += 1;
         this.batchProgress = {
           current: step,

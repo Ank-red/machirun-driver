@@ -101,6 +101,14 @@ function clampInt(
   max: number,
   fallback: number,
 ): number {
+  if (
+    val === null ||
+    val === undefined ||
+    typeof val === "boolean" ||
+    (typeof val === "string" && val.trim().length === 0)
+  ) {
+    return fallback;
+  }
   const num = Number(val);
   if (!Number.isFinite(num)) return fallback;
   return Math.min(max, Math.max(min, Math.round(num)));
@@ -188,21 +196,26 @@ export function resizeFareTableStages(
     ...config,
     stageCount: nextCount,
     categories: config.categories.map((cat) => {
+      const safeBase = clampInt(cat.baseFare, 0, 999_999, 0);
+      const safeStep = clampInt(cat.stepFare, 0, 99_999, 0);
       const nextFares: number[] = [];
       for (let i = 0; i < nextCount; i++) {
         const existing = cat.stageFares[i];
         if (typeof existing === "number" && Number.isFinite(existing)) {
           nextFares.push(Math.max(0, Math.round(existing)));
         } else if (i > 0) {
-          const prev = nextFares[i - 1] ?? cat.baseFare;
-          nextFares.push(
-            Math.max(0, prev + Math.max(0, Math.round(cat.stepFare))),
-          );
+          const prev = nextFares[i - 1] ?? safeBase;
+          nextFares.push(Math.max(0, prev + safeStep));
         } else {
-          nextFares.push(Math.max(0, Math.round(cat.baseFare)));
+          nextFares.push(safeBase);
         }
       }
-      return { ...cat, stageFares: nextFares };
+      return {
+        ...cat,
+        baseFare: safeBase,
+        stepFare: safeStep,
+        stageFares: nextFares,
+      };
     }),
   };
 }
@@ -239,9 +252,10 @@ export function buildFareStageCells(
   const cellW = Math.floor((areaW - gapX * (cols - 1)) / cols);
   const cellH = Math.floor((areaH - gapY * (totalRows - 1)) / totalRows);
   const suffix = config.unitSuffix;
-  const activeCategories = config.categories.filter(
-    (c) => c.label.trim().length > 0,
-  );
+  const activeCategories =
+    config.categories.length > 0
+      ? config.categories
+      : createDefaultFareTableConfig().categories.slice(0, 1);
 
   const cells: FareStageCellLayout[] = [];
   for (let ticketNo = 1; ticketNo <= clampedStage; ticketNo++) {
@@ -387,10 +401,15 @@ export function renderFareStageOnCanvas(
 
     cell.entries.forEach((entry, idx) => {
       const centerY = innerY + lineStep * (idx + 0.5);
-      ctx.textAlign = "left";
-      ctx.fillText(entry.label, innerX, centerY, labelMaxW);
-      ctx.textAlign = "right";
-      ctx.fillText(entry.fareText, innerX + innerW, centerY, amountMaxW);
+      if (entry.label.length > 0) {
+        ctx.textAlign = "left";
+        ctx.fillText(entry.label, innerX, centerY, labelMaxW);
+        ctx.textAlign = "right";
+        ctx.fillText(entry.fareText, innerX + innerW, centerY, amountMaxW);
+      } else {
+        ctx.textAlign = "center";
+        ctx.fillText(entry.fareText, innerX + innerW / 2, centerY, innerW);
+      }
     });
   }
 }

@@ -300,8 +300,10 @@
                 min={MIN_FARE_STAGE_COUNT}
                 max={MAX_FARE_STAGE_COUNT}
                 value={fs.builderConfig.stageCount}
-                onchange={(e) =>
-                  fs.setStageCount(Number(e.currentTarget.value))}
+                onchange={(e) => {
+                  fs.setStageCount(e.currentTarget.value);
+                  e.currentTarget.value = String(fs.builderConfig.stageCount);
+                }}
               />
               <label for="fare-stage-count">ステージ数 (1〜12)</label>
             </div>
@@ -391,7 +393,15 @@
                     class="mono-num"
                     min="0"
                     step="10"
-                    bind:value={cat.baseFare}
+                    value={cat.baseFare}
+                    onchange={(e) => {
+                      fs.setCategoryLinearFare(
+                        cIdx,
+                        "baseFare",
+                        e.currentTarget.value,
+                      );
+                      e.currentTarget.value = String(cat.baseFare);
+                    }}
                   />
                   <label for={`fare-cat-base-${cat.id}`}>初乗り</label>
                 </div>
@@ -403,7 +413,15 @@
                     class="mono-num"
                     min="0"
                     step="10"
-                    bind:value={cat.stepFare}
+                    value={cat.stepFare}
+                    onchange={(e) => {
+                      fs.setCategoryLinearFare(
+                        cIdx,
+                        "stepFare",
+                        e.currentTarget.value,
+                      );
+                      e.currentTarget.value = String(cat.stepFare);
+                    }}
                   />
                   <label for={`fare-cat-step-${cat.id}`}>加算額</label>
                 </div>
@@ -451,12 +469,16 @@
                               step="10"
                               aria-label={`${cat.label} ステージ ${stNo} の金額`}
                               value={cat.stageFares[sIdx] ?? 0}
-                              onchange={(e) =>
+                              onchange={(e) => {
                                 fs.setCategoryStageFare(
                                   cIdx,
                                   sIdx,
                                   e.currentTarget.value,
-                                )}
+                                );
+                                e.currentTarget.value = String(
+                                  cat.stageFares[sIdx] ?? 0,
+                                );
+                              }}
                             />
                           </div>
                         </td>

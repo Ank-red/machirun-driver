@@ -40,7 +40,10 @@
   );
 
   let previewPatternOptions = $derived(
-    preset.servicePatterns.map((p) => ({ value: p.id, label: p.name })),
+    preset.servicePatterns.map((p, idx) => ({
+      value: p.id,
+      label: p.name.trim() || `パターン ${idx + 1}`,
+    })),
   );
 
   let currentPreviewStep = $derived(

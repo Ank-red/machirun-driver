@@ -25,8 +25,8 @@ function saveStreamSettings(settings: StreamSettings): void {
 
 /** 配信先 RTMP フル URL を組み立てる */
 function buildStreamRtmpUrl(settings: StreamSettings): string {
-  const base = settings.rtmpBaseUrl.replace(/\/+$/, "");
-  const key = settings.streamKey.trim();
+  const base = settings.rtmpBaseUrl.trim().replace(/\/+$/, "");
+  const key = settings.streamKey.trim().replace(/^\/+/, "");
   return key ? `${base}/${key}` : base;
 }
 

@@ -41,6 +41,7 @@ import {
   LCD_VIRTUAL_HEIGHT,
   LCD_VIRTUAL_WIDTH,
   normalizeHexColor,
+  normalizeLcdElement,
   normalizeSlideDurationSec,
 } from "./presetDefaults.ts";
 import {
@@ -78,6 +79,7 @@ export type { OutOfRangeStopDataSummary };
 /** プリセットの生成・v1→v2 非破壊マイグレーション・動的変数解決・ステップ構築・編集操作を一元管理するファサード */
 export const PresetService = {
   normalizeSlideDurationSec,
+  normalizeElement: normalizeLcdElement,
   normalizeHexColor,
   createDefault: createDefaultPreset,
   ensureMigrated: ensureMigratedPreset,

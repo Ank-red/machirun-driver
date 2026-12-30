@@ -96,9 +96,15 @@ export function isLcdElementRenderable(
   variables: LcdVariableMap,
 ): boolean {
   if (!element.visible) return false;
-  if (element.opacity <= 0) return false;
-  if (element.type !== "shape" || element.shapeKind !== "line") {
-    if (element.width <= 0 || element.height <= 0) return false;
+  const opacity =
+    typeof element.opacity === "number" && Number.isFinite(element.opacity)
+      ? element.opacity
+      : 1;
+  if (opacity <= 0) return false;
+  if (element.type === "shape" && element.shapeKind === "line") {
+    if (element.width <= 0 && element.height <= 0) return false;
+  } else if (element.width <= 0 || element.height <= 0) {
+    return false;
   }
   if (PresetService.isLcdVariableEmpty(variables, element.hideWhenEmptyVar)) {
     return false;
@@ -383,9 +389,16 @@ function drawTextElement(
 
   const fillColor = PresetService.resolveColorVariable(el.color, vars);
   const strokeColor = PresetService.resolveColorVariable(el.strokeColor, vars);
-  const strokeWidth = Math.max(0, el.strokeWidth);
+  const strokeWidth =
+    typeof el.strokeWidth === "number" && Number.isFinite(el.strokeWidth)
+      ? Math.max(0, el.strokeWidth)
+      : 0;
+  const fontSize =
+    typeof el.fontSize === "number" && Number.isFinite(el.fontSize)
+      ? Math.min(300, Math.max(8, el.fontSize))
+      : 48;
 
-  ctx.font = `${el.fontWeight} ${el.fontSize}px "Noto Sans JP Variable", "Noto Sans JP", "Yu Gothic UI", sans-serif`;
+  ctx.font = `${el.fontWeight} ${fontSize}px "Noto Sans JP Variable", "Noto Sans JP", "Yu Gothic UI", sans-serif`;
   ctx.textAlign = el.align;
   ctx.textBaseline = "middle";
 
@@ -400,7 +413,7 @@ function drawTextElement(
               : line,
           );
 
-  const lineHeight = Math.round(el.fontSize * 1.25);
+  const lineHeight = Math.max(10, Math.round(fontSize * 1.25));
   const maxLines = Math.max(1, Math.floor(el.height / lineHeight));
   const visibleLines =
     el.overflow === "wrap" ? lines.slice(0, maxLines) : lines;
@@ -487,8 +500,12 @@ export function renderLcdSlideToContext(
 
   for (const el of slide.elements) {
     if (!isLcdElementRenderable(el, renderCtx.variables)) continue;
+    const opacity =
+      typeof el.opacity === "number" && Number.isFinite(el.opacity)
+        ? Math.max(0, Math.min(1, el.opacity))
+        : 1;
     ctx.save();
-    ctx.globalAlpha = Math.max(0, Math.min(1, el.opacity));
+    ctx.globalAlpha = opacity;
     if (el.type === "shape") {
       drawShapeElement(ctx, el, renderCtx.variables);
     } else if (el.type === "image") {

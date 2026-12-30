@@ -279,7 +279,6 @@ export class DriverLocalPoseService {
   private enabled: boolean;
   private bindMode: OscBindMode;
   private host: string;
-  private startPromise: Promise<void> | null = null;
   private lifecycleQueue: Promise<void> = Promise.resolve();
   private status: OscPoseStatus;
   private disposed = false;
@@ -583,34 +582,34 @@ export class DriverLocalPoseService {
   async start(port?: number): Promise<void> {
     const targetPort = normalizeOscPosePort(port ?? this.status.port);
     if (this.disposed) return;
-    if (!IS_TAURI) {
-      this.updateStatus(
-        createStoppedOscPoseStatus({
-          bindMode: this.bindMode,
-          host: this.host,
-          port: targetPort,
-        }),
-      );
-      return;
-    }
-    if (
-      this.listening &&
-      this.status.port === targetPort &&
-      this.status.bindMode === this.bindMode &&
-      this.status.host === this.host
-    ) {
-      return;
-    }
-    if (this.startPromise) {
-      await this.startPromise;
-      return;
-    }
-    this.startPromise = this.startInternal(targetPort);
-    try {
-      await this.startPromise;
-    } finally {
-      this.startPromise = null;
-    }
+
+    const run = async (): Promise<void> => {
+      if (this.disposed) return;
+      if (!IS_TAURI) {
+        this.updateStatus(
+          createStoppedOscPoseStatus({
+            bindMode: this.bindMode,
+            host: this.host,
+            port: targetPort,
+          }),
+        );
+        return;
+      }
+      if (
+        this.listening &&
+        this.status.port === targetPort &&
+        this.status.bindMode === this.bindMode &&
+        this.status.host === this.host
+      ) {
+        return;
+      }
+      await this.stopInternal();
+      await this.startInternal(targetPort);
+    };
+
+    const next = this.lifecycleQueue.then(run, run);
+    this.lifecycleQueue = next.catch(() => {});
+    await next;
   }
 
   /**
@@ -761,6 +760,7 @@ export class DriverLocalPoseService {
   }
 
   private async startInternal(targetPort: number): Promise<void> {
+    this.clearEventListeners();
     const targetMode = this.bindMode;
     const targetHost = this.host;
     const unlistenPose = await listen<OscPosePayload>(

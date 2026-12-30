@@ -4,7 +4,7 @@
   import { onDestroy, onMount } from "svelte";
   import { resolveGlobalUiShortcutAction } from "../core/driverFiles.ts";
   import { IS_TAURI } from "../core/platform.ts";
-  import type { RoutePreset } from "../core/types.ts";
+  import type { LoadedPresetItem } from "../core/types.ts";
   import { EditorState } from "../states/editorState.svelte.ts";
   import type { EditorWorkspaceTab } from "../states/editorState.svelte.ts";
   import EditorAudioWorkspace from "./EditorAudioWorkspace.svelte";
@@ -15,34 +15,40 @@
   // --- Props ---
 
   let {
-    preset = $bindable(),
-    imageBlobs = $bindable({}),
-    imageUrls = $bindable({}),
-    audioBlobs = $bindable({}),
-    audioUrls = $bindable({}),
+    item = $bindable(),
     onnotice,
   }: {
-    preset: RoutePreset;
-    imageBlobs: Record<string, Uint8Array>;
-    imageUrls: Record<string, string>;
-    audioBlobs: Record<string, Uint8Array>;
-    audioUrls: Record<string, string>;
+    item: LoadedPresetItem;
     onnotice?: (message: string) => void;
   } = $props();
 
   // --- State ---
 
+  const boundItem = item;
+  let disposed = false;
+
   const editor = new EditorState({
-    getPreset: () => preset,
-    getImageBlobs: () => imageBlobs,
-    setImageBlobs: (val) => (imageBlobs = val),
-    getImageUrls: () => imageUrls,
-    setImageUrls: (val) => (imageUrls = val),
-    getAudioBlobs: () => audioBlobs,
-    setAudioBlobs: (val) => (audioBlobs = val),
-    getAudioUrls: () => audioUrls,
-    setAudioUrls: (val) => (audioUrls = val),
-    onNotice: (msg) => onnotice?.(msg),
+    getPreset: () => boundItem.preset,
+    getImageBlobs: () => boundItem.imageBlobs,
+    setImageBlobs: (val) => {
+      if (!disposed) boundItem.imageBlobs = val;
+    },
+    getImageUrls: () => boundItem.imageUrls,
+    setImageUrls: (val) => {
+      if (!disposed) boundItem.imageUrls = val;
+    },
+    getAudioBlobs: () => boundItem.audioBlobs,
+    setAudioBlobs: (val) => {
+      if (!disposed) boundItem.audioBlobs = val;
+    },
+    getAudioUrls: () => boundItem.audioUrls,
+    setAudioUrls: (val) => {
+      if (!disposed) boundItem.audioUrls = val;
+    },
+    isDisposed: () => disposed,
+    onNotice: (msg) => {
+      if (!disposed) onnotice?.(msg);
+    },
   });
 
   const workspaces: { id: EditorWorkspaceTab; label: string; icon: string }[] =
@@ -76,6 +82,7 @@
   });
 
   onDestroy(() => {
+    disposed = true;
     editor.destroy();
   });
 </script>
@@ -105,7 +112,7 @@
     </div>
 
     <div class="workspace-meta">
-      <h1 class="truncate preset-title">{preset.meta.name}</h1>
+      <h1 class="truncate preset-title">{item.preset.meta.name}</h1>
       {#if editor.isConverting}
         <span class="chip tiny primary no-margin">
           <i>sync</i>
@@ -121,15 +128,19 @@
   <!-- 選択中ワークスペース本体 -->
   <div class="workspace-content">
     {#if editor.activeWorkspace === "route"}
-      <EditorRouteWorkspace bind:preset {editor} />
+      <EditorRouteWorkspace bind:preset={item.preset} {editor} />
     {:else if editor.activeWorkspace === "lcd"}
-      <EditorLcdWorkspace bind:preset {imageUrls} {editor} />
+      <EditorLcdWorkspace
+        bind:preset={item.preset}
+        imageUrls={item.imageUrls}
+        {editor}
+      />
     {:else}
-      <EditorAudioWorkspace bind:preset {editor} />
+      <EditorAudioWorkspace bind:preset={item.preset} {editor} />
     {/if}
   </div>
 
-  <EditorLcdStageDialog {preset} {editor} />
+  <EditorLcdStageDialog preset={item.preset} {editor} />
 </div>
 
 <style>

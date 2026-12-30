@@ -168,9 +168,26 @@ export function clampDriverOperationState(host: DriverPresetHost): void {
     host.activeLcdSlideIdx = 0;
   }
   clampDriverLcdSlideIndex(host);
-  if (host.effectiveActions.length === 0) host.currentActionIdx = -1;
-  else if (host.currentActionIdx >= host.effectiveActions.length) {
-    host.currentActionIdx = host.effectiveActions.length - 1;
+  if (host.effectiveActions.length === 0) {
+    host.currentActionIdx = -1;
+  } else if (host.currentActionIdx >= 0) {
+    if (host.currentActionIdx >= host.effectiveActions.length) {
+      host.currentActionIdx = host.effectiveActions.length - 1;
+    }
+    const maxStopIdx = Math.max(0, totalStops - 1);
+    const resolved = PresetService.resolveStateUpTo(
+      host.preset,
+      host.currentActionIdx,
+      maxStopIdx,
+      host.effectiveActions,
+    );
+    host.currentStopIdx = resolved.stopIndex;
+    host.currentMasterStopIdx = resolved.masterStopIndex;
+    if (resolved.lcdGroupNo in host.preset.lcdGroups) {
+      host.activeLcdGroupNo = resolved.lcdGroupNo;
+    }
+    host.activeLayerIndices = resolved.layerIndices;
+    clampDriverLcdSlideIndex(host);
   }
 }
 
@@ -197,6 +214,7 @@ export function registerDriverRawFiles(
   if (res.failedDetails.length > 0) {
     host.showNotice(
       `プリセットの読み込みに失敗しました (${res.failedDetails.join(" / ")})`,
+      "error",
     );
   }
 }
@@ -242,6 +260,7 @@ export async function openDriverNativeFiles(
   } catch (err) {
     host.showNotice(
       `ファイルの読み込みに失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+      "error",
     );
   } finally {
     host.isLoadingPresets = false;
@@ -275,6 +294,7 @@ export async function openDriverBrowserFiles(
   } catch (err) {
     host.showNotice(
       `ファイルの読み込みに失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+      "error",
     );
   } finally {
     host.isLoadingPresets = false;
@@ -287,26 +307,36 @@ export async function saveDriverActivePreset(
   presetSnapshot: RoutePreset,
   forceSaveAs: boolean = false,
 ): Promise<void> {
-  if (!host.activeItem || host.isSavingPreset) return;
+  const targetItem = host.activeItem;
+  if (!targetItem || host.isSavingPreset) return;
   host.isSavingPreset = true;
   try {
     const savedPath = await ArchiveService.saveMchrn(
       {
         preset: presetSnapshot,
         timetableCsv: "",
-        imageBlobs: host.activeItem.imageBlobs,
-        audioBlobs: host.activeItem.audioBlobs,
+        imageBlobs: targetItem.imageBlobs,
+        audioBlobs: targetItem.audioBlobs,
       },
-      forceSaveAs ? undefined : host.activeItem.filePath,
+      forceSaveAs ? undefined : targetItem.filePath,
     );
     if (!savedPath) return;
-    if (IS_TAURI) host.activeItem.filePath = savedPath;
-    host.activeItem.timetableCsv = "";
-    host.activeItem.fileName =
-      savedPath.split(/[/\\]/).pop() ?? host.activeItem.fileName;
-    host.activeItem.savedSnapshot = ArchiveService.createSnapshot(
-      host.activeItem.preset,
-      host.activeItem.timetableCsv,
+    if (IS_TAURI) targetItem.filePath = savedPath;
+    for (const group of Object.values(targetItem.preset.lcdGroups ?? {})) {
+      for (const slide of group.slides ?? []) {
+        slide.durationSec = PresetService.normalizeSlideDurationSec(
+          slide.durationSec,
+        );
+        slide.elements = (slide.elements ?? []).map(
+          (el, idx) => PresetService.normalizeElement(el, idx) ?? el,
+        );
+      }
+    }
+    targetItem.timetableCsv = "";
+    targetItem.fileName = savedPath.split(/[/\\]/).pop() ?? targetItem.fileName;
+    targetItem.savedSnapshot = ArchiveService.createSnapshot(
+      targetItem.preset,
+      targetItem.timetableCsv,
     );
     ArchiveService.saveRecentPaths(host.loadedPresets.map((p) => p.filePath));
   } finally {

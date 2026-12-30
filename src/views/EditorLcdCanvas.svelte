@@ -202,7 +202,7 @@
   }
 
   function handleCanvasPointerDown(e: PointerEvent): void {
-    if (!interactive) return;
+    if (!interactive || e.button !== 0) return;
     const { vx, vy } = toVirtualPoint(e.clientX, e.clientY);
     const hit = hitTestElement(vx, vy);
     if (!hit) {
@@ -229,7 +229,14 @@
     e: PointerEvent,
     handle: ResizeHandle,
   ): void {
-    if (!interactive || !selectedElement || selectedElement.locked) return;
+    if (
+      !interactive ||
+      e.button !== 0 ||
+      !selectedElement ||
+      selectedElement.locked
+    ) {
+      return;
+    }
     e.stopPropagation();
     dragSession = {
       mode: handle,
@@ -304,6 +311,8 @@
 <svelte:window
   onpointermove={handlePointerMove}
   onpointerup={handlePointerUp}
+  onpointercancel={handlePointerUp}
+  onblur={handlePointerUp}
 />
 
 <!-- 16:9 インタラクティブ LCD Canvas プレビュー -->

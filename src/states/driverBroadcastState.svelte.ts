@@ -217,12 +217,19 @@ export class DriverBroadcastState {
   async saveMicInjectSettings(reconnectIfActive = false): Promise<void> {
     const snapshot = $state.snapshot(this.micInjectSettings);
     MicInjectService.saveSettings(snapshot);
-    if (reconnectIfActive && this.micInjectStatus.isActive) {
+    if (
+      reconnectIfActive &&
+      this.micInjectStatus.isActive &&
+      !this.isTogglingMicInject
+    ) {
+      this.isTogglingMicInject = true;
       try {
         this.micInjectStatus = await MicInjectService.start(snapshot);
       } catch (err) {
         this.deps.onNotice(`マイク放送の再接続エラー: ${String(err)}`);
         this.micInjectStatus = await MicInjectService.getStatus();
+      } finally {
+        this.isTogglingMicInject = false;
       }
     }
   }

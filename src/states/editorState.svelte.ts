@@ -317,7 +317,7 @@ export class EditorState {
   constructor(deps: EditorDeps) {
     this.deps = deps;
     this.preview = new EditorPreviewState(deps.getPreset);
-    this.voicevox = new EditorVoicevoxState(deps);
+    this.voicevox = new EditorVoicevoxState(deps, this.previewAudio);
     this.fareStage = new EditorFareStageState({
       media: deps,
       getCurrentSlide: () => this.preview.currentSlide,
@@ -335,7 +335,8 @@ export class EditorState {
       resolveSingleRegisteredDirection(this.deps.getPreset()),
     );
     this.isSingleDirectionRoute = $derived(
-      this.singleRegisteredDirection !== null,
+      this.singleRegisteredDirection !== null &&
+        !this.oppositeDirectionUnlocked,
     );
     this.editingStops = $derived(
       this.deps.getPreset().directions[this.editingDirection]?.stops ?? [],
@@ -381,11 +382,8 @@ export class EditorState {
     const singleDir = this.singleRegisteredDirection;
     if (singleDir === null) {
       this.oppositeDirectionUnlocked = false;
-    } else {
-      if (
-        !this.oppositeDirectionUnlocked &&
-        this.editingDirection !== singleDir
-      ) {
+    } else if (!this.oppositeDirectionUnlocked) {
+      if (this.editingDirection !== singleDir) {
         this.editingDirection = singleDir;
       }
       if (this.preview.previewDirection !== singleDir) {
@@ -405,7 +403,9 @@ export class EditorState {
         this.voicevox.batchDirection = singleDir;
       }
     }
-    this.fareStage.clampState(singleDir);
+    this.fareStage.clampState(
+      this.oppositeDirectionUnlocked ? null : singleDir,
+    );
     this.preview.clampIndices();
   }
 
@@ -469,10 +469,9 @@ export class EditorState {
     const file = files?.[0];
     if (!file) return;
     this.pendingOptDiaImport = null;
-    const outcome = await importTimetableFileIntoPreset(
-      this.deps.getPreset(),
-      file,
-    );
+    const targetPreset = this.deps.getPreset();
+    const outcome = await importTimetableFileIntoPreset(targetPreset, file);
+    if (this.deps.isDisposed?.()) return;
     if (outcome.kind === "pick-route") {
       this.pendingOptDiaImport = {
         fileName: outcome.fileName,
@@ -706,6 +705,7 @@ export class EditorState {
     this.convertingCount++;
     try {
       const files = await ArchiveService.openFilesNative();
+      if (this.deps.isDisposed?.()) return;
       const picked = files[0];
       if (!picked) return;
       const bytes =
@@ -714,6 +714,7 @@ export class EditorState {
           : new Uint8Array(picked.data);
       this.importLcdFromMchrnBytes(bytes, picked.fileName);
     } catch (err) {
+      if (this.deps.isDisposed?.()) return;
       this.deps.onNotice?.(
         `ファイルの読み込みに失敗しました: ${err instanceof Error ? err.message : String(err)}`,
       );
@@ -729,8 +730,10 @@ export class EditorState {
     this.convertingCount++;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
+      if (this.deps.isDisposed?.()) return;
       this.importLcdFromMchrnBytes(bytes, file.name);
     } catch (err) {
+      if (this.deps.isDisposed?.()) return;
       this.deps.onNotice?.(
         `ファイルの読み込みに失敗しました: ${err instanceof Error ? err.message : String(err)}`,
       );
@@ -948,6 +951,7 @@ export class EditorState {
     return assignEditorCommonAudioFile(this, slot, files);
   }
   removeAudioAsset(hashId: string): void {
+    this.previewAudio.stop();
     removeEditorAudioAsset(this, hashId);
   }
   addAudioGroup(): void {

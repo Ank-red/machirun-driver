@@ -24,8 +24,12 @@
 
   // --- Derived ---
 
-  let outboundLabel = $derived(preset.directions.outbound?.label || "下り");
-  let inboundLabel = $derived(preset.directions.inbound?.label || "上り");
+  let outboundLabel = $derived(
+    preset.directions.outbound?.label.trim() || "下り",
+  );
+  let inboundLabel = $derived(
+    preset.directions.inbound?.label.trim() || "上り",
+  );
 
   let commonAudioTargetOptions = $derived(
     editor.commonAudioScope === "common"

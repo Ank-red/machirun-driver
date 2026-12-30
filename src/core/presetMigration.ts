@@ -2,10 +2,12 @@ import { normalizeOuDiaClock } from "./oudiaParser.ts";
 /** V1→v2 プリセット自動マイグレーションおよびダイヤ取込反映処理 */
 import {
   clonePlainObject,
+  createDefaultLcdElements,
   createDefaultPreset,
   createShortId,
   DEFAULT_CUSTOM_COLOR,
   DEFAULT_ROUTE_COLOR,
+  DEFAULT_SLIDE_BACKGROUND_COLOR,
   LCD_VIRTUAL_HEIGHT,
   LCD_VIRTUAL_WIDTH,
   mapLegacyPhaseId,
@@ -167,6 +169,24 @@ function migrateLegacySlideElements(
   return elements;
 }
 
+function migrateSingleLcdSlide(
+  rawSlide: LegacyV1Slide | undefined,
+  layerSlots: Record<string, LayerSlot>,
+): LcdSlide {
+  const durationSec = normalizeSlideDurationSec(rawSlide?.durationSec);
+  const backgroundColor =
+    typeof rawSlide?.backgroundColor === "string" &&
+    rawSlide.backgroundColor.trim().length > 0
+      ? rawSlide.backgroundColor.trim()
+      : "#000000";
+  const elements = Array.isArray(rawSlide?.elements)
+    ? rawSlide.elements
+        .map((el, idx) => normalizeLcdElement(el, idx))
+        .filter((el): el is LcdElement => el !== null)
+    : migrateLegacySlideElements(rawSlide ?? {}, layerSlots);
+  return { durationSec, backgroundColor, elements };
+}
+
 function migrateLcdGroupsMap(
   src: LegacyRoutePresetLike,
   layerSlots: Record<string, LayerSlot>,
@@ -182,21 +202,14 @@ function migrateLcdGroupsMap(
     return lcdGroups;
   }
   for (const [groupNo, rawGrp] of Object.entries(rawGroups)) {
-    const slides: LcdSlide[] = [];
     const rawSlides = Array.isArray(rawGrp?.slides) ? rawGrp.slides : [];
-    for (const rawSlide of rawSlides) {
-      const durationSec = normalizeSlideDurationSec(rawSlide?.durationSec);
-      const backgroundColor =
-        typeof rawSlide?.backgroundColor === "string" &&
-        rawSlide.backgroundColor.trim().length > 0
-          ? rawSlide.backgroundColor.trim()
-          : "#000000";
-      const elements = Array.isArray(rawSlide?.elements)
-        ? rawSlide.elements
-            .map((el, idx) => normalizeLcdElement(el, idx))
-            .filter((el): el is LcdElement => el !== null)
-        : migrateLegacySlideElements(rawSlide ?? {}, layerSlots);
-      slides.push({ durationSec, backgroundColor, elements });
+    const slides = rawSlides.map((s) => migrateSingleLcdSlide(s, layerSlots));
+    if (slides.length === 0) {
+      slides.push({
+        durationSec: 8,
+        backgroundColor: DEFAULT_SLIDE_BACKGROUND_COLOR,
+        elements: createDefaultLcdElements(),
+      });
     }
     lcdGroups[groupNo] = {
       name:
@@ -671,11 +684,7 @@ export function ensureMigratedPreset(
   };
 }
 
-/**
- * ダイヤファイル取込結果（OptDia `.optd` / OuDiaSecond `.oud2`）をプリセットへ反映する 同名の既存停留所はキュー先頭から
- * 1 回ずつ消費して設定を引き継ぎ、2 件目以降は新規 ID を採番する
- */
-export function applyImportedTimetableToPreset(
+function applyImportedRouteMetadata(
   preset: RoutePreset,
   imported: ImportedTimetableData,
 ): void {
@@ -695,81 +704,152 @@ export function applyImportedTimetableToPreset(
   if (imported.agencyUrl && !preset.meta.agencyUrl?.trim()) {
     preset.meta.agencyUrl = imported.agencyUrl;
   }
+}
 
-  const rebuildStops = (
-    dir: DirectionId,
-    nextNames: string[],
-  ): MasterStop[] => {
-    const existingQueueByName = new Map<string, MasterStop[]>();
-    for (const st of preset.directions[dir]?.stops ?? []) {
-      const queue = existingQueueByName.get(st.name);
-      if (queue) {
-        queue.push(st);
-      } else {
-        existingQueueByName.set(st.name, [st]);
-      }
+function remapStopLinkedLayerSlotMap(
+  rawMap: Record<string, string> | undefined,
+  oldToNew: ReadonlyMap<number, number>,
+): Record<string, string> {
+  const next: Record<string, string> = {};
+  for (const [key, val] of Object.entries(rawMap ?? {})) {
+    if (!val) continue;
+    if (!/^\d+$/.test(key)) {
+      next[key] = val;
+      continue;
     }
+    const mapped = oldToNew.get(Number(key));
+    if (mapped !== undefined) {
+      next[String(mapped)] = val;
+    }
+  }
+  return next;
+}
 
-    const nextMeta = imported.stopMetaByDirection?.[dir] ?? [];
-    const usedIds = new Set<string>();
+function mergeImportedStopLocation(
+  existing: MasterStop["location"],
+  incoming: NonNullable<MasterStop["location"]>,
+): MasterStop["location"] {
+  if (!existing) return { ...incoming };
+  const existingHasWorld = Math.abs(existing.x) + Math.abs(existing.z) > 0.01;
+  const incomingIsPlaceholder =
+    Math.abs(incoming.x) + Math.abs(incoming.z) <= 0.01;
+  if (existingHasWorld && incomingIsPlaceholder) {
+    return {
+      ...existing,
+      ...(incoming.lat !== undefined ? { lat: incoming.lat } : {}),
+      ...(incoming.lon !== undefined ? { lon: incoming.lon } : {}),
+    };
+  }
+  return { ...existing, ...incoming };
+}
 
-    return nextNames.map((name, idx) => {
-      const queue = existingQueueByName.get(name);
-      const prev = queue?.shift();
-      const meta = nextMeta[idx];
+function rebuildDirectionStopsOnTimetableImport(params: {
+  preset: RoutePreset;
+  imported: ImportedTimetableData;
+  dir: DirectionId;
+  nextNames: string[];
+}): { stops: MasterStop[]; oldToNewIndex: Map<number, number> } {
+  const { preset, imported, dir, nextNames } = params;
+  const existingQueueByName = new Map<
+    string,
+    { stop: MasterStop; oldIndex: number }[]
+  >();
+  (preset.directions[dir]?.stops ?? []).forEach((st, oldIndex) => {
+    const queue = existingQueueByName.get(st.name);
+    if (queue) {
+      queue.push({ stop: st, oldIndex });
+    } else {
+      existingQueueByName.set(st.name, [{ stop: st, oldIndex }]);
+    }
+  });
 
-      let stop: MasterStop;
-      if (prev) {
-        stop = clonePlainObject(prev);
-        if (!stop.id || usedIds.has(stop.id)) {
-          stop.id = createShortId(`${dir}_stop_${idx}`);
-        }
-      } else {
-        stop = {
-          id: createShortId(`${dir}_stop_${idx}`),
-          name,
-        };
+  const nextMeta = imported.stopMetaByDirection?.[dir] ?? [];
+  const usedIds = new Set<string>();
+  const oldToNewIndex = new Map<number, number>();
+
+  const stops = nextNames.map((name, idx) => {
+    const matched = existingQueueByName.get(name)?.shift();
+    const prev = matched?.stop;
+    if (matched !== undefined) {
+      oldToNewIndex.set(matched.oldIndex, idx);
+    }
+    const meta = nextMeta[idx];
+
+    let stop: MasterStop;
+    if (prev) {
+      stop = clonePlainObject(prev);
+      if (!stop.id || usedIds.has(stop.id)) {
+        stop.id = createShortId(`${dir}_stop_${idx}`);
       }
-      usedIds.add(stop.id);
+    } else {
+      stop = {
+        id: createShortId(`${dir}_stop_${idx}`),
+        name,
+      };
+    }
+    usedIds.add(stop.id);
 
-      if (meta?.reading) {
-        stop.reading = meta.reading;
-      }
-      if (meta?.stationNumber) {
-        stop.stationNumber = meta.stationNumber;
-      }
-      if (meta?.location) {
-        if (stop.location) {
-          const existingHasWorld =
-            Math.abs(stop.location.x) + Math.abs(stop.location.z) > 0.01;
-          const incomingIsPlaceholder =
-            Math.abs(meta.location.x) + Math.abs(meta.location.z) <= 0.01;
-          if (existingHasWorld && incomingIsPlaceholder) {
-            stop.location = {
-              ...stop.location,
-              ...(meta.location.lat !== undefined
-                ? { lat: meta.location.lat }
-                : {}),
-              ...(meta.location.lon !== undefined
-                ? { lon: meta.location.lon }
-                : {}),
-            };
-          } else {
-            stop.location = { ...stop.location, ...meta.location };
-          }
-        } else {
-          stop.location = { ...meta.location };
-        }
-      }
+    if (meta?.reading) stop.reading = meta.reading;
+    if (meta?.stationNumber) stop.stationNumber = meta.stationNumber;
+    if (meta?.location) {
+      stop.location = mergeImportedStopLocation(stop.location, meta.location);
+    }
+    return stop;
+  });
 
-      return stop;
-    });
-  };
+  return { stops, oldToNewIndex };
+}
+
+/**
+ * ダイヤファイル取込結果（OptDia `.optd` / OuDiaSecond `.oud2`）をプリセットへ反映する 同名の既存停留所はキュー先頭から
+ * 1 回ずつ消費して設定を引き継ぎ、2 件目以降は新規 ID を採番する
+ */
+export function applyImportedTimetableToPreset(
+  preset: RoutePreset,
+  imported: ImportedTimetableData,
+): void {
+  applyImportedRouteMetadata(preset, imported);
 
   const outNames = imported.stopNamesByDirection.outbound ?? [];
   const inNames = imported.stopNamesByDirection.inbound ?? [];
-  preset.directions.outbound.stops = rebuildStops("outbound", outNames);
-  preset.directions.inbound.stops = rebuildStops("inbound", inNames);
+  const hadOutStops = (preset.directions.outbound?.stops.length ?? 0) > 0;
+  const hadInStops = (preset.directions.inbound?.stops.length ?? 0) > 0;
+  const rebuiltOut = rebuildDirectionStopsOnTimetableImport({
+    preset,
+    imported,
+    dir: "outbound",
+    nextNames: outNames,
+  });
+  const rebuiltIn = rebuildDirectionStopsOnTimetableImport({
+    preset,
+    imported,
+    dir: "inbound",
+    nextNames: inNames,
+  });
+  preset.directions.outbound.stops = rebuiltOut.stops;
+  preset.directions.inbound.stops = rebuiltIn.stops;
+
+  for (const slot of Object.values(preset.layerSlots ?? {})) {
+    if (slot.linkedToCsvStop === false) continue;
+    if (hadOutStops) {
+      slot.items = remapStopLinkedLayerSlotMap(
+        slot.items,
+        rebuiltOut.oldToNewIndex,
+      );
+      if (slot.directionItems?.outbound) {
+        slot.directionItems.outbound = remapStopLinkedLayerSlotMap(
+          slot.directionItems.outbound,
+          rebuiltOut.oldToNewIndex,
+        );
+      }
+    }
+    if (hadInStops && slot.directionItems?.inbound) {
+      slot.directionItems.inbound = remapStopLinkedLayerSlotMap(
+        slot.directionItems.inbound,
+        rebuiltIn.oldToNewIndex,
+      );
+    }
+  }
 
   if (imported.clockwise !== undefined) {
     preset.directions.outbound.routeMap = {

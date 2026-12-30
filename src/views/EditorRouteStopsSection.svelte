@@ -40,7 +40,7 @@
     editor.editingDirection === "outbound" ? "inbound" : "outbound",
   );
   let oppositeDirectionLabel = $derived(
-    preset.directions[oppositeDirection]?.label ||
+    preset.directions[oppositeDirection]?.label.trim() ||
       (oppositeDirection === "inbound" ? "上り" : "下り"),
   );
 
@@ -85,7 +85,10 @@
             aria-pressed={editor.editingDirection === dir}
             onclick={() => editor.selectEditingDirection(dir)}
           >
-            <span>{preset.directions[dir].label}</span>
+            <span>
+              {preset.directions[dir].label.trim() ||
+                (dir === "inbound" ? "上り" : "下り")}
+            </span>
             <span class="small-text mono-num">
               ({preset.directions[dir].stops.length})
             </span>
@@ -94,7 +97,9 @@
       </div>
     {:else}
       <span class="chip tiny fill no-margin mono-num">
-        {currentDirConfig.label} ({currentDirConfig.stops.length})
+        {currentDirConfig.label.trim() ||
+          (editor.editingDirection === "inbound" ? "上り" : "下り")} ({currentDirConfig
+          .stops.length})
       </span>
     {/if}
 

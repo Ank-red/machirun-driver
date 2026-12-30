@@ -460,6 +460,36 @@ function extractPhraseMoraTexts(phrase: VoicevoxAccentPhrase): string[] {
   return phrase.moras.map((m) => hiraganaToKatakana(String(m.text ?? "")));
 }
 
+function hasAdjacentParticleInOriginalText(
+  originalText: string,
+  particleChars: readonly string[],
+): boolean {
+  // 助詞の直前が読点・句点・空白・先頭ではなく語幹文字に隣接している箇所が原文にあるか検証する
+  for (const ch of particleChars) {
+    let idx = originalText.indexOf(ch);
+    while (idx !== -1) {
+      if (idx > 0) {
+        const prev = originalText[idx - 1]!;
+        if (!/[\s、。,.・「」『』()（）]/.test(prev)) {
+          return true;
+        }
+      }
+      idx = originalText.indexOf(ch, idx + 1);
+    }
+  }
+  return false;
+}
+
+function isOnlyFixedPrefixParticle(
+  originalText: string,
+  particleChar: string,
+): boolean {
+  // 「次は、みのわ、みのわです。」のように文中に「次は」しか「は」が存在しない場合は他の名詞末尾の「ワ」を助詞「は」とみなさない
+  if (particleChar !== "は") return false;
+  const withoutTsugiwa = originalText.replace(/次は/g, "");
+  return !withoutTsugiwa.includes("は");
+}
+
 function stripTrailingParticleMoras(
   moraTexts: readonly string[],
   originalText: string,
@@ -494,7 +524,16 @@ function stripTrailingParticleMoras(
     モ: ["も"],
   };
   const candidates = particleCharMap[last1];
-  if (candidates?.some((ch) => originalText.includes(ch))) {
+  if (
+    candidates &&
+    hasAdjacentParticleInOriginalText(originalText, candidates) &&
+    !(
+      candidates.length === 1 &&
+      candidates[0] === "は" &&
+      toLongVowelKey(moraTexts) !== "ツギワ" &&
+      isOnlyFixedPrefixParticle(originalText, "は")
+    )
+  ) {
     return { stemMoras: moraTexts.slice(0, len - 1), particleKind: "single" };
   }
   return null;
@@ -728,13 +767,20 @@ export function refineVoicevoxAudioQuery(
     if (dictAccent === null) {
       const stripped = stripTrailingParticleMoras(moraTexts, originalText);
       if (stripped) {
-        dictAccent = lookupStemDictAccent({
-          stemMoras: stripped.stemMoras,
-          hintByKey,
-          surfaceReadingAccents,
-          publicDict: options.publicDict,
-        });
-        particleKind = stripped.particleKind;
+        const stemKey = toLongVowelKey(stripped.stemMoras);
+        // 「みのわ」「ひので」等の停留所名単体フレーズ（hint に登録済み）の末尾拍を文中の別箇所にある「は」「で」と誤認して切断しない
+        if (
+          !hintByKey.has(toLongVowelKey(moraTexts)) ||
+          hintByKey.has(stemKey)
+        ) {
+          dictAccent = lookupStemDictAccent({
+            stemMoras: stripped.stemMoras,
+            hintByKey,
+            surfaceReadingAccents,
+            publicDict: options.publicDict,
+          });
+          particleKind = stripped.particleKind;
+        }
       }
     }
 

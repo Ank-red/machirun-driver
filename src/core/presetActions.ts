@@ -149,13 +149,16 @@ function resolveActionTargetStops(
   masterStops: MasterStop[],
   tripStops?: StopSchedule[],
 ): ActionTargetStop[] {
-  if (!tripStops || tripStops.length === 0) {
+  if (tripStops === undefined) {
     return masterStops.map((stop, idx) => ({
       name: stop.name,
       tripStopIdx: idx,
       masterIdx: idx,
       masterStop: stop,
     }));
+  }
+  if (tripStops.length === 0) {
+    return [];
   }
   return tripStops.map((stop, idx) => {
     const resolvedMaster =

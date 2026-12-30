@@ -303,8 +303,6 @@ export function parseOuDiaText(text: string): ParsedOuDiaResult {
     }));
 
   const inboundEkis = [...outboundEkis].reverse();
-  const outboundStopNames = outboundEkis.map((e) => e.name);
-  const inboundStopNames = inboundEkis.map((e) => e.name);
 
   const diaBlocks = rosen.children.filter((c) => c.name === "Dia");
   const servicePatterns: ServicePattern[] = [];
@@ -347,6 +345,13 @@ export function parseOuDiaText(text: string): ParsedOuDiaResult {
       );
     }
   });
+
+  const hasOutboundTrips = trips.some((t) => t.direction === "outbound");
+  const hasInboundTrips = trips.some((t) => t.direction === "inbound");
+  const outboundStopNames =
+    hasOutboundTrips || !hasInboundTrips ? outboundEkis.map((e) => e.name) : [];
+  const inboundStopNames =
+    hasInboundTrips || !hasOutboundTrips ? inboundEkis.map((e) => e.name) : [];
 
   return {
     fileTypeVersion,

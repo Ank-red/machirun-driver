@@ -321,12 +321,16 @@ function sanitizePresetLcdGroupReferences(params: {
     val !== undefined && validGroupNos.has(val) ? val : undefined;
 
   targetPreset.commonAudio.defaultAnnounceLcdGroupNo =
-    sanitize(sourceCommon.defaultAnnounceLcdGroupNo) ?? fallbackGroupNo;
-  targetPreset.commonAudio.defaultArriveLcdGroupNo = sanitize(
-    sourceCommon.defaultArriveLcdGroupNo,
-  );
+    sanitize(targetPreset.commonAudio.defaultAnnounceLcdGroupNo) ??
+    sanitize(sourceCommon.defaultAnnounceLcdGroupNo) ??
+    fallbackGroupNo;
+  targetPreset.commonAudio.defaultArriveLcdGroupNo =
+    sanitize(targetPreset.commonAudio.defaultArriveLcdGroupNo) ??
+    sanitize(sourceCommon.defaultArriveLcdGroupNo);
   targetPreset.commonAudio.defaultDepartLcdGroupNo =
-    sanitize(sourceCommon.defaultDepartLcdGroupNo) ?? fallbackGroupNo;
+    sanitize(targetPreset.commonAudio.defaultDepartLcdGroupNo) ??
+    sanitize(sourceCommon.defaultDepartLcdGroupNo) ??
+    fallbackGroupNo;
 
   const byDir = targetPreset.commonAudio.byDirection;
   if (byDir) {

@@ -367,6 +367,20 @@ export function streamUnzipWithLimits(
   if (buffer.byteLength === 0) {
     throw new Error("アーカイブデータが空です");
   }
+  if (
+    buffer.byteLength < 4 ||
+    buffer[0] !== 0x50 ||
+    buffer[1] !== 0x4b ||
+    !(
+      (buffer[2] === 0x03 && buffer[3] === 0x04) ||
+      (buffer[2] === 0x05 && buffer[3] === 0x06) ||
+      (buffer[2] === 0x07 && buffer[3] === 0x08)
+    )
+  ) {
+    throw new Error(
+      "ZIP / .mchrn 形式のファイルではありません（ファイル形式を確認してください）",
+    );
+  }
 
   for (
     let offset = 0;

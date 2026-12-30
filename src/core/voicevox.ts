@@ -138,6 +138,14 @@ function clampFinite(
   max: number,
   fallback: number,
 ): number {
+  if (
+    raw === null ||
+    raw === undefined ||
+    typeof raw === "boolean" ||
+    (typeof raw === "string" && raw.trim().length === 0)
+  ) {
+    return fallback;
+  }
   const num = Number(raw);
   if (!Number.isFinite(num)) return fallback;
   return Math.min(max, Math.max(min, num));

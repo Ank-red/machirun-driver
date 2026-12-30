@@ -31,18 +31,28 @@ export function formatClockHHMM(now: Date): string {
   return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 }
 
+function resolveAutoPatternLabel(
+  patterns: readonly ServicePattern[],
+  autoPatternId: string,
+): string {
+  const autoPat = patterns.find((p) => p.id === autoPatternId);
+  const name = autoPat?.name.trim();
+  return name ? `自動 (${name})` : "自動";
+}
+
 /** 運行パターンの選択肢配列を構築する */
 export function buildPatternOptions(
   patterns: ServicePattern[],
   autoPatternId: string,
 ): { value: string; label: string }[] {
-  const autoPat = patterns.find((p) => p.id === autoPatternId);
-  const autoLabel = autoPat ? `自動 (${autoPat.name})` : "自動";
   return [
-    { value: "__AUTO__", label: autoLabel },
-    ...patterns.map((p) => ({
+    {
+      value: "__AUTO__",
+      label: resolveAutoPatternLabel(patterns, autoPatternId),
+    },
+    ...patterns.map((p, idx) => ({
       value: p.id,
-      label: p.name,
+      label: p.name.trim() || `パターン ${idx + 1}`,
     })),
   ];
 }
@@ -56,7 +66,8 @@ export function buildDirectionOptions(
   return dirs.map((dir) => ({
     id: dir,
     label:
-      preset.directions[dir]?.label || (dir === "inbound" ? "上り" : "下り"),
+      preset.directions[dir]?.label.trim() ||
+      (dir === "inbound" ? "上り" : "下り"),
     tripCount: preset.trips.filter(
       (t) => t.patternId === activePatternId && t.direction === dir,
     ).length,
@@ -125,7 +136,7 @@ export function formatNextContinuousTripLabels(
 ): { fullLabel: string; shortLabel: string } {
   if (!next) return { fullLabel: "", shortLabel: "" };
   const dirLabel =
-    preset.directions[next.direction]?.label ||
+    preset.directions[next.direction]?.label.trim() ||
     (next.direction === "inbound" ? "上り" : "下り");
   const firstDep = next.stops[0]?.departure ?? next.stops[0]?.arrival ?? "";
   const timeSuffix = firstDep ? ` ${firstDep}` : "";

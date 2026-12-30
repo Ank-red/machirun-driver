@@ -49,6 +49,10 @@ export {
 };
 export type { ZipImportLimits };
 
+/** 画像変換時に許容する最大一辺ピクセル数および最大総画素数（OOM 防止） */
+const MAX_IMAGE_DIMENSION_PX = 8192;
+const MAX_IMAGE_TOTAL_PIXELS = 33_554_432;
+
 /** LocalStorage に保持する読み込み済みファイルパス一覧のキー */
 const RECENT_PATHS_STORAGE_KEY = "machirun_recent_mchrn_paths";
 
@@ -223,13 +227,31 @@ export const ArchiveService = {
     }
 
     const bitmap = await createImageBitmap(file);
-    const canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const ctx = canvas.getContext("2d")!;
-    ctx.drawImage(bitmap, 0, 0);
-    const imageData = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
-    bitmap.close();
+    let imageData: ImageData;
+    try {
+      if (
+        bitmap.width <= 0 ||
+        bitmap.height <= 0 ||
+        bitmap.width > MAX_IMAGE_DIMENSION_PX ||
+        bitmap.height > MAX_IMAGE_DIMENSION_PX ||
+        bitmap.width * bitmap.height > MAX_IMAGE_TOTAL_PIXELS
+      ) {
+        throw new Error(
+          `画像解像度が大きすぎます (${bitmap.width}x${bitmap.height}px、上限: 一辺 ${MAX_IMAGE_DIMENSION_PX}px)`,
+        );
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) {
+        throw new Error("Canvas 2D コンテキストを初期化できませんでした");
+      }
+      ctx.drawImage(bitmap, 0, 0);
+      imageData = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+    } finally {
+      bitmap.close();
+    }
     return ArchiveService.encodeImageDataToAvif(
       imageData,
       file.name,
@@ -421,7 +443,10 @@ export const ArchiveService = {
       filePath.lastIndexOf("\\"),
     );
     if (lastSepIdx > 0) {
-      const dir = filePath.slice(0, lastSepIdx);
+      let dir = filePath.slice(0, lastSepIdx);
+      if (/^[A-Za-z]:$/.test(dir)) {
+        dir = `${dir}${filePath[lastSepIdx] ?? "\\"}`;
+      }
       writeStorageString(LAST_DIR_STORAGE_KEY, dir);
     }
   },
@@ -480,11 +505,14 @@ export const ArchiveService = {
     >,
     targetPath?: string,
   ): Promise<string | null> {
-    // 保存直前にスライド表示秒数の欠損・NaN 等を正規化しておく
+    // 保存直前にスライド秒数および要素の数値フィールド（空欄 null・NaN・範囲外）を正規化しておく
     for (const group of Object.values(data.preset.lcdGroups ?? {})) {
       for (const slide of group.slides ?? []) {
         slide.durationSec = PresetService.normalizeSlideDurationSec(
           slide.durationSec,
+        );
+        slide.elements = (slide.elements ?? []).map(
+          (el, idx) => PresetService.normalizeElement(el, idx) ?? el,
         );
       }
     }
@@ -583,11 +611,19 @@ export const ArchiveService = {
       limits.maxEntries ?? MAX_ZIP_ENTRY_COUNT,
     );
 
-    const presetJson = unzipped["preset.json"]
-      ? strFromU8(unzipped["preset.json"])
+    const hasPresetJson = unzipped["preset.json"] !== undefined;
+    const hasTimetableCsv = unzipped["timetable.csv"] !== undefined;
+    if (!hasPresetJson && !hasTimetableCsv) {
+      throw new Error(
+        "有効な路線プリセットデータ（preset.json）がアーカイブ内に見つかりません",
+      );
+    }
+
+    const presetJson = hasPresetJson
+      ? strFromU8(unzipped["preset.json"]!)
       : "{}";
-    const timetableCsv = unzipped["timetable.csv"]
-      ? strFromU8(unzipped["timetable.csv"])
+    const timetableCsv = hasTimetableCsv
+      ? strFromU8(unzipped["timetable.csv"]!)
       : "";
 
     let parsedRaw: unknown;

@@ -106,6 +106,23 @@
       : LCD_VIRTUAL_HEIGHT;
   }
 
+  function clampPreviewFieldValue(
+    field: BoundsFieldKey,
+    val: number,
+    minSize: number,
+  ): number {
+    if (field === "width") {
+      return Math.min(3840, Math.max(minSize, Math.round(val)));
+    }
+    if (field === "height") {
+      return Math.min(2160, Math.max(minSize, Math.round(val)));
+    }
+    if (field === "x") {
+      return Math.min(2560, Math.max(-2560, Math.round(val)));
+    }
+    return Math.min(1440, Math.max(-1440, Math.round(val)));
+  }
+
   let boundsFormulaPreview = $derived.by(() => {
     if (!activeBoundsField || !isCompoundLayoutExpression(boundsDraft)) {
       return null;
@@ -121,10 +138,12 @@
       margins: layoutPrefs.margins,
     });
     if (val === null) return { valid: false, text: "式を確認してください" };
-    const rounded =
-      activeBoundsField === "width" || activeBoundsField === "height"
-        ? Math.max(8, Math.round(val))
-        : Math.round(val);
+    const isLine = el?.type === "shape" && el.shapeKind === "line";
+    const rounded = clampPreviewFieldValue(
+      activeBoundsField,
+      val,
+      isLine ? 0 : 8,
+    );
     return { valid: true, text: `= ${rounded} px` };
   });
 
@@ -146,10 +165,14 @@
     };
   }
 
-  function commitBoundsExpression(field: BoundsFieldKey): void {
+  function commitBoundsExpression(
+    field: BoundsFieldKey,
+    inputEl?: HTMLInputElement,
+  ): void {
     if (!el || el.locked) {
       activeBoundsField = null;
       boundsOriginRect = null;
+      if (el && inputEl) inputEl.value = String(el[field]);
       return;
     }
     const raw = activeBoundsField === field ? boundsDraft : String(el[field]);
@@ -170,14 +193,14 @@
         width: el.width,
         height: el.height,
       };
-      nextRect[field] =
-        field === "width" || field === "height"
-          ? Math.max(8, Math.round(evaluated))
-          : Math.round(evaluated);
+      nextRect[field] = Math.round(evaluated);
       editor.updateElementBounds(el.id, nextRect);
     }
     activeBoundsField = null;
     boundsOriginRect = null;
+    if (inputEl) {
+      inputEl.value = String(el[field]);
+    }
   }
 
   function isSaveShortcutEvent(e: KeyboardEvent): boolean {
@@ -190,21 +213,23 @@
 
   function handleBoundsKeyDown(e: KeyboardEvent, field: BoundsFieldKey): void {
     if (e.isComposing || !el) return;
+    const targetInput = e.currentTarget as HTMLInputElement;
     if (isSaveShortcutEvent(e)) {
-      commitBoundsExpression(field);
+      commitBoundsExpression(field, targetInput);
       return;
     }
     if (e.key === "Enter") {
       e.preventDefault();
-      commitBoundsExpression(field);
-      (e.currentTarget as HTMLInputElement).blur();
+      commitBoundsExpression(field, targetInput);
+      targetInput.blur();
       return;
     }
     if (e.key === "Escape") {
       e.preventDefault();
       activeBoundsField = null;
       boundsOriginRect = null;
-      (e.currentTarget as HTMLInputElement).blur();
+      targetInput.value = String(el[field]);
+      targetInput.blur();
       return;
     }
     if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !el.locked) {
@@ -216,13 +241,15 @@
         width: el.width,
         height: el.height,
       };
-      nextRect[field] =
-        field === "width" || field === "height"
-          ? Math.max(8, el[field] + step)
-          : el[field] + step;
+      nextRect[field] = el[field] + step;
       editor.updateElementBounds(el.id, nextRect);
-      boundsDraft = String(nextRect[field]);
-      boundsOriginRect = { ...nextRect };
+      boundsDraft = String(el[field]);
+      boundsOriginRect = {
+        x: el.x,
+        y: el.y,
+        width: el.width,
+        height: el.height,
+      };
     }
   }
 
@@ -239,7 +266,10 @@
     editor.preview.isMarginFieldFocused = true;
   }
 
-  function commitMarginExpression(side: MarginSideKey): void {
+  function commitMarginExpression(
+    side: MarginSideKey,
+    inputEl?: HTMLInputElement,
+  ): void {
     const base =
       side === "top" || side === "bottom"
         ? LCD_VIRTUAL_HEIGHT
@@ -253,24 +283,44 @@
     }
     activeMarginField = null;
     editor.preview.isMarginFieldFocused = false;
+    if (inputEl) {
+      const key = side === "all" ? "left" : side;
+      inputEl.value = String(layoutPrefs.margins[key]);
+    }
   }
 
   function handleMarginKeyDown(e: KeyboardEvent, side: MarginSideKey): void {
     if (e.isComposing) return;
+    const targetInput = e.currentTarget as HTMLInputElement;
     if (isSaveShortcutEvent(e)) {
-      commitMarginExpression(side);
+      commitMarginExpression(side, targetInput);
       return;
     }
     if (e.key === "Enter") {
       e.preventDefault();
-      commitMarginExpression(side);
-      (e.currentTarget as HTMLInputElement).blur();
+      commitMarginExpression(side, targetInput);
+      targetInput.blur();
     } else if (e.key === "Escape") {
       e.preventDefault();
       activeMarginField = null;
       editor.preview.isMarginFieldFocused = false;
-      (e.currentTarget as HTMLInputElement).blur();
+      const key = side === "all" ? "left" : side;
+      targetInput.value = String(layoutPrefs.margins[key]);
+      targetInput.blur();
     }
+  }
+
+  function applyClampedNumberInput(
+    rawValue: string,
+    opts: { min: number; max: number; integer?: boolean },
+    assign: (val: number) => void,
+  ): void {
+    const trimmed = rawValue.trim();
+    if (!trimmed) return;
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return;
+    const clamped = Math.min(opts.max, Math.max(opts.min, parsed));
+    assign(opts.integer ? Math.round(clamped) : clamped);
   }
 </script>
 
@@ -446,7 +496,7 @@
               value={getMarginDisplayValue("all")}
               onfocus={() => handleMarginFocus("all")}
               oninput={(e) => (marginDraft = e.currentTarget.value)}
-              onblur={() => commitMarginExpression("all")}
+              onblur={(e) => commitMarginExpression("all", e.currentTarget)}
               onkeydown={(e) => handleMarginKeyDown(e, "all")}
             />
             <label for="lcd-margin-all">上下左右マージン</label>
@@ -463,7 +513,7 @@
                 value={getMarginDisplayValue("top")}
                 onfocus={() => handleMarginFocus("top")}
                 oninput={(e) => (marginDraft = e.currentTarget.value)}
-                onblur={() => commitMarginExpression("top")}
+                onblur={(e) => commitMarginExpression("top", e.currentTarget)}
                 onkeydown={(e) => handleMarginKeyDown(e, "top")}
               />
               <label for="lcd-margin-top">上</label>
@@ -478,7 +528,8 @@
                 value={getMarginDisplayValue("bottom")}
                 onfocus={() => handleMarginFocus("bottom")}
                 oninput={(e) => (marginDraft = e.currentTarget.value)}
-                onblur={() => commitMarginExpression("bottom")}
+                onblur={(e) =>
+                  commitMarginExpression("bottom", e.currentTarget)}
                 onkeydown={(e) => handleMarginKeyDown(e, "bottom")}
               />
               <label for="lcd-margin-bottom">下</label>
@@ -493,7 +544,7 @@
                 value={getMarginDisplayValue("left")}
                 onfocus={() => handleMarginFocus("left")}
                 oninput={(e) => (marginDraft = e.currentTarget.value)}
-                onblur={() => commitMarginExpression("left")}
+                onblur={(e) => commitMarginExpression("left", e.currentTarget)}
                 onkeydown={(e) => handleMarginKeyDown(e, "left")}
               />
               <label for="lcd-margin-left">左</label>
@@ -508,7 +559,7 @@
                 value={getMarginDisplayValue("right")}
                 onfocus={() => handleMarginFocus("right")}
                 oninput={(e) => (marginDraft = e.currentTarget.value)}
-                onblur={() => commitMarginExpression("right")}
+                onblur={(e) => commitMarginExpression("right", e.currentTarget)}
                 onkeydown={(e) => handleMarginKeyDown(e, "right")}
               />
               <label for="lcd-margin-right">右</label>
@@ -546,7 +597,7 @@
             value={getBoundsDisplayValue("x")}
             onfocus={() => handleBoundsFocus("x")}
             oninput={(e) => (boundsDraft = e.currentTarget.value)}
-            onblur={() => commitBoundsExpression("x")}
+            onblur={(e) => commitBoundsExpression("x", e.currentTarget)}
             onkeydown={(e) => handleBoundsKeyDown(e, "x")}
           />
           <label for="el-x">X</label>
@@ -563,7 +614,7 @@
             value={getBoundsDisplayValue("y")}
             onfocus={() => handleBoundsFocus("y")}
             oninput={(e) => (boundsDraft = e.currentTarget.value)}
-            onblur={() => commitBoundsExpression("y")}
+            onblur={(e) => commitBoundsExpression("y", e.currentTarget)}
             onkeydown={(e) => handleBoundsKeyDown(e, "y")}
           />
           <label for="el-y">Y</label>
@@ -580,7 +631,7 @@
             value={getBoundsDisplayValue("width")}
             onfocus={() => handleBoundsFocus("width")}
             oninput={(e) => (boundsDraft = e.currentTarget.value)}
-            onblur={() => commitBoundsExpression("width")}
+            onblur={(e) => commitBoundsExpression("width", e.currentTarget)}
             onkeydown={(e) => handleBoundsKeyDown(e, "width")}
           />
           <label for="el-w">幅</label>
@@ -597,7 +648,7 @@
             value={getBoundsDisplayValue("height")}
             onfocus={() => handleBoundsFocus("height")}
             oninput={(e) => (boundsDraft = e.currentTarget.value)}
-            onblur={() => commitBoundsExpression("height")}
+            onblur={(e) => commitBoundsExpression("height", e.currentTarget)}
             onkeydown={(e) => handleBoundsKeyDown(e, "height")}
           />
           <label for="el-h">高さ</label>
@@ -630,7 +681,25 @@
           min="0"
           max="1"
           step="0.05"
-          bind:value={el.opacity}
+          value={el.opacity}
+          oninput={(e) =>
+            applyClampedNumberInput(
+              e.currentTarget.value,
+              { min: 0, max: 1 },
+              (v) => {
+                if (el) el.opacity = Number(v.toFixed(3));
+              },
+            )}
+          onchange={(e) => {
+            applyClampedNumberInput(
+              e.currentTarget.value,
+              { min: 0, max: 1 },
+              (v) => {
+                if (el) el.opacity = Number(v.toFixed(3));
+              },
+            );
+            if (el) e.currentTarget.value = String(el.opacity);
+          }}
         />
         <label for="el-opacity">不透明度</label>
       </div>
@@ -667,7 +736,28 @@
               type="number"
               class="mono-num"
               min="0"
-              bind:value={el.borderRadius}
+              max="720"
+              value={el.borderRadius ?? 0}
+              oninput={(e) =>
+                applyClampedNumberInput(
+                  e.currentTarget.value,
+                  { min: 0, max: 720, integer: true },
+                  (v) => {
+                    if (el && el.type === "shape") el.borderRadius = v;
+                  },
+                )}
+              onchange={(e) => {
+                applyClampedNumberInput(
+                  e.currentTarget.value,
+                  { min: 0, max: 720, integer: true },
+                  (v) => {
+                    if (el && el.type === "shape") el.borderRadius = v;
+                  },
+                );
+                if (el && el.type === "shape") {
+                  e.currentTarget.value = String(el.borderRadius ?? 0);
+                }
+              }}
             />
             <label for="shape-radius">角丸半径 (px)</label>
           </div>
@@ -723,7 +813,28 @@
               type="number"
               class="mono-num"
               min="0"
-              bind:value={el.strokeWidth}
+              max="64"
+              value={el.strokeWidth}
+              oninput={(e) =>
+                applyClampedNumberInput(
+                  e.currentTarget.value,
+                  { min: 0, max: 64, integer: true },
+                  (v) => {
+                    if (el && el.type === "shape") el.strokeWidth = v;
+                  },
+                )}
+              onchange={(e) => {
+                applyClampedNumberInput(
+                  e.currentTarget.value,
+                  { min: 0, max: 64, integer: true },
+                  (v) => {
+                    if (el && el.type === "shape") el.strokeWidth = v;
+                  },
+                );
+                if (el && el.type === "shape") {
+                  e.currentTarget.value = String(el.strokeWidth);
+                }
+              }}
             />
             <label for="shape-sw">枠線太さ</label>
           </div>
@@ -761,7 +872,27 @@
               class="mono-num"
               min="8"
               max="300"
-              bind:value={el.fontSize}
+              value={el.fontSize}
+              oninput={(e) =>
+                applyClampedNumberInput(
+                  e.currentTarget.value,
+                  { min: 8, max: 300, integer: true },
+                  (v) => {
+                    if (el && el.type === "text") el.fontSize = v;
+                  },
+                )}
+              onchange={(e) => {
+                applyClampedNumberInput(
+                  e.currentTarget.value,
+                  { min: 8, max: 300, integer: true },
+                  (v) => {
+                    if (el && el.type === "text") el.fontSize = v;
+                  },
+                );
+                if (el && el.type === "text") {
+                  e.currentTarget.value = String(el.fontSize);
+                }
+              }}
             />
             <label for="text-size">文字サイズ</label>
           </div>
@@ -794,7 +925,28 @@
               type="number"
               class="mono-num"
               min="0"
-              bind:value={el.strokeWidth}
+              max="32"
+              value={el.strokeWidth}
+              oninput={(e) =>
+                applyClampedNumberInput(
+                  e.currentTarget.value,
+                  { min: 0, max: 32, integer: true },
+                  (v) => {
+                    if (el && el.type === "text") el.strokeWidth = v;
+                  },
+                )}
+              onchange={(e) => {
+                applyClampedNumberInput(
+                  e.currentTarget.value,
+                  { min: 0, max: 32, integer: true },
+                  (v) => {
+                    if (el && el.type === "text") el.strokeWidth = v;
+                  },
+                );
+                if (el && el.type === "text") {
+                  e.currentTarget.value = String(el.strokeWidth);
+                }
+              }}
             />
             <label for="text-stroke-w">縁取り太さ</label>
           </div>

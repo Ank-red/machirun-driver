@@ -114,8 +114,15 @@
         class="mono-num"
         min="1024"
         max="65535"
-        bind:value={vv.prefs.port}
-        onchange={() => vv.savePrefs()}
+        value={vv.prefs.port}
+        onchange={(e) => {
+          const trimmed = e.currentTarget.value.trim();
+          if (trimmed && Number.isFinite(Number(trimmed))) {
+            vv.prefs.port = Number(trimmed);
+          }
+          vv.savePrefs();
+          e.currentTarget.value = String(vv.prefs.port);
+        }}
       />
       <label for="vv-port-input">ポート</label>
     </div>
@@ -170,8 +177,15 @@
           min="0.5"
           max="2.0"
           step="0.05"
-          bind:value={vv.prefs.speedScale}
-          onchange={() => vv.savePrefs()}
+          value={vv.prefs.speedScale}
+          onchange={(e) => {
+            const trimmed = e.currentTarget.value.trim();
+            if (trimmed && Number.isFinite(Number(trimmed))) {
+              vv.prefs.speedScale = Math.min(2, Math.max(0.5, Number(trimmed)));
+              vv.savePrefs();
+            }
+            e.currentTarget.value = String(vv.prefs.speedScale);
+          }}
         />
         <label for="vv-speed-scale">話速</label>
       </div>
@@ -185,8 +199,18 @@
           min="-0.15"
           max="0.15"
           step="0.01"
-          bind:value={vv.prefs.pitchScale}
-          onchange={() => vv.savePrefs()}
+          value={vv.prefs.pitchScale}
+          onchange={(e) => {
+            const trimmed = e.currentTarget.value.trim();
+            if (trimmed && Number.isFinite(Number(trimmed))) {
+              vv.prefs.pitchScale = Math.min(
+                0.15,
+                Math.max(-0.15, Number(trimmed)),
+              );
+              vv.savePrefs();
+            }
+            e.currentTarget.value = String(vv.prefs.pitchScale);
+          }}
         />
         <label for="vv-pitch-scale">音高</label>
       </div>
@@ -200,8 +224,18 @@
           min="0"
           max="2.0"
           step="0.05"
-          bind:value={vv.prefs.intonationScale}
-          onchange={() => vv.savePrefs()}
+          value={vv.prefs.intonationScale}
+          onchange={(e) => {
+            const trimmed = e.currentTarget.value.trim();
+            if (trimmed && Number.isFinite(Number(trimmed))) {
+              vv.prefs.intonationScale = Math.min(
+                2,
+                Math.max(0, Number(trimmed)),
+              );
+              vv.savePrefs();
+            }
+            e.currentTarget.value = String(vv.prefs.intonationScale);
+          }}
         />
         <label for="vv-intonation-scale">抑揚</label>
       </div>

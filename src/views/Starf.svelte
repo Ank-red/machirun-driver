@@ -210,7 +210,7 @@
             {currentStopIdx + 1} / {currentTrip.stops.length}
           </span>
           <h1 class="bold center-align stop-name-heading">
-            {currentStop.name}
+            {currentStop.name.trim() || `停留所 #${currentStopIdx + 1}`}
           </h1>
           <time
             class="bold fill round center-align stop-side-card stop-clock-card mono-num"

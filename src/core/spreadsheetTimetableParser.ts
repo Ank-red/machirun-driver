@@ -543,7 +543,11 @@ function mergeDirectionStopList(
       }
     }
     if (found < 0) {
-      found = merged.indexOf(name);
+      // 同一名が複数出現する環状線・折り返し路線で始発側へ巻き戻らないよう、後方フォールバックは重複の無い停留所名のみ許可する
+      const firstIdx = merged.indexOf(name);
+      if (firstIdx >= 0 && firstIdx === merged.lastIndexOf(name)) {
+        found = firstIdx;
+      }
     }
     if (found >= 0) {
       indexRemap.push(found);

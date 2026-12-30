@@ -44,6 +44,7 @@
     onclose,
     oncreatenew,
     onopenfiles,
+    onopenbrowserfiles,
     onsave,
     onsaveas,
     onchangepreset,
@@ -117,8 +118,10 @@
     onclose: () => void;
     /** 新規プリセット作成コールバック */
     oncreatenew: () => void;
-    /** 追加読込コールバック */
+    /** 追加読込コールバック（Tauri ネイティブ選択） */
     onopenfiles: () => void;
+    /** ブラウザ環境での追加読込コールバック */
+    onopenbrowserfiles?: (files: FileList) => void;
     /** 上書き保存コールバック */
     onsave: () => void;
     /** 名前を付けて保存コールバック */
@@ -151,6 +154,24 @@
 
   // --- Pure Helpers ---
 
+  let browserFileInput = $state<HTMLInputElement | null>(null);
+
+  function triggerOpenMenuAction(): void {
+    if (isTauri) {
+      onopenfiles();
+      return;
+    }
+    browserFileInput?.click();
+  }
+
+  function handleBrowserFileChange(e: Event): void {
+    const input = e.currentTarget as HTMLInputElement;
+    if (input.files && input.files.length > 0) {
+      onopenbrowserfiles?.(input.files);
+      input.value = "";
+    }
+  }
+
   function buildFileMenuItems(): TitlebarMenuEntry[] {
     const items: TitlebarMenuEntry[] = [
       {
@@ -164,8 +185,7 @@
         id: "open",
         label: "追加読込 (.mchrn)",
         icon: "folder_open",
-        disabled: !isTauri,
-        onSelect: onopenfiles,
+        onSelect: triggerOpenMenuAction,
       },
       {
         id: "save",
@@ -435,3 +455,15 @@
   {windowAdapter}
   legacyHeightCssVar="--machirun-titlebar-height"
 />
+{#if !isTauri}
+  <input
+    id="titlebar-browser-mchrn-input"
+    name="titlebarBrowserMchrnInput"
+    bind:this={browserFileInput}
+    type="file"
+    accept=".mchrn,.zip"
+    multiple
+    hidden
+    onchange={handleBrowserFileChange}
+  />
+{/if}

@@ -31,6 +31,7 @@ export interface MediaRegisterDeps {
   setAudioBlobs: (val: Record<string, Uint8Array>) => void;
   getAudioUrls: () => Record<string, string>;
   setAudioUrls: (val: Record<string, string>) => void;
+  isDisposed?: () => boolean;
   onNotice?: (message: string) => void;
 }
 
@@ -43,6 +44,10 @@ export async function convertAndRegisterMedia(
   try {
     if (kind === "image") {
       const res = await ArchiveService.convertImageToAvif(file);
+      if (deps.isDisposed?.()) {
+        URL.revokeObjectURL(res.objectUrl);
+        return null;
+      }
       deps.getPreset().images[res.hashId] = res.asset;
       deps.setImageBlobs({
         ...deps.getImageBlobs(),
@@ -55,6 +60,10 @@ export async function convertAndRegisterMedia(
       return res.hashId;
     }
     const res = await ArchiveService.convertAudioToOpus(file);
+    if (deps.isDisposed?.()) {
+      URL.revokeObjectURL(res.objectUrl);
+      return null;
+    }
     deps.getPreset().audios[res.hashId] = res.asset;
     deps.setAudioBlobs({
       ...deps.getAudioBlobs(),
@@ -66,6 +75,7 @@ export async function convertAndRegisterMedia(
     });
     return res.hashId;
   } catch (err) {
+    if (deps.isDisposed?.()) return null;
     console.error(`${kind} conversion failed:`, err);
     const label = kind === "image" ? "画像" : "音声";
     deps.onNotice?.(
@@ -87,6 +97,10 @@ export async function registerAudioFileWithOptions(
       options?.existingHashId,
       options?.credit,
     );
+    if (deps.isDisposed?.()) {
+      URL.revokeObjectURL(res.objectUrl);
+      return null;
+    }
     const preset = deps.getPreset();
     const prevAsset = preset.audios[res.hashId];
     const nextBlobs = { ...deps.getAudioBlobs() };
@@ -105,6 +119,7 @@ export async function registerAudioFileWithOptions(
     deps.setAudioUrls(nextUrls);
     return res.hashId;
   } catch (err) {
+    if (deps.isDisposed?.()) return null;
     console.error("audio conversion failed:", err);
     deps.onNotice?.(
       `音声の変換に失敗しました (${file.name}): ${err instanceof Error ? err.message : String(err)}`,
@@ -129,7 +144,7 @@ export function addLayerSlotToPreset(
   };
 }
 
-/** スライド内要素の位置・サイズを更新する（ロック中は無視） */
+/** スライド内要素の位置・サイズをスキーマ正規化上限（-2560..2560 / -1440..1440 / 3840×2160）と一致させて更新する */
 export function updateElementBoundsInSlide(
   slide: LcdSlide | undefined,
   elementId: string,
@@ -137,8 +152,21 @@ export function updateElementBoundsInSlide(
 ): void {
   const el = slide?.elements.find((e) => e.id === elementId);
   if (!el || el.locked) return;
-  el.x = Math.round(rect.x);
-  el.y = Math.round(rect.y);
-  el.width = Math.max(8, Math.round(rect.width));
-  el.height = Math.max(8, Math.round(rect.height));
+  if (Number.isFinite(rect.x)) {
+    el.x = Math.min(2560, Math.max(-2560, Math.round(rect.x)));
+  }
+  if (Number.isFinite(rect.y)) {
+    el.y = Math.min(1440, Math.max(-1440, Math.round(rect.y)));
+  }
+  const isLine = el.type === "shape" && el.shapeKind === "line";
+  const minSize = isLine ? 0 : 8;
+  if (Number.isFinite(rect.width)) {
+    el.width = Math.min(3840, Math.max(minSize, Math.round(rect.width)));
+  }
+  if (Number.isFinite(rect.height)) {
+    el.height = Math.min(2160, Math.max(minSize, Math.round(rect.height)));
+  }
+  if (isLine && el.width === 0 && el.height === 0) {
+    el.width = 8;
+  }
 }

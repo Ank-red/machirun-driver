@@ -182,9 +182,14 @@ export function isOptDiaProjectBytes(
   bytes: Uint8Array,
   fileName: string = "",
 ): boolean {
-  const lowerName = fileName.toLowerCase();
-  if (lowerName.endsWith(".optd") || lowerName.endsWith(".optdia")) {
-    return true;
+  // ZIP コンテナ（.xlsx / .ods / .mchrn）は拡張子が偽装されていても OptDia ではない
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0x50 &&
+    bytes[1] === 0x4b &&
+    (bytes[2] === 0x03 || bytes[2] === 0x05 || bytes[2] === 0x07)
+  ) {
+    return false;
   }
   if (isGzipBytes(bytes)) {
     return true;
@@ -194,6 +199,13 @@ export function isOptDiaProjectBytes(
     .decode(bytes.subarray(0, Math.min(bytes.length, 65536)))
     .replace(/^\uFEFF/, "")
     .trimStart();
+  if (head.startsWith("FileType=OuDia")) {
+    return false;
+  }
+  const lowerName = fileName.toLowerCase();
+  if (lowerName.endsWith(".optd") || lowerName.endsWith(".optdia")) {
+    return true;
+  }
   if (!head.startsWith("{")) {
     return false;
   }
@@ -586,6 +598,28 @@ function collectRouteDiagramsAndTrips(params: {
   };
 }
 
+function extractRouteVisualAttributes(
+  segments: readonly RawOptDiaLineSegment[],
+  lineById: ReadonlyMap<string, RawOptDiaLine>,
+): { routeColor?: string; clockwise?: boolean } {
+  const firstLine = segments[0]
+    ? lineById.get(asTrimmedString(segments[0].line_id))
+    : undefined;
+  const rawColor = asTrimmedString(firstLine?.line_color);
+  const routeColor = /^#[0-9a-fA-F]{6}$/.test(rawColor)
+    ? rawColor.toLowerCase()
+    : undefined;
+  const clockwise =
+    typeof firstLine?.clockwise_is_inbound === "boolean"
+      ? firstLine.clockwise_is_inbound
+      : undefined;
+  return { routeColor, clockwise };
+}
+
+function asRecordOrEmpty(raw: unknown): Record<string, unknown> {
+  return isRecord(raw) ? raw : {};
+}
+
 function buildOptDiaRouteOption(params: {
   route: RawOptDiaRoute;
   lineById: Map<string, RawOptDiaLine>;
@@ -613,17 +647,10 @@ function buildOptDiaRouteOption(params: {
   const segments: RawOptDiaLineSegment[] = Array.isArray(route.line_segments)
     ? route.line_segments.filter(isRecord)
     : [];
-  const firstLine = segments[0]
-    ? lineById.get(asTrimmedString(segments[0].line_id))
-    : undefined;
-  const rawColor = asTrimmedString(firstLine?.line_color);
-  const routeColor = /^#[0-9a-fA-F]{6}$/.test(rawColor)
-    ? rawColor.toLowerCase()
-    : undefined;
-  const clockwise =
-    typeof firstLine?.clockwise_is_inbound === "boolean"
-      ? firstLine.clockwise_is_inbound
-      : undefined;
+  const { routeColor, clockwise } = extractRouteVisualAttributes(
+    segments,
+    lineById,
+  );
 
   const forwardEntries = buildForwardSegmentEntries(segments, lineById);
   const reverseEntries = [...forwardEntries].reverse();
@@ -635,22 +662,12 @@ function buildOptDiaRouteOption(params: {
   );
   const outboundStopNames = outboundStopsMeta.map((m) => m.name);
   const inboundStopNames = inboundStopsMeta.map((m) => m.name);
-  const outboundIndexMaps = buildStopIndexMaps(forwardEntries);
-  const inboundIndexMaps = buildStopIndexMaps(reverseEntries);
-
-  const outboundTrainsDict = isRecord(route.outbound_trains)
-    ? route.outbound_trains
-    : {};
-  const inboundTrainsDict = isRecord(route.inbound_trains)
-    ? route.inbound_trains
-    : {};
+  const outboundTrainsDict = asRecordOrEmpty(route.outbound_trains);
+  const inboundTrainsDict = asRecordOrEmpty(route.inbound_trains);
   const routeTrainNumberById = collectTrainNumberMap([
     outboundTrainsDict,
     inboundTrainsDict,
   ]);
-  const trainsByDiagram = isRecord(route.trains_by_diagram)
-    ? route.trains_by_diagram
-    : {};
 
   const {
     servicePatterns,
@@ -661,16 +678,19 @@ function buildOptDiaRouteOption(params: {
   } = collectRouteDiagramsAndTrips({
     rawDiagrams,
     calendarDaysByDiagram,
-    trainsByDiagram,
+    trainsByDiagram: asRecordOrEmpty(route.trains_by_diagram),
     outboundTrainsDict,
     inboundTrainsDict,
-    outboundIndexMaps,
-    inboundIndexMaps,
+    outboundIndexMaps: buildStopIndexMaps(forwardEntries),
+    inboundIndexMaps: buildStopIndexMaps(reverseEntries),
     outboundStopNames,
     inboundStopNames,
     routeTrainNumberById,
     globalTrainNumberById,
   });
+
+  const includeOutboundStops = outboundTripCount > 0 || inboundTripCount === 0;
+  const includeInboundStops = inboundTripCount > 0 || outboundTripCount === 0;
 
   return {
     routeId: routeId || routeName,
@@ -679,10 +699,10 @@ function buildOptDiaRouteOption(params: {
     ...(clockwise !== undefined ? { clockwise } : {}),
     ...(defaultAgencyName ? { agencyName: defaultAgencyName } : {}),
     ...(defaultAgencyUrl ? { agencyUrl: defaultAgencyUrl } : {}),
-    outboundStopNames,
-    inboundStopNames,
-    outboundStopsMeta,
-    inboundStopsMeta,
+    outboundStopNames: includeOutboundStops ? outboundStopNames : [],
+    inboundStopNames: includeInboundStops ? inboundStopNames : [],
+    outboundStopsMeta: includeOutboundStops ? outboundStopsMeta : [],
+    inboundStopsMeta: includeInboundStops ? inboundStopsMeta : [],
     servicePatterns,
     trips,
     outboundTripCount,
