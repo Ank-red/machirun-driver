@@ -254,6 +254,45 @@ export function createStoppedOscPoseStatus(options?: {
   };
 }
 
+/**
+ * OSC `/usercamera/Pose` ペイロードから `CameraPoseMotionDetector` を更新し、 `rawYawDeg`
+ * および `vehicleScore` 付きの `PositionSample` を組み立てる
+ */
+export function buildOscPositionSample(
+  payload: OscPosePayload,
+  motionDetector: CameraPoseMotionDetector,
+): PositionSample {
+  const hasPitch =
+    typeof payload.pitchDeg === "number" && Number.isFinite(payload.pitchDeg);
+  const hasYaw =
+    typeof payload.yawDeg === "number" && Number.isFinite(payload.yawDeg);
+  const hasRoll =
+    typeof payload.rollDeg === "number" && Number.isFinite(payload.rollDeg);
+  const assessment = motionDetector.pushPose({
+    timestampMs: payload.timestampMs,
+    x: payload.x,
+    y: payload.y,
+    z: payload.z,
+    ...(hasPitch ? { rxDeg: payload.pitchDeg } : {}),
+    ...(hasYaw ? { ryDeg: payload.yawDeg } : {}),
+    ...(hasRoll ? { rzDeg: payload.rollDeg } : {}),
+  });
+  const hasSummaryScore =
+    assessment.motionHint !== undefined || assessment.vehicleScore > 0;
+  return {
+    timestampMs: payload.timestampMs,
+    x: payload.x,
+    y: payload.y,
+    z: payload.z,
+    ...(hasPitch ? { pitchDeg: payload.pitchDeg } : {}),
+    ...(hasYaw ? { yawDeg: payload.yawDeg, rawYawDeg: payload.yawDeg } : {}),
+    ...(hasRoll ? { rollDeg: payload.rollDeg } : {}),
+    source: "osc",
+    ...(assessment.motionHint ? { motionHint: assessment.motionHint } : {}),
+    ...(hasSummaryScore ? { vehicleScore: assessment.vehicleScore } : {}),
+  };
+}
+
 // --- 公開クラス ---
 
 /**
@@ -489,11 +528,17 @@ export class DriverLocalPoseService {
         z: latest.z,
         ...(latest.pitchDeg !== undefined ? { pitchDeg: latest.pitchDeg } : {}),
         yawDeg: latest.rawYawDeg ?? latest.yawDeg,
+        ...(latest.rawYawDeg !== undefined
+          ? { rawYawDeg: latest.rawYawDeg }
+          : {}),
         ...(latest.rollDeg !== undefined ? { rollDeg: latest.rollDeg } : {}),
         speedMps: latest.speedMps,
         source: latest.source,
         ...(latest.motionHint !== undefined
           ? { motionHint: latest.motionHint }
+          : {}),
+        ...(latest.vehicleScore !== undefined
+          ? { vehicleScore: latest.vehicleScore }
           : {}),
       });
     }
@@ -538,32 +583,7 @@ export class DriverLocalPoseService {
     ) {
       return null;
     }
-    const hasPitch =
-      typeof payload.pitchDeg === "number" && Number.isFinite(payload.pitchDeg);
-    const hasYaw =
-      typeof payload.yawDeg === "number" && Number.isFinite(payload.yawDeg);
-    const hasRoll =
-      typeof payload.rollDeg === "number" && Number.isFinite(payload.rollDeg);
-    const assessment = this.motionDetector.pushPose({
-      timestampMs: payload.timestampMs,
-      x: payload.x,
-      y: payload.y,
-      z: payload.z,
-      ...(hasPitch ? { rxDeg: payload.pitchDeg } : {}),
-      ...(hasYaw ? { ryDeg: payload.yawDeg } : {}),
-      ...(hasRoll ? { rzDeg: payload.rollDeg } : {}),
-    });
-    const sample: PositionSample = {
-      timestampMs: payload.timestampMs,
-      x: payload.x,
-      y: payload.y,
-      z: payload.z,
-      ...(hasPitch ? { pitchDeg: payload.pitchDeg } : {}),
-      ...(hasYaw ? { yawDeg: payload.yawDeg } : {}),
-      ...(hasRoll ? { rollDeg: payload.rollDeg } : {}),
-      source: "osc",
-      ...(assessment.motionHint ? { motionHint: assessment.motionHint } : {}),
-    };
+    const sample = buildOscPositionSample(payload, this.motionDetector);
     try {
       const snapshot = this.tracker.pushSample(sample);
       this.onSnapshot?.(snapshot);

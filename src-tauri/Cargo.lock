@@ -4325,8 +4325,8 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "toolkit-machirun"
-version = "1.3.0"
-source = "git+https://github.com/Ank-red/toolkit-machirun.git?tag=v1.3.0#f2b8af938d72ae5301bec2ee4283ab9e1bf01428"
+version = "1.4.0"
+source = "git+https://github.com/Ank-red/toolkit-machirun.git?tag=v1.4.0#22ed56c015c2297f3dfc4d02d8e48fb3d51c7a83"
 dependencies = [
  "getrandom 0.2.17",
  "rosc",

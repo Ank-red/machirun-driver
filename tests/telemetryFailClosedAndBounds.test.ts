@@ -1,5 +1,6 @@
 /** DriverTelemetryService 暗号強制（Fail-Closed）と 3D 境界フィルタの回帰テスト */
 import { describe, expect, test } from "bun:test";
+import { DriverLocalPoseService } from "../src/core/oscPose.ts";
 import { DriverTelemetryService } from "../src/core/telemetry.ts";
 
 describe("DriverTelemetryService Fail-Closed 暗号強制と 3D 境界検証", () => {
@@ -180,6 +181,63 @@ describe("DriverTelemetryService Fail-Closed 暗号強制と 3D 境界検証", (
     });
     expect(samples[3]).toMatchObject({ offsetMs: 900, x: 3.8, y: 0.75, z: 1 });
     expect(service.bufferedCount).toBe(0);
+    service.dispose();
+  });
+
+  test("DriverLocalPoseService から生カメラヨー角（rawYawDeg）と車両らしさスコア（vehicleScore）が送信バッチへ伝播する", async () => {
+    const posted: Array<{
+      payload: {
+        samples: Array<{
+          offsetMs: number;
+          yawDeg?: number;
+          rawYawDeg?: number;
+          motionHint?: string;
+          vehicleScore?: number;
+        }>;
+      };
+    }> = [];
+    const service = new DriverTelemetryService({
+      manageOscListener: false,
+      flushIntervalMs: 600_000,
+      requireEncryption: false,
+      fetchPubKeyFn: async () => ({ enabled: true, recipientKey: null }),
+      postBatchFn: async (_url, bodyJson) => {
+        posted.push(JSON.parse(bodyJson));
+      },
+    });
+    await service.setOptedIn(true);
+    const localPose = new DriverLocalPoseService({
+      onSnapshot: (snapshot) => {
+        service.recordSample(snapshot);
+      },
+    });
+
+    for (let i = 0; i < 6; i += 1) {
+      localPose.pushPayload({
+        timestampMs: 120_000 + i * 200,
+        x: 0,
+        y: 1.2 + (i % 2 === 0 ? 0 : 0.02),
+        z: i * 2.0,
+        pitchDeg: 0.4,
+        yawDeg: 180.4,
+        rollDeg: i % 2 === 0 ? -0.3 : 0.3,
+      });
+    }
+
+    expect(await service.flush()).toBe(true);
+    expect(posted).toHaveLength(1);
+    const samples = posted[0]?.payload.samples ?? [];
+    expect(samples.length).toBeGreaterThanOrEqual(2);
+    // 初期未確定フレームでは偽の vehicleScore: 0 を付与しない
+    expect(samples[0]?.vehicleScore).toBeUndefined();
+    expect(samples[0]?.rawYawDeg).toBe(180.4);
+    // ウィンドウ確定後の走行フレームでは rawYawDeg と vehicleScore が記録される
+    const latest = samples.at(-1);
+    expect(latest?.rawYawDeg).toBe(180.4);
+    expect(latest?.motionHint).toBe("vehicle");
+    expect(latest?.vehicleScore).toBeGreaterThanOrEqual(0.6);
+
+    localPose.dispose();
     service.dispose();
   });
 });

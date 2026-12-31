@@ -16,7 +16,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 // --- 型インポート ---
-import { DEFAULT_OSC_POSE_PORT, EVENT_OSC_POSE } from "./oscPose.ts";
+import {
+  buildOscPositionSample,
+  DEFAULT_OSC_POSE_PORT,
+  EVENT_OSC_POSE,
+} from "./oscPose.ts";
 import type { OscPosePayload } from "./oscPose.ts";
 import {
   IS_TAURI,
@@ -318,35 +322,9 @@ export class DriverTelemetryService {
     this.unlistenPose = await listen<OscPosePayload>(
       EVENT_OSC_POSE,
       (event) => {
-        const p = event.payload;
-        const hasPitch =
-          typeof p.pitchDeg === "number" && Number.isFinite(p.pitchDeg);
-        const hasYaw =
-          typeof p.yawDeg === "number" && Number.isFinite(p.yawDeg);
-        const hasRoll =
-          typeof p.rollDeg === "number" && Number.isFinite(p.rollDeg);
-        const assessment = this.motionDetector.pushPose({
-          timestampMs: p.timestampMs,
-          x: p.x,
-          y: p.y,
-          z: p.z,
-          ...(hasPitch ? { rxDeg: p.pitchDeg } : {}),
-          ...(hasYaw ? { ryDeg: p.yawDeg } : {}),
-          ...(hasRoll ? { rzDeg: p.rollDeg } : {}),
-        });
-        this.recordSample({
-          timestampMs: p.timestampMs,
-          x: p.x,
-          y: p.y,
-          z: p.z,
-          ...(hasPitch ? { pitchDeg: p.pitchDeg } : {}),
-          ...(hasYaw ? { yawDeg: p.yawDeg } : {}),
-          ...(hasRoll ? { rollDeg: p.rollDeg } : {}),
-          source: "osc",
-          ...(assessment.motionHint
-            ? { motionHint: assessment.motionHint }
-            : {}),
-        });
+        this.recordSample(
+          buildOscPositionSample(event.payload, this.motionDetector),
+        );
       },
     );
     try {
