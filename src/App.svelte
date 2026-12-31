@@ -8,6 +8,7 @@
     FileTrigger,
     Progress,
     runViewTransition,
+    TectConsole,
     TectScroll,
     TectShell,
     ToastRegion,
@@ -379,115 +380,115 @@
     />
   {/snippet}
 
-  <TectScroll id="driver-main-workspace" as="main" maxWidth="full" flush>
-    <div
-      class={driver.currentView === "driver"
-        ? "workspace-frame is-driver"
-        : "workspace-frame is-editor"}
-    >
-      {#if driver.currentView === "driver"}
-        <Starf
-          isLoading={driver.isLoadingPresets}
-          isTauri={IS_TAURI}
-          hasLoadedPresets={driver.loadedPresets.length > 0}
-          hasTimetable={driver.preset.trips.length > 0}
-          presetName={driver.activeItem
-            ? driver.preset.meta.name || driver.activeItem.fileName
-            : ""}
-          routeName={driver.preset.meta.routeName ?? ""}
-          routeColor={driver.preset.meta.routeColor ?? ""}
-          patternOptions={driver.patternOptions}
-          patternSelectValue={driver.patternSelectValue}
-          directionOptions={driver.directionOptions}
-          selectedDirection={driver.selectedDirection}
-          tripOptions={driver.tripOptions}
-          selectedTripIdx={driver.selectedTripIdx}
-          currentTrip={driver.currentTrip}
-          currentStop={driver.currentStop}
-          currentStopIdx={driver.currentStopIdx}
-          controlState={driver.controlState}
-          canPrevStop={driver.canRetreatStop}
-          prevStopLabel={driver.prevStopLabel}
-          now={driver.now}
-          {routeMapPreview}
-          onselectpattern={(val) => driver.selectServicePattern(val)}
-          onselectdirection={(dir) => driver.selectDirection(dir)}
-          onselecttrip={(idx) => {
-            driver.selectedTripIdx = idx;
-            driver.applyStepAt(-1, false, true);
-          }}
-          ondooropen={() => driver.triggerDoorOpen()}
-          ondoorclose={() => driver.triggerDoorClose()}
-          onprevstop={() => driver.retreatToPreviousStop()}
-          onprimarynext={() => driver.triggerPrimaryNext()}
-          onopennativefiles={() => void driver.handleOpenNativeFiles(false)}
-          onopenbrowserfiles={(files) =>
-            void driver.handleOpenBrowserFiles(files, false)}
-          oncreatenew={() => void driver.handleCreateNewPreset()}
-        />
-      {:else if activePresetIdx >= 0 && driver.loadedPresets[activePresetIdx]}
-        <section aria-label="エディタ">
-          {#key driver.loadedPresets[activePresetIdx].id}
-            <Editor
-              bind:item={driver.loadedPresets[activePresetIdx]}
-              onnotice={(msg) => driver.showNotice(msg)}
-            />
-          {/key}
-        </section>
-      {:else if driver.isLoadingPresets}
-        <section class="editor-empty-wrap" aria-label="エディタ">
-          <Card variant="filled">
-            <div class="empty-card-body">
-              <Progress variant="ring" ariaLabel="プリセット読み込み中" />
-              <h1 class="state-heading">プリセットファイルを読み込み中...</h1>
-            </div>
-          </Card>
-        </section>
-      {:else}
-        <section class="editor-empty-wrap" aria-label="エディタ">
-          <Card variant="filled">
-            <div class="empty-card-body">
-              <h1 class="state-heading">プリセットが読み込まれていません</h1>
-              <p class="aq-muted state-subtext">
-                既存の <code>.mchrn</code> ファイルを開くか、新しい路線プリセットを作成してください。
-              </p>
-              <nav
-                class="aq-cluster empty-actions"
-                aria-label="プリセット開始操作"
-              >
-                {#if IS_TAURI}
-                  <Button
-                    variant="outlined"
-                    icon="folder_open"
-                    onclick={() => void driver.handleOpenNativeFiles(false)}
-                  >
-                    ファイルを開く
-                  </Button>
-                {:else}
-                  <FileTrigger
-                    buttonLabel="ファイルを開く"
-                    icon="upload_file"
-                    accept=".mchrn,.zip"
-                    multiple
-                    variant="outlined"
-                    onFiles={(files) =>
-                      void driver.handleOpenBrowserFiles(files, false)}
-                  />
-                {/if}
-                <Button
-                  variant="filled"
-                  icon="add"
-                  onclick={() => void driver.handleCreateNewPreset()}
+  {#if driver.currentView === "driver"}
+    <TectConsole id="driver-main-workspace" as="main" flush>
+      <Starf
+        isLoading={driver.isLoadingPresets}
+        isTauri={IS_TAURI}
+        hasLoadedPresets={driver.loadedPresets.length > 0}
+        hasTimetable={driver.preset.trips.length > 0}
+        presetName={driver.activeItem
+          ? driver.preset.meta.name || driver.activeItem.fileName
+          : ""}
+        routeName={driver.preset.meta.routeName ?? ""}
+        routeColor={driver.preset.meta.routeColor ?? ""}
+        patternOptions={driver.patternOptions}
+        patternSelectValue={driver.patternSelectValue}
+        directionOptions={driver.directionOptions}
+        selectedDirection={driver.selectedDirection}
+        tripOptions={driver.tripOptions}
+        selectedTripIdx={driver.selectedTripIdx}
+        currentTrip={driver.currentTrip}
+        currentStop={driver.currentStop}
+        currentStopIdx={driver.currentStopIdx}
+        controlState={driver.controlState}
+        canPrevStop={driver.canRetreatStop}
+        prevStopLabel={driver.prevStopLabel}
+        now={driver.now}
+        {routeMapPreview}
+        onselectpattern={(val) => driver.selectServicePattern(val)}
+        onselectdirection={(dir) => driver.selectDirection(dir)}
+        onselecttrip={(idx) => {
+          driver.selectedTripIdx = idx;
+          driver.applyStepAt(-1, false, true);
+        }}
+        ondooropen={() => driver.triggerDoorOpen()}
+        ondoorclose={() => driver.triggerDoorClose()}
+        onprevstop={() => driver.retreatToPreviousStop()}
+        onprimarynext={() => driver.triggerPrimaryNext()}
+        onopennativefiles={() => void driver.handleOpenNativeFiles(false)}
+        onopenbrowserfiles={(files) =>
+          void driver.handleOpenBrowserFiles(files, false)}
+        oncreatenew={() => void driver.handleCreateNewPreset()}
+      />
+    </TectConsole>
+  {:else}
+    <TectScroll id="driver-main-workspace" as="main" maxWidth="full" flush>
+      <div class="workspace-frame is-editor">
+        {#if activePresetIdx >= 0 && driver.loadedPresets[activePresetIdx]}
+          <section aria-label="エディタ">
+            {#key driver.loadedPresets[activePresetIdx].id}
+              <Editor
+                bind:item={driver.loadedPresets[activePresetIdx]}
+                onnotice={(msg) => driver.showNotice(msg)}
+              />
+            {/key}
+          </section>
+        {:else if driver.isLoadingPresets}
+          <section class="editor-empty-wrap" aria-label="エディタ">
+            <Card variant="filled">
+              <div class="empty-card-body">
+                <Progress variant="ring" ariaLabel="プリセット読み込み中" />
+                <h1 class="state-heading">プリセットファイルを読み込み中...</h1>
+              </div>
+            </Card>
+          </section>
+        {:else}
+          <section class="editor-empty-wrap" aria-label="エディタ">
+            <Card variant="filled">
+              <div class="empty-card-body">
+                <h1 class="state-heading">プリセットが読み込まれていません</h1>
+                <p class="aq-muted state-subtext">
+                  既存の <code>.mchrn</code> ファイルを開くか、新しい路線プリセットを作成してください。
+                </p>
+                <nav
+                  class="aq-cluster empty-actions"
+                  aria-label="プリセット開始操作"
                 >
-                  新規作成
-                </Button>
-              </nav>
-            </div>
-          </Card>
-        </section>
-      {/if}
-    </div>
-  </TectScroll>
+                  {#if IS_TAURI}
+                    <Button
+                      variant="outlined"
+                      icon="folder_open"
+                      onclick={() => void driver.handleOpenNativeFiles(false)}
+                    >
+                      ファイルを開く
+                    </Button>
+                  {:else}
+                    <FileTrigger
+                      buttonLabel="ファイルを開く"
+                      icon="upload_file"
+                      accept=".mchrn,.zip"
+                      multiple
+                      variant="outlined"
+                      onFiles={(files) =>
+                        void driver.handleOpenBrowserFiles(files, false)}
+                    />
+                  {/if}
+                  <Button
+                    variant="filled"
+                    icon="add"
+                    onclick={() => void driver.handleCreateNewPreset()}
+                  >
+                    新規作成
+                  </Button>
+                </nav>
+              </div>
+            </Card>
+          </section>
+        {/if}
+      </div>
+    </TectScroll>
+  {/if}
 </TectShell>
 
 <!-- 共通設定・ソフトウェア情報ダイアログ -->
@@ -606,12 +607,6 @@
   .workspace-frame {
     inline-size: 100%;
     min-inline-size: 0;
-  }
-
-  .workspace-frame.is-driver {
-    display: flex;
-    flex-direction: column;
-    min-block-size: 100%;
   }
 
   .workspace-frame.is-editor {

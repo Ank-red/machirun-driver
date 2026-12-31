@@ -385,6 +385,7 @@
 <style>
   .action-nav {
     display: flex;
+    flex: 0.85 0 auto;
     flex-wrap: wrap;
     align-items: stretch;
     gap: clamp(0.6rem, 1.5vmin, 1.1rem);
@@ -483,6 +484,7 @@
 
   .console-meta-bar {
     display: flex;
+    flex-shrink: 0;
     flex-wrap: wrap;
     justify-content: center;
     align-items: center;
@@ -495,11 +497,16 @@
     flex-direction: column;
     gap: clamp(0.65rem, 1.5vh, 1.1rem);
     inline-size: 100%;
+    block-size: 100%;
     min-block-size: 0;
     padding: var(--aq-space-3) var(--aq-space-4) var(--aq-space-4);
+    overflow-x: clip;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
   }
 
   .driver-route-map-details {
+    flex-shrink: 0;
     inline-size: 100%;
     overflow: hidden;
     background-color: var(--surface-container-low);
@@ -509,7 +516,7 @@
 
   .driver-route-map-frame {
     position: relative;
-    block-size: 15.5rem;
+    block-size: clamp(13.5rem, 26dvh, 21rem);
     border-block-start: 1px solid var(--outline-variant);
   }
 
@@ -559,7 +566,7 @@
 
   .empty-state-panel {
     display: flex;
-    flex: 1 1 auto;
+    flex: 1 0 auto;
     flex-direction: column;
     justify-content: center;
     align-items: center;
@@ -623,7 +630,7 @@
 
   .schedule-cards-row {
     display: flex;
-    flex: 1 1 auto;
+    flex: 1.15 0 auto;
     flex-wrap: wrap;
     align-items: stretch;
     gap: clamp(0.6rem, 1.5vmin, 1.1rem);
@@ -726,11 +733,9 @@
 
   .stop-console-panel {
     display: flex;
-    flex: 1 1 auto;
+    flex: 1 0 auto;
     flex-direction: column;
-    justify-content: space-between;
     gap: clamp(0.75rem, 1.8vh, 1.35rem);
-    min-block-size: 0;
     padding: clamp(0.95rem, 2.2vmin, 1.85rem);
     background-color: var(--surface-container);
     border: 1px solid var(--outline-variant);
@@ -739,6 +744,7 @@
 
   .stop-header-row {
     display: grid;
+    flex: 1.4 0 auto;
     grid-template-columns:
       minmax(7rem, clamp(8.5rem, 14vw, 13.5rem))
       minmax(12rem, 1fr)
