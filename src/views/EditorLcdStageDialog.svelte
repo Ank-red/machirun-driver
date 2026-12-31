@@ -465,8 +465,8 @@
 
   .fare-matrix-table {
     inline-size: 100%;
-    border-collapse: collapse;
     font-size: 0.85rem;
+    border-collapse: collapse;
   }
 
   .fare-matrix-table th,

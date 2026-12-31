@@ -7,7 +7,7 @@
       "dependencies": {
         "@ankred/toolkit-machirun": "github:Ank-red/toolkit-machirun#prime",
         "@fontsource-variable/noto-sans-jp": "^6.0.1",
-        "@fontsource/monaspace-neon": "^6.0.1",
+        "@fontsource/monaspace-neon": "^6.0.2",
         "@jsquash/avif": "^2.1.1",
         "@tauri-apps/plugin-opener": "^2.7.3",
         "@tauri-apps/plugin-process": "^2.4.0",
@@ -17,7 +17,7 @@
         "wasm-media-encoders": "^0.7.0",
       },
       "devDependencies": {
-        "@ankred/toolkit-dev": "^1.5.1",
+        "@ankred/toolkit-dev": "^1.5.2",
         "@sveltejs/vite-plugin-svelte": "^7.4.0",
         "@tauri-apps/api": "^2.13.0",
         "@tauri-apps/cli": "^2.13.1",
@@ -25,7 +25,7 @@
         "@types/bun": "^1.5.0",
         "@types/node": "^26.6.12",
         "knip": "^6.59.0",
-        "svelte": "^5.63.0",
+        "svelte": "^5.64.0",
         "svelte-check": "^4.8.2",
         "typescript": "^6.0.3",
         "vite": "^8.4.6",
@@ -33,9 +33,9 @@
     },
   },
   "packages": {
-    "@ankred/toolkit-dev": ["@ankred/toolkit-dev@1.5.1", "", { "bin": { "ank-dev": "cli.ts", "ank-fmt": "src/fmt.ts", "ank-check": "src/check.ts", "ank-files": "src/files.ts", "ank-verify": "src/verify.ts", "ank-context": "src/context.ts", "ank-release": "src/release.ts", "toolkit-dev": "cli.ts", "ank-changelog": "src/changelog.ts", "ank-ci-release": "src/ciRelease.ts", "ank-architecture": "src/architecture.ts", "ank-release-notes": "src/releaseNotes.ts" } }, "sha512-TDE/r0IXG4CE9G2qEMUDwi2qFizPr1AcZZ1A49rUED/zdMfMaZzGCQqfl78nUXGC8tgaM6ORBmQTglCIWQFIPg=="],
+    "@ankred/toolkit-dev": ["@ankred/toolkit-dev@1.5.2", "", { "bin": { "ank-dev": "cli.ts", "ank-fmt": "src/fmt.ts", "ank-check": "src/check.ts", "ank-files": "src/files.ts", "ank-verify": "src/verify.ts", "ank-context": "src/context.ts", "ank-release": "src/release.ts", "toolkit-dev": "cli.ts", "ank-changelog": "src/changelog.ts", "ank-ci-release": "src/ciRelease.ts", "ank-architecture": "src/architecture.ts", "ank-release-notes": "src/releaseNotes.ts" } }, "sha512-FrN2JT4Ar4Ypvcqvs1zC8IDmxYZGWbELevWjJFnPIuyxLL680H0ecyBaLl5PT4rQLq9Fb36RgbQHhF/8ryoVhg=="],
 
-    "@ankred/toolkit-machirun": ["@ankred/toolkit-machirun@github:Ank-red/toolkit-machirun#8f5950e", { "peerDependencies": { "beercss": "^5.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["beercss", "svelte"] }, "Ank-red-toolkit-machirun-8f5950e", "sha512-j5sowSWvJqhjmQaLIm1feA2l7MGmJ9HpL6sqN4mK2S2GuF05tY+4j3aPhPHGKCMc9vSmxYsg2D7gKvmMkPIMUg=="],
+    "@ankred/toolkit-machirun": ["@ankred/toolkit-machirun@github:Ank-red/toolkit-machirun#769bbdc", { "peerDependencies": { "beercss": "^5.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["beercss", "svelte"] }, "Ank-red-toolkit-machirun-769bbdc", "sha512-3vdQXUZwcV3RJb+XPw4dg+9QWYVWmBH1S2cPd61zF9epv8J6JmXTa+volGC8NcQiZXb3GGVllfrSuz0vZBC0LA=="],
 
     "@emnapi/core": ["@emnapi/core@2.0.0-beta.3", "", { "dependencies": { "@emnapi/wasi-threads": "2.2.0", "tslib": "^2.4.0" } }, "sha512-KA+gOBtbifRATmUa/Gpf5C2B2EJ0r4brHUT3XSgACeHREcuiObXH56xd+B3fFsEFbUT04VBEe6MuZiCtMp0tQg=="],
 
@@ -45,7 +45,7 @@
 
     "@fontsource-variable/noto-sans-jp": ["@fontsource-variable/noto-sans-jp@6.0.1", "", {}, "sha512-kb9740Yiw2GVmFrVT9wXOgDYWzOdd2MvpFECIf4QoY7e7SxZi0re1Txdz5ZESQ6+qw4O15auxJgV0V2tsddpUw=="],
 
-    "@fontsource/monaspace-neon": ["@fontsource/monaspace-neon@6.0.1", "", {}, "sha512-kQQ4eedwRIHsxjLtxcU5T0RPO+r/jukcpTqIoIjXveumEGA5NHEwMlb2FS6hL1goS30yYvebUhAO71qHHqBgTg=="],
+    "@fontsource/monaspace-neon": ["@fontsource/monaspace-neon@6.0.2", "", {}, "sha512-Cf5zXZ8Nt/TO2KIJxkGmVEpvbZRjRelV2ASLWa7eWJItHGwMBKjX8XLU/1UKsWBuvpug87tTt/Cdnf7nKSV1lg=="],
 
     "@jridgewell/gen-mapping": ["@jridgewell/gen-mapping@0.3.13", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.0", "@jridgewell/trace-mapping": "^0.3.24" } }, "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA=="],
 
@@ -229,10 +229,6 @@
 
     "aquarim": ["aquarim@0.0.2", "", { "peerDependencies": { "@tauri-apps/api": "^2.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["@tauri-apps/api"] }, "sha512-SjVQ/7YhWowl+akT+CiWzMdUEQBFA5BB0cmuCjLeZEb3MrYzdeowH+yMmpHUAkaiENGpibONMueKwVPo97qVVg=="],
 
-    "aria-query": ["aria-query@5.3.1", "", {}, "sha512-Z/ZeOgVl7bcSYZ/u/rh0fOpvEpq//LZmdbkXyc7syVzjPAhfOa9ebsdTSjEBDU4vs5nC98Kfduj1uFo0qyET3g=="],
-
-    "axobject-query": ["axobject-query@4.1.0", "", {}, "sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ=="],
-
     "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
 
     "chokidar": ["chokidar@4.0.3", "", { "dependencies": { "readdirp": "^4.0.1" } }, "sha512-Qgzu8kfBvo+cA4962jnP1KkS6Dop5NS6g7R5LFYJr4b8Ub94PPQXUksCw9PvXoeXPRRddRNC5C1JQUR2SMGtnA=="],
@@ -329,7 +325,7 @@
 
     "strip-json-comments": ["strip-json-comments@5.0.3", "", {}, "sha512-1tB5mhVo7U+ETBKNf92xT4hrQa3pm0MZ0PQvuDnWgAAGHDsfp4lPSpiS6psrSiet87wyGPh9ft6wmhOMQ0hDiw=="],
 
-    "svelte": ["svelte@5.63.0", "", { "dependencies": { "@jridgewell/remapping": "^2.3.5", "@jridgewell/sourcemap-codec": "^1.6.0", "@sveltejs/acorn-typescript": "^1.0.13", "@types/estree": "^1.0.9", "acorn": "^8.18.0", "aria-query": "5.3.1", "axobject-query": "^4.1.0", "devalue": "^6.0.4", "esm-env": "^1.2.1", "esrap": "^2.4.2", "is-reference": "^3.0.3", "locate-character": "^3.0.0", "magic-string": "^0.30.11", "zimmerframe": "^1.1.2" } }, "sha512-tCXMsu5zRW6DY8VEoHUhC+FQrrq9zNWW0/TijEaP4RJVYildSl2M5MwWtYyE+NPBS45/sI571jeT6OGDH5Ts5Q=="],
+    "svelte": ["svelte@5.64.0", "", { "dependencies": { "@jridgewell/remapping": "^2.3.5", "@jridgewell/sourcemap-codec": "^1.6.0", "@sveltejs/acorn-typescript": "^1.0.13", "@types/estree": "^1.0.9", "acorn": "^8.18.0", "devalue": "^6.0.4", "esm-env": "^1.2.1", "esrap": "^2.4.2", "is-reference": "^3.0.3", "locate-character": "^3.0.0", "magic-string": "^0.30.11", "zimmerframe": "^1.1.2" } }, "sha512-NBYzKfTyB0hUqW0JF5Ql5pLq/gJ4B8srUea1/rKucon2j9zqBiZ0777uJ+3OHoUgTYmbcjo80vzcrt3TMi0x5g=="],
 
     "svelte-check": ["svelte-check@4.8.2", "", { "dependencies": { "@jridgewell/trace-mapping": "^0.3.25", "@sveltejs/load-config": "^0.2.4", "chokidar": "^4.0.1", "fdir": "^6.2.0", "picocolors": "^1.0.0", "sade": "^1.7.4" }, "peerDependencies": { "svelte": "^4.0.0 || ^5.0.0", "typescript": "^5.0.0 || ^6.0.0 || ^7.1.0" }, "bin": { "svelte-check": "bin/svelte-check" } }, "sha512-4r+Oc1KGMGNdlZxOADANFc53Mlqp0mMqo4JCpgAN512EQQ/5HeCZYJLKpFFOc+lBTkBWSJ/zTJ/PhdciMXM2ZQ=="],
 

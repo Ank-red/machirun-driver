@@ -1,9 +1,9 @@
 :root {
+  --aq-font-mono:
+    "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --aq-font-sans:
     "Noto Sans JP Variable", "Noto Sans JP", "Apple Color Emoji",
     "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-  --aq-font-mono:
-    "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .aq-shell-body:not(.has-nav-rail):not(.has-nav-top) {

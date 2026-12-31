@@ -691,8 +691,8 @@
   }
 
   .preview-pattern-wrap {
-    max-inline-size: 12rem;
     min-inline-size: 0;
+    max-inline-size: 12rem;
   }
 
   .preview-step-label {
@@ -711,8 +711,8 @@
   }
 
   .preview-trip-wrap {
-    max-inline-size: min(100%, 16rem);
     min-inline-size: 0;
+    max-inline-size: min(100%, 16rem);
   }
 
   .slot-name {

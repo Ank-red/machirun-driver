@@ -405,11 +405,11 @@
     font-weight: 700;
     border: 1px solid var(--outline-variant);
     border-radius: var(--aq-radius-lg);
-    cursor: pointer;
     transition:
       background-color var(--aq-duration-fast) var(--aq-ease-effect),
       border-color var(--aq-duration-fast) var(--aq-ease-effect),
       transform var(--aq-duration-fast) var(--aq-ease-spatial);
+    cursor: pointer;
   }
 
   .console-btn:active:not(:disabled) {
@@ -571,8 +571,8 @@
   }
 
   .meta-select-wrap {
-    max-inline-size: min(92vw, 15rem);
     min-inline-size: 0;
+    max-inline-size: min(92vw, 15rem);
   }
 
   .route-color-bar {
@@ -598,8 +598,8 @@
     display: inline-flex;
     align-items: center;
     gap: var(--aq-space-2);
-    max-inline-size: 100%;
     min-inline-size: 0;
+    max-inline-size: 100%;
     min-block-size: 2.35rem;
     padding: 0.25rem 0.85rem 0.25rem 0.65rem;
     background-color: var(--surface-container);
@@ -781,8 +781,8 @@
   }
 
   .trip-select-wrap {
-    max-inline-size: min(92vw, 30rem);
     min-inline-size: 0;
+    max-inline-size: min(92vw, 30rem);
   }
 
   @media (max-width: 780px) {
