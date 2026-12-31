@@ -1,5 +1,17 @@
 # 更新履歴
 
+## [2.2.0-pre.1] - 2026-12-31
+
+### 🛠️ 変更・改善
+
+- アプリ全体の画面デザインを刷新し狭い画面でもドロワー切替で編集しやすく改善 ([`b35393f`](https://github.com/Ank-red/machirun-driver/commit/b35393f))
+
+### 🐛 修正
+
+- 空きポート自動割当モードでVRChatから現在位置を受信できない不具合を修正し依存パッケージを更新 ([`64a908d`](https://github.com/Ank-red/machirun-driver/commit/64a908d))
+- 不正ファイル読込や数値空欄化・運行中の設定変更・片方向ダイヤ取込時の動作安定性を強化 ([`001e84c`](https://github.com/Ank-red/machirun-driver/commit/001e84c))
+- ファイル保存の破損防止とダイアログ表示中のキー誤反応および配信・マイク・VR操作時の画面フリーズを修正 ([`a2ca066`](https://github.com/Ank-red/machirun-driver/commit/a2ca066))
+
 ## [2.1.1] - 2026-12-30
 
 ### ✨ 追加
