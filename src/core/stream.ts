@@ -13,6 +13,20 @@ const DEFAULT_RTMP_BASE_URL = "rtmp://topaz.chat/live";
 /** 既定のTopazChat VRChat視聴用ベースURL */
 const DEFAULT_WATCH_BASE_URL = "rtspt://topaz.chat/live";
 
+/** 配信音声の既定音量倍率 (100%) */
+export const DEFAULT_STREAM_AUDIO_VOLUME = 1.0;
+
+/** 配信音声の最大音量倍率 (300%) */
+export const MAX_STREAM_AUDIO_VOLUME = 3.0;
+
+/** 配信音声の音量倍率を安全な範囲 (0.0〜3.0) へ正規化する */
+function normalizeStreamAudioVolume(volume: unknown): number {
+  if (typeof volume === "number" && Number.isFinite(volume)) {
+    return Math.min(MAX_STREAM_AUDIO_VOLUME, Math.max(0, volume));
+  }
+  return DEFAULT_STREAM_AUDIO_VOLUME;
+}
+
 /** ランダムなストリームキーを生成する */
 function generateStreamKey(): string {
   return `machirun_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
@@ -20,7 +34,10 @@ function generateStreamKey(): string {
 
 /** 配信設定を localStorage へ保存する */
 function saveStreamSettings(settings: StreamSettings): void {
-  writeStorageJson(STREAM_SETTINGS_STORAGE_KEY, settings);
+  writeStorageJson(STREAM_SETTINGS_STORAGE_KEY, {
+    ...settings,
+    audioVolume: normalizeStreamAudioVolume(settings.audioVolume),
+  });
 }
 
 /** 配信先 RTMP フル URL を組み立てる */
@@ -40,6 +57,14 @@ export const StreamService = {
   generateStreamKey,
 
   /**
+   * 配信音声の音量倍率を安全な範囲 (0.0〜3.0) へ正規化する
+   *
+   * @param volume 入力音量倍率
+   * @returns 正規化済み音量倍率
+   */
+  normalizeAudioVolume: normalizeStreamAudioVolume,
+
+  /**
    * 保存済みの配信設定を取得する（初回時はランダムキーを自動生成して保存）
    *
    * @returns 配信設定オブジェクト
@@ -53,6 +78,7 @@ export const StreamService = {
         rtmpBaseUrl: parsed.rtmpBaseUrl || DEFAULT_RTMP_BASE_URL,
         watchBaseUrl: parsed.watchBaseUrl || DEFAULT_WATCH_BASE_URL,
         streamKey: parsed.streamKey || generateStreamKey(),
+        audioVolume: normalizeStreamAudioVolume(parsed.audioVolume),
       };
     }
 
@@ -60,6 +86,7 @@ export const StreamService = {
       rtmpBaseUrl: DEFAULT_RTMP_BASE_URL,
       watchBaseUrl: DEFAULT_WATCH_BASE_URL,
       streamKey: generateStreamKey(),
+      audioVolume: DEFAULT_STREAM_AUDIO_VOLUME,
     };
     saveStreamSettings(initial);
     return initial;
@@ -120,7 +147,20 @@ export const StreamService = {
       throw new Error("RTMP直接配信はデスクトップアプリ版でのみ利用できます");
     }
     const rtmpUrl = buildStreamRtmpUrl(settings);
-    return invoke<StreamStatus>("start_rtmp_stream", { rtmpUrl });
+    const audioVolume = normalizeStreamAudioVolume(settings.audioVolume);
+    return invoke<StreamStatus>("start_rtmp_stream", { rtmpUrl, audioVolume });
+  },
+
+  /**
+   * 配信音声の音量倍率をリアルタイムに Rust 側へ反映する
+   *
+   * @param audioVolume 配信音声の音量倍率 (0.0〜3.0)
+   */
+  async setVolume(audioVolume: number): Promise<void> {
+    if (!IS_TAURI) return;
+    await invoke("set_stream_volume", {
+      audioVolume: normalizeStreamAudioVolume(audioVolume),
+    });
   },
 
   /**

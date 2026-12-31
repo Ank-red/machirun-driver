@@ -82,6 +82,7 @@ pub fn run() {
             commands::stream::start_rtmp_stream,
             commands::stream::stop_rtmp_stream,
             commands::stream::get_stream_status,
+            commands::stream::set_stream_volume,
             commands::mic_inject::get_mic_inject_status,
             commands::mic_inject::list_mic_inject_targets,
             commands::mic_inject::start_mic_inject,

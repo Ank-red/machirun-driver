@@ -254,3 +254,47 @@ fn decode_audio_bytes_rejects_output_exceeding_max_pcm_bytes() {
     let after_temp = list_machirun_aud_temp_files();
     assert_eq!(after_temp, before_temp);
 }
+
+#[test]
+fn stream_audio_volume_normalizes_and_stores_safely() {
+    assert!((normalize_stream_audio_volume(-0.5) - 0.0).abs() < 1e-6);
+    assert!((normalize_stream_audio_volume(1.75) - 1.75).abs() < 1e-6);
+    assert!((normalize_stream_audio_volume(9.9) - MAX_STREAM_AUDIO_VOLUME).abs() < 1e-6);
+    assert!((normalize_stream_audio_volume(f32::NAN) - DEFAULT_STREAM_AUDIO_VOLUME).abs() < 1e-6);
+    assert!(
+        (normalize_stream_audio_volume(f32::INFINITY) - DEFAULT_STREAM_AUDIO_VOLUME).abs() < 1e-6
+    );
+
+    let applied = set_stream_volume_internal(2.25);
+    assert!((applied - 2.25).abs() < 1e-6);
+    assert!((stream_audio_volume() - 2.25).abs() < 1e-6);
+
+    set_stream_volume_internal(DEFAULT_STREAM_AUDIO_VOLUME);
+    assert!((stream_audio_volume() - DEFAULT_STREAM_AUDIO_VOLUME).abs() < 1e-6);
+}
+
+#[test]
+fn apply_stream_audio_gain_scales_and_soft_limits_without_wrap() {
+    // 無音・ゼロゲイン・等倍
+    assert_eq!(apply_stream_audio_gain(12_000, 0.0), 0);
+    assert_eq!(apply_stream_audio_gain(0, 2.5), 0);
+    assert_eq!(apply_stream_audio_gain(12_345, 1.0), 12_345);
+    assert_eq!(apply_stream_audio_gain(-12_345, 1.0), -12_345);
+    assert_eq!(apply_stream_audio_gain(i16::MIN, 1.0), i16::MIN);
+
+    // 減衰
+    assert_eq!(apply_stream_audio_gain(10_000, 0.5), 5_000);
+    assert_eq!(apply_stream_audio_gain(-10_000, 0.5), -5_000);
+
+    // リミッターしきい値 (0.9) 未満のブーストは厳密線形
+    assert_eq!(apply_stream_audio_gain(10_000, 2.0), 20_000);
+    assert_eq!(apply_stream_audio_gain(-10_000, 2.0), -20_000);
+
+    // 過大ブースト時もラップアラウンドせず単調増加かつ正負対称にソフトリミットされること
+    let mid = apply_stream_audio_gain(20_000, 2.0);
+    let high = apply_stream_audio_gain(30_000, 3.0);
+    assert!(mid > 29_491 && mid < i16::MAX);
+    assert!(high > mid);
+    assert_eq!(apply_stream_audio_gain(-20_000, 2.0), -mid);
+    assert!(apply_stream_audio_gain(i16::MIN, 3.0) <= -32_000);
+}

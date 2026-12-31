@@ -73,6 +73,7 @@ export class DriverBroadcastState {
 
   /** 起動時のステータス取得と 3 秒間隔の稼働ポーリングを開始し、停止関数を返す */
   startPolling(): () => void {
+    void StreamService.setVolume(this.streamSettings.audioVolume);
     void StreamService.getStatus().then((s) => {
       this.streamStatus = s;
     });
@@ -134,6 +135,13 @@ export class DriverBroadcastState {
   /** 配信設定を保存する */
   saveStreamSettings(): void {
     StreamService.saveSettings($state.snapshot(this.streamSettings));
+  }
+
+  /** 配信音声の音量を保存し、Rust 側の配信エンジンへリアルタイム反映する */
+  updateStreamVolume(): void {
+    const snapshot = $state.snapshot(this.streamSettings);
+    StreamService.saveSettings(snapshot);
+    void StreamService.setVolume(snapshot.audioVolume);
   }
 
   /** 直接 RTMP 配信を開始または停止する */

@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::net::TcpListener;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -36,6 +36,16 @@ pub(crate) const AUDIO_CHUNK_SAMPLES: usize =
 
 /// `FFmpeg` の stderr 保持上限（バイト）
 pub(super) const STDERR_TAIL_LIMIT_BYTES: usize = 4096;
+
+/// 配信音声の既定音量倍率 (100%)
+pub(crate) const DEFAULT_STREAM_AUDIO_VOLUME: f32 = 1.0;
+/// 配信音声の最大音量倍率 (300%)
+pub(crate) const MAX_STREAM_AUDIO_VOLUME: f32 = 3.0;
+/// 100% 超ブースト時にソフトリミッターを開始する正規化振幅しきい値
+const SOFT_LIMIT_THRESHOLD: f32 = 0.9;
+
+/// 配信音声の音量倍率 (0.0〜3.0、既定 1.0) を f32 ビット表現で保持
+static STREAM_AUDIO_VOLUME_BITS: AtomicU32 = AtomicU32::new(DEFAULT_STREAM_AUDIO_VOLUME.to_bits());
 
 /// フロントエンドへ返す配信ステータス情報
 #[derive(Clone, Serialize, Default)]
@@ -105,6 +115,60 @@ pub(crate) fn apply_no_window(cmd: &mut Command) {
     {
         let _ = cmd;
     }
+}
+
+/// 配信音声の音量倍率を安全な範囲 (0.0〜3.0) へ正規化する
+pub(crate) fn normalize_stream_audio_volume(volume: f32) -> f32 {
+    if volume.is_finite() {
+        volume.clamp(0.0, MAX_STREAM_AUDIO_VOLUME)
+    } else {
+        DEFAULT_STREAM_AUDIO_VOLUME
+    }
+}
+
+/// 現在の配信音声の音量倍率を取得する
+pub(crate) fn stream_audio_volume() -> f32 {
+    f32::from_bits(STREAM_AUDIO_VOLUME_BITS.load(Ordering::Relaxed))
+}
+
+/// 配信音声の音量倍率をリアルタイム更新する
+pub fn set_stream_volume_internal(volume: f32) -> f32 {
+    let normalized = normalize_stream_audio_volume(volume);
+    STREAM_AUDIO_VOLUME_BITS.store(normalized.to_bits(), Ordering::Relaxed);
+    normalized
+}
+
+/// 100% 超の増幅時にピークのみを滑らかに抑える C1 連続ソフトリミッター
+fn soft_limit_sample(x: f32) -> f32 {
+    let abs = x.abs();
+    if abs <= SOFT_LIMIT_THRESHOLD {
+        return x;
+    }
+    let headroom = 1.0 - SOFT_LIMIT_THRESHOLD;
+    let limited =
+        SOFT_LIMIT_THRESHOLD + headroom * ((abs - SOFT_LIMIT_THRESHOLD) / headroom).tanh();
+    limited.copysign(x)
+}
+
+/// 1 サンプル分の配信音声 PCM へ音量倍率を適用する（100% 超時はソフトリミッターで音割れを緩和）
+pub(crate) fn apply_stream_audio_gain(sample: i16, gain: f32) -> i16 {
+    let safe_gain = normalize_stream_audio_volume(gain);
+    if safe_gain <= 0.0 || sample == 0 {
+        return 0;
+    }
+    if (safe_gain - 1.0).abs() < 1e-6 {
+        return sample;
+    }
+    if safe_gain < 1.0 {
+        return (f32::from(sample) * safe_gain)
+            .round()
+            .clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16;
+    }
+    let normalized = (f32::from(sample) / 32768.0) * safe_gain;
+    let limited = soft_limit_sample(normalized);
+    (limited * 32768.0)
+        .round()
+        .clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16
 }
 
 /// 配信中かどうかを返す内部ヘルパー
@@ -205,7 +269,10 @@ fn shutdown_stream_session(sess: StreamSession) {
 }
 
 /// RTMP直接配信を開始する
-pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
+pub fn start_stream_internal(
+    rtmp_url: String,
+    audio_volume: Option<f32>,
+) -> Result<StreamStatus, String> {
     let _lifecycle = STREAM_LIFECYCLE
         .lock()
         .map_err(|_| "配信制御ロックの取得に失敗しました".to_string())?;
@@ -217,6 +284,10 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
                 .to_string(),
         );
     };
+
+    if let Some(volume) = audio_volume {
+        set_stream_volume_internal(volume);
+    }
 
     stop_stream_unlocked();
 
@@ -368,10 +439,12 @@ pub fn start_stream_internal(rtmp_url: String) -> Result<StreamStatus, String> {
 
         while a_running.load(Ordering::SeqCst) {
             byte_buf.fill(0);
+            let gain = stream_audio_volume();
             if let Ok(mut queue) = AUDIO_PCM_QUEUE.lock() {
                 for i in 0..AUDIO_CHUNK_SAMPLES {
                     if let Some(sample) = queue.pop_front() {
-                        let le = sample.to_le_bytes();
+                        let scaled = apply_stream_audio_gain(sample, gain);
+                        let le = scaled.to_le_bytes();
                         byte_buf[i * 2] = le[0];
                         byte_buf[i * 2 + 1] = le[1];
                     } else {

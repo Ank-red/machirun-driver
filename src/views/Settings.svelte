@@ -11,6 +11,7 @@
     IconButton,
     SegmentedButton,
     SettingsDialog,
+    Slider,
     Switch,
     TextInput,
   } from "aquarim/svelte";
@@ -28,7 +29,11 @@
   } from "../core/oscPose.ts";
   import { IS_TAURI } from "../core/platform.ts";
   import { DEFAULT_CUSTOM_COLOR } from "../core/preset.ts";
-  import { StreamService } from "../core/stream.ts";
+  import {
+    DEFAULT_STREAM_AUDIO_VOLUME,
+    MAX_STREAM_AUDIO_VOLUME,
+    StreamService,
+  } from "../core/stream.ts";
   import type {
     AvailableUpdateInfo,
     UpdateProgressEvent,
@@ -73,7 +78,7 @@
       id: "stream",
       label: "配信（RTMP）",
       icon: "sensors",
-      description: "直接配信の開始・接続設定",
+      description: "直接配信の開始・音量・接続設定",
     },
     {
       id: "vr",
@@ -157,6 +162,7 @@
     onresetoscconfig,
     ontogglestream,
     onsavestreamsettings,
+    onupdatestreamvolume,
     ontogglemicinject,
     onrefreshmicinject,
     onsavemicinjectsettings,
@@ -224,6 +230,7 @@
     onresetoscconfig?: () => void;
     ontogglestream?: () => void;
     onsavestreamsettings?: () => void;
+    onupdatestreamvolume?: () => void;
     ontogglemicinject?: () => void;
     onrefreshmicinject?: () => void;
     onsavemicinjectsettings?: (reconnectIfActive?: boolean) => void;
@@ -253,9 +260,21 @@
   let showRtmpBaseUrl = $state(false);
   let showStreamKey = $state(false);
   let themeHexDraft = $state("");
+  let streamVolumeSliderWrap = $state<HTMLDivElement | null>(null);
 
   $effect(() => {
     themeHexDraft = settingsState.defaultThemeColor;
+  });
+
+  // <input type="range"> 初期マウント時に max=300 適用前の既定上限 (100) で値が丸まる現象を補正する
+  $effect(() => {
+    const pct = String(Math.round(streamSettings.audioVolume * 100));
+    const input = streamVolumeSliderWrap?.querySelector<HTMLInputElement>(
+      'input[type="range"]',
+    );
+    if (input && input.value !== pct) {
+      input.value = pct;
+    }
   });
 
   const watchUrl = $derived(settingsState.getWatchUrl(streamSettings));
@@ -379,37 +398,76 @@
           subtitle="VRChat 動画プレイヤー向けの視聴 URL と配信制御"
           icon="sensors"
         >
-          <div class="aq-cluster watch-url-row">
-            <code class="watch-url-box aq-mono aq-truncate">{watchUrl}</code>
-            <Button
-              variant="outlined"
-              size="sm"
-              icon={settingsState.watchUrlCopied ? "check" : "content_copy"}
-              onclick={async () => {
-                const ok = await settingsState.copyWatchUrl(streamSettings);
-                if (!ok) onnotice?.("クリップボードへのコピーに失敗しました");
-              }}
-            >
-              {settingsState.watchUrlCopied ? "コピー完了" : "視聴URLをコピー"}
-            </Button>
-            <Button
-              variant="filled"
-              size="sm"
-              tone={streamStatus.isStreaming ? "error" : "primary"}
-              icon={streamStatus.isStreaming ? "stop_circle" : "sensors"}
-              loading={isTogglingStream}
-              disabled={isTogglingStream || !streamStatus.ffmpegAvailable}
-              onclick={() => ontogglestream?.()}
-            >
-              {streamStatus.isStreaming ? "配信停止" : "配信開始"}
-            </Button>
-          </div>
+          <div class="aq-stack aq-gap-4">
+            <div class="aq-cluster watch-url-row">
+              <code class="watch-url-box aq-mono aq-truncate">{watchUrl}</code>
+              <Button
+                variant="outlined"
+                size="sm"
+                icon={settingsState.watchUrlCopied ? "check" : "content_copy"}
+                onclick={async () => {
+                  const ok = await settingsState.copyWatchUrl(streamSettings);
+                  if (!ok) onnotice?.("クリップボードへのコピーに失敗しました");
+                }}
+              >
+                {settingsState.watchUrlCopied
+                  ? "コピー完了"
+                  : "視聴URLをコピー"}
+              </Button>
+              <Button
+                variant="filled"
+                size="sm"
+                tone={streamStatus.isStreaming ? "error" : "primary"}
+                icon={streamStatus.isStreaming ? "stop_circle" : "sensors"}
+                loading={isTogglingStream}
+                disabled={isTogglingStream || !streamStatus.ffmpegAvailable}
+                onclick={() => ontogglestream?.()}
+              >
+                {streamStatus.isStreaming ? "配信停止" : "配信開始"}
+              </Button>
+            </div>
 
-          {#if streamStatus.lastError}
-            <Callout tone="error" title="配信エラー">
-              {streamStatus.lastError}
-            </Callout>
-          {/if}
+            <div class="stream-volume-row">
+              <div
+                class="stream-volume-slider"
+                bind:this={streamVolumeSliderWrap}
+              >
+                <Slider
+                  value={Math.round(streamSettings.audioVolume * 100)}
+                  min={0}
+                  max={Math.round(MAX_STREAM_AUDIO_VOLUME * 100)}
+                  step={5}
+                  unit="%"
+                  label="配信音声の音量"
+                  description="配信中もリアルタイムに反映されます。元音声が小さい場合は 100% を超えて増幅でき、ピーク時の音割れは自動で抑えます。"
+                  oninput={(pct) => {
+                    streamSettings.audioVolume = Number((pct / 100).toFixed(2));
+                    onupdatestreamvolume?.();
+                  }}
+                />
+              </div>
+              <Button
+                variant="outlined"
+                size="sm"
+                icon="restart_alt"
+                title="配信音声の音量を標準 (100%) に戻す"
+                disabled={Math.round(streamSettings.audioVolume * 100) ===
+                  Math.round(DEFAULT_STREAM_AUDIO_VOLUME * 100)}
+                onclick={() => {
+                  streamSettings.audioVolume = DEFAULT_STREAM_AUDIO_VOLUME;
+                  onupdatestreamvolume?.();
+                }}
+              >
+                標準 (100%)
+              </Button>
+            </div>
+
+            {#if streamStatus.lastError}
+              <Callout tone="error" title="配信エラー">
+                {streamStatus.lastError}
+              </Callout>
+            {/if}
+          </div>
         </Card>
 
         <Accordion title="配信詳細設定" icon="tune" open>
@@ -639,6 +697,18 @@
 
   .secret-input-grow {
     flex: 1 1 14rem;
+    min-inline-size: 0;
+  }
+
+  .stream-volume-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--aq-space-3);
+  }
+
+  .stream-volume-slider {
+    flex: 1 1 16rem;
     min-inline-size: 0;
   }
 

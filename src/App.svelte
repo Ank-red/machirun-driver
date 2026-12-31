@@ -537,6 +537,7 @@
   onresetoscconfig={() => void driver.resetOscConfig()}
   ontogglestream={() => void driver.handleToggleStream()}
   onsavestreamsettings={() => driver.handleSaveStreamSettings()}
+  onupdatestreamvolume={() => driver.handleUpdateStreamVolume()}
   ontogglemicinject={() => void driver.handleToggleMicInject()}
   onrefreshmicinject={() => void driver.refreshMicInjectInfo()}
   onsavemicinjectsettings={(reconnect) =>

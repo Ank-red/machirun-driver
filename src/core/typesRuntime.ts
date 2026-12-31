@@ -10,6 +10,8 @@ export interface StreamSettings {
   watchBaseUrl: string;
   /** ストリームキー */
   streamKey: string;
+  /** 配信音声の音量倍率 (0.0〜3.0、既定 1.0) */
+  audioVolume: number;
 }
 
 /** Rust側RTMP配信エンジンの稼働ステータス */

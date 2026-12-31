@@ -709,6 +709,9 @@ export class DriverState {
   handleSaveStreamSettings(): void {
     this.broadcast.saveStreamSettings();
   }
+  handleUpdateStreamVolume(): void {
+    this.broadcast.updateStreamVolume();
+  }
   handleToggleStream(): Promise<void> {
     return this.broadcast.toggleStream();
   }

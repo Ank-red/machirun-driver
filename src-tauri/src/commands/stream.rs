@@ -4,12 +4,22 @@ use crate::services::stream::{self, StreamStatus};
 
 /// RTMP直接配信を開始する
 #[tauri::command]
-pub(crate) async fn start_rtmp_stream(rtmp_url: String) -> AppResult<StreamStatus> {
-    let status =
-        tauri::async_runtime::spawn_blocking(move || stream::start_stream_internal(rtmp_url))
-            .await
-            .map_err(|e| AppError::Task(format!("配信開始処理の実行に失敗しました: {e}")))??;
+pub(crate) async fn start_rtmp_stream(
+    rtmp_url: String,
+    audio_volume: Option<f32>,
+) -> AppResult<StreamStatus> {
+    let status = tauri::async_runtime::spawn_blocking(move || {
+        stream::start_stream_internal(rtmp_url, audio_volume)
+    })
+    .await
+    .map_err(|e| AppError::Task(format!("配信開始処理の実行に失敗しました: {e}")))??;
     Ok(status)
+}
+
+/// 配信音声の音量倍率 (0.0〜3.0) をリアルタイム更新する
+#[tauri::command]
+pub(crate) fn set_stream_volume(audio_volume: f32) {
+    stream::set_stream_volume_internal(audio_volume);
 }
 
 /// RTMP直接配信を停止する
