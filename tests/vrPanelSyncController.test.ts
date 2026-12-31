@@ -134,7 +134,7 @@ describe("VrPanelSyncController 可視ゲート・順序保証", () => {
     expect(renderCount).toBe(2);
   });
 
-  test("isActivePeer: false でも visible: true や headLocked では描画継続し、手首非表示（visible: false）はスキップする", async () => {
+  test("手首では visible: true かつ isActivePeer: true のみ描画し、headLocked では isActivePeer: false でも描画継続する", async () => {
     const bundle = createManyLayerBundle();
     const preset = PresetService.createDefault();
     preset.directions.outbound.stops = [
@@ -207,11 +207,21 @@ describe("VrPanelSyncController 可視ゲート・順序保証", () => {
     expect(renderCount).toBe(0);
     expect(miniMapSendCount).toBe(0);
 
+    // 手首かつ非アクティブピア（isActivePeer: false）時は描画を抑止
     status = {
       running: true,
       steamvrConnected: true,
       visible: true,
       isActivePeer: false,
+    };
+    expect(controller.shouldRenderMiniMapNow()).toBe(false);
+
+    // 手首かつアクティブピア（visible: true, isActivePeer: true）で描画実行
+    status = {
+      running: true,
+      steamvrConnected: true,
+      visible: true,
+      isActivePeer: true,
     };
     expect(controller.shouldRenderMiniMapNow()).toBe(true);
     controller.sync(
