@@ -35,7 +35,7 @@
     "tauri:build:local": "tauri build --bundles nsis --config \"{\\\"bundle\\\":{\\\"createUpdaterArtifacts\\\":false}}\""
   },
   "dependencies": {
-    "@ankred/toolkit-machirun": "github:Ank-red/toolkit-machirun#v1.2.0",
+    "@ankred/toolkit-machirun": "github:Ank-red/toolkit-machirun#v1.3.0",
     "@fontsource-variable/noto-sans-jp": "^6.0.1",
     "@fontsource/monaspace-neon": "^6.0.2",
     "@jsquash/avif": "^2.1.1",

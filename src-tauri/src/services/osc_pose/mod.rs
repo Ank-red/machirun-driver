@@ -27,8 +27,8 @@ pub const DEFAULT_APP_ID: &str = "machirun-driver";
 /// テレメトリ調停で他アプリへ通知する自アプリ表示名
 pub const DEFAULT_APP_DISPLAY_NAME: &str = "Machirun Driver";
 
-/// 座標通知の最小送信間隔（約 30Hz — 6DoF 運動学検知のナイキスト周波数を保全）
-const MIN_EMIT_INTERVAL: Duration = Duration::from_millis(33);
+/// 座標通知の最小送信間隔（25ms — 30Hz 入力の揺らぎによるビート落ちを防止し高密度収集と 6DoF 運動学検知を保全）
+const MIN_EMIT_INTERVAL: Duration = toolkit_machirun::DEFAULT_UI_EMIT_INTERVAL;
 
 static GLOBAL_STATE: OnceLock<Arc<OscPoseState>> = OnceLock::new();
 static OSC_LIFECYCLE: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();

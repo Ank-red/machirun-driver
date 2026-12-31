@@ -72,6 +72,8 @@ export interface DriverTelemetryServiceOptions {
   readonly publicKeyUrl?: string;
   /** 定期フラッシュ間隔（ミリ秒、1,000 以上、既定 `60_000`） */
   readonly flushIntervalMs?: number;
+  /** 定期タイマーを待たず早期自動送信を発火する未送信件数閾値（既定 `500`、`0` で無効） */
+  readonly flushThresholdCount?: number;
   /** 公開鍵未取得時に平文送信を拒否するか（既定 `true`） */
   readonly requireEncryption?: boolean;
   /** 内部 `TelemetryCollector` 設定（`optedIn` / `onFlush` は送信器が管理） */
@@ -129,6 +131,9 @@ export class DriverTelemetryService {
       publicKeyUrl: options?.publicKeyUrl ?? CLOUD_TELEMETRY_PUBKEY_URL,
       flushIntervalMs:
         options?.flushIntervalMs ?? DEFAULT_TELEMETRY_FLUSH_INTERVAL_MS,
+      ...(options?.flushThresholdCount !== undefined
+        ? { flushThresholdCount: options.flushThresholdCount }
+        : {}),
       requireEncryption: options?.requireEncryption ?? true,
       collectorOptions: options?.collectorOptions,
       fetchPubKeyFn: options?.fetchPubKeyFn,

@@ -87,4 +87,99 @@ describe("DriverTelemetryService Fail-Closed 暗号強制と 3D 境界検証", (
     expect(service.bufferedCount).toBe(1);
     service.dispose();
   });
+
+  test("既定設定で適応型サンプリング（コーナー・段差・100ms/0.01m/0.1°精度）と件数閾値早期フラッシュが機能する", async () => {
+    const posted: Array<{
+      payload: {
+        samples: Array<{
+          offsetMs: number;
+          x: number;
+          y: number;
+          z: number;
+          yawDeg?: number;
+          motionHint?: string;
+        }>;
+      };
+    }> = [];
+    const service = new DriverTelemetryService({
+      manageOscListener: false,
+      flushIntervalMs: 600_000,
+      flushThresholdCount: 4,
+      requireEncryption: false,
+      fetchPubKeyFn: async () => ({ enabled: true, recipientKey: null }),
+      postBatchFn: async (_url, bodyJson) => {
+        posted.push(JSON.parse(bodyJson));
+      },
+    });
+    await service.setOptedIn(true);
+
+    // 1. 直進ののち角 (3.00, 0) で右折 -> 頂点 (3.00, 0) と現在点 (3.00, 1.00) が自動記録される
+    expect(
+      service.recordSample({
+        timestampMs: 60_150,
+        x: 0.004,
+        y: 1.2,
+        z: 0,
+        yawDeg: 90.26,
+        motionHint: "vehicle",
+        source: "osc",
+      }),
+    ).toBe(true);
+    expect(
+      service.recordSample({
+        timestampMs: 60_350,
+        x: 3.004,
+        y: 1.2,
+        z: 0,
+        yawDeg: 90.0,
+        motionHint: "vehicle",
+        source: "osc",
+      }),
+    ).toBe(false);
+    expect(
+      service.recordSample({
+        timestampMs: 60_550,
+        x: 3.004,
+        y: 1.2,
+        z: 1.004,
+        yawDeg: 180.04,
+        motionHint: "vehicle",
+        source: "osc",
+      }),
+    ).toBe(true);
+    // 2. 乗降段差（水平 0.8m・鉛直 -0.45m）で 4 点目に達し、flushThresholdCount=4 で早期自動送信される
+    expect(
+      service.recordSample({
+        timestampMs: 60_950,
+        x: 3.804,
+        y: 0.754,
+        z: 1.004,
+        yawDeg: 180.0,
+        motionHint: "vehicle",
+        source: "osc",
+      }),
+    ).toBe(true);
+
+    await new Promise((r) => setTimeout(r, 30));
+    expect(posted).toHaveLength(1);
+    const samples = posted[0]?.payload.samples ?? [];
+    expect(samples).toHaveLength(4);
+    expect(samples[0]).toMatchObject({
+      offsetMs: 100,
+      x: 0,
+      y: 1.2,
+      z: 0,
+      yawDeg: 90.3,
+    });
+    expect(samples[1]).toMatchObject({ offsetMs: 300, x: 3, z: 0 });
+    expect(samples[2]).toMatchObject({
+      offsetMs: 500,
+      x: 3,
+      z: 1,
+      yawDeg: 180,
+    });
+    expect(samples[3]).toMatchObject({ offsetMs: 900, x: 3.8, y: 0.75, z: 1 });
+    expect(service.bufferedCount).toBe(0);
+    service.dispose();
+  });
 });
