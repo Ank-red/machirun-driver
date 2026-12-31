@@ -300,10 +300,7 @@
               onchange={(mode) => onsetcolormode?.(mode as ThemeMode)}
             />
 
-            <ControlField
-              label="既定テーマカラー（Material 3 シード色）"
-              htmlFor="settings-default-theme-color-picker"
-            >
+            <ControlField label="既定テーマカラー（Material 3 シード色）">
               <div class="aq-cluster color-picker-row">
                 <label
                   class="color-swatch"
@@ -477,7 +474,7 @@
               >
             {/if}
 
-            <div class="secret-field-row">
+            <form class="secret-field-row" onsubmit={(e) => e.preventDefault()}>
               <div class="secret-input-grow">
                 <TextInput
                   bind:value={streamSettings.rtmpBaseUrl}
@@ -496,7 +493,7 @@
                   : "RTMP 配信先ベース URL を表示する"}
                 onclick={() => (showRtmpBaseUrl = !showRtmpBaseUrl)}
               />
-            </div>
+            </form>
 
             <TextInput
               bind:value={streamSettings.watchBaseUrl}
@@ -505,7 +502,7 @@
               onchange={() => onsavestreamsettings?.()}
             />
 
-            <div class="secret-field-row">
+            <form class="secret-field-row" onsubmit={(e) => e.preventDefault()}>
               <div class="secret-input-grow">
                 <TextInput
                   bind:value={streamSettings.streamKey}
@@ -537,7 +534,7 @@
               >
                 キー再生成
               </Button>
-            </div>
+            </form>
           </div>
         </Accordion>
       </div>

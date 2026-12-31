@@ -59,37 +59,40 @@ const RECENT_PATHS_STORAGE_KEY = "machirun_recent_mchrn_paths";
 /** LocalStorage に保持する最後に使用したディレクトリパスのキー */
 const LAST_DIR_STORAGE_KEY = "machirun_last_directory";
 
-/** 非 Tauri ブラウザ環境向けに `<dialog>` 要素を用いた未保存破棄確認ダイアログを表示する */
-function confirmWithDialogElement(message: string): Promise<boolean> {
+/** 非 Tauri ブラウザ環境向けに `<dialog>` 要素を用いた確認モーダルダイアログを表示する */
+function confirmWithDialogElement(
+  message: string,
+  confirmLabel: string = "続行",
+): Promise<boolean> {
   if (typeof document === "undefined") {
     return Promise.resolve(false);
   }
   return new Promise<boolean>((resolve) => {
     const dialog = document.createElement("dialog");
-    dialog.style.maxWidth = "420px";
-    dialog.style.padding = "20px";
-    dialog.style.borderRadius = "12px";
-    dialog.style.border = "1px solid var(--border-color, #475569)";
-    dialog.style.background = "var(--surface-elevated, #1e293b)";
-    dialog.style.color = "var(--text-primary, #f8fafc)";
+    dialog.className = "aq-dialog is-sm";
 
+    const body = document.createElement("div");
+    body.className = "aq-dialog-body";
     const text = document.createElement("p");
     text.textContent = message;
-    text.style.margin = "0 0 16px";
-    text.style.lineHeight = "1.5";
-    dialog.appendChild(text);
+    text.style.margin = "0";
+    text.style.lineHeight = "1.55";
+    body.appendChild(text);
 
-    const actions = document.createElement("div");
-    actions.style.display = "flex";
-    actions.style.justifyContent = "flex-end";
-    actions.style.gap = "8px";
+    const footer = document.createElement("div");
+    footer.className = "aq-dialog-footer";
 
     const cancelBtn = document.createElement("button");
     cancelBtn.type = "button";
+    cancelBtn.className = "aq-btn";
+    cancelBtn.dataset["variant"] = "text";
     cancelBtn.textContent = "キャンセル";
+
     const okBtn = document.createElement("button");
     okBtn.type = "button";
-    okBtn.textContent = "破棄して続行";
+    okBtn.className = "aq-btn";
+    okBtn.dataset["variant"] = "filled";
+    okBtn.textContent = confirmLabel;
 
     let settled = false;
     const finish = (confirmed: boolean): void => {
@@ -104,9 +107,10 @@ function confirmWithDialogElement(message: string): Promise<boolean> {
     okBtn.addEventListener("click", () => finish(true));
     dialog.addEventListener("cancel", () => finish(false));
 
-    actions.appendChild(cancelBtn);
-    actions.appendChild(okBtn);
-    dialog.appendChild(actions);
+    footer.appendChild(cancelBtn);
+    footer.appendChild(okBtn);
+    dialog.appendChild(body);
+    dialog.appendChild(footer);
     document.body.appendChild(dialog);
     dialog.showModal();
   });
@@ -420,13 +424,15 @@ export const ArchiveService = {
    * 未保存の変更がある場合に確認ダイアログを表示する
    *
    * @param message 確認メッセージ
-   * @returns 破棄して続行する場合はtrue
+   * @param confirmLabel ブラウザ確認ダイアログの確定ボタンラベル（省略時は `"破棄して続行"`）
+   * @returns 承認して続行する場合はtrue
    */
   async confirmDiscardChanges(
     message: string = "保存されていない変更があります。破棄して移動しますか？",
+    confirmLabel: string = "破棄して続行",
   ): Promise<boolean> {
     if (!IS_TAURI) {
-      return confirmWithDialogElement(message);
+      return confirmWithDialogElement(message, confirmLabel);
     }
     return invoke<boolean>("confirm_unsaved_dialog", { message });
   },

@@ -450,7 +450,6 @@
       label: currentView === "driver" ? "エディタ" : "車載器",
       icon: currentView === "driver" ? "edit_road" : "directions_bus",
       variant: "chip",
-      active: currentView === "editor",
       title:
         currentView === "driver"
           ? "停留所エディタへ切り替え"

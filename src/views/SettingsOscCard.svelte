@@ -285,7 +285,6 @@
           oninput={() => {
             if (portValidationError) portValidationError = "";
           }}
-          onEnter={() => handleApply()}
         />
       </div>
 

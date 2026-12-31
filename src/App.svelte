@@ -227,7 +227,11 @@
         }
         return;
       }
-      const action = resolveGlobalUiShortcutAction(e);
+      const openDialogCount = document.querySelectorAll("dialog[open]").length;
+      const blockingDialogOpen = settingsOpen
+        ? openDialogCount > 1
+        : openDialogCount > 0;
+      const action = resolveGlobalUiShortcutAction(e, { blockingDialogOpen });
       if (action === "toggle-settings") {
         e.preventDefault();
         settingsOpen = !settingsOpen;

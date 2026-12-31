@@ -148,4 +148,29 @@ describe("保存系ショートカット判定 (Ctrl+S / Ctrl+Shift+S)", () => {
       ),
     ).toBe("close-overlay");
   });
+
+  test("別モーダル <dialog> が最前面で開いている間は保存のみ許可し、Ctrl+, 二重起動と Escape 横取りを遮断する", () => {
+    expect(
+      resolveGlobalUiShortcutAction(
+        makeKeyEvent({ key: "s", code: "KeyS", ctrlKey: true }),
+        { blockingDialogOpen: true },
+      ),
+    ).toBe("save");
+    expect(
+      resolveGlobalUiShortcutAction(
+        makeKeyEvent({ key: ",", code: "Comma", ctrlKey: true }),
+        { editableFocused: false, blockingDialogOpen: true },
+      ),
+    ).toBeNull();
+    expect(
+      resolveGlobalUiShortcutAction(
+        makeKeyEvent({ key: "Escape", code: "Escape" }),
+        {
+          editableFocused: false,
+          dropdownOpen: false,
+          blockingDialogOpen: true,
+        },
+      ),
+    ).toBeNull();
+  });
 });

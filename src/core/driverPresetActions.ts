@@ -227,6 +227,7 @@ export async function createNewDriverPreset(
     host.isDirty &&
     !(await ArchiveService.confirmDiscardChanges(
       "現在のプリセットに未保存の変更があります。新規プリセットを作成しますか？",
+      "新規作成",
     ))
   ) {
     return;
@@ -353,6 +354,7 @@ export async function changeDriverView(
     if (
       !(await ArchiveService.confirmDiscardChanges(
         "編集中のプリセットに保存されていない変更があります。このまま別画面へ切り替えますか？",
+        "切り替える",
       ))
     ) {
       host.currentView = "editor";
@@ -371,6 +373,7 @@ export async function changeDriverPreset(
     if (
       !(await ArchiveService.confirmDiscardChanges(
         "現在のプリセットに保存されていない変更があります。別のプリセットへ切り替えますか？",
+        "切り替える",
       ))
     ) {
       host.activePresetId = host.activeItem.id;

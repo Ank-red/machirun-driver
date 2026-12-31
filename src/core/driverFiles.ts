@@ -87,9 +87,11 @@ export function resolveSaveShortcutAction(
  *
  * 保存系ショートカット（`Ctrl+S` / `Meta+S`・`Ctrl+Shift+S` / `Meta+Shift+S`）は、
  * テキスト入力欄フォーカス中やダイアログ・ドロップダウン表示中であっても（IME 変換中・キーリピート時を除き）無条件に有効とする。
+ * 一方、設定以外の別モーダル `<dialog>`（`blockingDialogOpen`）が最前面で開いている間は、 二重モーダル起動やネイティブ
+ * `cancel` 阻害を防ぐため `Ctrl+,` と `Escape` を遮断する。
  *
  * @param event キーボードイベント相当の入力情報
- * @param context ドロップダウン展開中かなどのUI状態（省略時は DOM から自動判定）
+ * @param context ドロップダウン・モーダル展開中かなどのUI状態（省略時は DOM から自動判定）
  * @returns 実行すべきアクション種別。誤爆防止条件該当時は `null`
  */
 export function resolveGlobalUiShortcutAction(
@@ -97,33 +99,31 @@ export function resolveGlobalUiShortcutAction(
     KeyboardEvent,
     "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "repeat"
   > & { isComposing?: boolean; target?: EventTarget | null },
-  context?: { editableFocused?: boolean; dropdownOpen?: boolean },
+  context: {
+    editableFocused?: boolean;
+    dropdownOpen?: boolean;
+    blockingDialogOpen?: boolean;
+  } = {},
 ): UiShortcutAction {
   if (event.repeat || event.isComposing) return null;
 
   const saveAction = resolveSaveShortcutAction(event);
   if (saveAction !== null) return saveAction;
 
-  const editableFocused =
-    context?.editableFocused ?? isEditableElementFocused(event.target);
-  if (editableFocused) return null;
-
-  const hasPrimaryMod = event.ctrlKey || event.metaKey;
-  if (
-    hasPrimaryMod &&
-    !event.altKey &&
-    !event.shiftKey &&
-    (event.key === "," || event.code === "Comma")
-  ) {
-    return "toggle-settings";
+  if (context.blockingDialogOpen || event.altKey || event.shiftKey) {
+    return null;
+  }
+  if (context.editableFocused ?? isEditableElementFocused(event.target)) {
+    return null;
   }
 
-  const hasAnyMod = hasPrimaryMod || event.altKey || event.shiftKey;
-  if (
-    event.key === "Escape" &&
-    !hasAnyMod &&
-    !(context?.dropdownOpen ?? isUiDropdownOpen())
-  ) {
+  if (event.ctrlKey || event.metaKey) {
+    return event.key === "," || event.code === "Comma"
+      ? "toggle-settings"
+      : null;
+  }
+
+  if (event.key === "Escape" && !(context.dropdownOpen ?? isUiDropdownOpen())) {
     return "close-overlay";
   }
 
