@@ -99,6 +99,24 @@ describe("画面端マージン基準の要素整列 (computeAlignedElementBound
       width: 200,
       height: 660,
     });
+
+    // 線分 (isLine: true) の完全水平線 (height=0) / 完全垂直線 (width=0) が整列時に斜め線へ膨張しない
+    expect(
+      computeAlignedElementBounds(
+        { x: 100, y: 192, width: 400, height: 0 },
+        "fit-width",
+        margins,
+        { isLine: true },
+      ),
+    ).toEqual({ x: 30, y: 192, width: 1190, height: 0 });
+    expect(
+      computeAlignedElementBounds(
+        { x: 640, y: 100, width: 0, height: 300 },
+        "fit-height",
+        margins,
+        { isLine: true },
+      ),
+    ).toEqual({ x: 640, y: 20, width: 0, height: 660 });
   });
 });
 
@@ -187,5 +205,50 @@ describe("他要素の中心・角・端マージンへのスマートスナッ�
     expect(unsnapped.rect.x).toBe(27);
     expect(unsnapped.rect.y).toBe(20);
     expect(unsnapped.guides).toHaveLength(0);
+  });
+
+  test("線分 (line) の水平線 (height=0) をスナップ OFF で移動またはリサイズしても斜め線に変形しない", () => {
+    const hLine: LcdElement = {
+      id: "el_hline",
+      name: "区切り線",
+      type: "shape",
+      shapeKind: "line",
+      x: 48,
+      y: 192,
+      width: 1184,
+      height: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      fillColor: "#ffffff",
+      strokeColor: "#ffffff",
+      strokeWidth: 4,
+    };
+
+    const movedUnsnapped = computeSnappedBounds({
+      mode: "move",
+      rawRect: { x: 60, y: 210, width: 1184, height: 0 },
+      elementId: "el_hline",
+      elements: [target, hLine],
+      margins,
+      snapEnabled: false,
+    });
+    expect(movedUnsnapped.rect).toEqual({
+      x: 60,
+      y: 210,
+      width: 1184,
+      height: 0,
+    });
+
+    const resizedHorizontal = computeSnappedBounds({
+      mode: "s",
+      rawRect: { x: 48, y: 192, width: 1184, height: 0 },
+      elementId: "el_hline",
+      elements: [target, hLine],
+      margins,
+      snapEnabled: true,
+    });
+    expect(resizedHorizontal.rect.height).toBe(0);
+    expect(resizedHorizontal.rect.width).toBe(1184);
   });
 });

@@ -391,8 +391,11 @@ export function computeAlignedElementBounds(
   rect: LcdRectBounds,
   action: LcdElementAlignAction,
   margins: LcdAlignMargins,
+  options?: { isLine?: boolean },
 ): LcdRectBounds {
   const next = { ...rect };
+  const isLine = options?.isLine === true;
+  const minSpan = isLine ? 0 : MIN_ELEMENT_SIZE_PX;
   const safeLeft = margins.left;
   const safeRight = LCD_VIRTUAL_WIDTH - margins.right;
   const safeTop = margins.top;
@@ -427,11 +430,16 @@ export function computeAlignedElementBounds(
       break;
   }
 
+  let width = Math.max(minSpan, Math.round(next.width));
+  const height = Math.max(minSpan, Math.round(next.height));
+  if (isLine && width === 0 && height === 0) {
+    width = MIN_ELEMENT_SIZE_PX;
+  }
   return {
     x: Math.round(next.x),
     y: Math.round(next.y),
-    width: Math.max(MIN_ELEMENT_SIZE_PX, Math.round(next.width)),
-    height: Math.max(MIN_ELEMENT_SIZE_PX, Math.round(next.height)),
+    width,
+    height,
   };
 }
 
@@ -564,6 +572,7 @@ interface ResizeSnapAxisParams {
   rect: LcdRectBounds;
   candidates: readonly SnapCandidate[];
   thresholdPx: number;
+  minSpanPx: number;
   guides: LcdSnapGuideLine[];
 }
 
@@ -571,12 +580,12 @@ function applyHorizontalResizeSnap(params: ResizeSnapAxisParams): {
   x: number;
   width: number;
 } {
-  const { mode, rect, candidates, thresholdPx, guides } = params;
+  const { mode, rect, candidates, thresholdPx, minSpanPx, guides } = params;
   let { x, width } = rect;
   const fixedRight = rect.x + rect.width;
   if (mode.includes("w")) {
     const hit = snapResizeEdge(x, candidates, thresholdPx);
-    if (hit && fixedRight - hit.snappedEdge >= MIN_RESIZE_SIZE_PX) {
+    if (hit && fixedRight - hit.snappedEdge >= minSpanPx) {
       x = hit.snappedEdge;
       width = fixedRight - hit.snappedEdge;
       guides.push({
@@ -588,7 +597,7 @@ function applyHorizontalResizeSnap(params: ResizeSnapAxisParams): {
     }
   } else if (mode.includes("e")) {
     const hit = snapResizeEdge(x + width, candidates, thresholdPx);
-    if (hit && hit.snappedEdge - x >= MIN_RESIZE_SIZE_PX) {
+    if (hit && hit.snappedEdge - x >= minSpanPx) {
       width = hit.snappedEdge - x;
       guides.push({
         axis: "x",
@@ -605,12 +614,12 @@ function applyVerticalResizeSnap(params: ResizeSnapAxisParams): {
   y: number;
   height: number;
 } {
-  const { mode, rect, candidates, thresholdPx, guides } = params;
+  const { mode, rect, candidates, thresholdPx, minSpanPx, guides } = params;
   let { y, height } = rect;
   const fixedBottom = rect.y + rect.height;
   if (mode.includes("n")) {
     const hit = snapResizeEdge(y, candidates, thresholdPx);
-    if (hit && fixedBottom - hit.snappedEdge >= MIN_RESIZE_SIZE_PX) {
+    if (hit && fixedBottom - hit.snappedEdge >= minSpanPx) {
       y = hit.snappedEdge;
       height = fixedBottom - hit.snappedEdge;
       guides.push({
@@ -622,7 +631,7 @@ function applyVerticalResizeSnap(params: ResizeSnapAxisParams): {
     }
   } else if (mode.includes("s")) {
     const hit = snapResizeEdge(y + height, candidates, thresholdPx);
-    if (hit && hit.snappedEdge - y >= MIN_RESIZE_SIZE_PX) {
+    if (hit && hit.snappedEdge - y >= minSpanPx) {
       height = hit.snappedEdge - y;
       guides.push({
         axis: "y",
@@ -633,6 +642,20 @@ function applyVerticalResizeSnap(params: ResizeSnapAxisParams): {
     }
   }
   return { y, height };
+}
+
+function clampResizedSpan(
+  rawWidth: number,
+  rawHeight: number,
+  isLine: boolean,
+): { width: number; height: number } {
+  const minSpan = isLine ? 0 : MIN_RESIZE_SIZE_PX;
+  let width = Math.max(minSpan, Math.round(rawWidth));
+  const height = Math.max(minSpan, Math.round(rawHeight));
+  if (isLine && width === 0 && height === 0) {
+    width = MIN_ELEMENT_SIZE_PX;
+  }
+  return { width, height };
 }
 
 /** ドラッグ移動またはリサイズ中の候補矩形に対して、他要素の中心・角・辺および 画面中心・画面端・指定マージンへのスナップ吸着と視覚ガイド線を計算する */
@@ -657,14 +680,23 @@ export function computeSnappedBounds(params: {
     snapEnabled,
     thresholdPx = DEFAULT_LCD_SNAP_THRESHOLD_PX,
   } = params;
+  const targetEl = elements.find((e) => e.id === elementId);
+  const isLine = targetEl?.type === "shape" && targetEl.shapeKind === "line";
+  const minSpanPx = isLine ? 0 : MIN_RESIZE_SIZE_PX;
 
   if (!snapEnabled || thresholdPx <= 0) {
+    const span =
+      mode === "move"
+        ? {
+            width: Math.round(rawRect.width),
+            height: Math.round(rawRect.height),
+          }
+        : clampResizedSpan(rawRect.width, rawRect.height, isLine);
     return {
       rect: {
         x: Math.round(rawRect.x),
         y: Math.round(rawRect.y),
-        width: Math.max(MIN_RESIZE_SIZE_PX, Math.round(rawRect.width)),
-        height: Math.max(MIN_RESIZE_SIZE_PX, Math.round(rawRect.height)),
+        ...span,
       },
       guides: [],
     };
@@ -731,6 +763,7 @@ export function computeSnappedBounds(params: {
     rect: rawRect,
     candidates: xCandidates,
     thresholdPx,
+    minSpanPx,
     guides,
   });
   const vRes = applyVerticalResizeSnap({
@@ -738,14 +771,14 @@ export function computeSnappedBounds(params: {
     rect: rawRect,
     candidates: yCandidates,
     thresholdPx,
+    minSpanPx,
     guides,
   });
   return {
     rect: {
       x: Math.round(hRes.x),
       y: Math.round(vRes.y),
-      width: Math.max(MIN_RESIZE_SIZE_PX, Math.round(hRes.width)),
-      height: Math.max(MIN_RESIZE_SIZE_PX, Math.round(vRes.height)),
+      ...clampResizedSpan(hRes.width, vRes.height, isLine),
     },
     guides,
   };

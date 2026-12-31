@@ -77,17 +77,30 @@ function remapStopPhaseOverrides<
     override?: {
       phases?: Record<
         string,
-        { lcdGroupNo?: number; audioTargetId?: string } | undefined
+        | { enabled?: boolean; lcdGroupNo?: number; audioTargetId?: string }
+        | undefined
       >;
     };
   },
 >(
   stop: T,
-  updater: (phase: { lcdGroupNo?: number; audioTargetId?: string }) => void,
+  updater: (phase: {
+    enabled?: boolean;
+    lcdGroupNo?: number;
+    audioTargetId?: string;
+  }) => void,
 ): void {
-  if (!stop.override?.phases) return;
-  for (const ph of Object.values(stop.override.phases)) {
-    if (ph) updater(ph);
+  const phases = stop.override?.phases;
+  if (!phases) return;
+  for (const [phaseKey, ph] of Object.entries(phases)) {
+    if (!ph) continue;
+    updater(ph);
+    if (!ph.audioTargetId) delete ph.audioTargetId;
+    if (ph.lcdGroupNo === undefined) delete ph.lcdGroupNo;
+    if (ph.enabled === undefined) delete ph.enabled;
+    if (Object.keys(ph).length === 0) {
+      delete phases[phaseKey];
+    }
   }
 }
 

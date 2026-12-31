@@ -189,11 +189,13 @@
     for (let i = slide.elements.length - 1; i >= 0; i--) {
       const el = slide.elements[i]!;
       if (!isLcdElementRenderable(el, variables)) continue;
+      const padX = el.width < 16 ? (16 - el.width) / 2 : 0;
+      const padY = el.height < 16 ? (16 - el.height) / 2 : 0;
       if (
-        vx >= el.x &&
-        vx <= el.x + Math.max(16, el.width) &&
-        vy >= el.y &&
-        vy <= el.y + Math.max(16, el.height)
+        vx >= el.x - padX &&
+        vx <= el.x + el.width + padX &&
+        vy >= el.y - padY &&
+        vy <= el.y + el.height + padY
       ) {
         return el;
       }
@@ -271,15 +273,20 @@
       nextY = dragSession.originY + dy;
     } else {
       const m = dragSession.mode;
-      if (m.includes("e")) nextW = Math.max(16, dragSession.originW + dx);
-      if (m.includes("s")) nextH = Math.max(16, dragSession.originH + dy);
+      const dragEl = slide?.elements.find(
+        (it) => it.id === dragSession?.elementId,
+      );
+      const minSpan =
+        dragEl?.type === "shape" && dragEl.shapeKind === "line" ? 0 : 16;
+      if (m.includes("e")) nextW = Math.max(minSpan, dragSession.originW + dx);
+      if (m.includes("s")) nextH = Math.max(minSpan, dragSession.originH + dy);
       if (m.includes("w")) {
-        const clampedDx = Math.min(dx, dragSession.originW - 16);
+        const clampedDx = Math.min(dx, dragSession.originW - minSpan);
         nextX = dragSession.originX + clampedDx;
         nextW = dragSession.originW - clampedDx;
       }
       if (m.includes("n")) {
-        const clampedDy = Math.min(dy, dragSession.originH - 16);
+        const clampedDy = Math.min(dy, dragSession.originH - minSpan);
         nextY = dragSession.originY + clampedDy;
         nextH = dragSession.originH - clampedDy;
       }

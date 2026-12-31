@@ -101,7 +101,9 @@
     />
 
     <div class="aq-cluster workspace-meta">
-      <h1 class="aq-truncate preset-title">{item.preset.meta.name}</h1>
+      <h1 class="aq-truncate preset-title">
+        {item.preset.meta.name.trim() || item.fileName}
+      </h1>
       {#if editor.isConverting}
         <Chip
           label={`変換中 (${editor.convertingCount})`}

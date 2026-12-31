@@ -120,7 +120,7 @@
             size="sm"
             icon="play_arrow"
             ariaLabel="割り込み音声を試聴"
-            disabled={!intr.playAudioId}
+            disabled={!intr.playAudioId || intr.playAudioId === "__NONE__"}
             onclick={() =>
               editor.playTargetAudio(
                 intr.playAudioId,

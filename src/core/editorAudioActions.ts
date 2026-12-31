@@ -27,6 +27,7 @@ export interface EditorAudioActionsHost {
   readonly deps: MediaRegisterDeps;
   commonAudioScope: "common" | DirectionId;
   pendingGroupAudioId: Record<string, string>;
+  readonly voicevox?: { manualAssignTarget: string };
   registerAudioFile(file: File): Promise<string | null>;
 }
 
@@ -159,6 +160,13 @@ export function moveEditorAudioGroup(
       host.pendingGroupAudioId,
       remap,
     );
+    const prevTarget = host.voicevox?.manualAssignTarget ?? "";
+    if (host.voicevox && prevTarget.startsWith("group:")) {
+      const mapped = remap[prevTarget.slice(6)];
+      if (mapped !== undefined) {
+        host.voicevox.manualAssignTarget = `group:${mapped}`;
+      }
+    }
   }
 }
 
@@ -168,6 +176,15 @@ export function removeEditorAudioGroup(
   groupNo: string,
 ): void {
   PresetService.removeAudioGroup(host.deps.getPreset(), groupNo);
+  if (groupNo in host.pendingGroupAudioId) {
+    delete host.pendingGroupAudioId[groupNo];
+  }
+  if (
+    host.voicevox &&
+    host.voicevox.manualAssignTarget === `group:${groupNo}`
+  ) {
+    host.voicevox.manualAssignTarget = "library";
+  }
 }
 
 /** 既存の音声アセットを選択中の音声グループ末尾へ追加する */

@@ -629,7 +629,14 @@ export class EditorState {
   }
 
   removeInterrupt(idx: number): void {
+    const removed = this.deps.getPreset().interrupts[idx];
     this.deps.getPreset().interrupts.splice(idx, 1);
+    if (
+      removed &&
+      this.voicevox.manualAssignTarget === `interrupt:${removed.id}`
+    ) {
+      this.voicevox.manualAssignTarget = "library";
+    }
   }
 
   async replaceInterruptAudio(
@@ -854,6 +861,7 @@ export class EditorState {
       { x: el.x, y: el.y, width: el.width, height: el.height },
       action,
       this.preview.layoutPrefs.margins,
+      { isLine: el.type === "shape" && el.shapeKind === "line" },
     );
     this.updateElementBounds(el.id, aligned);
   }

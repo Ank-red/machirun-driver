@@ -1,6 +1,11 @@
 /** PresetService の正規化・ソート・並び替え・範囲外整理単体テスト */
 import { describe, expect, test } from "bun:test";
 import {
+  moveEditorAudioGroup,
+  removeEditorAudioGroup,
+} from "../src/core/editorAudioActions.ts";
+import type { EditorAudioActionsHost } from "../src/core/editorAudioActions.ts";
+import {
   DEFAULT_CUSTOM_COLOR,
   DEFAULT_ROUTE_COLOR,
   PresetService,
@@ -312,6 +317,70 @@ describe("PresetService スキーマ正規化・自然順ソート・グルー�
         ?.playAudioId,
     ).toBe("group:1");
     expect(preset.interrupts[0]?.playAudioId).toBe("group:1");
+  });
+
+  test("removeLcdGroup / removeAudioGroup で参照解除後に空の停留所フェーズ上書きが残らず、VOICEVOX 手動割当先も追従・リセットされる", () => {
+    const preset = PresetService.createDefault();
+    preset.lcdGroups["2"] = { name: "臨時", loop: true, slides: [] };
+    preset.audioGroups = {
+      "1": { name: "案内1", audioIds: ["a1"] },
+      "2": { name: "案内2", audioIds: ["a2"] },
+    };
+    preset.directions.outbound.stops = [
+      {
+        id: "s0",
+        name: "駅A",
+        override: {
+          phases: {
+            announce: { lcdGroupNo: 2 },
+            arrive_open: { audioTargetId: "group:1" },
+            depart_close: { enabled: false, lcdGroupNo: 2 },
+          },
+        },
+      },
+    ];
+
+    PresetService.removeLcdGroup(preset, "2");
+    expect(
+      preset.directions.outbound.stops[0]!.override?.phases?.announce,
+    ).toBeUndefined();
+    expect(
+      preset.directions.outbound.stops[0]!.override?.phases?.depart_close,
+    ).toEqual({ enabled: false });
+
+    const host: EditorAudioActionsHost = {
+      deps: {
+        getPreset: () => preset,
+        getImageBlobs: () => ({}),
+        setImageBlobs() {},
+        getImageUrls: () => ({}),
+        setImageUrls() {},
+        getAudioBlobs: () => ({}),
+        setAudioBlobs() {},
+        getAudioUrls: () => ({}),
+        setAudioUrls() {},
+      },
+      commonAudioScope: "common",
+      pendingGroupAudioId: { "1": "a1", "2": "a2" },
+      voicevox: { manualAssignTarget: "group:1" },
+      async registerAudioFile() {
+        return null;
+      },
+    };
+
+    moveEditorAudioGroup(host, "1", 1);
+    expect(host.voicevox?.manualAssignTarget).toBe("group:2");
+    expect(
+      preset.directions.outbound.stops[0]!.override?.phases?.arrive_open
+        ?.audioTargetId,
+    ).toBe("group:2");
+
+    removeEditorAudioGroup(host, "2");
+    expect(host.pendingGroupAudioId["2"]).toBeUndefined();
+    expect(host.voicevox?.manualAssignTarget).toBe("library");
+    expect(preset.directions.outbound.stops[0]!.override?.phases).toEqual({
+      depart_close: { enabled: false },
+    });
   });
 
   test("resolveLayerImageHash / resolveAudioSlotTargetId が巨大インデックスでも即時完了する", () => {

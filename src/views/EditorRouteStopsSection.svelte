@@ -194,6 +194,16 @@
                 />
               </div>
 
+              <FileTrigger
+                buttonLabel="音声"
+                icon="audio_file"
+                accept="audio/*"
+                variant="outlined"
+                disabled={editor.isConverting}
+                onFiles={(files) =>
+                  void editor.assignAudioFileToExceptionStep(step, files)}
+              />
+
               <div class="step-lcd-select">
                 <Select
                   value={step.setLcdGroupNo !== undefined
@@ -523,21 +533,6 @@
                             )}
                         />
 
-                        {#if editor.voicevox.status.available}
-                          <Button
-                            variant="outlined"
-                            size="sm"
-                            icon="record_voice_over"
-                            disabled={editor.voicevox.isSynthesizing ||
-                              editor.voicevox.batchProgress !== null}
-                            title="VOICEVOX でこの例外ステップの音声を合成"
-                            onclick={() =>
-                              void editor.voicevox.synthesizeExceptionStep(ex)}
-                          >
-                            合成
-                          </Button>
-                        {/if}
-
                         <div class="step-lcd-select">
                           <Select
                             value={ex.setLcdGroupNo !== undefined
@@ -552,6 +547,35 @@
                             }}
                           />
                         </div>
+
+                        <IconButton
+                          variant="outlined"
+                          size="sm"
+                          icon="play_arrow"
+                          ariaLabel="例外ステップを試聴"
+                          disabled={!ex.playAudioId ||
+                            ex.playAudioId === "__NONE__"}
+                          onclick={() =>
+                            editor.playTargetAudio(
+                              ex.playAudioId,
+                              editor.editingDirection,
+                            )}
+                        />
+
+                        {#if editor.voicevox.status.available}
+                          <Button
+                            variant="outlined"
+                            size="sm"
+                            icon="record_voice_over"
+                            disabled={editor.voicevox.isSynthesizing ||
+                              editor.voicevox.batchProgress !== null}
+                            title="VOICEVOX でこの例外ステップの音声を合成"
+                            onclick={() =>
+                              void editor.voicevox.synthesizeExceptionStep(ex)}
+                          >
+                            合成
+                          </Button>
+                        {/if}
 
                         <IconButton
                           icon="delete"

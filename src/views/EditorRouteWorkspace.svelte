@@ -69,7 +69,7 @@
           placeholder="例: 町01 町林循環線"
         />
 
-        <ControlField label="路線色" htmlFor="ws-route-color-picker">
+        <ControlField label="路線色">
           <div class="aq-cluster color-row">
             <label
               class="color-swatch"
@@ -107,7 +107,7 @@
           </div>
         </ControlField>
 
-        <ControlField label="テーマ色" htmlFor="ws-custom-color-picker">
+        <ControlField label="テーマ色">
           <div class="aq-cluster color-row">
             <label
               class="color-swatch"
