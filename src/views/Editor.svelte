@@ -4,7 +4,9 @@
   import type { SegmentedItem } from "aquarim";
   import { Chip, SegmentedButton } from "aquarim/svelte";
   import { onDestroy, onMount } from "svelte";
+  import PresetSwitcherMenu from "../components/PresetSwitcherMenu.svelte";
   import { resolveGlobalUiShortcutAction } from "../core/driverFiles.ts";
+  import type { PresetSwitcherOption } from "../core/driverViewModels.ts";
   import { IS_TAURI } from "../core/platform.ts";
   import type { LoadedPresetItem } from "../core/types.ts";
   import { EditorState } from "../states/editorState.svelte.ts";
@@ -18,10 +20,24 @@
 
   let {
     item = $bindable(),
+    presetOptions = [],
+    isDirty = false,
     onnotice,
+    onselectpreset,
+    onopennativefiles,
+    onopenbrowserfiles,
+    oncreatenew,
+    ontrashactive,
   }: {
     item: LoadedPresetItem;
+    presetOptions?: readonly PresetSwitcherOption[];
+    isDirty?: boolean;
     onnotice?: (message: string) => void;
+    onselectpreset?: (presetId: string) => void;
+    onopennativefiles?: () => void;
+    onopenbrowserfiles?: (files: FileList) => void;
+    oncreatenew?: () => void;
+    ontrashactive?: () => void;
   } = $props();
 
   // --- State ---
@@ -101,9 +117,6 @@
     />
 
     <div class="aq-cluster workspace-meta">
-      <h1 class="aq-truncate preset-title">
-        {item.preset.meta.name.trim() || item.fileName}
-      </h1>
       {#if editor.isConverting}
         <Chip
           label={`変換中 (${editor.convertingCount})`}
@@ -111,6 +124,21 @@
           tone="primary"
         />
       {/if}
+      <PresetSwitcherMenu
+        activePresetId={item.id}
+        activeLabel={item.preset.meta.routeName.trim() ||
+          item.preset.meta.name.trim() ||
+          item.fileName}
+        hasDiskFile={Boolean(item.filePath)}
+        {isDirty}
+        isTauri={IS_TAURI}
+        options={presetOptions}
+        {onselectpreset}
+        {onopennativefiles}
+        {onopenbrowserfiles}
+        {oncreatenew}
+        {ontrashactive}
+      />
     </div>
   </nav>
 
@@ -143,14 +171,6 @@
   .editor-shell.is-constrained {
     max-inline-size: 86rem;
     margin-inline: auto;
-  }
-
-  .preset-title {
-    max-inline-size: 20rem;
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 700;
-    line-height: 1.3;
   }
 
   .workspace-bar {

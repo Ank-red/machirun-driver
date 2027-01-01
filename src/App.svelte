@@ -5,11 +5,11 @@
   import {
     Button,
     Card,
+    Dialog,
     FileTrigger,
     Progress,
     runViewTransition,
-    TectConsole,
-    TectScroll,
+    TectPane,
     TectShell,
     ToastRegion,
   } from "aquarim/svelte";
@@ -17,7 +17,6 @@
   import BarTitle from "./components/BarTitle.svelte";
   import { ArchiveService } from "./core/archive.ts";
   import {
-    closeTopmostSubPanel,
     resolveGlobalUiShortcutAction,
     resolveSaveShortcutAction,
   } from "./core/driverFiles.ts";
@@ -93,7 +92,7 @@
     driver.loadedPresets.findIndex((p) => p.id === driver.activePresetId),
   );
 
-  /** 運転画面の簡易ルートマッププレビュー（現在地・次停留所ハイライト付き、1 Hz 時計更新から分離） */
+  /** 運転画面の簡易ルートマッププレビュー（現在地・次停留所・クラウド地図補完付き、1 Hz 時計更新から分離） */
   const routeMapPreview = $derived(
     driver.activeItem
       ? buildRouteMapPreview(driver.preset, driver.selectedDirection, {
@@ -101,6 +100,7 @@
           targetStopIdx: driver.routeGuideSnapshot.targetStopIndex,
           tripStops: driver.currentTrip?.stops,
           activeRoute: driver.routeGuideSnapshot.activeRoute,
+          cloudMapBundle: driver.routeGuideSnapshot.cloudMapBundle,
           coordinateTransform:
             driver.routeGuideSnapshot.cloudMapBundle?.coordinateTransform,
           nextGuidanceText: driver.routeGuideSnapshot.nextGuidanceText,
@@ -173,7 +173,8 @@
     const effectiveGlobalKeys =
       driver.globalKeysEnabled &&
       driver.currentView === "driver" &&
-      !settingsOpen;
+      !settingsOpen &&
+      !driver.confirmDialogOpen;
     void syncDriverGlobalKeysToRust(effectiveGlobalKeys);
   });
 
@@ -185,7 +186,7 @@
     const fallbackRoutePlan =
       !driver.routeGuideSnapshot.activeRoute && routeMapPreview?.activeGuide
         ? buildRoutePlanFromGuideGeometry(routeMapPreview.activeGuide)
-        : null;
+        : (routeMapPreview?.routePlan ?? null);
     vrOverlay.syncPanel(driver.vrPanelState, {
       routeGuide: driver.routeGuideSnapshot,
       fallbackRoutePlan,
@@ -235,15 +236,13 @@
       if (action === "toggle-settings") {
         e.preventDefault();
         settingsOpen = !settingsOpen;
-      } else if (action === "close-overlay") {
-        if (settingsOpen) {
-          if (!driver.isUpdating) {
-            e.preventDefault();
-            settingsOpen = false;
-          }
-        } else if (closeTopmostSubPanel()) {
-          e.preventDefault();
-        }
+      } else if (
+        action === "close-overlay" &&
+        settingsOpen &&
+        !driver.isUpdating
+      ) {
+        e.preventDefault();
+        settingsOpen = false;
       }
     };
     window.addEventListener("keydown", handleGlobalUiKeyDown);
@@ -336,9 +335,7 @@
       isTauri={IS_TAURI}
       currentView={driver.currentView}
       hasActivePreset={driver.activeItem !== null}
-      activeFileName={driver.activeItem?.fileName ?? ""}
-      activePresetId={driver.activePresetId}
-      presetOptions={driver.presetOptions}
+      hasActiveDiskFile={Boolean(driver.activeItem?.filePath)}
       isDirty={driver.isDirty}
       hasAnyDirty={driver.hasAnyDirtyPreset}
       isStreaming={driver.streamStatus.isStreaming}
@@ -350,11 +347,8 @@
       isSteamVrConnected={vrOverlay.isSteamVrConnected}
       vrStatusLabel={vrOverlay.statusBadgeLabel}
       isMicActive={driver.micInjectStatus.isActive}
-      isMicConnected={driver.micInjectStatus.isConnected}
       isTogglingMic={driver.isTogglingMicInject}
       isMaximized={win.isMaximized}
-      themeMode={win.themeMode}
-      colorMode={win.colorMode}
       hasAvailableUpdate={driver.availableUpdate !== null}
       availableVersion={driver.availableUpdate?.version ?? null}
       windowAdapter={win.windowAdapter}
@@ -366,14 +360,13 @@
         void driver.handleOpenBrowserFiles(files, false)}
       onsave={() => void driver.handleSaveActivePreset(false)}
       onsaveas={() => void driver.handleSaveActivePreset(true)}
-      onchangepreset={(id) => void driver.handlePresetChange(id)}
+      ontrashactive={() => void driver.handleTrashActivePreset()}
       onchangeview={(v) => void switchMainView(v)}
       ontogglestream={() => void driver.handleToggleStream()}
       oncopywatchurl={() => void driver.handleCopyWatchUrl()}
       ontogglevr={() => void vrOverlay.handleToggleRunning()}
       ontogglemic={() => void driver.handleToggleMicInject()}
       onopensettings={(cat) => openSettings(cat)}
-      ontogglecolormode={() => win.toggleColorMode()}
       onreload={() => void driver.handleReloadApp()}
       oncheckupdates={() => void handleCheckUpdatesFromMenu()}
       onopenrepository={() => void openExternalUrl(__APP_REPOSITORY_URL__)}
@@ -385,17 +378,20 @@
   {/snippet}
 
   {#if driver.currentView === "driver"}
-    <TectConsole id="driver-main-workspace" as="main" flush>
+    <TectPane id="driver-main-workspace" as="main" scrollable={false} flush>
       <Starf
         isLoading={driver.isLoadingPresets}
         isTauri={IS_TAURI}
         hasLoadedPresets={driver.loadedPresets.length > 0}
         hasTimetable={driver.preset.trips.length > 0}
+        activePresetId={driver.activeItem?.id ?? driver.activePresetId}
+        hasActiveDiskFile={Boolean(driver.activeItem?.filePath)}
+        isDirty={driver.isDirty}
         presetName={driver.activeItem
           ? driver.preset.meta.name || driver.activeItem.fileName
           : ""}
         routeName={driver.preset.meta.routeName ?? ""}
-        routeColor={driver.preset.meta.routeColor ?? ""}
+        presetOptions={driver.presetOptions}
         patternOptions={driver.patternOptions}
         patternSelectValue={driver.patternSelectValue}
         directionOptions={driver.directionOptions}
@@ -409,7 +405,10 @@
         canPrevStop={driver.canRetreatStop}
         prevStopLabel={driver.prevStopLabel}
         now={driver.now}
+        routeGuide={driver.routeGuideSnapshot}
         {routeMapPreview}
+        currentPose={driver.currentPose}
+        onselectpreset={(id) => void driver.handlePresetChange(id)}
         onselectpattern={(val) => driver.selectServicePattern(val)}
         onselectdirection={(dir) => driver.selectDirection(dir)}
         onselecttrip={(idx) => {
@@ -424,17 +423,27 @@
         onopenbrowserfiles={(files) =>
           void driver.handleOpenBrowserFiles(files, false)}
         oncreatenew={() => void driver.handleCreateNewPreset()}
+        ontrashactive={() => void driver.handleTrashActivePreset()}
       />
-    </TectConsole>
+    </TectPane>
   {:else}
-    <TectScroll id="driver-main-workspace" as="main" maxWidth="full" flush>
+    <TectPane id="driver-main-workspace" as="main" maxWidth="full" flush>
       <div class="workspace-frame is-editor">
         {#if activePresetIdx >= 0 && driver.loadedPresets[activePresetIdx]}
           <section aria-label="エディタ">
             {#key driver.loadedPresets[activePresetIdx].id}
               <Editor
                 bind:item={driver.loadedPresets[activePresetIdx]}
+                presetOptions={driver.presetOptions}
+                isDirty={driver.isDirty}
                 onnotice={(msg) => driver.showNotice(msg)}
+                onselectpreset={(id) => void driver.handlePresetChange(id)}
+                onopennativefiles={() =>
+                  void driver.handleOpenNativeFiles(false)}
+                onopenbrowserfiles={(files) =>
+                  void driver.handleOpenBrowserFiles(files, false)}
+                oncreatenew={() => void driver.handleCreateNewPreset()}
+                ontrashactive={() => void driver.handleTrashActivePreset()}
               />
             {/key}
           </section>
@@ -463,7 +472,7 @@
                     <Button
                       variant="outlined"
                       icon="folder_open"
-                      onclick={() => void driver.handleOpenNativeFiles(false)}
+                      onClick={() => void driver.handleOpenNativeFiles(false)}
                     >
                       ファイルを開く
                     </Button>
@@ -481,7 +490,7 @@
                   <Button
                     variant="filled"
                     icon="add"
-                    onclick={() => void driver.handleCreateNewPreset()}
+                    onClick={() => void driver.handleCreateNewPreset()}
                   >
                     新規作成
                   </Button>
@@ -491,7 +500,7 @@
           </section>
         {/if}
       </div>
-    </TectScroll>
+    </TectPane>
   {/if}
 </TectShell>
 
@@ -574,10 +583,33 @@
   onnotice={(msg) => driver.showNotice(msg)}
 />
 
+<!-- アプリ内統一確認モーダル（プリセットゴミ箱移動・未保存変更破棄確認） -->
+<Dialog
+  bind:open={driver.confirmDialogOpen}
+  title={driver.confirmDialogRequest?.title ?? "確認"}
+  icon={driver.confirmDialogRequest?.icon ?? "warning"}
+  tone={driver.confirmDialogRequest?.tone ?? "default"}
+  size="sm"
+  confirmLabel={driver.confirmDialogRequest?.confirmLabel ?? "OK"}
+  cancelLabel={driver.confirmDialogRequest?.cancelLabel ?? "キャンセル"}
+  onConfirm={() => driver.settleConfirmDialog(true)}
+  onClose={() => driver.settleConfirmDialog(false)}
+>
+  <p class="confirm-dialog-message">
+    {driver.confirmDialogRequest?.message ?? ""}
+  </p>
+</Dialog>
+
 <!-- Top Layer 自動消去トースト通知リージョン -->
 <ToastRegion store={driver.toasts} />
 
 <style>
+  .confirm-dialog-message {
+    margin: 0;
+    line-height: 1.6;
+    white-space: pre-line;
+  }
+
   .editor-empty-wrap {
     max-inline-size: 36rem;
     margin-block: var(--aq-space-8);

@@ -1,7 +1,7 @@
 <script lang="ts">
   // --- Imports ---
 
-  import { MapCanvas } from "@ankred/toolkit-machirun/svelte";
+  import type { PositionSnapshot } from "@ankred/toolkit-machirun";
   import type { SegmentedItem } from "aquarim";
   import {
     Button,
@@ -12,12 +12,20 @@
     SegmentedButton,
     Select,
   } from "aquarim/svelte";
+  import DriverNavMapPane from "../components/DriverNavMapPane.svelte";
+  import PresetSwitcherMenu from "../components/PresetSwitcherMenu.svelte";
+  import type { DriverRouteGuideSnapshot } from "../core/driverRouteGuide.ts";
   import { resolveDoorToggleAction } from "../core/driverStepEngine.ts";
-  import { DEFAULT_ROUTE_COLOR } from "../core/preset.ts";
+  import type { PresetSwitcherOption } from "../core/driverViewModels.ts";
+  import { readStorageBoolean, writeStorageBoolean } from "../core/platform.ts";
   import type { RouteMapPreviewData } from "../core/routeMapPreview.ts";
   import { TimetableService } from "../core/timetable.ts";
   import type { BusTrip, DirectionId, StopSchedule } from "../core/types.ts";
   import type { DriverControlState } from "../core/typesRuntime.ts";
+
+  // --- Constants ---
+
+  const NAV_MAP_OPEN_STORAGE_KEY = "machirun_driver_nav_pane_open";
 
   // --- Props ---
 
@@ -26,9 +34,12 @@
     isTauri = true,
     hasLoadedPresets,
     hasTimetable = true,
+    activePresetId = "",
+    hasActiveDiskFile = false,
+    isDirty = false,
     presetName = "",
     routeName = "",
-    routeColor = "",
+    presetOptions = [],
     patternOptions = [],
     patternSelectValue = "__AUTO__",
     directionOptions = [],
@@ -42,7 +53,10 @@
     canPrevStop = false,
     prevStopLabel = "前の停留所",
     now,
+    routeGuide,
     routeMapPreview = null,
+    currentPose = null,
+    onselectpreset,
     onselectpattern,
     onselectdirection,
     onselecttrip,
@@ -53,14 +67,18 @@
     onopennativefiles,
     onopenbrowserfiles,
     oncreatenew,
+    ontrashactive,
   }: {
     isLoading?: boolean;
     isTauri?: boolean;
     hasLoadedPresets: boolean;
     hasTimetable?: boolean;
+    activePresetId?: string;
+    hasActiveDiskFile?: boolean;
+    isDirty?: boolean;
     presetName?: string;
     routeName?: string;
-    routeColor?: string;
+    presetOptions?: readonly PresetSwitcherOption[];
     patternOptions?: { value: string; label: string }[];
     patternSelectValue?: string;
     directionOptions?: { id: DirectionId; label: string; tripCount: number }[];
@@ -74,7 +92,10 @@
     canPrevStop?: boolean;
     prevStopLabel?: string;
     now: Date;
+    routeGuide: DriverRouteGuideSnapshot;
     routeMapPreview?: RouteMapPreviewData | null;
+    currentPose?: PositionSnapshot | null;
+    onselectpreset?: (presetId: string) => void;
     onselectpattern?: (patternVal: string) => void;
     onselectdirection?: (direction: DirectionId) => void;
     onselecttrip?: (tripIdx: number) => void;
@@ -85,9 +106,12 @@
     onopennativefiles?: () => void;
     onopenbrowserfiles?: (files: ArrayLike<File>) => void;
     oncreatenew?: () => void;
+    ontrashactive?: () => void;
   } = $props();
 
-  // --- Derived ---
+  // --- State & Derived ---
+
+  let navMapOpen = $state(readStorageBoolean(NAV_MAP_OPEN_STORAGE_KEY, false));
 
   /** 表示用の路線・プリセットラベル */
   const displayRouteLabel = $derived(routeName.trim() || presetName.trim());
@@ -120,19 +144,10 @@
     return "secondary";
   });
 
-  let mapCenter = $state({ lon: 139.0, lat: 35.0 });
-  let mapZoom = $state(15);
-  let hasInitializedMapView = false;
-
-  $effect(() => {
-    if (routeMapPreview?.hasGeometry && !hasInitializedMapView) {
-      mapCenter = routeMapPreview.center;
-      mapZoom = routeMapPreview.zoom;
-      hasInitializedMapView = true;
-    } else if (!routeMapPreview?.hasGeometry) {
-      hasInitializedMapView = false;
-    }
-  });
+  function toggleNavMapPane(): void {
+    navMapOpen = !navMapOpen;
+    writeStorageBoolean(NAV_MAP_OPEN_STORAGE_KEY, navMapOpen);
+  }
 </script>
 
 <!-- 車載器メイン運行画面 -->
@@ -162,7 +177,7 @@
               variant="filled"
               size="lg"
               icon="folder_open"
-              onclick={onopennativefiles}
+              onClick={onopennativefiles}
             >
               プリセットを開く
             </Button>
@@ -178,195 +193,220 @@
           />
         {/if}
         {#if oncreatenew}
-          <Button variant="outlined" size="lg" icon="add" onclick={oncreatenew}>
+          <Button variant="outlined" size="lg" icon="add" onClick={oncreatenew}>
             新規作成
           </Button>
         {/if}
       </nav>
     </article>
   {:else}
-    <!-- 上部メタバー：路線・営業日パターン・方向・運行便 -->
+    <!-- 上部メタバー（エディタ画面と統一した枠付き左右配置） -->
     <header class="console-meta-bar">
-      {#if displayRouteLabel}
-        <div
-          class="route-pill"
-          style:--_route-color={routeColor || DEFAULT_ROUTE_COLOR}
+      <div class="console-meta-start">
+        {#if patternOptions.length >= 2}
+          <div class="meta-select-wrap">
+            <Select
+              value={patternSelectValue}
+              ariaLabel="ダイヤパターン"
+              options={patternOptions}
+              onChange={(val) => onselectpattern?.(String(val))}
+            />
+          </div>
+        {/if}
+
+        {#if directionSegmentItems.length >= 2}
+          <SegmentedButton
+            value={selectedDirection}
+            options={directionSegmentItems}
+            size="sm"
+            ariaLabel="方向切替"
+            onChange={(val) => onselectdirection?.(val as DirectionId)}
+          />
+        {/if}
+
+        {#if tripOptions.length >= 2}
+          <div class="trip-select-wrap">
+            <Select
+              value={selectedTripIdx}
+              ariaLabel="運行便"
+              options={tripOptions}
+              searchable={tripOptions.length >= 8}
+              searchPlaceholder="便番号・行先で検索..."
+              onChange={(idx) => onselecttrip?.(Number(idx))}
+            />
+          </div>
+        {:else if tripOptions.length === 1 && tripOptions[0]}
+          <Chip
+            label={tripOptions[0].label}
+            icon="directions_bus"
+            tone="secondary"
+          />
+        {/if}
+      </div>
+
+      <div class="console-meta-end">
+        {#if !navMapOpen && routeGuide.mapCaption}
+          <Chip
+            label={routeGuide.mapCaption}
+            icon="navigation"
+            tone="secondary"
+          />
+        {/if}
+
+        <Button
+          variant={navMapOpen ? "tonal" : "outlined"}
+          size="md"
+          icon="map"
+          pressed={navMapOpen}
+          ariaLabel={navMapOpen
+            ? "ナビマップを閉じる"
+            : "ナビマップを横ペインで開く"}
+          title={navMapOpen
+            ? "ナビマップを閉じる"
+            : "ナビマップを横ペインで表示"}
+          onClick={toggleNavMapPane}
         >
-          <span class="route-color-bar" aria-hidden="true"></span>
-          <span class="aq-truncate route-label">{displayRouteLabel}</span>
-        </div>
-      {/if}
+          ナビ
+        </Button>
 
-      {#if patternOptions.length >= 2}
-        <div class="meta-select-wrap">
-          <Select
-            value={patternSelectValue}
-            ariaLabel="ダイヤパターン"
-            options={patternOptions}
-            onchange={(val) => onselectpattern?.(String(val))}
-          />
-        </div>
-      {/if}
-
-      {#if directionSegmentItems.length >= 2}
-        <SegmentedButton
-          value={selectedDirection}
-          options={directionSegmentItems}
-          size="sm"
-          ariaLabel="方向切替"
-          onchange={(val) => onselectdirection?.(val as DirectionId)}
+        <PresetSwitcherMenu
+          {activePresetId}
+          activeLabel={displayRouteLabel}
+          hasDiskFile={hasActiveDiskFile}
+          {isDirty}
+          {isTauri}
+          options={presetOptions}
+          {onselectpreset}
+          {onopennativefiles}
+          onopenbrowserfiles={onopenbrowserfiles
+            ? (files) => onopenbrowserfiles(files)
+            : undefined}
+          {oncreatenew}
+          {ontrashactive}
         />
-      {/if}
-
-      {#if tripOptions.length >= 2}
-        <div class="trip-select-wrap">
-          <Select
-            value={selectedTripIdx}
-            ariaLabel="運行便"
-            options={tripOptions}
-            searchable={tripOptions.length >= 8}
-            searchPlaceholder="便番号・行先で検索..."
-            onchange={(idx) => onselecttrip?.(Number(idx))}
-          />
-        </div>
-      {:else if tripOptions.length === 1 && tripOptions[0]}
-        <Chip
-          label={tripOptions[0].label}
-          icon="directions_bus"
-          tone="secondary"
-        />
-      {/if}
+      </div>
     </header>
 
     {#if currentTrip && currentStop}
-      <article class="stop-console-panel">
-        <!-- 上段：停留所進捗・現在停留所名＋状態バッジ・デジタル時計 -->
-        <header class="stop-header-row">
-          <div class="stop-side-card stop-count-card" aria-label="停留所進捗">
-            <span class="side-caption">停留所</span>
-            <span class="side-value mono-num">
-              {currentStopIdx + 1}
-              <span class="side-sep">/</span>
-              {currentTrip.stops.length}
-            </span>
-          </div>
+      <div class={["console-body", navMapOpen && "has-map-pane"]}>
+        <article class="stop-console-panel">
+          <!-- 上段：停留所進捗・現在停留所名＋状態バッジ・デジタル時計 -->
+          <header class="stop-header-row">
+            <div class="stop-side-card stop-count-card" aria-label="停留所進捗">
+              <span class="side-caption">停留所</span>
+              <span class="side-value mono-num">
+                {currentStopIdx + 1}
+                <span class="side-sep">/</span>
+                {currentTrip.stops.length}
+              </span>
+            </div>
 
-          <div class="stop-title-center">
-            {#if controlState.statusBadgeLabel}
-              <div class="status-chip-row">
-                <Chip label={controlState.statusBadgeLabel} tone={statusTone} />
+            <div class="stop-title-center">
+              {#if controlState.statusBadgeLabel}
+                <div class="status-chip-row">
+                  <Chip
+                    label={controlState.statusBadgeLabel}
+                    tone={statusTone}
+                  />
+                </div>
+              {/if}
+              <h1 class="stop-name-heading">
+                {currentStop.name.trim() || `停留所 #${currentStopIdx + 1}`}
+              </h1>
+            </div>
+
+            <div class="stop-side-card stop-clock-card">
+              <span class="side-caption">現在時刻</span>
+              <time class="side-value mono-num" aria-label="現在時刻">
+                {now.toLocaleTimeString("ja-JP", { hour12: false })}
+              </time>
+            </div>
+          </header>
+
+          <!-- 中段：予定時刻（着・発）および予定差メーター -->
+          <section class="schedule-cards-row" aria-label="予定時刻と差分">
+            {#if currentStop.arrival}
+              <div class="schedule-card">
+                <span class="schedule-label">着時刻</span>
+                <span class="schedule-time mono-num">
+                  {currentStop.arrival}
+                </span>
               </div>
             {/if}
-            <h1 class="stop-name-heading">
-              {currentStop.name.trim() || `停留所 #${currentStopIdx + 1}`}
-            </h1>
-          </div>
-
-          <div class="stop-side-card stop-clock-card">
-            <span class="side-caption">現在時刻</span>
-            <time class="side-value mono-num" aria-label="現在時刻">
-              {now.toLocaleTimeString("ja-JP", { hour12: false })}
-            </time>
-          </div>
-        </header>
-
-        <!-- 中段：予定時刻（着・発）および予定差メーター -->
-        <section class="schedule-cards-row" aria-label="予定時刻と差分">
-          {#if currentStop.arrival}
-            <div class="schedule-card">
-              <span class="schedule-label">着時刻</span>
-              <span class="schedule-time mono-num">
-                {currentStop.arrival}
+            {#if currentStop.departure}
+              <div class="schedule-card">
+                <span class="schedule-label">発時刻</span>
+                <span class="schedule-time mono-num">
+                  {currentStop.departure}
+                </span>
+              </div>
+            {/if}
+            <div
+              class="schedule-card schedule-diff-card"
+              data-diff={scheduleDiff.tone}
+            >
+              <span class="schedule-label">予定差</span>
+              <span class="schedule-diff-value mono-num">
+                {scheduleDiff.label}
               </span>
             </div>
-          {/if}
-          {#if currentStop.departure}
-            <div class="schedule-card">
-              <span class="schedule-label">発時刻</span>
-              <span class="schedule-time mono-num">
-                {currentStop.departure}
-              </span>
-            </div>
-          {/if}
-          <div
-            class="schedule-card schedule-diff-card"
-            data-diff={scheduleDiff.tone}
-          >
-            <span class="schedule-label">予定差</span>
-            <span class="schedule-diff-value mono-num">
-              {scheduleDiff.label}
-            </span>
-          </div>
-        </section>
+          </section>
 
-        <!-- 下段：大型運行アクションバー -->
-        <nav class="action-nav" aria-label="運行操作">
-          <button
-            type="button"
-            class="console-btn is-prev"
-            disabled={!canPrevStop}
-            onclick={onprevstop}
-            title="1 つ前の停留所へ戻り、案内音声を再再生します"
-          >
-            <Icon name="skip_previous" size="1.3em" />
-            <span class="aq-truncate">{prevStopLabel}</span>
-          </button>
-
-          {#if controlState.doorOperationEnabled}
+          <!-- 下段：大型運行アクションバー -->
+          <nav class="action-nav" aria-label="運行操作">
             <button
               type="button"
-              class={[
-                "console-btn is-door",
-                doorToggle.action === "close"
-                  ? "is-door-close"
-                  : "is-door-open",
-              ]}
-              aria-pressed={doorToggle.isOpen}
-              disabled={!doorToggle.enabled}
-              onclick={() =>
-                doorToggle.action === "open" ? ondooropen() : ondoorclose()}
+              class="console-btn is-prev"
+              disabled={!canPrevStop}
+              onclick={onprevstop}
+              title="1 つ前の停留所へ戻り、案内音声を再再生します"
             >
-              <Icon name={doorToggle.icon} size="1.25em" />
-              <span class="aq-truncate">{doorToggle.label}</span>
+              <Icon name="skip_previous" size="1.3em" />
+              <span class="aq-truncate">{prevStopLabel}</span>
             </button>
-          {/if}
 
-          <button
-            type="button"
-            class="console-btn is-advance"
-            disabled={!controlState.canPrimaryNext}
-            onclick={onprimarynext}
-          >
-            <span class="aq-truncate">{controlState.nextButtonLabel}</span>
-            {#if controlState.canPrimaryNext}
-              <Icon name="play_arrow" size="1.25em" />
+            {#if controlState.doorOperationEnabled}
+              <button
+                type="button"
+                class={[
+                  "console-btn is-door",
+                  doorToggle.action === "close"
+                    ? "is-door-close"
+                    : "is-door-open",
+                ]}
+                aria-pressed={doorToggle.isOpen}
+                disabled={!doorToggle.enabled}
+                onclick={() =>
+                  doorToggle.action === "open" ? ondooropen() : ondoorclose()}
+              >
+                <Icon name={doorToggle.icon} size="1.25em" />
+                <span class="aq-truncate">{doorToggle.label}</span>
+              </button>
             {/if}
-          </button>
-        </nav>
-      </article>
 
-      {#if routeMapPreview?.hasGeometry}
-        <details class="driver-route-map-details">
-          <summary class="driver-route-map-summary">
-            <span class="route-map-summary-title">
-              <Icon name="map" size="1.15rem" />
-              <span>ルートマッププレビュー</span>
-            </span>
-            {#if routeMapPreview.guidanceText}
-              <Chip label={routeMapPreview.guidanceText} tone="primary" />
-            {/if}
-          </summary>
-          <div class="driver-route-map-frame">
-            <MapCanvas
-              layers={routeMapPreview.layers}
-              coordinateTransform={routeMapPreview.coordinateTransform}
-              bind:center={mapCenter}
-              bind:zoom={mapZoom}
-              ariaLabel="運行ルートマッププレビュー"
-            />
-          </div>
-        </details>
-      {/if}
+            <button
+              type="button"
+              class="console-btn is-advance"
+              disabled={!controlState.canPrimaryNext}
+              onclick={onprimarynext}
+            >
+              <span class="aq-truncate">{controlState.nextButtonLabel}</span>
+              {#if controlState.canPrimaryNext}
+                <Icon name="play_arrow" size="1.25em" />
+              {/if}
+            </button>
+          </nav>
+        </article>
+
+        {#if navMapOpen}
+          <DriverNavMapPane
+            {routeGuide}
+            {routeMapPreview}
+            {currentPose}
+            onclose={toggleNavMapPane}
+          />
+        {/if}
+      </div>
     {:else}
       <article class="empty-state-panel">
         <h1 class="empty-heading">運行便がありません</h1>
@@ -392,17 +432,26 @@
     inline-size: 100%;
   }
 
+  .console-body {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: stretch;
+    gap: clamp(0.65rem, 1.5vmin, 1.1rem);
+    min-inline-size: 0;
+    min-block-size: 0;
+  }
+
   .console-btn {
     display: inline-flex;
     justify-content: center;
     align-items: center;
     gap: 0.55rem;
     min-inline-size: 0;
-    min-block-size: clamp(3.85rem, 11vh, 6.75rem);
+    min-block-size: clamp(3.65rem, 10.5vh, 6.75rem);
     margin: 0;
-    padding-block: clamp(0.65rem, 1.5vh, 1.25rem);
+    padding-block: clamp(0.6rem, 1.4vh, 1.25rem);
     padding-inline: clamp(1rem, 2.2vw, 1.85rem);
-    font-size: clamp(1.1rem, 2.5vmin, 2rem);
+    font-size: clamp(1.05rem, 2.4vmin, 2rem);
     font-weight: 700;
     border: 1px solid var(--outline-variant);
     border-radius: var(--aq-radius-lg);
@@ -423,13 +472,13 @@
   }
 
   .console-btn.is-prev {
-    flex: 1 1 10.5rem;
+    flex: 1 1 10rem;
     color: var(--on-surface);
     background-color: var(--surface-container-high);
   }
 
   .console-btn.is-door {
-    flex: 1.15 1 11rem;
+    flex: 1.15 1 10.5rem;
   }
 
   .console-btn.is-door-open {
@@ -445,7 +494,7 @@
   }
 
   .console-btn.is-advance {
-    flex: 2.2 1 13.5rem;
+    flex: 2.2 1 13rem;
     color: var(--on-primary);
     background-color: var(--primary);
     border-color: transparent;
@@ -486,9 +535,30 @@
     display: flex;
     flex-shrink: 0;
     flex-wrap: wrap;
-    justify-content: center;
+    justify-content: space-between;
     align-items: center;
     gap: var(--aq-space-2);
+    padding: var(--aq-space-2) var(--aq-space-3);
+    background-color: var(--surface-container);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-lg);
+  }
+
+  .console-meta-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--aq-space-2);
+    min-inline-size: 0;
+    margin-inline-start: auto;
+  }
+
+  .console-meta-start {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--aq-space-2);
+    min-inline-size: 0;
   }
 
   .driver-console {
@@ -503,34 +573,6 @@
     overflow-x: clip;
     overflow-y: auto;
     overscroll-behavior-y: contain;
-  }
-
-  .driver-route-map-details {
-    flex-shrink: 0;
-    inline-size: 100%;
-    overflow: hidden;
-    background-color: var(--surface-container-low);
-    border: 1px solid var(--outline-variant);
-    border-radius: var(--aq-radius-lg);
-  }
-
-  .driver-route-map-frame {
-    position: relative;
-    block-size: clamp(13.5rem, 26dvh, 21rem);
-    border-block-start: 1px solid var(--outline-variant);
-  }
-
-  .driver-route-map-summary {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--aq-space-2);
-    padding: var(--aq-space-2) var(--aq-space-4);
-    font-size: 0.88rem;
-    font-weight: 700;
-    cursor: pointer;
-    user-select: none;
   }
 
   .empty-desc {
@@ -582,46 +624,14 @@
     max-inline-size: min(92vw, 15rem);
   }
 
-  .route-color-bar {
-    flex-shrink: 0;
-    inline-size: 0.45rem;
-    block-size: 1.25rem;
-    background-color: var(--_route-color);
-    border-radius: var(--aq-radius-full);
-  }
-
-  .route-label {
-    font-size: clamp(0.92rem, 1.5vmin, 1.08rem);
-    font-weight: 700;
-  }
-
-  .route-map-summary-title {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--aq-space-2);
-  }
-
-  .route-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--aq-space-2);
-    min-inline-size: 0;
-    max-inline-size: 100%;
-    min-block-size: 2.35rem;
-    padding: 0.25rem 0.85rem 0.25rem 0.65rem;
-    background-color: var(--surface-container);
-    border: 1px solid var(--outline-variant);
-    border-radius: var(--aq-radius-full);
-  }
-
   .schedule-card {
     display: flex;
-    flex: 1 1 11rem;
+    flex: 1 1 10.5rem;
     flex-direction: column;
     justify-content: center;
     align-items: center;
     gap: clamp(0.15rem, 0.5vh, 0.4rem);
-    min-block-size: clamp(4.75rem, 13vh, 10.5rem);
+    min-block-size: clamp(4.5rem, 12.5vh, 10.5rem);
     padding: clamp(0.75rem, 1.8vmin, 1.45rem);
     background-color: var(--surface-container-high);
     border: 1px solid var(--outline-variant);
@@ -690,7 +700,7 @@
   }
 
   .schedule-diff-value {
-    font-size: clamp(1.5rem, 4vmin, 3.75rem);
+    font-size: clamp(1.45rem, 3.8vmin, 3.75rem);
     font-weight: 700;
     line-height: 1.15;
     white-space: nowrap;
@@ -703,7 +713,7 @@
   }
 
   .schedule-time {
-    font-size: clamp(1.8rem, 4.8vmin, 4.5rem);
+    font-size: clamp(1.75rem, 4.6vmin, 4.5rem);
     font-weight: 700;
     line-height: 1.15;
   }
@@ -720,7 +730,7 @@
   }
 
   .side-value {
-    font-size: clamp(1.25rem, 2.9vmin, 2.45rem);
+    font-size: clamp(1.2rem, 2.8vmin, 2.45rem);
     font-weight: 700;
     line-height: 1.15;
     white-space: nowrap;
@@ -733,10 +743,12 @@
 
   .stop-console-panel {
     display: flex;
-    flex: 1 0 auto;
+    flex: 1 1 28rem;
     flex-direction: column;
-    gap: clamp(0.75rem, 1.8vh, 1.35rem);
-    padding: clamp(0.95rem, 2.2vmin, 1.85rem);
+    gap: clamp(0.7rem, 1.7vh, 1.35rem);
+    min-inline-size: 0;
+    min-block-size: 0;
+    padding: clamp(0.9rem, 2.1vmin, 1.85rem);
     background-color: var(--surface-container);
     border: 1px solid var(--outline-variant);
     border-radius: var(--aq-radius-xl);
@@ -746,9 +758,9 @@
     display: grid;
     flex: 1.4 0 auto;
     grid-template-columns:
-      minmax(7rem, clamp(8.5rem, 14vw, 13.5rem))
-      minmax(12rem, 1fr)
-      minmax(8.5rem, clamp(10.5rem, 17vw, 16rem));
+      minmax(6.75rem, clamp(8rem, 13vw, 13.5rem))
+      minmax(10rem, 1fr)
+      minmax(8rem, clamp(10rem, 16vw, 16rem));
     align-items: stretch;
     gap: clamp(0.65rem, 1.5vmin, 1.2rem);
   }
@@ -756,7 +768,7 @@
   .stop-name-heading {
     min-inline-size: 0;
     margin: 0;
-    font-size: clamp(1.85rem, 5vmin, 4.75rem);
+    font-size: clamp(1.75rem, 4.8vmin, 4.75rem);
     font-weight: 800;
     line-height: 1.2;
     text-align: center;
@@ -788,7 +800,17 @@
 
   .trip-select-wrap {
     min-inline-size: 0;
-    max-inline-size: min(92vw, 30rem);
+    max-inline-size: min(92vw, 24rem);
+  }
+
+  @media (max-width: 960px) {
+    .console-body.has-map-pane {
+      flex-direction: column;
+    }
+
+    .console-body.has-map-pane .stop-console-panel {
+      flex: 1 0 auto;
+    }
   }
 
   @media (max-width: 780px) {

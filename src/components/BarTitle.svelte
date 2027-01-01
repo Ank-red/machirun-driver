@@ -3,9 +3,7 @@
 
   import type {
     MenuEntry,
-    ThemeMode,
     TitlebarAction,
-    TitlebarBadge,
     TitlebarMenu,
     TitlebarWindowAdapter,
   } from "aquarim";
@@ -20,9 +18,7 @@
     isTauri = true,
     currentView = "driver",
     hasActivePreset = false,
-    activeFileName = "",
-    activePresetId = "",
-    presetOptions = [],
+    hasActiveDiskFile = false,
     isDirty = false,
     hasAnyDirty = false,
     isStreaming = false,
@@ -34,11 +30,8 @@
     isSteamVrConnected = false,
     vrStatusLabel = "停止中",
     isMicActive = false,
-    isMicConnected = false,
     isTogglingMic = false,
     isMaximized = false,
-    themeMode = "dark",
-    colorMode = "dark",
     hasAvailableUpdate = false,
     availableVersion = null,
     windowAdapter,
@@ -49,14 +42,13 @@
     onopenbrowserfiles,
     onsave,
     onsaveas,
-    onchangepreset,
+    ontrashactive,
     onchangeview,
     ontogglestream,
     oncopywatchurl,
     ontogglevr,
     ontogglemic,
     onopensettings,
-    ontogglecolormode,
     onreload,
     oncheckupdates,
     onopenrepository,
@@ -72,12 +64,8 @@
     currentView: DriverViewMode;
     /** アクティブプリセット読込済みフラグ */
     hasActivePreset: boolean;
-    /** アクティブプリセットのファイル名 */
-    activeFileName?: string;
-    /** アクティブプリセット ID */
-    activePresetId?: string;
-    /** 読込済みプリセット選択肢一覧 */
-    presetOptions?: { value: string; label: string }[];
+    /** アクティブプリセットがディスク上のファイルを持つか */
+    hasActiveDiskFile?: boolean;
     /** アクティブプリセットの未保存フラグ */
     isDirty?: boolean;
     /** 他プリセット含む未保存フラグ */
@@ -100,16 +88,10 @@
     vrStatusLabel?: string;
     /** マイク割り込み放送稼働中フラグ */
     isMicActive?: boolean;
-    /** マイク割り込み接続済みフラグ */
-    isMicConnected?: boolean;
     /** マイク割り込み切替中フラグ */
     isTogglingMic?: boolean;
     /** 最大化状態フラグ */
     isMaximized: boolean;
-    /** 選択中のテーマモード */
-    themeMode?: ThemeMode;
-    /** 解決済みの実効カラーモード */
-    colorMode: "dark" | "light";
     /** 更新利用可能フラグ */
     hasAvailableUpdate: boolean;
     /** 利用可能な最新バージョン */
@@ -130,8 +112,8 @@
     onsave: () => void;
     /** 名前を付けて保存コールバック */
     onsaveas: () => void;
-    /** アクティブプリセット切替コールバック */
-    onchangepreset?: (presetId: string) => void;
+    /** アクティブプリセットをゴミ箱へ移動（または破棄）するコールバック */
+    ontrashactive?: () => void;
     /** メイン画面切替コールバック */
     onchangeview: (view: DriverViewMode) => void;
     /** 直接配信開始・停止切替コールバック */
@@ -144,8 +126,6 @@
     ontogglemic?: () => void;
     /** 設定ダイアログ表示コールバック（任意カテゴリ ID 指定） */
     onopensettings: (categoryId?: string) => void;
-    /** テーマ切替コールバック */
-    ontogglecolormode: () => void;
     /** アプリ再読込コールバック */
     onreload: () => void;
     /** アップデート確認コールバック */
@@ -208,20 +188,19 @@
         disabled: !hasActivePreset,
         onSelect: onsaveas,
       },
+      { kind: "separator" },
+      {
+        id: "trash-active",
+        label:
+          isTauri && hasActiveDiskFile
+            ? "プリセットをゴミ箱へ移動..."
+            : "プリセットを破棄...",
+        icon: "delete",
+        tone: "danger",
+        disabled: !hasActivePreset,
+        onSelect: () => ontrashactive?.(),
+      },
     ];
-
-    if (presetOptions.length >= 2) {
-      items.push({ kind: "separator" });
-      for (const opt of presetOptions) {
-        items.push({
-          id: `preset-${opt.value}`,
-          label: opt.label,
-          role: "menuitemradio",
-          checked: opt.value === activePresetId,
-          onSelect: () => onchangepreset?.(opt.value),
-        });
-      }
-    }
 
     if (isTauri) {
       items.push(
@@ -238,50 +217,24 @@
     return items;
   }
 
-  function buildStatusBadges(): TitlebarBadge[] {
-    const list: TitlebarBadge[] = [];
-    if (isDirty || hasAnyDirty) {
-      list.push({
-        id: "dirty",
-        label: isDirty ? "未保存" : "他プリセット未保存",
-        tone: "warning",
-        title: isDirty
-          ? "保存されていない変更があります (Ctrl+S で保存)"
-          : "他のプリセットに保存されていない変更があります",
-        ariaLabel: "未保存の変更があります",
-      });
-    }
-    if (isStreaming) {
-      list.push({
-        id: "stream-active",
-        label: "配信中",
-        icon: "sensors",
-        tone: "error",
-        title: "直接 RTMP 配信の設定を開く",
-        onClick: () => onopensettings("stream"),
-      });
-    }
-    if (isVrRunning) {
-      list.push({
-        id: "vr-active",
-        label: `VR ${vrStatusLabel}`,
-        icon: "vrpano",
-        tone: isSteamVrConnected ? "primary" : "secondary",
-        title: "VR オーバーレイの設定を開く",
-        onClick: () => onopensettings("vr"),
-      });
-    }
-    if (isMicActive) {
-      list.push({
-        id: "mic-active",
-        label: isMicConnected ? "マイク放送中" : "マイク待機",
-        icon: "mic",
-        tone: isMicConnected ? "success" : "warning",
-        title: "音声・マイク割り込みの設定を開く",
-        onClick: () => onopensettings("audio"),
-      });
-    }
-    return list;
+  function resolveStreamActionTitle(): string {
+    if (!isTauri) return "直接配信（デスクトップ版専用）";
+    if (!ffmpegAvailable) return "直接配信（FFmpeg 未検出）";
+    if (isTogglingStream) return "直接配信を切替中...";
+    return isStreaming ? "直接配信を停止（配信中）" : "直接配信を開始";
+  }
+
+  function resolveVrActionTitle(): string {
+    if (!isVrAvailable) return "VR オーバーレイ（デスクトップ版専用）";
+    if (isVrBusy) return "VR オーバーレイを切替中...";
+    return isVrRunning
+      ? `VR オーバーレイを停止（${vrStatusLabel}）`
+      : "VR オーバーレイを開始";
+  }
+
+  function resolveVrActionTone(): "primary" | "secondary" | undefined {
+    if (!isVrRunning) return undefined;
+    return isSteamVrConnected ? "primary" : "secondary";
   }
 
   // --- Derived Titlebar Data ---
@@ -320,16 +273,6 @@
           icon: "settings",
           shortcut: "Ctrl+,",
           onSelect: () => onopensettings(),
-        },
-        { kind: "separator" },
-        {
-          id: "toggle-theme",
-          label:
-            colorMode === "dark"
-              ? "テーマを切り替え（現在: ダーク）"
-              : "テーマを切り替え（現在: ライト）",
-          icon: colorMode === "dark" ? "light_mode" : "dark_mode",
-          onSelect: ontogglecolormode,
         },
         ...(isTauri
           ? ([
@@ -374,7 +317,7 @@
           label: isVrRunning
             ? "VR オーバーレイを停止"
             : "VR オーバーレイを開始",
-          icon: "vrpano",
+          icon: "head_mounted_device",
           dot: isVrRunning,
           disabled: !isVrAvailable || isVrBusy,
           onSelect: () => ontogglevr?.(),
@@ -429,22 +372,7 @@
     },
   ]);
 
-  const badges = $derived<readonly TitlebarBadge[]>(buildStatusBadges());
-
   const actions = $derived<readonly TitlebarAction[]>([
-    ...(hasAvailableUpdate && availableVersion
-      ? ([
-          {
-            id: "available-update",
-            label: `v${availableVersion}`,
-            icon: "system_update",
-            tone: "primary",
-            variant: "chip",
-            title: `新しいバージョン v${availableVersion} が利用可能です`,
-            onClick: () => onopensettings("about"),
-          },
-        ] satisfies TitlebarAction[])
-      : []),
     {
       id: "switch-view",
       label: currentView === "driver" ? "エディタ" : "車載器",
@@ -458,8 +386,31 @@
         onchangeview(currentView === "driver" ? "editor" : "driver"),
     },
     {
+      id: "toggle-stream",
+      icon: isStreaming ? "stop_circle" : "sensors",
+      variant: "icon",
+      active: isStreaming,
+      tone: isStreaming ? "error" : undefined,
+      disabled: !isTauri || isTogglingStream || !ffmpegAvailable,
+      ariaLabel: resolveStreamActionTitle(),
+      title: resolveStreamActionTitle(),
+      onClick: () => ontogglestream?.(),
+    },
+    {
+      id: "toggle-vr",
+      icon: "head_mounted_device",
+      variant: "icon",
+      active: isVrRunning,
+      tone: resolveVrActionTone(),
+      disabled: !isVrAvailable || isVrBusy,
+      ariaLabel: resolveVrActionTitle(),
+      title: resolveVrActionTitle(),
+      onClick: () => ontogglevr?.(),
+    },
+    {
       id: "quick-settings",
       icon: "settings",
+      variant: "icon",
       ariaLabel: "設定を開く",
       title: "設定 (Ctrl+,)",
       onClick: () => onopensettings(),
@@ -470,16 +421,12 @@
 <AquarimBarTitle
   {title}
   {version}
-  subtitle={hasActivePreset && activeFileName ? activeFileName : ""}
   icon="directions_bus"
   position="flow"
   visibility="always"
   enableShortcuts={false}
-  showThemeToggle
-  {themeMode}
-  onToggleTheme={ontogglecolormode}
+  showThemeToggle={false}
   {menus}
-  {badges}
   {actions}
   {windowAdapter}
   legacyHeightCssVar="--machirun-titlebar-height"
