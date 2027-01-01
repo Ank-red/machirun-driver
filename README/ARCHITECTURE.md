@@ -5,7 +5,7 @@
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
 - 解析対象モジュール数: **113**
-- 総行数: **40,731** 行
+- 総行数: **40,796** 行
 - 800 行超ファイル数: **11**
 - doc 未記載の公開要素数: **0**
 
@@ -22,10 +22,10 @@
 | `src/core`      | `src/core/driverIcons.ts`                             |  127 | 車載器・停留所エディタ・LCD Studio・配信・VR 設定向けの追加ベクターアイコン辞書                               |
 | `src/core`      | `src/core/driverPlaybackActions.ts`                   |  238 | —                                                                                                             |
 | `src/core`      | `src/core/driverPresetActions.ts`                     |  505 | —                                                                                                             |
-| `src/core`      | `src/core/driverRouteGuide.ts`                        |  963 | プリセット停留所巡回の自動ルート案内・クラウド地図キャッシュ管理エンジン                                      |
+| `src/core`      | `src/core/driverRouteGuide.ts`                        | 1024 | プリセット停留所巡回の自動ルート案内・クラウド地図キャッシュ管理エンジン                                      |
 | `src/core`      | `src/core/driverRuntimeActions.ts`                    |  472 | —                                                                                                             |
 | `src/core`      | `src/core/driverStepEngine.ts`                        |  336 | 車載器のステップ適用・割り込み解決・プリセット循環・クランプ計算ヘルパー                                      |
-| `src/core`      | `src/core/driverViewModels.ts`                        |  206 | 車載器の選択肢・次便ラベル・VR オーバーレイ表示モデルの純粋ビルダー                                           |
+| `src/core`      | `src/core/driverViewModels.ts`                        |  210 | 車載器の選択肢・次便ラベル・VR オーバーレイ表示モデルの純粋ビルダー                                           |
 | `src/core`      | `src/core/editorAudioActions.ts`                      |  287 | EditorState の音声ライブラリ・共通音・音声グループ・未使用アセット整理アクション群                            |
 | `src/core`      | `src/core/editorAudioCatalog.ts`                      |  219 | エディタのドロップダウン選択肢ビルダーおよびアセット・音声グループ操作                                        |
 | `src/core`      | `src/core/editorLcdStudio.ts`                         |  540 | エディタ Workspace 2（LCD Studio）の純粋データ操作・他ファイルからの LCD 構成インポート関数                   |
@@ -749,10 +749,10 @@ flowchart LR
 ### 800 行超ファイル警告
 
 - `src-tauri/src/services/voicevox.rs`: **1108** 行
+- `src/core/driverRouteGuide.ts`: **1024** 行
 - `src/states/editorState.svelte.ts`: **1022** 行
 - `src/core/routeMapPreview.ts`: **1009** 行
 - `src/core/oscPose.ts`: **998** 行
-- `src/core/driverRouteGuide.ts`: **963** 行
 - `src/states/editorVoicevoxState.svelte.ts`: **914** 行
 - `src/core/presetMigration.ts`: **901** 行
 - `src/core/presetActions.ts`: **898** 行

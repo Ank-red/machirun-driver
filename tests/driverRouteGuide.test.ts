@@ -965,4 +965,88 @@ describe("VrMiniMapRendererCache サイズ・スロットル・無効時フォ�
     expect(snap2.routeVersion).toBeGreaterThan(prevVersion);
     expect(snap2.remainingToStopM!).toBeLessThan(snap1.remainingToStopM! - 30);
   });
+
+  test("営業所敷地などアプローチ探索失敗時も残余停留所ルートを保持しつつ、1つ先の区間案内へズレず直線距離案内し道路接近時に復帰する", () => {
+    const bundle = createTestCloudBundle();
+    // 道路網から孤立した営業所構内エッジを追加し、構内座標が本線ノードへ無制限フォールバックしない状態を再現
+    const isolatedBundle: CloudMapBundle = {
+      ...bundle,
+      roadGraph: {
+        ...bundle.roadGraph,
+        nodes: [
+          ...bundle.roadGraph.nodes,
+          { id: "depot_a", x: -400, y: 30, z: -300, layerId: "road" },
+          { id: "depot_b", x: -380, y: 30, z: -300, layerId: "road" },
+        ],
+        edges: [
+          ...bundle.roadGraph.edges,
+          {
+            id: "e_depot",
+            from: "depot_a",
+            to: "depot_b",
+            lengthM: 20,
+            layerId: "road",
+            roadClass: "street",
+          },
+        ],
+      },
+    };
+    const { preset, trip } = createTestPresetAndTrip();
+    const guide = new DriverRouteGuide();
+    guide.setCloudMapBundle(isolatedBundle);
+
+    // 営業所構内（本線と非連結）から第0停留所「町林駅」(0, 0) を目指す
+    const inDepot1 = guide.updateContext({
+      presetId: "depot-test",
+      preset,
+      direction: "outbound",
+      trip,
+      currentActionIdx: -1,
+      currentStopIdx: 0,
+      nextSkipStopIdx: 1,
+      isAtTerminalComplete: false,
+      position: { ...makePose(-390, -300, 1000, 90), y: 30 },
+    });
+    // ミニマップ用の残余ルート（町林駅→市役所前→中央公園→港ターミナル）は消失せず保持される
+    expect(inDepot1.activeRoute).not.toBeNull();
+    // ただしアプローチ未接続のため「町林駅→市役所前」の距離(100m)ではなく現在地→町林駅の直線距離(約492m)を案内する
+    expect(inDepot1.routeProgress).toBeNull();
+    expect(inDepot1.targetStopName).toBe("町林駅");
+    expect(inDepot1.remainingToStopM).toBeCloseTo(Math.hypot(390, 300), 0);
+    expect(inDepot1.mapCaption).toBe("次: 町林駅 (490m)");
+
+    // 構内を連続移動しても無駄な rerouteCount 加算は起きない
+    for (let step = 1; step <= 4; step += 1) {
+      const moved = guide.updateContext({
+        presetId: "depot-test",
+        preset,
+        direction: "outbound",
+        trip,
+        currentActionIdx: -1,
+        currentStopIdx: 0,
+        nextSkipStopIdx: 1,
+        isAtTerminalComplete: false,
+        position: {
+          ...makePose(-390 + step * 3, -300, 1000 + step * 1000, 90),
+          y: 30,
+        },
+      });
+      expect(moved.rerouteCount).toBe(0);
+    }
+
+    // 本線付近へ出た時点でアプローチ付き経路と進捗評価へ自動復帰する
+    const onRoad = guide.updateContext({
+      presetId: "depot-test",
+      preset,
+      direction: "outbound",
+      trip,
+      currentActionIdx: -1,
+      currentStopIdx: 0,
+      nextSkipStopIdx: 1,
+      isAtTerminalComplete: false,
+      position: makePose(0, 40, 8000, 180),
+    });
+    expect(onRoad.routeProgress).not.toBeNull();
+    expect(onRoad.remainingToStopM).toBeCloseTo(40, 1);
+  });
 });
