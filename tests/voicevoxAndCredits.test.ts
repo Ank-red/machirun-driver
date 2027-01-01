@@ -12,6 +12,7 @@ import {
   normalizeVoicevoxPort,
   parseManualAssetCredit,
   syncPresetVoiceCredits,
+  VOICEVOX_PHONEME_PADDING_SEC,
 } from "../src/core/voicevox.ts";
 import {
   applySynthesizedStopAnnouncement,
@@ -46,7 +47,8 @@ describe("VOICEVOX クレジット正規化・自動同期", () => {
     });
   });
 
-  test("normalizeVoicevoxPort が許可範囲外ポートを既定値 50021 へ戻す", () => {
+  test("normalizeVoicevoxPort が許可範囲外ポートを既定値 50021 へ戻し、前後無音パディングが 0.025 秒に設定されている", () => {
+    expect(VOICEVOX_PHONEME_PADDING_SEC).toBe(0.025);
     expect(normalizeVoicevoxPort(50021)).toBe(50021);
     expect(normalizeVoicevoxPort(1024)).toBe(1024);
     expect(normalizeVoicevoxPort(65535)).toBe(65535);

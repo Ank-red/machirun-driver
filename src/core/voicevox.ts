@@ -1,10 +1,18 @@
 /** VOICEVOX Engine 連携クライアント・設定永続化・クレジット同期ユーティリティ */
 import { invoke } from "@tauri-apps/api/core";
-import { IS_TAURI, readStorageJson, writeStorageJson } from "./platform.ts";
+import {
+  clampFiniteNumber as clampFinite,
+  IS_TAURI,
+  readStorageJson,
+  writeStorageJson,
+} from "./platform.ts";
 import type { AssetCredit, PresetCredit, RoutePreset } from "./types.ts";
 import type { PublicAccentDictionary } from "./voicevoxAccentDict.ts";
 import { refineVoicevoxAudioQuery } from "./voicevoxProsody.ts";
 import type { StopPronunciationHint } from "./voicevoxProsody.ts";
+
+/** VOICEVOX 合成音声の前後無音余白（秒、連続再生時の間延びを防ぎつつ語頭子音を保護する最小余白） */
+export const VOICEVOX_PHONEME_PADDING_SEC = 0.025;
 
 /** VOICEVOX Engine の既定ポート番号 */
 const DEFAULT_VOICEVOX_PORT = 50021;
@@ -130,25 +138,6 @@ interface RawWebSpeaker {
   name?: unknown;
   speaker_uuid?: unknown;
   styles?: unknown;
-}
-
-function clampFinite(
-  raw: unknown,
-  min: number,
-  max: number,
-  fallback: number,
-): number {
-  if (
-    raw === null ||
-    raw === undefined ||
-    typeof raw === "boolean" ||
-    (typeof raw === "string" && raw.trim().length === 0)
-  ) {
-    return fallback;
-  }
-  const num = Number(raw);
-  if (!Number.isFinite(num)) return fallback;
-  return Math.min(max, Math.max(min, num));
 }
 
 function normalizeOverwritePolicy(raw: unknown): VoicevoxOverwritePolicy {
@@ -476,6 +465,8 @@ async function synthesizeVoicevoxQueryWav(request: {
     pitchScale: request.pitchScale,
     intonationScale: request.intonationScale,
     volumeScale: request.volumeScale,
+    prePhonemeLength: VOICEVOX_PHONEME_PADDING_SEC,
+    postPhonemeLength: VOICEVOX_PHONEME_PADDING_SEC,
     outputSamplingRate: 48_000,
   };
   const baseUrl = `http://127.0.0.1:${request.port}`;

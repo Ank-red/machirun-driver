@@ -195,6 +195,16 @@ pub fn replace_pcm_queue(samples: &[i16]) {
     }
 }
 
+/// 48kHz ステレオ PCM (i16) を放送キュー末尾へ追記投入する
+pub fn append_pcm_queue(samples: &[i16]) {
+    if samples.is_empty() || !is_active() {
+        return;
+    }
+    if let Ok(mut queue) = BROADCAST_PCM_QUEUE.lock() {
+        queue.extend(samples.iter().copied());
+    }
+}
+
 /// 放送 PCM キューを空にする
 pub fn clear_pcm_queue() {
     if let Ok(mut queue) = BROADCAST_PCM_QUEUE.lock() {

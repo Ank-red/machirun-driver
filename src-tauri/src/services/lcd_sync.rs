@@ -77,6 +77,7 @@ pub(crate) fn parse_blob_sync_payload(bytes: &[u8]) -> Result<ParsedBlobSyncPayl
 pub(crate) static ASSET_REVISION: AtomicU64 = AtomicU64::new(1);
 static LAST_DISPATCHED_AUDIO_NONCE: AtomicU64 = AtomicU64::new(0);
 static AUDIO_DISPATCH_GEN: AtomicU64 = AtomicU64::new(0);
+static DISPATCH_WORKER_LOCK: Mutex<()> = Mutex::new(());
 
 /// 音声バイナリキャッシュ型
 pub(crate) type AudioBlobsCache = Arc<Mutex<HashMap<String, Vec<u8>>>>;
@@ -101,13 +102,14 @@ pub(crate) fn push_lcd_frame(rgba_bytes: &[u8]) -> Result<(), String> {
 }
 
 /// 連続再生する複数音声ファイルの間に挿入する無音時間（ミリ秒）
-pub(crate) const INTER_AUDIO_GAP_MS: usize = 500;
+pub(crate) const INTER_AUDIO_GAP_MS: usize = 180;
 
-/// 48kHz ステレオ i16 PCM における曲間無音サンプル数（0.5秒 = 24,000フレーム × 2ch = 48,000サンプル）
+/// 48kHz ステレオ i16 PCM における曲間無音サンプル数（0.18秒 = 8,640フレーム × 2ch = 17,280サンプル）
 pub(crate) const INTER_AUDIO_GAP_SAMPLES: usize =
     (stream::AUDIO_SAMPLE_RATE * INTER_AUDIO_GAP_MS / 1000) * stream::AUDIO_CHANNELS;
 
-/// デコード済み PCM チャンクを結合バッファへ追加する（2本目以降の非空チャンクの前に 0.5 秒の無音を挿入）
+/// デコード済み PCM チャンクを結合バッファへ追加する（2本目以降の非空チャンクの前に曲間無音を挿入）
+#[cfg(test)]
 pub(crate) fn append_pcm_with_gap(combined: &mut Vec<i16>, pcm: &[i16]) {
     if pcm.is_empty() {
         return;
@@ -118,8 +120,16 @@ pub(crate) fn append_pcm_with_gap(combined: &mut Vec<i16>, pcm: &[i16]) {
     combined.extend_from_slice(pcm);
 }
 
+/// 2本目以降のトラックをキュー末尾へ追記するための無音ギャップ付きチャンクを生成する
+fn build_gap_prefixed_chunk(pcm: &[i16]) -> Vec<i16> {
+    let mut chunk = Vec::with_capacity(INTER_AUDIO_GAP_SAMPLES + pcm.len());
+    chunk.resize(INTER_AUDIO_GAP_SAMPLES, 0);
+    chunk.extend_from_slice(pcm);
+    chunk
+}
+
 /// ステップ進行・割り込み音声のトリガーを検知し、有効な出力先（RTMP配信・マイク割り込み）へ
-/// 1回のデコードで共通供給する
+/// 1本目のデコード完了時点で先行投入しつつ、後続トラックを順次追記供給する
 pub(crate) fn dispatch_broadcast_audio(payload: AudioDispatchPayload) {
     if payload.audio_nonce == 0 || payload.playing_audio_files.is_empty() {
         return;
@@ -138,21 +148,32 @@ pub(crate) fn dispatch_broadcast_audio(payload: AudioDispatchPayload) {
     let dispatch_gen = AUDIO_DISPATCH_GEN.fetch_add(1, Ordering::SeqCst) + 1;
 
     thread::spawn(move || {
-        let mut combined = Vec::new();
+        let _worker_guard = DISPATCH_WORKER_LOCK.lock();
+        let mut has_started_playback = false;
+
         for fname in playing_files {
             if AUDIO_DISPATCH_GEN.load(Ordering::SeqCst) != dispatch_gen {
                 return;
             }
-            if let Some(pcm) = stream::decode_opus_to_pcm(&fname) {
-                append_pcm_with_gap(&mut combined, &pcm);
+            let Some(pcm) = stream::decode_opus_to_pcm(&fname) else {
+                continue;
+            };
+            if pcm.is_empty() {
+                continue;
             }
-        }
-        if AUDIO_DISPATCH_GEN.load(Ordering::SeqCst) != dispatch_gen {
-            return;
-        }
-        if !combined.is_empty() {
-            stream::replace_pcm_queue(&combined);
-            mic_inject::replace_pcm_queue(&combined);
+            if AUDIO_DISPATCH_GEN.load(Ordering::SeqCst) != dispatch_gen {
+                return;
+            }
+
+            if has_started_playback {
+                let chunk_with_gap = build_gap_prefixed_chunk(&pcm);
+                stream::append_pcm_queue(&chunk_with_gap);
+                mic_inject::append_pcm_queue(&chunk_with_gap);
+            } else {
+                stream::replace_pcm_queue(&pcm);
+                mic_inject::replace_pcm_queue(&pcm);
+                has_started_playback = true;
+            }
         }
     });
 }
@@ -221,7 +242,7 @@ mod tests {
     }
 
     #[test]
-    fn append_pcm_with_gap_inserts_half_second_silence_between_tracks() {
+    fn append_pcm_with_gap_inserts_configured_silence_between_tracks() {
         let mut combined = Vec::new();
         // 空チャンクは無視される
         append_pcm_with_gap(&mut combined, &[]);
@@ -235,9 +256,9 @@ mod tests {
         append_pcm_with_gap(&mut combined, &[]);
         assert_eq!(combined.len(), 2);
 
-        // 2本目の前に正確に 0.5 秒（48,000 サンプル）の無音が挿入される
+        // 2本目の前に正確に 0.18 秒（17,280 サンプル）の無音が挿入される
         append_pcm_with_gap(&mut combined, &[200, -200]);
-        assert_eq!(INTER_AUDIO_GAP_SAMPLES, 48_000);
+        assert_eq!(INTER_AUDIO_GAP_SAMPLES, 17_280);
         assert_eq!(combined.len(), 2 + INTER_AUDIO_GAP_SAMPLES + 2);
         assert_eq!(&combined[0..2], &[100, -100]);
         assert!(
@@ -246,6 +267,11 @@ mod tests {
                 .all(|&s| s == 0)
         );
         assert_eq!(&combined[2 + INTER_AUDIO_GAP_SAMPLES..], &[200, -200]);
+
+        let chunk = build_gap_prefixed_chunk(&[300, -300]);
+        assert_eq!(chunk.len(), INTER_AUDIO_GAP_SAMPLES + 2);
+        assert!(chunk[..INTER_AUDIO_GAP_SAMPLES].iter().all(|&s| s == 0));
+        assert_eq!(&chunk[INTER_AUDIO_GAP_SAMPLES..], &[300, -300]);
     }
 
     #[test]

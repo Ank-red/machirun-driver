@@ -6,7 +6,7 @@ import type { DirectionId, RoutePreset } from "./types.ts";
 const MAX_DECODED_BUFFER_CACHE = 64;
 
 /** 複数の放送音声を連続再生する際に曲間へ挿入する既定の無音間隔（ミリ秒） */
-export const DEFAULT_INTER_AUDIO_GAP_MS = 500;
+export const DEFAULT_INTER_AUDIO_GAP_MS = 180;
 
 /**
  * 車載器およびエディタで共通利用する音声シーケンス再生管理クラス

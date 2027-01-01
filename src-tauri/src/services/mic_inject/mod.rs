@@ -200,6 +200,22 @@ pub fn replace_pcm_queue(samples: &[i16]) {
     }
 }
 
+/// デコード済み 48kHz ステレオ PCM (i16) をマイク割り込みキュー末尾へ追記投入する
+pub fn append_pcm_queue(samples: &[i16]) {
+    #[cfg(target_os = "linux")]
+    {
+        linux::append_pcm_queue(samples);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        windows::append_pcm_queue(samples);
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = samples;
+    }
+}
+
 /// マイク割り込み放送の再生中キューをクリアする
 pub fn clear_pcm_queue() {
     #[cfg(target_os = "linux")]
@@ -321,12 +337,6 @@ pub fn play_mic_inject_test_tone() -> Result<(), String> {
     let pcm = generate_test_chime_pcm();
     replace_pcm_queue(&pcm);
     Ok(())
-}
-
-/// マイク割り込みで再生中の放送音声キューを停止・クリアする
-pub fn clear_mic_inject_audio() {
-    crate::services::lcd_sync::invalidate_audio_dispatch();
-    clear_pcm_queue();
 }
 
 #[cfg(test)]

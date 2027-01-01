@@ -138,8 +138,8 @@ function waitMs(ms: number): Promise<void> {
 }
 
 describe("AudioPlayerService", () => {
-  test("既定の曲間インターバル定数が 500ms（0.5秒）である", () => {
-    expect(DEFAULT_INTER_AUDIO_GAP_MS).toBe(500);
+  test("既定の曲間インターバル定数が 180ms である", () => {
+    expect(DEFAULT_INTER_AUDIO_GAP_MS).toBe(180);
   });
 
   test("Web Audio API 経路でチャイムと停留所案内の間に間隔を空けて順番に最後まで再生し、ミュートも即時反映される", async () => {

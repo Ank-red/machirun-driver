@@ -666,6 +666,8 @@ pub(crate) fn synthesize_wav_from_query(
         "volumeScale".to_string(),
         Value::from(clamp_finite(req.volume_scale, 0.0, 2.0, 1.0)),
     );
+    query_obj.insert("prePhonemeLength".to_string(), Value::from(0.025_f64));
+    query_obj.insert("postPhonemeLength".to_string(), Value::from(0.025_f64));
     query_obj.insert("outputSamplingRate".to_string(), Value::from(48_000_u32));
 
     let payload_bytes = serde_json::to_vec(&audio_query)
@@ -970,6 +972,8 @@ mod tests {
                 assert!(line.starts_with("POST /synthesis?speaker=1 "));
                 let sent_query: Value = serde_json::from_slice(body).expect("query");
                 assert_eq!(sent_query["accent_phrases"][0]["accent"].as_u64(), Some(2));
+                assert_eq!(sent_query["prePhonemeLength"].as_f64(), Some(0.025));
+                assert_eq!(sent_query["postPhonemeLength"].as_f64(), Some(0.025));
                 assert_eq!(sent_query["outputSamplingRate"].as_u64(), Some(48_000));
                 write_chunked_response(stream, "audio/wav", &wav_for_server);
             }

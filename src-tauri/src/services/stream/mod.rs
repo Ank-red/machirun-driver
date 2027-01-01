@@ -191,6 +191,16 @@ pub(crate) fn replace_pcm_queue(samples: &[i16]) {
     }
 }
 
+/// 配信用音声PCMキューの末尾へ後続トラックのサンプル列を追記する
+pub(crate) fn append_pcm_queue(samples: &[i16]) {
+    if samples.is_empty() || !is_streaming_now() {
+        return;
+    }
+    if let Ok(mut queue) = AUDIO_PCM_QUEUE.lock() {
+        queue.extend(samples.iter().copied());
+    }
+}
+
 /// 配信用音声PCMキューを空にする
 pub(crate) fn clear_pcm_queue() {
     if let Ok(mut queue) = AUDIO_PCM_QUEUE.lock() {

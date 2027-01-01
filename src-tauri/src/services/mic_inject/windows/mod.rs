@@ -438,6 +438,18 @@ pub fn is_active() -> bool {
 
 /// 48kHz ステレオ PCM (i16) を出力デバイス形式へ変換し放送キューへ差し替え投入する
 pub fn replace_pcm_queue(samples: &[i16]) {
+    write_pcm_queue(samples, true);
+}
+
+/// 48kHz ステレオ PCM (i16) を出力デバイス形式へ変換し放送キュー末尾へ追記投入する
+pub fn append_pcm_queue(samples: &[i16]) {
+    if samples.is_empty() {
+        return;
+    }
+    write_pcm_queue(samples, false);
+}
+
+fn write_pcm_queue(samples: &[i16], clear_existing: bool) {
     let format_info = SESSION.lock().ok().and_then(|s| {
         s.as_ref().and_then(|sess| {
             if sess.running.load(Ordering::SeqCst) {
@@ -455,7 +467,9 @@ pub fn replace_pcm_queue(samples: &[i16]) {
     let converted = convert_broadcast_pcm(samples, out_channels, out_rate);
     let aligned_len = align_down_to_channels(converted.len(), out_channels);
     if let Ok(mut queue) = BROADCAST_F32_QUEUE.lock() {
-        queue.clear();
+        if clear_existing {
+            queue.clear();
+        }
         queue.extend(converted.into_iter().take(aligned_len));
     }
 }
