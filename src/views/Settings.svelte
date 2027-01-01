@@ -1,14 +1,19 @@
 <script lang="ts">
   // --- Imports ---
 
-  import type { SegmentedItem, SettingsCategoryItem, ThemeMode } from "aquarim";
+  import type {
+    AvailableUpdateCandidate,
+    SegmentedItem,
+    SettingsCategoryItem,
+    ThemeMode,
+    UpdateProgressPayload,
+  } from "aquarim";
   import {
     Accordion,
     Button,
     Callout,
     Card,
     ControlField,
-    IconButton,
     SegmentedButton,
     SettingsDialog,
     Slider,
@@ -34,10 +39,6 @@
     MAX_STREAM_AUDIO_VOLUME,
     StreamService,
   } from "../core/stream.ts";
-  import type {
-    AvailableUpdateInfo,
-    UpdateProgressEvent,
-  } from "../core/types.ts";
   import type {
     CoexistenceMode,
     MicInjectDeviceOption,
@@ -83,7 +84,7 @@
     {
       id: "vr",
       label: "VR オーバーレイ",
-      icon: "vrpano",
+      icon: "head_mounted_device",
       description: "手首・視界固定パネルとミニマップ",
     },
     {
@@ -149,8 +150,8 @@
     oscPoseStatus = createStoppedOscPoseStatus(),
     isApplyingOscPort = false,
     localPoseError = "",
-    availableUpdate = $bindable<AvailableUpdateInfo | null>(null),
-    availableMajorUpdate = $bindable<AvailableUpdateInfo | null>(null),
+    availableUpdate = $bindable<AvailableUpdateCandidate | null>(null),
+    availableMajorUpdate = $bindable<AvailableUpdateCandidate | null>(null),
     isUpdating = false,
     updateProgress = 0,
     updateProgressEvent = null,
@@ -217,11 +218,11 @@
     oscPoseStatus?: OscPoseStatus;
     isApplyingOscPort?: boolean;
     localPoseError?: string;
-    availableUpdate?: AvailableUpdateInfo | null;
-    availableMajorUpdate?: AvailableUpdateInfo | null;
+    availableUpdate?: AvailableUpdateCandidate | null;
+    availableMajorUpdate?: AvailableUpdateCandidate | null;
     isUpdating?: boolean;
     updateProgress?: number;
-    updateProgressEvent?: UpdateProgressEvent | null;
+    updateProgressEvent?: UpdateProgressPayload | null;
     onsetcolormode?: (mode: ThemeMode) => void;
     onsetglobalkeysenabled?: (enabled: boolean) => void;
     ontoggleoscenabled?: (enabled: boolean) => void;
@@ -260,18 +261,6 @@
   let showRtmpBaseUrl = $state(false);
   let showStreamKey = $state(false);
   let themeHexDraft = $derived(settingsState.defaultThemeColor);
-  let streamVolumeSliderWrap = $state<HTMLDivElement | null>(null);
-
-  // <input type="range"> 初期マウント時に max=300 適用前の既定上限 (100) で値が丸まる現象を補正する
-  $effect(() => {
-    const pct = String(Math.round(streamSettings.audioVolume * 100));
-    const input = streamVolumeSliderWrap?.querySelector<HTMLInputElement>(
-      'input[type="range"]',
-    );
-    if (input && input.value !== pct) {
-      input.value = pct;
-    }
-  });
 
   const watchUrl = $derived(settingsState.getWatchUrl(streamSettings));
 </script>
@@ -293,10 +282,13 @@
               value={themeMode}
               options={THEME_MODE_OPTIONS}
               label="カラーモード"
-              onchange={(mode) => onsetcolormode?.(mode as ThemeMode)}
+              onChange={(mode) => onsetcolormode?.(mode as ThemeMode)}
             />
 
-            <ControlField label="既定テーマカラー（Material 3 シード色）">
+            <ControlField
+              label="既定テーマカラー（Material 3 シード色）"
+              groupLabel
+            >
               <div class="aq-cluster color-picker-row">
                 <label
                   class="color-swatch"
@@ -317,7 +309,7 @@
                   <TextInput
                     bind:value={themeHexDraft}
                     ariaLabel="既定テーマカラー HEX"
-                    onchange={(val) => {
+                    onChange={(val) => {
                       settingsState.setDefaultThemeColor(val);
                       themeHexDraft = settingsState.defaultThemeColor;
                     }}
@@ -329,7 +321,7 @@
                   size="sm"
                   icon="restart_alt"
                   title={`既定色 (${DEFAULT_CUSTOM_COLOR}) に戻す`}
-                  onclick={() => settingsState.resetDefaultThemeColor()}
+                  onClick={() => settingsState.resetDefaultThemeColor()}
                 >
                   初期化
                 </Button>
@@ -340,7 +332,7 @@
               checked={settingsState.usePresetCustomColor}
               label="プリセットのカスタムカラーを適用"
               description="読み込んだプリセットに個別のテーマ色が設定されている場合、その色を優先して適用します"
-              onchange={(checked) =>
+              onChange={(checked) =>
                 settingsState.setUsePresetCustomColor(checked)}
             />
           </div>
@@ -358,7 +350,7 @@
             description={IS_TAURI
               ? "ON 時は VRChat など他アプリ操作中も矢印・割り込みキーが反応します（OFF 時は前面表示中のみ）"
               : "デスクトップ版専用（ブラウザ表示では画面フォーカス中のみ有効）"}
-            onchange={(checked) => onsetglobalkeysenabled?.(checked)}
+            onChange={(checked) => onsetglobalkeysenabled?.(checked)}
           />
         </Card>
       </div>
@@ -398,7 +390,7 @@
                 variant="outlined"
                 size="sm"
                 icon={settingsState.watchUrlCopied ? "check" : "content_copy"}
-                onclick={async () => {
+                onClick={async () => {
                   const ok = await settingsState.copyWatchUrl(streamSettings);
                   if (!ok) onnotice?.("クリップボードへのコピーに失敗しました");
                 }}
@@ -414,17 +406,14 @@
                 icon={streamStatus.isStreaming ? "stop_circle" : "sensors"}
                 loading={isTogglingStream}
                 disabled={isTogglingStream || !streamStatus.ffmpegAvailable}
-                onclick={() => ontogglestream?.()}
+                onClick={() => ontogglestream?.()}
               >
                 {streamStatus.isStreaming ? "配信停止" : "配信開始"}
               </Button>
             </div>
 
             <div class="stream-volume-row">
-              <div
-                class="stream-volume-slider"
-                bind:this={streamVolumeSliderWrap}
-              >
+              <div class="stream-volume-slider">
                 <Slider
                   value={Math.round(streamSettings.audioVolume * 100)}
                   min={0}
@@ -433,7 +422,7 @@
                   unit="%"
                   label="配信音声の音量"
                   description="配信中もリアルタイムに反映されます。元音声が小さい場合は 100% を超えて増幅でき、ピーク時の音割れは自動で抑えます。"
-                  oninput={(pct) => {
+                  onInput={(pct) => {
                     streamSettings.audioVolume = Number((pct / 100).toFixed(2));
                     onupdatestreamvolume?.();
                   }}
@@ -446,7 +435,7 @@
                 title="配信音声の音量を標準 (100%) に戻す"
                 disabled={Math.round(streamSettings.audioVolume * 100) ===
                   Math.round(DEFAULT_STREAM_AUDIO_VOLUME * 100)}
-                onclick={() => {
+                onClick={() => {
                   streamSettings.audioVolume = DEFAULT_STREAM_AUDIO_VOLUME;
                   onupdatestreamvolume?.();
                 }}
@@ -478,16 +467,16 @@
                   autocomplete="off"
                   label="RTMP 配信先ベース URL"
                   disabled={streamStatus.isStreaming}
-                  onchange={() => onsavestreamsettings?.()}
+                  onChange={() => onsavestreamsettings?.()}
                 />
               </div>
-              <IconButton
+              <Button
                 variant="outlined"
                 icon={showRtmpBaseUrl ? "visibility_off" : "visibility"}
                 ariaLabel={showRtmpBaseUrl
                   ? "RTMP 配信先ベース URL を非表示にする"
                   : "RTMP 配信先ベース URL を表示する"}
-                onclick={() => (showRtmpBaseUrl = !showRtmpBaseUrl)}
+                onClick={() => (showRtmpBaseUrl = !showRtmpBaseUrl)}
               />
             </form>
 
@@ -495,7 +484,7 @@
               bind:value={streamSettings.watchBaseUrl}
               label="視聴用ベース URL"
               disabled={streamStatus.isStreaming}
-              onchange={() => onsavestreamsettings?.()}
+              onChange={() => onsavestreamsettings?.()}
             />
 
             <form class="secret-field-row" onsubmit={(e) => e.preventDefault()}>
@@ -506,23 +495,23 @@
                   autocomplete="off"
                   label="ストリームキー"
                   disabled={streamStatus.isStreaming}
-                  onchange={() => onsavestreamsettings?.()}
+                  onChange={() => onsavestreamsettings?.()}
                 />
               </div>
-              <IconButton
+              <Button
                 variant="outlined"
                 icon={showStreamKey ? "visibility_off" : "visibility"}
                 ariaLabel={showStreamKey
                   ? "ストリームキーを非表示にする"
                   : "ストリームキーを表示する"}
-                onclick={() => (showStreamKey = !showStreamKey)}
+                onClick={() => (showStreamKey = !showStreamKey)}
               />
               <Button
                 variant="outlined"
                 size="sm"
                 icon="refresh"
                 disabled={streamStatus.isStreaming}
-                onclick={() =>
+                onClick={() =>
                   settingsState.regenerateStreamKey(
                     streamSettings,
                     onsavestreamsettings,
@@ -587,7 +576,7 @@
               checked={settingsState.telemetryOptIn}
               label="匿名化した移動座標の自動送信に協力する"
               description="VRChat の移動座標を匿名化・暗号化して町林市の道路網マップ構築へ自動送信します（既定オフ・個人情報は送信されません）。地図案内用のローカル座標受信とは独立しており、オフ時も案内用の現在地追跡は継続します。"
-              onchange={(checked) =>
+              onChange={(checked) =>
                 void settingsState.setTelemetryOptIn(checked)}
             />
 
@@ -609,7 +598,7 @@
                     settingsState.telemetryOwnerRole === "standby" ||
                     settingsState.telemetryBufferedCount === 0 ||
                     settingsState.telemetryIsFlushing}
-                  onclick={() => void settingsState.flushTelemetryNow()}
+                  onClick={() => void settingsState.flushTelemetryNow()}
                 >
                   {settingsState.telemetryIsFlushing
                     ? "送信中..."

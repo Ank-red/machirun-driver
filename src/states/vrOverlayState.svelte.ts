@@ -1,6 +1,6 @@
 /** VR オーバーレイ（手首・視界固定パネル）の状態管理 */
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import { IS_TAURI } from "../core/platform.ts";
+import { clampFiniteNumber, IS_TAURI } from "../core/platform.ts";
 import type { DriverVrPanelState } from "../core/types.ts";
 import type {
   CoexistenceMode,
@@ -10,12 +10,10 @@ import type {
   VrOverlayConfig,
   VrOverlayStatus,
 } from "../core/typesRuntime.ts";
-import { clampVrOverlayNumber, VrOverlayService } from "../core/vrOverlay.ts";
+import { VrOverlayService } from "../core/vrOverlay.ts";
 import { VrPanelSyncController } from "../core/vrPanelSync.ts";
 import type { VrPanelSyncOptions } from "../core/vrPanelSync.ts";
 import { VrPreviewScheduler } from "../core/vrPreviewScheduler.ts";
-
-export type { VrPanelSyncOptions };
 
 /** VrOverlayState が外部状態（DriverState 等）と連携するためのコールバック群 */
 export interface VrOverlayStateDeps {
@@ -78,13 +76,6 @@ export class VrOverlayState {
   /** 外部オーバーレイを検知しているかどうか */
   readonly hasExternalConflicts: boolean;
 
-  /** ヘッダーに表示する VR オーバーレイ状態アイコンの表示情報 */
-  readonly headerBadge: {
-    buttonClass: string;
-    icon: string;
-    tooltip: string;
-  };
-
   constructor(deps: VrOverlayStateDeps) {
     this.deps = deps;
     this.previewScheduler = new VrPreviewScheduler({
@@ -122,28 +113,6 @@ export class VrOverlayState {
       if (!this.status.running) return "停止中";
       if (!this.status.steamvrConnected) return "SteamVR 待機中";
       return this.status.visible ? "VR 表示中" : "待機中";
-    });
-
-    this.headerBadge = $derived.by(() => {
-      if (this.status.running && this.status.steamvrConnected) {
-        return {
-          buttonClass: "primary small",
-          icon: "vrpano",
-          tooltip: `VR オーバーレイ: ${this.status.visible ? "VR 表示中" : "待機中"}`,
-        };
-      }
-      if (this.status.running) {
-        return {
-          buttonClass: "secondary small",
-          icon: "vrpano",
-          tooltip: "VR オーバーレイ: SteamVR 待機中",
-        };
-      }
-      return {
-        buttonClass: "border small",
-        icon: "vrpano",
-        tooltip: "VR オーバーレイ: OFF",
-      };
     });
   }
 
@@ -530,43 +499,43 @@ export class VrOverlayState {
     const prev = this.lastValidConfig;
     return {
       ...raw,
-      widthM: clampVrOverlayNumber(raw.widthM, 0.08, 0.35, prev.widthM),
-      alpha: clampVrOverlayNumber(raw.alpha, 0.2, 1.0, prev.alpha),
+      widthM: clampFiniteNumber(raw.widthM, 0.08, 0.35, prev.widthM),
+      alpha: clampFiniteNumber(raw.alpha, 0.2, 1.0, prev.alpha),
       sortOrder: Math.round(
-        clampVrOverlayNumber(raw.sortOrder, 0, 10000, prev.sortOrder),
+        clampFiniteNumber(raw.sortOrder, 0, 10000, prev.sortOrder),
       ),
       customOffset: {
-        xM: clampVrOverlayNumber(
+        xM: clampFiniteNumber(
           raw.customOffset.xM,
           -0.3,
           0.3,
           prev.customOffset.xM,
         ),
-        yM: clampVrOverlayNumber(
+        yM: clampFiniteNumber(
           raw.customOffset.yM,
           -0.3,
           0.3,
           prev.customOffset.yM,
         ),
-        zM: clampVrOverlayNumber(
+        zM: clampFiniteNumber(
           raw.customOffset.zM,
           -0.3,
           0.3,
           prev.customOffset.zM,
         ),
-        pitchDeg: clampVrOverlayNumber(
+        pitchDeg: clampFiniteNumber(
           raw.customOffset.pitchDeg,
           -180,
           180,
           prev.customOffset.pitchDeg,
         ),
-        yawDeg: clampVrOverlayNumber(
+        yawDeg: clampFiniteNumber(
           raw.customOffset.yawDeg,
           -180,
           180,
           prev.customOffset.yawDeg,
         ),
-        rollDeg: clampVrOverlayNumber(
+        rollDeg: clampFiniteNumber(
           raw.customOffset.rollDeg,
           -180,
           180,
@@ -575,7 +544,7 @@ export class VrOverlayState {
       },
       touch: {
         ...raw.touch,
-        rayMaxDistanceM: clampVrOverlayNumber(
+        rayMaxDistanceM: clampFiniteNumber(
           raw.touch.rayMaxDistanceM,
           0.05,
           3.0,
@@ -584,7 +553,7 @@ export class VrOverlayState {
       },
       autoEvadeExternal: Boolean(raw.autoEvadeExternal),
       evadeSortOrderBoost: Math.round(
-        clampVrOverlayNumber(
+        clampFiniteNumber(
           raw.evadeSortOrderBoost,
           0,
           10000,

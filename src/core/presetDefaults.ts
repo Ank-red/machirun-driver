@@ -1,4 +1,5 @@
 /** 路線プリセット（v2）の既定定数・ID 生成・クローン・初期 LCD 要素ファクトリ */
+import { clampFiniteNumber as clampNumber } from "./platform.ts";
 import type {
   LcdElement,
   LcdImageElement,
@@ -137,26 +138,6 @@ export function normalizeHexColor(raw: unknown, fallback: string): string {
     return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
   }
   return fallback;
-}
-
-/** 数値を安全な範囲に丸める（null / undefined / 空文字 / boolean は fallback とする） */
-function clampNumber(
-  raw: unknown,
-  min: number,
-  max: number,
-  fallback: number,
-): number {
-  if (
-    raw === null ||
-    raw === undefined ||
-    typeof raw === "boolean" ||
-    (typeof raw === "string" && raw.trim().length === 0)
-  ) {
-    return fallback;
-  }
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.min(max, Math.max(min, n));
 }
 
 /** V1 の進行フェーズIDを v2 の標準フェーズIDへ変換する */

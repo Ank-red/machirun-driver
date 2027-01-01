@@ -1,4 +1,5 @@
 /** エディタのドロップダウン選択肢ビルダーおよびアセット・音声グループ操作 */
+import type { SelectOption } from "aquarim";
 import { PresetService } from "./preset.ts";
 import type {
   AudioDirectionFilter,
@@ -8,16 +9,10 @@ import type {
   RoutePreset,
 } from "./types.ts";
 
-/** エディタ共通のドロップダウン選択肢型 */
-export interface SelectOption {
-  value: string;
-  label: string;
-}
-
 /** 登録済み画像アセットの選択肢配列を生成する */
 export function buildImageOptions(
   sortedImageAssets: [string, { fileName: string; originalName: string }][],
-): SelectOption[] {
+): SelectOption<string>[] {
   return [
     { value: "", label: "未設定" },
     ...sortedImageAssets.map(([id, asset]) => ({
@@ -28,7 +23,9 @@ export function buildImageOptions(
 }
 
 /** レイヤースロットの選択肢配列を生成する */
-export function buildLayerSlotOptions(preset: RoutePreset): SelectOption[] {
+export function buildLayerSlotOptions(
+  preset: RoutePreset,
+): SelectOption<string>[] {
   return [
     { value: "", label: "未選択" },
     ...Object.entries(preset.layerSlots).map(([key, slot]) => ({
@@ -41,7 +38,7 @@ export function buildLayerSlotOptions(preset: RoutePreset): SelectOption[] {
 /** 単体音声アセットの選択肢配列を生成する */
 export function buildSingleAudioOptions(
   sortedAudioAssets: [string, { fileName: string; originalName: string }][],
-): SelectOption[] {
+): SelectOption<string>[] {
   return [
     { value: "", label: "音声を選択" },
     ...sortedAudioAssets.map(([id, asset]) => ({
@@ -55,7 +52,7 @@ export function buildSingleAudioOptions(
 export function buildAudioTargetOptions(
   sortedAudioGroups: [string, { name: string; audioIds: string[] }][],
   sortedAudioAssets: [string, { fileName: string; originalName: string }][],
-): SelectOption[] {
+): SelectOption<string>[] {
   return [
     { value: "", label: "標準（なし）" },
     { value: "__NONE__", label: "無音" },
@@ -73,7 +70,7 @@ export function buildAudioTargetOptions(
 /** LCD グループ選択用の選択肢配列を生成する */
 export function buildLcdGroupOptions(
   sortedLcdGroups: [string, LcdGroup][],
-): SelectOption[] {
+): SelectOption<string>[] {
   return [
     { value: "", label: "変更なし" },
     ...sortedLcdGroups.map(([no, grp]) => ({

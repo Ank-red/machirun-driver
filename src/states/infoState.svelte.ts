@@ -1,14 +1,15 @@
 /** ソフトウェア情報画面の状態管理・アップデート確認・変更履歴整形 */
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { ReleaseNoteEntry, UpdateChannelOption } from "aquarim";
+import type {
+  LicenseNoticeItem,
+  ReleaseNoteEntry,
+  UpdateChannel,
+  UpdateChannelOption,
+  UpdateCheckSummary,
+  UpdateProgressPayload,
+} from "aquarim";
 import { buildAquarimReleaseNotes } from "../core/changelog.ts";
 import type { RawChangelogRelease } from "../core/changelog.ts";
-import type {
-  LicenseAttribution,
-  UpdateChannel,
-  UpdateCheckSummary,
-  UpdateProgressEvent,
-} from "../core/types.ts";
 import {
   checkAllUpdates,
   formatByteSize,
@@ -18,60 +19,60 @@ import {
 } from "../core/updater.ts";
 
 /** ソフトウェア情報画面で表示するライセンス・OSS 帰属一覧 */
-const LICENSE_ATTRIBUTIONS: LicenseAttribution[] = [
+const LICENSE_ATTRIBUTIONS: readonly LicenseNoticeItem[] = [
   {
     name: "Machirun Driver",
     license: "GPL-3.0-only",
-    description:
+    copyright:
       "VRChatワールド「町林市 - ドライブ＆フライト」バス運転手向け車載器・LCD・放送配信アプリ本体。",
     url: "https://github.com/Ank-red/machirun-driver",
   },
   {
     name: "FFmpeg (GPL Static Build)",
     license: "GPL-3.0",
-    description:
+    copyright:
       "VRChat 動画プレイヤー向け RTMP 直接配信エンコーダ（FFmpeg-Builds 定期安定版静的ビルドを同梱）。",
     url: "https://ffmpeg.org/",
   },
   {
     name: "Tauri v2 / Svelte 5",
     license: "MIT / Apache-2.0",
-    description:
+    copyright:
       "デスクトップアプリ基盤（Windows / Linux 両対応）およびリアクティブ UI フレームワーク。",
     url: "https://v2.tauri.app/",
   },
   {
     name: "aquarim",
     license: "MPL-2.0",
-    description:
+    copyright:
       "Material 3 (HCT) カラートークンと自律構造レイアウト基盤 Tect を備えた汎用 Web アプリケーション UI ライブラリ。",
     url: "https://github.com/Ank-red/aquarim",
   },
   {
     name: "Noto Sans JP",
     license: "SIL Open Font License 1.1",
-    description:
+    copyright:
       "車載器 UI および公式配布ページに同梱している日本語バリアブルフォント。",
     url: "https://fonts.google.com/noto/specimen/Noto+Sans+JP",
   },
   {
     name: "Monaspace Neon",
     license: "SIL Open Font License 1.1",
-    description:
+    copyright:
       "運行時計・予定時刻・遅延表示・バージョン番号・コード表記に同梱している等幅フォント。",
     url: "https://monaspace.githubnext.com/",
   },
   {
     name: "toolkit-vr",
     license: "MPL-2.0",
-    description:
+    copyright:
       "SteamVR / OpenVR 向け手首・視界固定オーバーレイおよび入力・描画基盤クレート。",
     url: "https://github.com/Ank-red/toolkit-vr",
   },
   {
     name: "@ankred/toolkit-machirun",
     license: "MPL-2.0",
-    description:
+    copyright:
       "ルートマップ表示・経路探索・位置追跡・テレメトリ送信の共通基盤ライブラリ。",
     url: "https://github.com/Ank-red/toolkit-machirun",
   },
@@ -117,7 +118,8 @@ export class InfoState {
     : [];
 
   /** ライセンス・OSS 帰属一覧 */
-  readonly licenseAttributions: LicenseAttribution[] = LICENSE_ATTRIBUTIONS;
+  readonly licenseAttributions: readonly LicenseNoticeItem[] =
+    LICENSE_ATTRIBUTIONS;
 
   /** `AboutPanel` 向けの変更履歴リリース配列 */
   readonly aboutReleases: readonly ReleaseNoteEntry[];
@@ -153,7 +155,7 @@ export class InfoState {
   }
 
   /** ダウンロード進捗バイト表記を整形する */
-  formatDownloadBytes(progress: UpdateProgressEvent | null): string {
+  formatDownloadBytes(progress: UpdateProgressPayload | null): string {
     if (!progress) return "";
     const dl = this.byteFormatter(progress.downloadedBytes);
     if (progress.totalBytes && progress.totalBytes > 0) {

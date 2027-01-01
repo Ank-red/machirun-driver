@@ -122,7 +122,7 @@
         max={65535}
         showSteppers={false}
         ariaLabel="VOICEVOX ポート番号"
-        onchange={() => vv.savePrefs()}
+        onChange={() => vv.savePrefs()}
       />
     </div>
 
@@ -132,7 +132,7 @@
       icon="refresh"
       loading={vv.isChecking}
       disabled={vv.isChecking || vv.batchProgress !== null}
-      onclick={() => void vv.refreshEngine(true)}
+      onClick={() => void vv.refreshEngine(true)}
     >
       {vv.isChecking ? "確認中" : "再検出"}
     </Button>
@@ -161,7 +161,7 @@
           searchPlaceholder="話者・スタイルを検索..."
           label="話者・スタイル"
           full
-          onchange={(val) => vv.setSelectedStyleId(String(val))}
+          onChange={(val) => vv.setSelectedStyleId(String(val))}
         />
 
         <NumberInput
@@ -170,7 +170,7 @@
           max={2}
           step={0.05}
           label="話速"
-          onchange={() => vv.savePrefs()}
+          onChange={() => vv.savePrefs()}
         />
 
         <NumberInput
@@ -179,7 +179,7 @@
           max={0.15}
           step={0.01}
           label="音高"
-          onchange={() => vv.savePrefs()}
+          onChange={() => vv.savePrefs()}
         />
 
         <NumberInput
@@ -188,7 +188,7 @@
           max={2}
           step={0.05}
           label="抑揚"
-          onchange={() => vv.savePrefs()}
+          onChange={() => vv.savePrefs()}
         />
 
         <div class="reset-btn-align">
@@ -196,7 +196,7 @@
             variant="outlined"
             size="sm"
             icon="restart_alt"
-            onclick={() => vv.resetVoiceParams()}
+            onClick={() => vv.resetVoiceParams()}
           >
             標準値
           </Button>
@@ -209,7 +209,7 @@
           bind:checked={vv.prefs.naturalIntonation}
           label="自然なイントネーション自動補正（公開アクセント辞書＋放送規則）"
           description={`複合駅名・停留所名のフレーズ結合とアクセント核推定、VOICEVOX モーラピッチ再計算に加え、公開アクセントデータをローカルキャッシュして自然な抑揚へ補正します（出典: ${vv.accentDictCredit}）。`}
-          onchange={(checked) => {
+          onChange={(checked) => {
             vv.savePrefs();
             if (checked && vv.accentDictStatus.state === "idle") {
               void vv.refreshPublicAccentDict(false, false);
@@ -241,7 +241,7 @@
             size="sm"
             icon="download"
             disabled={isBusy || vv.accentDictStatus.state === "loading"}
-            onclick={() => void vv.refreshPublicAccentDict(true, true)}
+            onClick={() => void vv.refreshPublicAccentDict(true, true)}
           >
             {vv.accentDictStatus.state === "ready"
               ? "辞書を更新"
@@ -260,7 +260,7 @@
               options={batchDirectionOptions}
               size="sm"
               ariaLabel="一括生成の対象方向"
-              onchange={(val) => {
+              onChange={(val) => {
                 vv.batchDirection = val as VoicevoxBatchDirection;
               }}
             />
@@ -273,7 +273,7 @@
             options={overwritePolicyOptions}
             label="上書き保護"
             full
-            onchange={(val) => {
+            onChange={(val) => {
               vv.prefs.overwritePolicy = val as VoicevoxOverwritePolicy;
               vv.savePrefs();
             }}
@@ -282,7 +282,7 @@
           <Switch
             bind:checked={vv.prefs.enableCreditAd}
             label="クレジット広告放送を自動生成して連結"
-            onchange={() => vv.savePrefs()}
+            onChange={() => vv.savePrefs()}
           />
         </div>
 
@@ -290,12 +290,12 @@
           <TextInput
             bind:value={vv.prefs.announceTemplate}
             label="通常案内（{stop} 優先）"
-            onchange={() => vv.savePrefs()}
+            onChange={() => vv.savePrefs()}
           />
           <TextInput
             bind:value={vv.prefs.terminalTemplate}
             label="終点案内"
-            onchange={() => vv.savePrefs()}
+            onChange={() => vv.savePrefs()}
           />
         </div>
 
@@ -306,7 +306,7 @@
               options={creditAdPlacementOptions}
               label="クレジット広告の連結先"
               full
-              onchange={(val) => {
+              onChange={(val) => {
                 vv.prefs.creditAdPlacement = val as VoicevoxCreditAdPlacement;
                 vv.savePrefs();
               }}
@@ -314,7 +314,7 @@
             <TextInput
               bind:value={vv.prefs.creditAdTemplate}
               label={"クレジット広告セリフ（{speaker}）"}
-              onchange={() => vv.savePrefs()}
+              onChange={() => vv.savePrefs()}
             />
           </div>
         {/if}
@@ -332,7 +332,7 @@
                 variant="outlined"
                 size="sm"
                 icon="stop"
-                onclick={() => vv.cancelBatch()}
+                onClick={() => vv.cancelBatch()}
               >
                 中断
               </Button>
@@ -350,7 +350,7 @@
               size="sm"
               icon="auto_awesome"
               disabled={isBusy || !vv.selectedSpeakerInfo}
-              onclick={() => void vv.runBatchSynthesis()}
+              onClick={() => void vv.runBatchSynthesis()}
             >
               一括生成して組み込む
             </Button>
@@ -359,7 +359,7 @@
               size="sm"
               icon="campaign"
               disabled={isBusy || !vv.selectedSpeakerInfo}
-              onclick={() => void vv.synthesizeCreditAdOnly()}
+              onClick={() => void vv.synthesizeCreditAdOnly()}
             >
               クレジット広告音声のみ生成
             </Button>
@@ -389,7 +389,7 @@
             options={manualTargetOptions}
             label="割当先"
             full
-            onchange={(val) => {
+            onChange={(val) => {
               vv.manualAssignTarget = String(val);
             }}
           />
@@ -403,7 +403,7 @@
             disabled={isBusy ||
               !vv.manualText.trim() ||
               !vv.selectedSpeakerInfo}
-            onclick={() => void vv.previewText(vv.manualText)}
+            onClick={() => void vv.previewText(vv.manualText)}
           >
             試聴
           </Button>
@@ -414,7 +414,7 @@
             disabled={isBusy ||
               !vv.manualText.trim() ||
               !vv.selectedSpeakerInfo}
-            onclick={() => void vv.synthesizeManual()}
+            onClick={() => void vv.synthesizeManual()}
           >
             合成して登録
           </Button>

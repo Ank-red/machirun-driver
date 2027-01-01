@@ -7,7 +7,6 @@
     Card,
     Chip,
     FileTrigger,
-    IconButton,
     TextInput,
   } from "aquarim/svelte";
   import { DEFAULT_ROUTE_COLOR } from "../core/preset.ts";
@@ -73,7 +72,7 @@
             <Button
               variant="outlined"
               size="sm"
-              onclick={() => editor.cancelOptDiaRouteImport()}
+              onClick={() => editor.cancelOptDiaRouteImport()}
             >
               キャンセル
             </Button>
@@ -120,12 +119,12 @@
                 value={`${patternTripCounts.get(pattern.id) ?? 0} 便`}
                 tone="neutral"
               />
-              <IconButton
+              <Button
                 icon="delete"
                 size="sm"
                 ariaLabel="運行パターンを削除"
                 disabled={preset.servicePatterns.length <= 1}
-                onclick={() => editor.removeServicePattern(pattern.id)}
+                onClick={() => editor.removeServicePattern(pattern.id)}
               />
             </div>
 
@@ -135,7 +134,7 @@
                 <Chip
                   {label}
                   selected={pattern.autoMatchDays.includes(dayIdx)}
-                  onclick={() => editor.togglePatternDay(pattern.id, dayIdx)}
+                  onClick={() => editor.togglePatternDay(pattern.id, dayIdx)}
                 />
               {/each}
               {#if pattern.autoMatchDays.length === 0}
@@ -159,7 +158,7 @@
           variant="outlined"
           size="sm"
           icon="add"
-          onclick={() => editor.addServicePattern()}
+          onClick={() => editor.addServicePattern()}
         >
           パターン追加
         </Button>

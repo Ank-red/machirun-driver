@@ -44,7 +44,7 @@
           unit="度"
           label="正面からの横角度"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.headLocked.verticalAngleDeg}
@@ -54,7 +54,7 @@
           unit="度"
           label="上下角度"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.headLocked.distanceM}
@@ -64,7 +64,7 @@
           unit="m"
           label="距離"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.headLocked.rayMaxDistanceM}
@@ -74,7 +74,7 @@
           unit="m"
           label="指して操作できる距離"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.headLocked.buttonsWidthM}
@@ -84,7 +84,7 @@
           unit="m"
           label="ボタンの横幅"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.headLocked.infoWidthM}
@@ -94,7 +94,7 @@
           unit="m"
           label="停留所・時刻欄の横幅"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.headLocked.idleAlpha}
@@ -103,7 +103,7 @@
           step={0.05}
           label="待機時の不透明度"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.headLocked.infoAlpha}
@@ -112,7 +112,7 @@
           step={0.05}
           label="停留所・時刻欄の不透明度"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
       </div>
     {:else}
@@ -125,7 +125,7 @@
           unit="m"
           label="パネル横幅"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.alpha}
@@ -134,7 +134,7 @@
           step={0.05}
           label="不透明度"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.customOffset.xM}
@@ -144,7 +144,7 @@
           unit="m"
           label="位置 X"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.customOffset.yM}
@@ -154,7 +154,7 @@
           unit="m"
           label="位置 Y"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.customOffset.zM}
@@ -164,7 +164,7 @@
           unit="m"
           label="位置 Z"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.customOffset.pitchDeg}
@@ -174,7 +174,7 @@
           unit="度"
           label="傾き Pitch"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.customOffset.yawDeg}
@@ -184,7 +184,7 @@
           unit="度"
           label="向き Yaw"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.customOffset.rollDeg}
@@ -194,7 +194,7 @@
           unit="度"
           label="回転 Roll"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.touch.rayMaxDistanceM}
@@ -204,7 +204,7 @@
           unit="m"
           label="指して操作できる距離"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
         <NumberInput
           bind:value={config.evadeSortOrderBoost}
@@ -213,7 +213,7 @@
           step={10}
           label="自動退避時 優先度ブースト"
           disabled={isBusy}
-          onchange={() => onapplyconfig?.()}
+          onChange={() => onapplyconfig?.()}
         />
       </div>
     {/if}
@@ -222,7 +222,7 @@
       checked={config.diagnosticsEnabled}
       disabled={isBusy}
       label="実機デバッグ診断モード"
-      onchange={(checked) => ontogglediagnostics?.(checked)}
+      onChange={(checked) => ontogglediagnostics?.(checked)}
     />
 
     <div class="aq-cluster">
@@ -240,7 +240,7 @@
         size="sm"
         icon="restart_alt"
         disabled={isBusy}
-        onclick={() =>
+        onClick={() =>
           isHeadLocked ? onresetheadlocked?.() : onresetoffset?.()}
       >
         {isHeadLocked ? "位置・大きさを既定値に戻す" : "位置微調整をリセット"}

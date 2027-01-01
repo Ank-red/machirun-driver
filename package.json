@@ -41,8 +41,7 @@
     "@jsquash/avif": "^2.1.2",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "@tauri-apps/plugin-process": "^2.4.0",
-    "@tauri-apps/plugin-updater": "^2.14.1",
-    "aquarim": "^0.0.2",
+    "aquarim": "^1.0.1",
     "fflate": "^0.8.4",
     "wasm-media-encoders": "^0.7.0"
   },

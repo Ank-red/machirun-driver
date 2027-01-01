@@ -213,7 +213,7 @@
       checked={IS_TAURI ? enabled : false}
       disabled={!IS_TAURI || isApplying}
       ariaLabel="OSC 座標受信のON/OFF"
-      onchange={(checked) => ontoggleenabled?.(checked)}
+      onChange={(checked) => ontoggleenabled?.(checked)}
     />
   {/snippet}
 
@@ -264,7 +264,7 @@
         ? "OSCQuery で空きポートを自動割当し、固定ポート競合を回避します（推奨）。mDNS が利用できない環境ではフォールバックポートで共有受信します。"
         : "指定した固定ポートで待ち受け、対応する Machirun アプリ間で座標を共有中継します。"}
       disabled={!IS_TAURI || isApplying}
-      onchange={(next) => handleSelectMode(next as OscBindMode)}
+      onChange={(next) => handleSelectMode(next as OscBindMode)}
     />
 
     <form class="aq-stack aq-gap-3" onsubmit={handleApply} novalidate>
@@ -274,7 +274,7 @@
           label="ホスト（127.0.0.1 / ::1）"
           error={hostValidationError || undefined}
           disabled={!IS_TAURI || isApplying}
-          oninput={() => {
+          onInput={() => {
             if (hostValidationError) hostValidationError = "";
           }}
         />
@@ -286,7 +286,7 @@
             : `OSC 受信ポート（${MIN_OSC_POSE_PORT}〜${MAX_OSC_POSE_PORT}）`}
           error={portValidationError || undefined}
           disabled={!IS_TAURI || isApplying}
-          oninput={() => {
+          onInput={() => {
             if (portValidationError) portValidationError = "";
           }}
         />
@@ -309,7 +309,7 @@
           size="sm"
           icon="restart_alt"
           disabled={!IS_TAURI || isApplying}
-          onclick={handleReset}
+          onClick={handleReset}
         >
           既定値に戻す
         </Button>

@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import {
+  clampFiniteNumber,
   IS_TAURI,
   readStorageBoolean,
   readStorageJson,
@@ -55,26 +56,6 @@ const VALID_ACTIONS = new Set<string>([
   "skip_stop",
   "cycle_preset",
 ]);
-
-/** 数値入力を安全範囲へ丸めるヘルパー（空欄・null・boolean 等は 0 に潰さず fallback を維持する） */
-export function clampVrOverlayNumber(
-  value: unknown,
-  min: number,
-  max: number,
-  fallback: number,
-): number {
-  if (
-    value === null ||
-    value === undefined ||
-    value === "" ||
-    typeof value === "boolean"
-  ) {
-    return fallback;
-  }
-  const num = Number(value);
-  if (!Number.isFinite(num)) return fallback;
-  return Math.min(max, Math.max(min, num));
-}
 
 function defaultVrHeadLocked(): VrHeadLockedConfig {
   return {
@@ -160,13 +141,6 @@ function normalizeVrHeadLocked(
   const src = (
     raw && typeof raw === "object" ? raw : {}
   ) as Partial<VrHeadLockedConfig>;
-  const num = (v: unknown, min: number, max: number, fb: number) => {
-    if (v === null || v === undefined || v === "" || typeof v === "boolean") {
-      return fb;
-    }
-    const parsed = typeof v === "number" ? v : Number(v);
-    return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fb;
-  };
   const pick = <T extends string>(
     v: unknown,
     allowed: readonly T[],
@@ -179,24 +153,39 @@ function normalizeVrHeadLocked(
       ["above", "below", "oppositeSide", "hidden"],
       d.infoPosition,
     ),
-    horizontalAngleDeg: num(
+    horizontalAngleDeg: clampFiniteNumber(
       src.horizontalAngleDeg,
       0,
       60,
       d.horizontalAngleDeg,
     ),
-    verticalAngleDeg: num(src.verticalAngleDeg, -45, 45, d.verticalAngleDeg),
-    distanceM: num(src.distanceM, 0.3, 3, d.distanceM),
-    buttonsWidthM: num(src.buttonsWidthM, 0.05, 1, d.buttonsWidthM),
-    infoWidthM: num(src.infoWidthM, 0.05, 1, d.infoWidthM),
-    idleAlpha: num(src.idleAlpha, 0.1, 1, d.idleAlpha),
-    infoAlpha: num(src.infoAlpha, 0.1, 1, d.infoAlpha),
+    verticalAngleDeg: clampFiniteNumber(
+      src.verticalAngleDeg,
+      -45,
+      45,
+      d.verticalAngleDeg,
+    ),
+    distanceM: clampFiniteNumber(src.distanceM, 0.3, 3, d.distanceM),
+    buttonsWidthM: clampFiniteNumber(
+      src.buttonsWidthM,
+      0.05,
+      1,
+      d.buttonsWidthM,
+    ),
+    infoWidthM: clampFiniteNumber(src.infoWidthM, 0.05, 1, d.infoWidthM),
+    idleAlpha: clampFiniteNumber(src.idleAlpha, 0.1, 1, d.idleAlpha),
+    infoAlpha: clampFiniteNumber(src.infoAlpha, 0.1, 1, d.infoAlpha),
     pointerHand: pick<PointerHand>(
       src.pointerHand,
       ["either", "left", "right"],
       d.pointerHand,
     ),
-    rayMaxDistanceM: num(src.rayMaxDistanceM, 0.3, 3, d.rayMaxDistanceM),
+    rayMaxDistanceM: clampFiniteNumber(
+      src.rayMaxDistanceM,
+      0.3,
+      3,
+      d.rayMaxDistanceM,
+    ),
   };
 }
 

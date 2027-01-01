@@ -1,10 +1,10 @@
 /** 車載器の自動アップデート確認・ダウンロード進捗・適用状態スライス */
-import { ArchiveService } from "../core/archive.ts";
 import type {
-  AvailableUpdateInfo,
-  UpdateProgressEvent,
+  AvailableUpdateCandidate,
+  UpdateProgressPayload,
   UpdateScope,
-} from "../core/types.ts";
+} from "aquarim";
+import { ArchiveService } from "../core/archive.ts";
 import { checkAllUpdates, downloadAndInstallUpdate } from "../core/updater.ts";
 
 /** DriverUpdateState が親状態と連携するためのコールバック群 */
@@ -18,10 +18,10 @@ export class DriverUpdateState {
   private readonly deps: DriverUpdateDeps;
 
   /** 利用可能なアップデート情報（同一メジャー内の通常更新） */
-  availableUpdate = $state<AvailableUpdateInfo | null>(null);
+  availableUpdate = $state<AvailableUpdateCandidate | null>(null);
 
   /** 利用可能な大型アップデート情報（メジャーバージョン引き上げ） */
-  availableMajorUpdate = $state<AvailableUpdateInfo | null>(null);
+  availableMajorUpdate = $state<AvailableUpdateCandidate | null>(null);
 
   /** アップデートのダウンロード・インストール進行中フラグ */
   isUpdating = $state<boolean>(false);
@@ -30,7 +30,7 @@ export class DriverUpdateState {
   updateProgress = $state<number>(0);
 
   /** アップデートのダウンロード進捗詳細 */
-  updateProgressEvent = $state<UpdateProgressEvent | null>(null);
+  updateProgressEvent = $state<UpdateProgressPayload | null>(null);
 
   constructor(deps: DriverUpdateDeps) {
     this.deps = deps;

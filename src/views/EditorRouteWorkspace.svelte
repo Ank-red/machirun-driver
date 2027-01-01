@@ -69,7 +69,7 @@
           placeholder="例: 町01 町林循環線"
         />
 
-        <ControlField label="路線色">
+        <ControlField label="路線色" groupLabel>
           <div class="aq-cluster color-row">
             <label
               class="color-swatch"
@@ -96,7 +96,7 @@
               <TextInput
                 bind:value={preset.meta.routeColor}
                 ariaLabel="路線カラー HEX"
-                onchange={() => {
+                onChange={() => {
                   preset.meta.routeColor = PresetService.normalizeHexColor(
                     preset.meta.routeColor,
                     DEFAULT_ROUTE_COLOR,
@@ -107,7 +107,7 @@
           </div>
         </ControlField>
 
-        <ControlField label="テーマ色">
+        <ControlField label="テーマ色" groupLabel>
           <div class="aq-cluster color-row">
             <label
               class="color-swatch"
@@ -134,7 +134,7 @@
               <TextInput
                 bind:value={preset.meta.customColor}
                 ariaLabel="カスタムカラー HEX"
-                onchange={() => {
+                onChange={() => {
                   preset.meta.customColor = PresetService.normalizeHexColor(
                     preset.meta.customColor,
                     DEFAULT_CUSTOM_COLOR,
@@ -186,7 +186,7 @@
             size="sm"
             icon="add"
             disabled={!newCreditLabel.trim()}
-            onclick={() => addManualCredit()}
+            onClick={() => addManualCredit()}
           >
             追加
           </Button>

@@ -1,4 +1,5 @@
 /** 3 ワークスペース構成エディタの状態管理・アセット変換・Canvas 編集・プレビュー検証 */
+import type { SelectOption } from "aquarim";
 import { ArchiveService } from "../core/archive.ts";
 import { AudioPlayerService } from "../core/audioPlayer.ts";
 import {
@@ -29,7 +30,6 @@ import {
   buildLcdGroupOptions,
   buildSingleAudioOptions,
 } from "../core/editorAudioCatalog.ts";
-import type { SelectOption } from "../core/editorAudioCatalog.ts";
 import {
   addLcdGroupToPreset,
   duplicateElementInSlide,
@@ -269,26 +269,23 @@ export class EditorState {
   /** 編集対象方向のマスター停留所配列 */
   readonly editingStops: MasterStop[];
 
-  /** 編集対象方向の総便数 */
-  readonly editingDirectionTripCount: number;
-
   /** 編集対象方向の停留所範囲外データ件数サマリー */
   readonly outOfRangeStopData: OutOfRangeStopDataSummary;
 
   /** 登録済み画像のドロップダウン選択肢 */
-  readonly imageOptions: SelectOption[];
+  readonly imageOptions: SelectOption<string>[];
 
   /** レイヤースロットのドロップダウン選択肢 */
-  readonly layerSlotOptions: SelectOption[];
+  readonly layerSlotOptions: SelectOption<string>[];
 
   /** 単体音声のみのドロップダウン選択肢（音声グループ構成用） */
-  readonly singleAudioOptions: SelectOption[];
+  readonly singleAudioOptions: SelectOption<string>[];
 
   /** 音声・音声グループ・無音化のドロップダウン選択肢 */
-  readonly audioTargetOptions: SelectOption[];
+  readonly audioTargetOptions: SelectOption<string>[];
 
   /** LCDグループ選択用のドロップダウン選択肢 */
-  readonly lcdGroupOptions: SelectOption[];
+  readonly lcdGroupOptions: SelectOption<string>[];
 
   /** 数値昇順にソートされた音声グループ一覧 */
   readonly sortedAudioGroups: [string, { name: string; audioIds: string[] }][];
@@ -331,11 +328,6 @@ export class EditorState {
     );
     this.editingStops = $derived(
       this.deps.getPreset().directions[this.editingDirection]?.stops ?? [],
-    );
-    this.editingDirectionTripCount = $derived(
-      this.deps
-        .getPreset()
-        .trips.filter((t) => t.direction === this.editingDirection).length,
     );
     this.outOfRangeStopData = $derived(
       PresetService.countOutOfRangeStopData(

@@ -1,22 +1,21 @@
 <script lang="ts">
   // --- Imports ---
 
-  import type { LicenseNoticeItem } from "aquarim";
+  import type {
+    AvailableUpdateCandidate,
+    UpdateChannel,
+    UpdateProgressPayload,
+  } from "aquarim";
   import { AboutPanel, Accordion, Button, UpdatePanel } from "aquarim/svelte";
   import { IS_TAURI } from "../core/platform.ts";
-  import type {
-    AvailableUpdateInfo,
-    UpdateChannel,
-    UpdateProgressEvent,
-  } from "../core/types.ts";
   import type { InfoState } from "../states/infoState.svelte.ts";
 
   // --- Props ---
 
   let {
     infoState,
-    availableUpdate = $bindable<AvailableUpdateInfo | null>(null),
-    availableMajorUpdate = $bindable<AvailableUpdateInfo | null>(null),
+    availableUpdate = $bindable<AvailableUpdateCandidate | null>(null),
+    availableMajorUpdate = $bindable<AvailableUpdateCandidate | null>(null),
     isUpdating = false,
     updateProgress = 0,
     updateProgressEvent = null,
@@ -26,15 +25,15 @@
     /** ソフトウェア情報状態インスタンス（メニューからの更新確認とも共有） */
     infoState: InfoState;
     /** 同一メジャーバージョンの利用可能更新情報 */
-    availableUpdate?: AvailableUpdateInfo | null;
+    availableUpdate?: AvailableUpdateCandidate | null;
     /** メジャーバージョン引き上げの利用可能更新情報 */
-    availableMajorUpdate?: AvailableUpdateInfo | null;
+    availableMajorUpdate?: AvailableUpdateCandidate | null;
     /** アップデート適用処理中フラグ */
     isUpdating?: boolean;
     /** アップデートダウンロード進捗率（0〜100） */
     updateProgress?: number;
     /** アップデートダウンロード進捗詳細 */
-    updateProgressEvent?: UpdateProgressEvent | null;
+    updateProgressEvent?: UpdateProgressPayload | null;
     /** 通常アップデート実行コールバック */
     onupdate?: () => void;
     /** メジャーアップデート実行コールバック */
@@ -45,15 +44,6 @@
 
   const downloadBytesLabel = $derived(
     infoState.formatDownloadBytes(updateProgressEvent),
-  );
-
-  const licenses = $derived<readonly LicenseNoticeItem[]>(
-    infoState.licenseAttributions.map((item) => ({
-      name: item.name,
-      license: item.license,
-      copyright: item.description,
-      url: item.url,
-    })),
   );
 
   /**
@@ -92,7 +82,7 @@
     repositoryLabel="GitHub リポジトリ"
     iconSrc={`${import.meta.env.BASE_URL}icon.svg`}
     iconAlt={infoState.title}
-    {licenses}
+    licenses={infoState.licenseAttributions}
     releases={infoState.aboutReleases}
   >
     {#snippet extraSection()}
@@ -102,7 +92,7 @@
             variant="outlined"
             size="sm"
             icon="bug_report"
-            onclick={() => void infoState.openExternalUrl(infoState.issuesUrl)}
+            onClick={() => void infoState.openExternalUrl(infoState.issuesUrl)}
           >
             不具合報告・要望 (Issues)
           </Button>
@@ -112,7 +102,7 @@
             variant="outlined"
             size="sm"
             icon="public"
-            onclick={() =>
+            onClick={() =>
               void infoState.openExternalUrl(infoState.homepageUrl)}
           >
             公式サイト

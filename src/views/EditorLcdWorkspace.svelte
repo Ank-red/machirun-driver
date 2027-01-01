@@ -9,7 +9,6 @@
     Chip,
     FileTrigger,
     Icon,
-    IconButton,
     SegmentedButton,
     Select,
     TectLayout,
@@ -105,7 +104,7 @@
             icon="download"
             full
             disabled={editor.isConverting}
-            onclick={() => void editor.importLcdFromNativeDialog()}
+            onClick={() => void editor.importLcdFromNativeDialog()}
           >
             他の .mchrn から LCD を読込
           </Button>
@@ -126,34 +125,34 @@
         <div class="aq-cluster pane-section-head">
           <strong class="pane-section-title">グループ</strong>
           <div class="aq-cluster aq-gap-1">
-            <IconButton
+            <Button
               icon="add"
               size="sm"
               ariaLabel="LCD グループを追加"
-              onclick={() => editor.addLcdGroup()}
+              onClick={() => editor.addLcdGroup()}
             />
-            <IconButton
+            <Button
               icon="arrow_upward"
               size="sm"
               ariaLabel="選択中グループを上へ"
               disabled={selectedGroupIndex <= 0}
-              onclick={() => editor.moveLcdGroup(editor.selectedLcdGroupNo, -1)}
+              onClick={() => editor.moveLcdGroup(editor.selectedLcdGroupNo, -1)}
             />
-            <IconButton
+            <Button
               icon="arrow_downward"
               size="sm"
               ariaLabel="選択中グループを下へ"
               disabled={selectedGroupIndex < 0 ||
                 selectedGroupIndex >= editor.sortedLcdGroups.length - 1}
-              onclick={() => editor.moveLcdGroup(editor.selectedLcdGroupNo, 1)}
+              onClick={() => editor.moveLcdGroup(editor.selectedLcdGroupNo, 1)}
             />
-            <IconButton
+            <Button
               icon="delete"
               size="sm"
               ariaLabel="選択中グループを削除"
               disabled={editor.sortedLcdGroups.length <= 1 ||
                 selectedGroupIndex < 0}
-              onclick={() => editor.removeLcdGroup(editor.selectedLcdGroupNo)}
+              onClick={() => editor.removeLcdGroup(editor.selectedLcdGroupNo)}
             />
           </div>
         </div>
@@ -199,24 +198,24 @@
           <div class="aq-cluster pane-section-head">
             <strong class="pane-section-title">スライド</strong>
             <div class="aq-cluster aq-gap-1">
-              <IconButton
+              <Button
                 icon="add"
                 size="sm"
                 ariaLabel="スライド追加"
-                onclick={() => editor.addSlide()}
+                onClick={() => editor.addSlide()}
               />
-              <IconButton
+              <Button
                 icon="content_copy"
                 size="sm"
                 ariaLabel="スライド複製"
-                onclick={() => editor.duplicateCurrentSlide()}
+                onClick={() => editor.duplicateCurrentSlide()}
               />
-              <IconButton
+              <Button
                 icon="delete"
                 size="sm"
                 ariaLabel="スライド削除"
                 disabled={editor.currentLcdGroup.slides.length <= 1}
-                onclick={() => editor.removeCurrentSlide()}
+                onClick={() => editor.removeCurrentSlide()}
               />
             </div>
           </div>
@@ -226,7 +225,7 @@
               <Chip
                 label={`#${sIdx + 1}`}
                 selected={sIdx === editor.selectedSlideIndex}
-                onclick={() => {
+                onClick={() => {
                   editor.selectedSlideIndex = sIdx;
                   editor.selectedElementId = "";
                 }}
@@ -245,7 +244,7 @@
             variant="outlined"
             size="sm"
             icon="title"
-            onclick={() => editor.addElement("text")}
+            onClick={() => editor.addElement("text")}
           >
             文字
           </Button>
@@ -253,7 +252,7 @@
             variant="outlined"
             size="sm"
             icon="shapes"
-            onclick={() => editor.addElement("shape")}
+            onClick={() => editor.addElement("shape")}
           >
             図形
           </Button>
@@ -261,7 +260,7 @@
             variant="outlined"
             size="sm"
             icon="image"
-            onclick={() => editor.addElement("image")}
+            onClick={() => editor.addElement("image")}
           >
             画像
           </Button>
@@ -273,7 +272,7 @@
             size="sm"
             icon="copyright"
             full
-            onclick={() => editor.addCreditTextElement()}
+            onClick={() => editor.addCreditTextElement()}
           >
             クレジット表記を追加
           </Button>
@@ -282,7 +281,7 @@
             size="sm"
             icon="table_chart"
             full
-            onclick={() =>
+            onClick={() =>
               editor.fareStage.openDialog({
                 slotKey: "fare",
                 direction: editor.previewDirection,
@@ -304,7 +303,7 @@
             title="選択中の要素を前面へ移動"
             disabled={selectedElementIndex < 0 ||
               selectedElementIndex >= elementCount - 1}
-            onclick={() => editor.moveElementOrder(editor.selectedElementId, 1)}
+            onClick={() => editor.moveElementOrder(editor.selectedElementId, 1)}
           >
             前面
           </Button>
@@ -314,7 +313,7 @@
             icon="arrow_downward"
             title="選択中の要素を背面へ移動"
             disabled={selectedElementIndex <= 0}
-            onclick={() =>
+            onClick={() =>
               editor.moveElementOrder(editor.selectedElementId, -1)}
           >
             背面
@@ -325,7 +324,7 @@
             icon="content_copy"
             title="選択中の要素を複製"
             disabled={selectedElementIndex < 0}
-            onclick={() => editor.duplicateSelectedElement()}
+            onClick={() => editor.duplicateSelectedElement()}
           >
             複製
           </Button>
@@ -335,7 +334,7 @@
             icon="delete"
             title="選択中の要素を削除"
             disabled={selectedElementIndex < 0}
-            onclick={() => editor.removeElement(editor.selectedElementId)}
+            onClick={() => editor.removeElement(editor.selectedElementId)}
           >
             削除
           </Button>
@@ -370,17 +369,17 @@
                     />
                     <span class="aq-truncate item-name-text">{el.name}</span>
                   </button>
-                  <IconButton
+                  <Button
                     icon={el.visible ? "visibility" : "visibility_off"}
                     size="sm"
                     ariaLabel={el.visible ? "非表示にする" : "表示する"}
-                    onclick={() => (el.visible = !el.visible)}
+                    onClick={() => (el.visible = !el.visible)}
                   />
-                  <IconButton
+                  <Button
                     icon={el.locked ? "lock" : "lock_open"}
                     size="sm"
                     ariaLabel={el.locked ? "ロック解除" : "ロック"}
-                    onclick={() => (el.locked = !el.locked)}
+                    onClick={() => (el.locked = !el.locked)}
                   />
                 </div>
               {/each}
@@ -402,12 +401,12 @@
                   onEnter={() => editor.addLayerSlot()}
                 />
               </div>
-              <IconButton
+              <Button
                 variant="outlined"
                 size="sm"
                 icon="add"
                 ariaLabel="連動画像枠を追加"
-                onclick={() => editor.addLayerSlot()}
+                onClick={() => editor.addLayerSlot()}
               />
             </div>
 
@@ -417,7 +416,7 @@
                 <Button
                   variant="outlined"
                   size="sm"
-                  onclick={() =>
+                  onClick={() =>
                     editor.fareStage.openDialog({
                       slotKey,
                       direction: editor.previewDirection,
@@ -425,11 +424,11 @@
                 >
                   ステージ
                 </Button>
-                <IconButton
+                <Button
                   icon="delete"
                   size="sm"
                   ariaLabel="スロット削除"
-                  onclick={() => editor.removeLayerSlot(slotKey)}
+                  onClick={() => editor.removeLayerSlot(slotKey)}
                 />
               </div>
             {/each}
@@ -447,7 +446,7 @@
             options={previewDirectionItems}
             size="sm"
             ariaLabel="プレビュー方向"
-            onchange={(dir) => {
+            onChange={(dir) => {
               editor.previewDirection = dir as DirectionId;
               editor.previewTripId = "";
               editor.previewActionIdx = 0;
@@ -461,7 +460,7 @@
               value={editor.previewPattern?.id ?? ""}
               options={previewPatternOptions}
               ariaLabel="プレビュー運行パターン"
-              onchange={(val) => {
+              onChange={(val) => {
                 editor.previewPatternId = String(val);
                 editor.previewTripId = "";
                 editor.previewActionIdx = 0;
@@ -476,7 +475,7 @@
             options={previewTripOptions}
             searchable={previewTripOptions.length >= 8}
             ariaLabel="プレビュー運行便"
-            onchange={(val) => {
+            onChange={(val) => {
               editor.previewTripId = String(val);
               editor.previewActionIdx = 0;
             }}
@@ -484,35 +483,35 @@
         </div>
 
         <div class="aq-cluster aq-gap-1 step-controls">
-          <IconButton
+          <Button
             variant="outlined"
             size="sm"
             icon="skip_previous"
             ariaLabel="前のステップへ"
             disabled={editor.previewActionIdx <= 0}
-            onclick={() => editor.stepPreviewAction(-1)}
+            onClick={() => editor.stepPreviewAction(-1)}
           />
           <span class="aq-truncate mono-num preview-step-label">
             {currentPreviewStep
               ? `${editor.previewActionIdx + 1}/${editor.previewActions.length} ${currentPreviewStep.label}`
               : "未設定"}
           </span>
-          <IconButton
+          <Button
             variant="outlined"
             size="sm"
             icon="skip_next"
             ariaLabel="次のステップへ"
             disabled={editor.previewActionIdx >=
               editor.previewActions.length - 1}
-            onclick={() => editor.stepPreviewAction(1)}
+            onClick={() => editor.stepPreviewAction(1)}
           />
-          <IconButton
+          <Button
             variant="filled"
             size="sm"
             icon="play_arrow"
             ariaLabel="このステップの音声を試聴"
             disabled={!currentPreviewStep}
-            onclick={() => editor.playPreviewActionAudio()}
+            onClick={() => editor.playPreviewActionAudio()}
           />
         </div>
       </div>

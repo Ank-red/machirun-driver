@@ -1,14 +1,7 @@
 <script lang="ts">
   // --- Imports ---
 
-  import {
-    Button,
-    Card,
-    FileTrigger,
-    IconButton,
-    Select,
-    TextInput,
-  } from "aquarim/svelte";
+  import { Button, Card, FileTrigger, Select, TextInput } from "aquarim/svelte";
   import type { AudioDirectionFilter, RoutePreset } from "../core/types.ts";
   import type { EditorState } from "../states/editorState.svelte.ts";
 
@@ -43,7 +36,7 @@
       variant="filled"
       size="sm"
       icon="add"
-      onclick={() => editor.addInterrupt()}
+      onClick={() => editor.addInterrupt()}
     >
       追加
     </Button>
@@ -67,7 +60,7 @@
             value={intr.shortcutKey}
             options={editor.shortcutKeyOptions}
             ariaLabel="ショートカットキー"
-            onchange={(val) => {
+            onChange={(val) => {
               intr.shortcutKey = String(val);
             }}
           />
@@ -77,7 +70,7 @@
               value={intr.direction ?? "both"}
               options={interruptDirectionOptions}
               ariaLabel="対象方向"
-              onchange={(val) => {
+              onChange={(val) => {
                 intr.direction = val as AudioDirectionFilter;
               }}
             />
@@ -90,7 +83,7 @@
               searchable={editor.audioTargetOptions.length >= 10}
               ariaLabel="割り込み音声"
               full
-              onchange={(val) => {
+              onChange={(val) => {
                 intr.playAudioId = String(val) || undefined;
               }}
             />
@@ -109,19 +102,19 @@
             value={intr.lcdGroupNo !== undefined ? String(intr.lcdGroupNo) : ""}
             options={editor.lcdGroupOptions}
             ariaLabel="割り込みLCD"
-            onchange={(val) => {
+            onChange={(val) => {
               const s = String(val);
               intr.lcdGroupNo = s ? Number(s) : undefined;
             }}
           />
 
-          <IconButton
+          <Button
             variant="outlined"
             size="sm"
             icon="play_arrow"
             ariaLabel="割り込み音声を試聴"
             disabled={!intr.playAudioId || intr.playAudioId === "__NONE__"}
-            onclick={() =>
+            onClick={() =>
               editor.playTargetAudio(
                 intr.playAudioId,
                 intr.direction === "outbound" || intr.direction === "inbound"
@@ -130,11 +123,11 @@
               )}
           />
 
-          <IconButton
+          <Button
             icon="delete"
             size="sm"
             ariaLabel="割り込みを削除"
-            onclick={() => editor.removeInterrupt(idx)}
+            onClick={() => editor.removeInterrupt(idx)}
           />
         </div>
       {/each}

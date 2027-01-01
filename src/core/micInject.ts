@@ -179,10 +179,4 @@ export const MicInjectService = {
     }
     await invoke("play_mic_inject_test_tone");
   },
-
-  /** マイク割り込み側で再生中の放送音声キューを停止・クリアする */
-  async clearAudio(): Promise<void> {
-    if (!IS_TAURI) return;
-    await invoke("clear_mic_inject_audio");
-  },
 } as const;

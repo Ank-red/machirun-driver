@@ -6,13 +6,16 @@
     "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
 }
 
-.aq-shell-body:not(.has-nav-rail):not(.has-nav-top) {
-  grid-template-areas: "workspace";
-}
-
 .aq-number-steppers {
   flex-shrink: 0;
   flex-wrap: nowrap;
+}
+
+.ank-map-canvas {
+  --on-surface: var(--map-canvas-fg, #dee4df);
+  --outline-variant: var(--map-canvas-outline, #3f4940);
+  --primary: var(--map-canvas-primary, #98d5a0);
+  --surface-container-low: var(--map-canvas-bg, #191c19);
 }
 
 code,

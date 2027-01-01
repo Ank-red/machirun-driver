@@ -163,7 +163,12 @@
 </script>
 
 <!-- VR オーバーレイ管理カード -->
-<Card as="article" headingLevel={3} title="VR オーバーレイ" icon="vrpano">
+<Card
+  as="article"
+  headingLevel={3}
+  title="VR オーバーレイ"
+  icon="head_mounted_device"
+>
   {#snippet headerActions()}
     <Chip
       label={statusBadgeLabel}
@@ -189,7 +194,7 @@
       icon={isRunning ? "stop_circle" : "play_arrow"}
       loading={isBusy}
       disabled={!isAvailable || isBusy}
-      onclick={() => ontogglerunning?.()}
+      onClick={() => ontogglerunning?.()}
     >
       {isRunning ? "停止" : "開始"}
     </Button>
@@ -227,7 +232,7 @@
             size="sm"
             icon="refresh"
             disabled={isRenderingPreview}
-            onclick={() => onrefreshpreview?.()}
+            onClick={() => onrefreshpreview?.()}
           >
             更新
           </Button>
@@ -264,7 +269,7 @@
                 <Chip
                   label={peer.shortLabel}
                   selected={status.activePeerId === peer.appId}
-                  onclick={() => onswitchpeer?.(peer.appId)}
+                  onClick={() => onswitchpeer?.(peer.appId)}
                 />
               {/each}
             </div>
@@ -290,7 +295,7 @@
           orientation="horizontal"
           label="パネルの置き場所"
           disabled={isBusy}
-          onchange={(next) => onselectplacement?.(next as PanelPlacement)}
+          onChange={(next) => onselectplacement?.(next as PanelPlacement)}
         />
 
         {#if isHeadLocked}
@@ -299,7 +304,7 @@
             options={SIDE_OPTIONS}
             label="ボタンを置く側"
             disabled={isBusy}
-            onchange={(next) =>
+            onChange={(next) =>
               updateHeadLocked(
                 () => (config.headLocked.side = next as ScreenSide),
               )}
@@ -311,7 +316,7 @@
             label="停留所・時刻の表示位置"
             full
             disabled={isBusy}
-            onchange={(next) =>
+            onChange={(next) =>
               updateHeadLocked(
                 () =>
                   (config.headLocked.infoPosition = next as HudInfoPosition),
@@ -323,7 +328,7 @@
             options={POINTER_HAND_OPTIONS}
             label="操作する手"
             disabled={isBusy}
-            onchange={(next) =>
+            onChange={(next) =>
               updateHeadLocked(
                 () => (config.headLocked.pointerHand = next as PointerHand),
               )}
@@ -335,7 +340,7 @@
             variant="card"
             label="装着位置"
             disabled={isBusy}
-            onchange={(next) => onselectmountpreset?.(next as MountPreset)}
+            onChange={(next) => onselectmountpreset?.(next as MountPreset)}
           />
 
           <SegmentedButton
@@ -343,7 +348,7 @@
             options={COEXISTENCE_OPTIONS}
             label="複数アプリ競合時の表示方式"
             disabled={isBusy}
-            onchange={(next) =>
+            onChange={(next) =>
               onselectcoexistencemode?.(next as CoexistenceMode)}
           />
 
@@ -351,14 +356,14 @@
             checked={config.watchGesture.enabled}
             disabled={isBusy}
             label="腕時計チラ見ジェスチャー連動"
-            onchange={(checked) => ontogglewatchgesture?.(checked)}
+            onChange={(checked) => ontogglewatchgesture?.(checked)}
           />
 
           <Switch
             checked={config.autoEvadeExternal}
             disabled={isBusy}
             label="外部オーバーレイ競合時の自動退避"
-            onchange={(checked) => ontoggleautoevade?.(checked)}
+            onChange={(checked) => ontoggleautoevade?.(checked)}
           />
         {/if}
 
@@ -367,7 +372,7 @@
           disabled={isBusy}
           label="VR ミニマップ表示"
           description="手首パネルは 2 列ボタン上、視界固定は運行情報の下に自動ズーム地図を表示"
-          onchange={(checked) => ontoggleshowmap?.(checked)}
+          onChange={(checked) => ontoggleshowmap?.(checked)}
         />
 
         <SettingsVrAdvancedDetails

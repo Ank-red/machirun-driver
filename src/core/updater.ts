@@ -13,16 +13,14 @@ import {
 } from "aquarim";
 import type {
   UpdateBackendCheckResult,
+  UpdateChannel,
   UpdateCheckOutcome,
+  UpdateCheckSummary,
   UpdateController,
+  UpdateProgressPayload,
+  UpdateScope,
 } from "aquarim";
 import { IS_TAURI, TAURI_ONLY_ERROR_MESSAGE } from "./platform.ts";
-import type {
-  UpdateChannel,
-  UpdateCheckSummary,
-  UpdateProgressEvent,
-  UpdateScope,
-} from "./types.ts";
 
 export {
   classifyVersionUpgrade,
@@ -67,7 +65,7 @@ const updaterController: UpdateController = createUpdateController({
     if (!IS_TAURI) {
       throw new Error(TAURI_ONLY_ERROR_MESSAGE);
     }
-    const unlisten = await listen<UpdateProgressEvent>(
+    const unlisten = await listen<UpdateProgressPayload>(
       EVENT_UPDATE_PROGRESS,
       (event) => {
         onProgress?.(event.payload);
@@ -130,7 +128,7 @@ export async function checkAllUpdates(
 
 /** 承認済みのアップデートをダウンロード・インストールし、必要に応じて再起動する */
 export async function downloadAndInstallUpdate(
-  onProgress?: (progress: UpdateProgressEvent) => void,
+  onProgress?: (progress: UpdateProgressPayload) => void,
   scope: UpdateScope = "same-major",
 ): Promise<void> {
   await updaterController.install(scope, onProgress);

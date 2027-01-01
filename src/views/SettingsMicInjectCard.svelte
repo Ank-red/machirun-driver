@@ -69,7 +69,7 @@
       icon="refresh"
       loading={isRefreshing}
       disabled={isRefreshing}
-      onclick={() => onrefresh?.()}
+      onClick={() => onrefresh?.()}
     >
       {isRefreshing ? "検出中..." : "再検出"}
     </Button>
@@ -80,7 +80,7 @@
         size="sm"
         icon="notifications_active"
         title="VRChat 側でマイク反応を確認するためのチャイム音を鳴らします"
-        onclick={() => onplaytesttone?.()}
+        onClick={() => onplaytesttone?.()}
       >
         テスト音
       </Button>
@@ -93,7 +93,7 @@
       icon={status.isActive ? "mic_off" : "mic"}
       loading={isToggling}
       disabled={isToggling || (!status.isActive && !canStart)}
-      onclick={() => ontoggle?.()}
+      onClick={() => ontoggle?.()}
     >
       {status.isActive ? "停止" : "開始"}
     </Button>
@@ -136,7 +136,7 @@
               variant="filled"
               size="sm"
               icon="open_in_new"
-              onclick={() =>
+              onClick={() =>
                 onopenurl?.(MicInjectCardPresenter.vbCableDownloadUrl)}
             >
               VB-CABLE 公式ページを開く
@@ -164,7 +164,7 @@
           options={targetOptions}
           label="ミックスする物理マイク入力"
           full
-          onchange={(val) => {
+          onChange={(val) => {
             settings.targetId = String(val);
             onsavesettings?.(true);
           }}
@@ -197,7 +197,7 @@
           options={targetOptions}
           label="PipeWire 接続先入力ノード"
           full
-          onchange={(val) => {
+          onChange={(val) => {
             settings.targetId = String(val);
             onsavesettings?.(true);
           }}
@@ -216,7 +216,7 @@
           step={5}
           unit="%"
           label="放送音声の音量"
-          oninput={(pct) => {
+          onInput={(pct) => {
             settings.broadcastVolume = Number((pct / 100).toFixed(2));
             onupdatevolumes?.();
           }}
@@ -230,7 +230,7 @@
             step={5}
             unit="%"
             label="物理マイクの音量"
-            oninput={(pct) => {
+            onInput={(pct) => {
               settings.micVolume = Number((pct / 100).toFixed(2));
               onupdatevolumes?.();
             }}
@@ -244,7 +244,7 @@
           options={MicInjectCardPresenter.duckingOptions}
           label="放送中の物理マイク自動ダッキング"
           full
-          onchange={(val) => {
+          onChange={(val) => {
             settings.duckingMode = val as MicDuckingMode;
             onupdatevolumes?.();
           }}

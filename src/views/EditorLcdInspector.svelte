@@ -6,7 +6,6 @@
     Chip,
     ControlField,
     FileTrigger,
-    IconButton,
     NumberInput,
     Select,
     TextArea,
@@ -351,7 +350,7 @@
         unit="秒"
         showSteppers={false}
         label="表示秒数"
-        onchange={(v) => editor.updateCurrentSlideDuration(String(v), true)}
+        onChange={(v) => editor.updateCurrentSlideDuration(String(v), true)}
       />
     </div>
     <hr class="pane-divider" />
@@ -365,17 +364,17 @@
     <div class="aq-cluster section-head">
       <strong class="inspector-title">要素プロパティ</strong>
       <div class="aq-cluster aq-gap-1">
-        <IconButton
+        <Button
           icon="content_copy"
           size="sm"
           ariaLabel="要素を複製"
-          onclick={() => editor.duplicateSelectedElement()}
+          onClick={() => editor.duplicateSelectedElement()}
         />
-        <IconButton
+        <Button
           icon="delete"
           size="sm"
           ariaLabel="要素を削除"
-          onclick={() => editor.removeElement(el.id)}
+          onClick={() => editor.removeElement(el.id)}
         />
       </div>
     </div>
@@ -391,13 +390,13 @@
             label="スナップ"
             icon="grid_guides"
             selected={layoutPrefs.snapEnabled}
-            onclick={() => editor.toggleLcdSnapEnabled()}
+            onClick={() => editor.toggleLcdSnapEnabled()}
           />
           <Chip
             label="余白枠"
             icon="crop_free"
             selected={layoutPrefs.showMarginGuide}
-            onclick={() => editor.toggleLcdMarginGuide()}
+            onClick={() => editor.toggleLcdMarginGuide()}
           />
         </div>
       </div>
@@ -405,24 +404,24 @@
       <div class="aq-cluster aq-gap-2">
         <Toolbar ariaLabel="横方向のマージン整列">
           {#each horizontalAlignButtons as btn (btn.action)}
-            <IconButton
+            <Button
               icon={btn.icon}
               size="sm"
               ariaLabel={btn.label}
               disabled={el.locked}
-              onclick={() => editor.alignSelectedElement(btn.action)}
+              onClick={() => editor.alignSelectedElement(btn.action)}
             />
           {/each}
         </Toolbar>
 
         <Toolbar ariaLabel="縦方向のマージン整列">
           {#each verticalAlignButtons as btn (btn.action)}
-            <IconButton
+            <Button
               icon={btn.icon}
               size="sm"
               ariaLabel={btn.label}
               disabled={el.locked}
-              onclick={() => editor.alignSelectedElement(btn.action)}
+              onClick={() => editor.alignSelectedElement(btn.action)}
             />
           {/each}
         </Toolbar>
@@ -434,7 +433,7 @@
           label={layoutPrefs.uniformMargin ? "4辺共通" : "上下左右個別"}
           icon={layoutPrefs.uniformMargin ? "link" : "link_off"}
           selected={layoutPrefs.uniformMargin}
-          onclick={() => editor.toggleLcdUniformMargin()}
+          onClick={() => editor.toggleLcdUniformMargin()}
         />
       </div>
 
@@ -483,7 +482,7 @@
             label={`${presetPx}px`}
             selected={layoutPrefs.uniformMargin &&
               layoutPrefs.margins.left === presetPx}
-            onclick={() => editor.setLcdMargin("all", presetPx)}
+            onClick={() => editor.setLcdMargin("all", presetPx)}
           />
         {/each}
       </div>
@@ -535,7 +534,7 @@
       max={1}
       step={0.05}
       label="不透明度"
-      onchange={(v) => {
+      onChange={(v) => {
         if (el) el.opacity = Number(v.toFixed(3));
       }}
     />
@@ -545,7 +544,7 @@
       options={hideVarOptions}
       label="空なら隠す"
       full
-      onchange={(val) => {
+      onChange={(val) => {
         if (el) el.hideWhenEmptyVar = String(val) || undefined;
       }}
     />
@@ -562,7 +561,7 @@
           { value: "ellipse", label: "楕円" },
           { value: "line", label: "線分" },
         ]}
-        onchange={(val) => {
+        onChange={(val) => {
           if (el && el.type === "shape") {
             el.shapeKind = val as "rect" | "ellipse" | "line";
           }
@@ -577,7 +576,7 @@
           step={2}
           unit="px"
           label="角丸半径"
-          onchange={(v) => {
+          onChange={(v) => {
             if (el && el.type === "shape") el.borderRadius = Math.round(v);
           }}
         />
@@ -587,19 +586,19 @@
       <div class="aq-cluster aq-gap-1">
         <Chip
           label={"{route_color}"}
-          onclick={() => {
+          onClick={() => {
             if (el && el.type === "shape") el.fillColor = "{route_color}";
           }}
         />
         <Chip
           label={"{custom_color}"}
-          onclick={() => {
+          onClick={() => {
             if (el && el.type === "shape") el.fillColor = "{custom_color}";
           }}
         />
         <Chip
           label="透明"
-          onclick={() => {
+          onClick={() => {
             if (el && el.type === "shape") el.fillColor = "transparent";
           }}
         />
@@ -614,7 +613,7 @@
           unit="px"
           showSteppers={false}
           label="枠線太さ"
-          onchange={(v) => {
+          onChange={(v) => {
             if (el && el.type === "shape") el.strokeWidth = Math.round(v);
           }}
         />
@@ -628,7 +627,7 @@
           {#each LCD_VARIABLE_DEFINITIONS.filter((v) => !v.isColor) as v (v.key)}
             <Chip
               label={v.token}
-              onclick={() => editor.insertVariableIntoSelectedText(v.token)}
+              onClick={() => editor.insertVariableIntoSelectedText(v.token)}
             />
           {/each}
         </div>
@@ -642,7 +641,7 @@
           unit="px"
           showSteppers={false}
           label="文字サイズ"
-          onchange={(v) => {
+          onChange={(v) => {
             if (el && el.type === "text") el.fontSize = Math.round(v);
           }}
         />
@@ -655,7 +654,7 @@
             { value: 700, label: "太字 (700)" },
             { value: 900, label: "極太 (900)" },
           ]}
-          onchange={(val) => {
+          onChange={(val) => {
             if (el && el.type === "text") {
               el.fontWeight = Number(val) as 400 | 700 | 900;
             }
@@ -672,7 +671,7 @@
           unit="px"
           showSteppers={false}
           label="縁取り太さ"
-          onchange={(v) => {
+          onChange={(v) => {
             if (el && el.type === "text") el.strokeWidth = Math.round(v);
           }}
         />
@@ -690,7 +689,7 @@
             { value: "center", label: "中央揃え" },
             { value: "right", label: "右揃え" },
           ]}
-          onchange={(val) => {
+          onChange={(val) => {
             if (el && el.type === "text") {
               el.align = val as "left" | "center" | "right";
             }
@@ -705,7 +704,7 @@
             { value: "middle", label: "中央" },
             { value: "bottom", label: "下" },
           ]}
-          onchange={(val) => {
+          onChange={(val) => {
             if (el && el.type === "text") {
               el.verticalAlign = val as "top" | "middle" | "bottom";
             }
@@ -722,7 +721,7 @@
           { value: "truncate", label: "省略 (...)" },
           { value: "wrap", label: "折り返し" },
         ]}
-        onchange={(val) => {
+        onChange={(val) => {
           if (el && el.type === "text") {
             el.overflow = val as "shrink" | "truncate" | "wrap";
           }
@@ -737,7 +736,7 @@
           { value: "static", label: "固定画像" },
           { value: "slot", label: "連動画像枠" },
         ]}
-        onchange={(val) => {
+        onChange={(val) => {
           if (el && el.type === "image") {
             el.sourceMode = val as "static" | "slot";
           }
@@ -751,7 +750,7 @@
           searchable={editor.imageOptions.length >= 10}
           label="画像"
           full
-          onchange={(val) => {
+          onChange={(val) => {
             if (el && el.type === "image") {
               el.imageId = String(val);
               editor.pruneUnusedImages();
@@ -764,7 +763,7 @@
           options={editor.layerSlotOptions}
           label="連動枠"
           full
-          onchange={(val) => {
+          onChange={(val) => {
             if (el && el.type === "image") {
               el.layerSlotKey = String(val);
             }
@@ -775,7 +774,7 @@
           size="sm"
           icon="table_chart"
           full
-          onclick={() =>
+          onClick={() =>
             editor.fareStage.openDialog({
               slotKey: (el.type === "image" && el.layerSlotKey) || "fare",
               direction: editor.previewDirection,
@@ -803,7 +802,7 @@
           { value: "cover", label: "切り抜き" },
           { value: "fill", label: "引き伸ばし" },
         ]}
-        onchange={(val) => {
+        onChange={(val) => {
           if (el && el.type === "image") {
             el.fit = val as "contain" | "cover" | "fill";
           }

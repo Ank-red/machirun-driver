@@ -1,6 +1,7 @@
 import type { PositionSample, WorldBounds3D } from "@ankred/toolkit-machirun";
 /** 設定画面（外観・配信・オーディオ・VRオーバーレイ・単一送信調停付きテレメトリ）の状態管理 */
 import {
+  copyTextToClipboard,
   IS_TAURI,
   readStorageBoolean,
   readStorageString,
@@ -267,16 +268,14 @@ export class SettingsState {
 
   /** VRChat視聴用URLをクリップボードへコピーする */
   async copyWatchUrl(settings: StreamSettings): Promise<boolean> {
-    try {
-      await navigator.clipboard.writeText(this.getWatchUrl(settings));
+    const ok = await copyTextToClipboard(this.getWatchUrl(settings));
+    if (ok) {
       this.watchUrlCopied = true;
       setTimeout(() => {
         this.watchUrlCopied = false;
       }, 2000);
-      return true;
-    } catch {
-      return false;
     }
+    return ok;
   }
 
   /** ストリームキーをランダムに再生成する */

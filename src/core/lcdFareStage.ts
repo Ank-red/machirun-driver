@@ -1,5 +1,6 @@
 /** 運賃表ステージ透過画像の自動生成レイアウトおよび停留所ごとのステージ移行管理ロジック */
 
+import { clampFiniteNumber } from "./platform.ts";
 import { resolveLayerImageHash } from "./presetActions.ts";
 import {
   createShortId,
@@ -101,17 +102,7 @@ function clampInt(
   max: number,
   fallback: number,
 ): number {
-  if (
-    val === null ||
-    val === undefined ||
-    typeof val === "boolean" ||
-    (typeof val === "string" && val.trim().length === 0)
-  ) {
-    return fallback;
-  }
-  const num = Number(val);
-  if (!Number.isFinite(num)) return fallback;
-  return Math.min(max, Math.max(min, Math.round(num)));
+  return Math.round(clampFiniteNumber(val, min, max, fallback));
 }
 
 function buildLinearFares(

@@ -54,9 +54,3 @@ pub(crate) fn set_mic_inject_volumes(
 pub(crate) fn play_mic_inject_test_tone() -> AppResult<()> {
     Ok(mic_inject::play_mic_inject_test_tone()?)
 }
-
-/// マイク割り込みで再生中の放送音声キューを停止・クリアする
-#[tauri::command]
-pub(crate) fn clear_mic_inject_audio() {
-    mic_inject::clear_mic_inject_audio();
-}

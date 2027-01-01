@@ -9,7 +9,6 @@
     Chip,
     Dialog,
     FileTrigger,
-    IconButton,
     NumberInput,
     SegmentedButton,
     Select,
@@ -102,7 +101,7 @@
           options={slotOptions}
           ariaLabel="対象の連動画像枠"
           full
-          onchange={(val) => {
+          onChange={(val) => {
             fs.targetSlotKey = String(val);
           }}
         />
@@ -147,7 +146,7 @@
             disabled={fs.candidateStageIds.length === 0 ||
               fs.stopAssignments.length === 0}
             title="登録済みのステージ画像を始発から終点まで均等間隔の停留所へ自動配置します"
-            onclick={() => fs.applyEvenDistribution()}
+            onClick={() => fs.applyEvenDistribution()}
           >
             均等に割り振る
           </Button>
@@ -159,7 +158,7 @@
             disabled={fs.candidateStageIds.length === 0 ||
               fs.stopAssignments.length === 0}
             title="始発から1停留所進むごとに次のステージへ移行するよう設定します"
-            onclick={() => fs.applyStepwiseDistribution()}
+            onClick={() => fs.applyStepwiseDistribution()}
           >
             1停留所ずつ進める
           </Button>
@@ -171,7 +170,7 @@
               icon="swap_horiz"
               disabled={fs.stopAssignments.length === 0}
               title={`${oppositeDirectionLabel}に設定したステージ切替区間をもとに逆順で設定します`}
-              onclick={() => fs.applyMirrorFromOpposite()}
+              onClick={() => fs.applyMirrorFromOpposite()}
             >
               {oppositeDirectionLabel}から逆順反映
             </Button>
@@ -182,7 +181,7 @@
             size="sm"
             icon="ink_eraser"
             disabled={fs.transitionCount === 0}
-            onclick={() => fs.clearCurrentDirectionAssignments()}
+            onClick={() => fs.clearCurrentDirectionAssignments()}
           >
             すべて解除
           </Button>
@@ -196,7 +195,7 @@
                 variant="filled"
                 size="sm"
                 icon="auto_awesome"
-                onclick={() => (fs.activeTab = "builder")}
+                onClick={() => (fs.activeTab = "builder")}
               >
                 運賃表を自動生成する
               </Button>
@@ -231,7 +230,7 @@
                     searchable={stageImageOptions.length >= 10}
                     ariaLabel={`${row.stopName} のステージ移行設定`}
                     full
-                    onchange={(val) =>
+                    onChange={(val) =>
                       fs.assignStopStage(row.stopIndex, String(val))}
                   />
                 </div>
@@ -256,7 +255,7 @@
             min={MIN_FARE_STAGE_COUNT}
             max={MAX_FARE_STAGE_COUNT}
             label="ステージ数 (1〜12)"
-            onchange={(v) => fs.setStageCount(v)}
+            onChange={(v) => fs.setStageCount(v)}
           />
 
           <Select
@@ -268,7 +267,7 @@
               { value: "3", label: "3 列（標準）" },
               { value: "4", label: "4 列" },
             ]}
-            onchange={(val) => fs.setColumns(Number(val))}
+            onChange={(val) => fs.setColumns(Number(val))}
           />
 
           <Select
@@ -285,7 +284,7 @@
                 label: "整理券番号・枠付き（単体表示用）",
               },
             ]}
-            onchange={(val) =>
+            onChange={(val) =>
               fs.setStyleMode(val === "boxed" ? "boxed" : "text-only")}
           />
 
@@ -302,7 +301,7 @@
                 size="sm"
                 icon="add"
                 disabled={fs.builderConfig.categories.length >= 4}
-                onclick={() => fs.addCategory()}
+                onClick={() => fs.addCategory()}
               >
                 区分を追加
               </Button>
@@ -310,7 +309,7 @@
                 variant="outlined"
                 size="sm"
                 icon="calculate"
-                onclick={() => fs.recalculateFromStep()}
+                onClick={() => fs.recalculateFromStep()}
               >
                 初乗り＋加算額で全ステージ再計算
               </Button>
@@ -325,7 +324,7 @@
                 min={0}
                 step={10}
                 label="初乗り"
-                onchange={(v) =>
+                onChange={(v) =>
                   fs.setCategoryLinearFare(cIdx, "baseFare", String(v))}
               />
               <NumberInput
@@ -333,16 +332,16 @@
                 min={0}
                 step={10}
                 label="加算額"
-                onchange={(v) =>
+                onChange={(v) =>
                   fs.setCategoryLinearFare(cIdx, "stepFare", String(v))}
               />
               <div class="cat-remove-align">
-                <IconButton
+                <Button
                   icon="delete"
                   size="sm"
                   ariaLabel={`${cat.label} を削除`}
                   disabled={fs.builderConfig.categories.length <= 1}
-                  onclick={() => fs.removeCategory(cIdx)}
+                  onClick={() => fs.removeCategory(cIdx)}
                 />
               </div>
             </div>
@@ -415,7 +414,7 @@
             icon="auto_awesome"
             loading={fs.isGenerating}
             disabled={fs.isGenerating || editor.isConverting}
-            onclick={() => void fs.generateAndApplyFareStages()}
+            onClick={() => void fs.generateAndApplyFareStages()}
           >
             {fs.isGenerating
               ? "運賃表画像を生成中..."

@@ -8,7 +8,6 @@
     Card,
     Chip,
     FileTrigger,
-    IconButton,
     SegmentedButton,
     Select,
     TextInput,
@@ -140,7 +139,7 @@
           options={commonScopeItems}
           size="sm"
           ariaLabel="共通音の対象方向"
-          onchange={(next) =>
+          onChange={(next) =>
             (editor.commonAudioScope = next as "common" | DirectionId)}
         />
       {/if}
@@ -149,7 +148,7 @@
         variant="outlined"
         size="sm"
         icon="stop"
-        onclick={() => editor.stopPreviewAudio()}
+        onClick={() => editor.stopPreviewAudio()}
       >
         試聴停止
       </Button>
@@ -168,7 +167,7 @@
                   searchable={commonAudioTargetOptions.length >= 10}
                   ariaLabel={slot.aria}
                   full
-                  onchange={(val) =>
+                  onChange={(val) =>
                     editor.setScopedCommonAudio(slot.key, String(val))}
                 />
               </div>
@@ -181,14 +180,14 @@
                 onFiles={(files) =>
                   void editor.assignCommonAudioFile(slot.key, files)}
               />
-              <IconButton
+              <Button
                 variant="outlined"
                 size="sm"
                 icon="play_arrow"
                 ariaLabel={`${slot.label}を試聴`}
                 disabled={!editor.getScopedCommonAudio(slot.key) ||
                   editor.getScopedCommonAudio(slot.key) === "__NONE__"}
-                onclick={() =>
+                onClick={() =>
                   editor.playTargetAudio(
                     editor.getScopedCommonAudio(slot.key),
                     getCommonPreviewDirection(),
@@ -205,7 +204,7 @@
           options={commonLcdOptions}
           label="案内 LCD"
           full
-          onchange={(val) =>
+          onChange={(val) =>
             editor.setScopedCommonLcd("defaultAnnounceLcdGroupNo", String(val))}
         />
         <Select
@@ -213,7 +212,7 @@
           options={commonLcdOptions}
           label="開け LCD"
           full
-          onchange={(val) =>
+          onChange={(val) =>
             editor.setScopedCommonLcd("defaultArriveLcdGroupNo", String(val))}
         />
         <Select
@@ -221,7 +220,7 @@
           options={commonLcdOptions}
           label="閉め LCD"
           full
-          onchange={(val) =>
+          onChange={(val) =>
             editor.setScopedCommonLcd("defaultDepartLcdGroupNo", String(val))}
         />
       </div>
@@ -240,7 +239,7 @@
         variant="filled"
         size="sm"
         icon="add"
-        onclick={() => editor.addAudioGroup()}
+        onClick={() => editor.addAudioGroup()}
       >
         追加
       </Button>
@@ -258,19 +257,19 @@
                 <TextInput bind:value={grp.name} ariaLabel="音声グループ名" />
               </div>
 
-              <IconButton
+              <Button
                 icon="arrow_upward"
                 size="sm"
                 ariaLabel="上へ移動"
                 disabled={gIdx === 0}
-                onclick={() => editor.moveAudioGroup(groupNo, -1)}
+                onClick={() => editor.moveAudioGroup(groupNo, -1)}
               />
-              <IconButton
+              <Button
                 icon="arrow_downward"
                 size="sm"
                 ariaLabel="下へ移動"
                 disabled={gIdx === editor.sortedAudioGroups.length - 1}
-                onclick={() => editor.moveAudioGroup(groupNo, 1)}
+                onClick={() => editor.moveAudioGroup(groupNo, 1)}
               />
 
               {#if !editor.isSingleDirectionRoute && hasDirectionalSplit}
@@ -279,7 +278,7 @@
                   size="sm"
                   icon="play_arrow"
                   ariaLabel={`${outboundLabel}としてグループを試聴`}
-                  onclick={() =>
+                  onClick={() =>
                     editor.playTargetAudio(`group:${groupNo}`, "outbound")}
                 >
                   {outboundLabel}
@@ -289,26 +288,26 @@
                   size="sm"
                   icon="play_arrow"
                   ariaLabel={`${inboundLabel}としてグループを試聴`}
-                  onclick={() =>
+                  onClick={() =>
                     editor.playTargetAudio(`group:${groupNo}`, "inbound")}
                 >
                   {inboundLabel}
                 </Button>
               {:else}
-                <IconButton
+                <Button
                   variant="outlined"
                   size="sm"
                   icon="play_arrow"
                   ariaLabel="グループを試聴"
-                  onclick={() => editor.playTargetAudio(`group:${groupNo}`)}
+                  onClick={() => editor.playTargetAudio(`group:${groupNo}`)}
                 />
               {/if}
 
-              <IconButton
+              <Button
                 icon="delete"
                 size="sm"
                 ariaLabel="音声グループを削除"
-                onclick={() => editor.removeAudioGroup(groupNo)}
+                onClick={() => editor.removeAudioGroup(groupNo)}
               />
             </div>
 
@@ -332,7 +331,7 @@
                         options={directionFilterItems}
                         size="sm"
                         ariaLabel="再生方向"
-                        onchange={(dir) =>
+                        onChange={(dir) =>
                           editor.setGroupAudioDirection(
                             groupNo,
                             idx,
@@ -341,25 +340,25 @@
                       />
                     {/if}
 
-                    <IconButton
+                    <Button
                       icon="arrow_upward"
                       size="sm"
                       ariaLabel="上へ移動"
                       disabled={idx === 0}
-                      onclick={() => editor.moveGroupAudio(groupNo, idx, -1)}
+                      onClick={() => editor.moveGroupAudio(groupNo, idx, -1)}
                     />
-                    <IconButton
+                    <Button
                       icon="arrow_downward"
                       size="sm"
                       ariaLabel="下へ移動"
                       disabled={idx === groupItems.length - 1}
-                      onclick={() => editor.moveGroupAudio(groupNo, idx, 1)}
+                      onClick={() => editor.moveGroupAudio(groupNo, idx, 1)}
                     />
-                    <IconButton
+                    <Button
                       icon="close"
                       size="sm"
                       ariaLabel="除外"
-                      onclick={() => editor.removeGroupAudioAt(groupNo, idx)}
+                      onClick={() => editor.removeGroupAudioAt(groupNo, idx)}
                     />
                   </li>
                 {/each}
@@ -374,7 +373,7 @@
                   searchable={editor.singleAudioOptions.length >= 10}
                   ariaLabel="追加する既存音声"
                   full
-                  onchange={(val) => {
+                  onChange={(val) => {
                     editor.pendingGroupAudioId[groupNo] = String(val);
                   }}
                 />
@@ -385,7 +384,7 @@
                 size="sm"
                 icon="add"
                 disabled={!editor.pendingGroupAudioId[groupNo]}
-                onclick={() => editor.appendExistingAudioToGroup(groupNo)}
+                onClick={() => editor.appendExistingAudioToGroup(groupNo)}
               >
                 追加
               </Button>
@@ -409,7 +408,7 @@
                   (!editor.voicevox.status.available &&
                     !editor.voicevox.hasCreditAdAsset)}
                 title="クレジット広告放送音声をこのグループ末尾へ追加"
-                onclick={() =>
+                onClick={() =>
                   void editor.voicevox.appendCreditAdToGroup(groupNo)}
               >
                 クレジット広告を追加
@@ -433,7 +432,7 @@
         variant="outlined"
         size="sm"
         icon="cleaning_services"
-        onclick={() => editor.pruneUnusedAudios(true)}
+        onClick={() => editor.pruneUnusedAudios(true)}
       >
         未使用を削除
       </Button>
@@ -457,12 +456,12 @@
           {#each audioAssetViews as { hashId, asset, refCount } (hashId)}
             <div class="aq-stack aq-gap-2 sub-card">
               <div class="aq-cluster inline-control-row">
-                <IconButton
+                <Button
                   variant="outlined"
                   size="sm"
                   icon="play_arrow"
                   ariaLabel={`${asset.originalName} を試聴`}
-                  onclick={() => editor.playTargetAudio(hashId)}
+                  onClick={() => editor.playTargetAudio(hashId)}
                 />
                 <strong class="aq-truncate item-filename">
                   {asset.originalName}
@@ -471,13 +470,13 @@
                   label={refCount > 0 ? `使用中 (${refCount})` : "未使用"}
                   tone={refCount > 0 ? "primary" : "neutral"}
                 />
-                <IconButton
+                <Button
                   icon="delete"
                   size="sm"
                   ariaLabel="音声アセットを削除"
                   title={refCount > 0 ? "使用中のため削除できません" : "削除"}
                   disabled={refCount > 0}
-                  onclick={() => editor.removeAudioAsset(hashId)}
+                  onClick={() => editor.removeAudioAsset(hashId)}
                 />
               </div>
 
@@ -487,7 +486,7 @@
                     value={asset.credit?.label ?? ""}
                     ariaLabel={`${asset.originalName} のクレジット表記`}
                     placeholder="クレジット表記 (例: VOICEVOX:ずんだもん)"
-                    onchange={(val) =>
+                    onChange={(val) =>
                       editor.voicevox.setAssetCreditLabel(hashId, val)}
                   />
                 </div>

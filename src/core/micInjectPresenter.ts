@@ -1,5 +1,5 @@
 /** マイク割り込み放送カードの UI 表示文言・状態判定プレゼンター */
-import type { ToneRole } from "aquarim";
+import type { SelectOption, ToneRole } from "aquarim";
 import { MIC_INJECT_NO_MIC_ID, VB_CABLE_DOWNLOAD_URL } from "./micInject.ts";
 import type {
   MicDuckingMode,
@@ -7,12 +7,6 @@ import type {
   MicInjectSettings,
   MicInjectStatus,
 } from "./typesRuntime.ts";
-
-/** ドロップダウン表示用の選択肢型 */
-export interface MicInjectSelectOption {
-  value: string;
-  label: string;
-}
 
 /** マイク割り込み設定カードの表示用データ整形ヘルパー */
 export const MicInjectCardPresenter = {
@@ -43,9 +37,9 @@ export const MicInjectCardPresenter = {
     status: MicInjectStatus,
     targets: MicInjectDeviceOption[],
     selectedTargetId: string,
-  ): MicInjectSelectOption[] {
+  ): SelectOption<string>[] {
     if (status.platform === "windows") {
-      const options: MicInjectSelectOption[] = [
+      const options: SelectOption<string>[] = [
         { value: "", label: "OS 既定の物理マイク（自動）" },
         {
           value: MIC_INJECT_NO_MIC_ID,
@@ -69,7 +63,7 @@ export const MicInjectCardPresenter = {
     }
 
     if (status.platform === "linux") {
-      const options: MicInjectSelectOption[] = [
+      const options: SelectOption<string>[] = [
         { value: "", label: "VRChat を自動検出（推奨）" },
         ...targets.map((t) => ({
           value: t.id,

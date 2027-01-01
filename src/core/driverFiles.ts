@@ -1,4 +1,5 @@
 /** 車載器のファイル読込・URL 解放・新規プリセット生成・UI ショートカット判定ヘルパー */
+import { isEditableTarget } from "aquarim";
 import { ArchiveService } from "./archive.ts";
 import { PresetService } from "./preset.ts";
 import type { LoadedPresetItem } from "./types.ts";
@@ -12,30 +13,11 @@ export type UiShortcutAction =
  *
  * @param target キーイベントの発生元要素（省略時は `document.activeElement` のみ参照）
  */
-function isEditableElementFocused(target?: EventTarget | null): boolean {
-  const candidates: Element[] = [];
-  if (typeof Element !== "undefined" && target instanceof Element) {
-    candidates.push(target);
-  }
-  if (typeof document !== "undefined" && document.activeElement) {
-    candidates.push(document.activeElement);
-  }
-  for (const el of candidates) {
-    const tag = el.tagName.toLowerCase();
-    if (tag === "input" || tag === "textarea" || tag === "select") {
-      return true;
-    }
-    if (
-      (typeof HTMLElement !== "undefined" &&
-        el instanceof HTMLElement &&
-        el.isContentEditable) ||
-      el.getAttribute("contenteditable") === "true" ||
-      el.getAttribute("contenteditable") === ""
-    ) {
-      return true;
-    }
-  }
-  return false;
+function isEditableFocused(target?: EventTarget | null): boolean {
+  if (isEditableTarget(target ?? null)) return true;
+  return (
+    typeof document !== "undefined" && isEditableTarget(document.activeElement)
+  );
 }
 
 /** Top Layer ポップオーバーメニュー・セレクト・ドロワーが展開中か判定する（トースト・ツールチップは除外） */
@@ -57,7 +39,7 @@ export function isShortcutBlockedByUi(): boolean {
   ) {
     return true;
   }
-  return isEditableElementFocused();
+  return isEditableFocused();
 }
 
 /**
@@ -113,7 +95,7 @@ export function resolveGlobalUiShortcutAction(
   if (context.blockingDialogOpen || event.altKey || event.shiftKey) {
     return null;
   }
-  if (context.editableFocused ?? isEditableElementFocused(event.target)) {
+  if (context.editableFocused ?? isEditableFocused(event.target)) {
     return null;
   }
 
@@ -130,28 +112,8 @@ export function resolveGlobalUiShortcutAction(
   return null;
 }
 
-/**
- * 開いているルートマッププレビュー等のサブパネルを安全に 1 件閉じる
- *
- * @param root 探索対象のルートノード（省略時は `document`）
- * @returns サブパネルを閉じた場合は `true`
- */
-export function closeTopmostSubPanel(
-  root: ParentNode | null = typeof document !== "undefined" ? document : null,
-): boolean {
-  if (!root) return false;
-  const openPanel = root.querySelector(
-    "details.driver-route-map-details[open]",
-  );
-  if (openPanel && "open" in openPanel) {
-    (openPanel as HTMLDetailsElement).open = false;
-    return true;
-  }
-  return false;
-}
-
 /** プリセットが保持する画像・音声 Object URL をすべて解放する */
-function revokePresetObjectUrls(
+export function revokePresetObjectUrls(
   item: Pick<LoadedPresetItem, "imageUrls" | "audioUrls">,
 ): void {
   for (const url of Object.values(item.imageUrls)) {

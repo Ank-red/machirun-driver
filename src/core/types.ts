@@ -531,58 +531,6 @@ export interface AudioDispatchPayload {
   audioNonce: number;
 }
 
-// --- Changelog & Release Types ---
-
-/** 利用可能な更新の種別（same-major: 同一メジャー内のパッチ・マイナー更新 / major: メジャーバージョン引き上げ） */
-export type UpdateScope = "same-major" | "major";
-
-/** 利用可能なアプリケーション更新情報（`aquarim` の `AvailableUpdateCandidate` 互換） */
-export interface AvailableUpdateInfo {
-  /** 新しいバージョン番号 */
-  readonly version: string;
-  /** リリースノート（本文） */
-  readonly body: string;
-  /** 公開日時文字列（未設定時は null） */
-  readonly date: string | null;
-  /** 検証済みマニフェストエンドポイント URL */
-  readonly endpoint: string;
-  /** 更新スコープ種別 */
-  readonly scope: UpdateScope;
-}
-
-/** 更新確認の総合結果（同一メジャー優先更新とメジャー引き上げ大型更新を分離保持） */
-export interface UpdateCheckSummary {
-  /** 同一メジャーバージョン内の最新パッチ・マイナー更新（優先適用対象） */
-  sameMajor: AvailableUpdateInfo | null;
-  /** メジャーバージョンを引き上げる大型アップデート（ソフトウェア情報ページからのみ明示適用可能） */
-  majorUpgrade: AvailableUpdateInfo | null;
-}
-
-/** 自動更新ダウンロード進捗イベント（Rust 側と 1:1 対応） */
-export interface UpdateProgressEvent {
-  /** これまでに受信したバイト数 */
-  downloadedBytes: number;
-  /** 合計バイト数（不明時は null） */
-  totalBytes: number | null;
-  /** 進捗率（0〜100） */
-  percent: number;
-}
-
-/** サードパーティ・OSS ライセンス帰属表示エントリ */
-export interface LicenseAttribution {
-  /** ソフトウェア・ライブラリ名 */
-  name: string;
-  /** ライセンス種別 */
-  license: string;
-  /** 用途・補足説明 */
-  description: string;
-  /** 参照先 URL */
-  url: string;
-}
-
-/** アプリケーションのアップデート・配布チャンネル */
-export type UpdateChannel = "stable" | "pre-release";
-
 /** フロントエンドから Rust 側の VR パネル描画へ同期する車載器状態 */
 export interface DriverVrPanelState {
   presetName: string;

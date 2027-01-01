@@ -1,6 +1,7 @@
 /** 車載器の直接 RTMP 配信およびマイク割り込み放送の状態管理スライス */
 import { LcdSyncService } from "../core/lcdSync.ts";
 import { MIC_INJECT_NO_MIC_ID, MicInjectService } from "../core/micInject.ts";
+import { copyTextToClipboard } from "../core/platform.ts";
 import { StreamService } from "../core/stream.ts";
 import type {
   MicInjectDeviceOption,
@@ -15,16 +16,6 @@ export interface DriverBroadcastDeps {
   getAudioBlobs: () => Record<string, Uint8Array>;
   syncLcdFrameForce: () => Promise<void>;
   onNotice: (message: string) => void;
-}
-
-async function tryWriteClipboardText(text: string): Promise<boolean> {
-  if (!text) return false;
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -159,7 +150,7 @@ export class DriverBroadcastState {
         this.streamStatus = await StreamService.start(snapshot);
         if (this.streamStatus.isStreaming) {
           const watchUrl = StreamService.buildWatchUrl(snapshot);
-          const copied = await tryWriteClipboardText(watchUrl);
+          const copied = await copyTextToClipboard(watchUrl);
           this.deps.onNotice(
             copied
               ? "配信を開始し、視聴URLをコピーしました。VRChatの動画プレイヤーに貼り付けてください。"
@@ -180,7 +171,7 @@ export class DriverBroadcastState {
     const url = StreamService.buildWatchUrl(
       $state.snapshot(this.streamSettings),
     );
-    const copied = await tryWriteClipboardText(url);
+    const copied = await copyTextToClipboard(url);
     if (copied) {
       this.deps.onNotice("VRChat視聴用URLをコピーしました");
     } else {

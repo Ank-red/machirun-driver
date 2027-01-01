@@ -1,10 +1,8 @@
 /** VrOverlayService 設定正規化および永続化の単体テスト */
 import { describe, expect, test } from "bun:test";
+import { clampFiniteNumber } from "../src/core/platform.ts";
 import type { VrOverlayConfig } from "../src/core/typesRuntime.ts";
-import {
-  clampVrOverlayNumber,
-  VrOverlayService,
-} from "../src/core/vrOverlay.ts";
+import { VrOverlayService } from "../src/core/vrOverlay.ts";
 
 describe("VrOverlayService.normalizeConfig", () => {
   test("置き場所の指定が無い旧設定は手首・視界固定は既定値で補完する", () => {
@@ -78,13 +76,13 @@ describe("VrOverlayService.normalizeConfig", () => {
     expect(normalized.idleAlpha).toBe(0.7);
   });
 
-  test("clampVrOverlayNumber は空欄・null・undefined・boolean を 0 へ潰さず直前の有効値を返す", () => {
-    expect(clampVrOverlayNumber(null, 0.2, 1.0, 0.94)).toBe(0.94);
-    expect(clampVrOverlayNumber("", 0.08, 0.35, 0.145)).toBe(0.145);
-    expect(clampVrOverlayNumber(undefined, 0.05, 3.0, 0.6)).toBe(0.6);
-    expect(clampVrOverlayNumber(false, 0.2, 1.0, 0.8)).toBe(0.8);
-    expect(clampVrOverlayNumber(0, 0.2, 1.0, 0.94)).toBe(0.2);
-    expect(clampVrOverlayNumber(0.5, 0.2, 1.0, 0.94)).toBe(0.5);
+  test("clampFiniteNumber は空欄・null・undefined・boolean を 0 へ潰さず直前の有効値を返す", () => {
+    expect(clampFiniteNumber(null, 0.2, 1.0, 0.94)).toBe(0.94);
+    expect(clampFiniteNumber("", 0.08, 0.35, 0.145)).toBe(0.145);
+    expect(clampFiniteNumber(undefined, 0.05, 3.0, 0.6)).toBe(0.6);
+    expect(clampFiniteNumber(false, 0.2, 1.0, 0.8)).toBe(0.8);
+    expect(clampFiniteNumber(0, 0.2, 1.0, 0.94)).toBe(0.2);
+    expect(clampFiniteNumber(0.5, 0.2, 1.0, 0.94)).toBe(0.5);
   });
 
   test("showMap 未指定の旧設定は true で補完し、明示的な false を保持する", () => {

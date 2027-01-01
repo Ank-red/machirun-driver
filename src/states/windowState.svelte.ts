@@ -1,5 +1,9 @@
 /** ボーダーレスウィンドウ操作・テーマモード・HCT シードカラーの状態管理 */
-import { applySeedThemeToDocument, ThemeController } from "aquarim";
+import {
+  applySeedThemeToDocument,
+  generateM3ColorPair,
+  ThemeController,
+} from "aquarim";
 import type {
   ResolvedColorMode,
   ThemeMode,
@@ -47,11 +51,13 @@ export class WindowState {
     this.themeMode = this.themeController.restore();
     this.colorMode = this.themeController.resolved;
     applySeedThemeToDocument(this.themeColor);
+    this.syncResolvedCanvasPalette();
 
     const stopSystemObserve = this.themeController.observeSystemTheme(
       (mode, resolved) => {
         this.themeMode = mode;
         this.colorMode = resolved;
+        this.syncResolvedCanvasPalette();
       },
     );
 
@@ -114,6 +120,7 @@ export class WindowState {
     const next = this.themeController.cycle();
     this.themeMode = next.mode;
     this.colorMode = next.resolved;
+    this.syncResolvedCanvasPalette();
   }
 
   /** テーマモードを明示設定して永続化する */
@@ -121,6 +128,7 @@ export class WindowState {
     const resolved = this.themeController.setMode(mode);
     this.themeMode = this.themeController.mode;
     this.colorMode = resolved;
+    this.syncResolvedCanvasPalette();
   }
 
   /** Material 3 (HCT) のシードテーマカラーを動的に反映する */
@@ -131,5 +139,22 @@ export class WindowState {
     );
     this.themeColor = normalized;
     applySeedThemeToDocument(this.themeColor);
+    this.syncResolvedCanvasPalette();
+  }
+
+  /**
+   * Canvas 2D API 描画（`MapCanvas` 等）向けに `light-dark()` 解決済みの HEX トークンを `:root`
+   * へ同期する
+   */
+  private syncResolvedCanvasPalette(): void {
+    if (typeof document === "undefined" || !document.documentElement) return;
+    const pair = generateM3ColorPair(this.themeColor);
+    const roles = this.colorMode === "light" ? pair.light : pair.dark;
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty("--map-canvas-bg", roles.surfaceContainerLow);
+    rootStyle.setProperty("--map-canvas-outline", roles.outlineVariant);
+    rootStyle.setProperty("--map-canvas-primary", roles.primary);
+    rootStyle.setProperty("--map-canvas-fg", roles.onSurface);
+    document.documentElement.dataset["theme"] = this.colorMode;
   }
 }
