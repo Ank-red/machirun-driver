@@ -5,7 +5,7 @@
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
 - 解析対象モジュール数: **113**
-- 総行数: **40,279** 行
+- 総行数: **40,291** 行
 - 800 行超ファイル数: **11**
 - doc 未記載の公開要素数: **0**
 
@@ -56,7 +56,7 @@
 | `src/core`      | `src/core/spreadsheetTimetableParser.ts`              |  808 | ODS (.ods) / Excel (.xlsx) スプレッドシートからのダイヤ自動判別・変換パーサー                                 |
 | `src/core`      | `src/core/spreadsheetWorkbook.ts`                     |  808 | Excel (.xlsx) および OpenDocument Spreadsheet (.ods) ワークブックの安全な展開・シート復元パーサー             |
 | `src/core`      | `src/core/stream.ts`                                  |  183 | FFmpeg による直接 RTMP 配信の設定管理および Rust 連携サービス                                                 |
-| `src/core`      | `src/core/telemetry.ts`                               |  350 | オプトイン式・E2EE クラウド匿名移動ログ収集・プロセス間単一送信調停サービス（Navigator と完全同一形式）       |
+| `src/core`      | `src/core/telemetry.ts`                               |  362 | オプトイン式・E2EE クラウド匿名移動ログ収集・プロセス間単一送信調停サービス（Navigator と完全同一形式）       |
 | `src/core`      | `src/core/timetable.ts`                               |  416 | ダイヤファイル自動判別取込（.optd / .oud2 / .xlsx / .ods）・営業日パターン選択・次便継続検索サービス          |
 | `src/core`      | `src/core/types.ts`                                   |  626 | 路線プリセット（.mchrn v2）・アーカイブ・更新情報のドメイン型定義                                             |
 | `src/core`      | `src/core/typesRuntime.ts`                            |  277 | 配信・マイク割り込み・VR オーバーレイ・車載器操作状態の型定義                                                 |

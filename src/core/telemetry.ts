@@ -43,8 +43,17 @@ export const CLOUD_TELEMETRY_ENDPOINT_URL =
 export const CLOUD_TELEMETRY_PUBKEY_URL =
   "https://maps.machirun.ank.red/v1/telemetry/public-key";
 
-/** クラウド匿名テレメトリの定期送信間隔（ミリ秒、1,000 以上、既定 60 秒） */
-const DEFAULT_TELEMETRY_FLUSH_INTERVAL_MS = 60_000;
+/** クラウド匿名テレメトリの定期送信間隔（ミリ秒、1,000 以上、既定 5 分） */
+const DEFAULT_TELEMETRY_FLUSH_INTERVAL_MS = 300_000;
+
+/** クラウド匿名テレメトリの早期フラッシュ発火件数閾値（既定 1,500 件） */
+const DEFAULT_TELEMETRY_FLUSH_THRESHOLD_COUNT = 1_500;
+
+/** クラウド匿名テレメトリの時刻丸めバケット幅（ミリ秒 = 5 分） */
+const DEFAULT_TELEMETRY_BUCKET_DURATION_MS = 300_000;
+
+/** クラウド匿名テレメトリの未送信メモリバッファ最大保持件数（既定 60,000 件） */
+const DEFAULT_TELEMETRY_MAX_BUFFER_SIZE = 60_000;
 
 // --- 公開関数 ---
 
@@ -74,9 +83,9 @@ export interface DriverTelemetryServiceOptions {
   readonly endpointUrl?: string;
   /** 受信側公開鍵取得 HTTPS URL（既定 `CLOUD_TELEMETRY_PUBKEY_URL`） */
   readonly publicKeyUrl?: string;
-  /** 定期フラッシュ間隔（ミリ秒、1,000 以上、既定 `60_000`） */
+  /** 定期フラッシュ間隔（ミリ秒、1,000 以上、既定 `300_000`） */
   readonly flushIntervalMs?: number;
-  /** 定期タイマーを待たず早期自動送信を発火する未送信件数閾値（既定 `500`、`0` で無効） */
+  /** 定期タイマーを待たず早期自動送信を発火する未送信件数閾値（既定 `1_500`、`0` で無効） */
   readonly flushThresholdCount?: number;
   /** 公開鍵未取得時に平文送信を拒否するか（既定 `true`） */
   readonly requireEncryption?: boolean;
@@ -135,11 +144,14 @@ export class DriverTelemetryService {
       publicKeyUrl: options?.publicKeyUrl ?? CLOUD_TELEMETRY_PUBKEY_URL,
       flushIntervalMs:
         options?.flushIntervalMs ?? DEFAULT_TELEMETRY_FLUSH_INTERVAL_MS,
-      ...(options?.flushThresholdCount !== undefined
-        ? { flushThresholdCount: options.flushThresholdCount }
-        : {}),
+      flushThresholdCount:
+        options?.flushThresholdCount ?? DEFAULT_TELEMETRY_FLUSH_THRESHOLD_COUNT,
       requireEncryption: options?.requireEncryption ?? true,
-      collectorOptions: options?.collectorOptions,
+      collectorOptions: {
+        bucketDurationMs: DEFAULT_TELEMETRY_BUCKET_DURATION_MS,
+        maxBufferSize: DEFAULT_TELEMETRY_MAX_BUFFER_SIZE,
+        ...options?.collectorOptions,
+      },
       fetchPubKeyFn: options?.fetchPubKeyFn,
       postBatchFn: options?.postBatchFn,
       onError: options?.onError,

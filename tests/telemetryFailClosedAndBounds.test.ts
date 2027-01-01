@@ -117,7 +117,7 @@ describe("DriverTelemetryService Fail-Closed 暗号強制と 3D 境界検証", (
     // 1. 直進ののち角 (3.00, 0) で右折 -> 頂点 (3.00, 0) と現在点 (3.00, 1.00) が自動記録される
     expect(
       service.recordSample({
-        timestampMs: 60_150,
+        timestampMs: 300_150,
         x: 0.004,
         y: 1.2,
         z: 0,
@@ -128,7 +128,7 @@ describe("DriverTelemetryService Fail-Closed 暗号強制と 3D 境界検証", (
     ).toBe(true);
     expect(
       service.recordSample({
-        timestampMs: 60_350,
+        timestampMs: 300_350,
         x: 3.004,
         y: 1.2,
         z: 0,
@@ -139,7 +139,7 @@ describe("DriverTelemetryService Fail-Closed 暗号強制と 3D 境界検証", (
     ).toBe(false);
     expect(
       service.recordSample({
-        timestampMs: 60_550,
+        timestampMs: 300_550,
         x: 3.004,
         y: 1.2,
         z: 1.004,
@@ -151,7 +151,7 @@ describe("DriverTelemetryService Fail-Closed 暗号強制と 3D 境界検証", (
     // 2. 乗降段差（水平 0.8m・鉛直 -0.45m）で 4 点目に達し、flushThresholdCount=4 で早期自動送信される
     expect(
       service.recordSample({
-        timestampMs: 60_950,
+        timestampMs: 300_950,
         x: 3.804,
         y: 0.754,
         z: 1.004,

@@ -598,7 +598,7 @@
                   <strong class="mono-num">
                     {settingsState.telemetryBufferedCount}
                   </strong>
-                  件（60 秒ごとに自動送信）
+                  件（5 分ごとに自動送信）
                 </span>
                 <Button
                   variant="outlined"
