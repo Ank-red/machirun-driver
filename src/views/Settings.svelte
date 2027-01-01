@@ -259,12 +259,8 @@
 
   let showRtmpBaseUrl = $state(false);
   let showStreamKey = $state(false);
-  let themeHexDraft = $state("");
+  let themeHexDraft = $derived(settingsState.defaultThemeColor);
   let streamVolumeSliderWrap = $state<HTMLDivElement | null>(null);
-
-  $effect(() => {
-    themeHexDraft = settingsState.defaultThemeColor;
-  });
 
   // <input type="range"> 初期マウント時に max=300 適用前の既定上限 (100) で値が丸まる現象を補正する
   $effect(() => {

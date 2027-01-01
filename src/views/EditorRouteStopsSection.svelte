@@ -31,14 +31,17 @@
     editor: EditorState;
   } = $props();
 
-  const phaseDefs: { id: StandardPhaseId; label: string }[] = [
+  const phaseDefs: readonly [
+    { id: StandardPhaseId; label: string },
+    ...{ id: StandardPhaseId; label: string }[],
+  ] = [
     { id: "announce", label: "案内" },
     { id: "arrive_open", label: "開け" },
     { id: "depart_close", label: "閉め" },
   ];
 
-  let activePhaseDefs = $derived(
-    preset.doorOperationEnabled ? phaseDefs : [phaseDefs[0]!],
+  const activePhaseDefs = $derived(
+    preset.doorOperationEnabled ? phaseDefs : [phaseDefs[0]],
   );
 
   let currentDirConfig = $derived(preset.directions[editor.editingDirection]);
@@ -271,7 +274,6 @@
     {:else}
       <div class="aq-stack aq-gap-2">
         {#each editor.editingStops as stop, idx (stop.id)}
-          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <div
             class="stop-card"
             role="region"

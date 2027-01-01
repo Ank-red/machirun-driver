@@ -164,7 +164,7 @@
   });
 
   $effect(() => {
-    ArchiveService.syncUnsavedState(driver.hasAnyDirtyPreset);
+    void ArchiveService.syncUnsavedState(driver.hasAnyDirtyPreset);
   });
 
   // エディタ編集中または設定ダイアログ表示中はグローバルキー監視を停止し、文字入力中の誤爆を防ぐ

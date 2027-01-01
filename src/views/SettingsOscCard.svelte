@@ -123,11 +123,15 @@
     bindMode === "manual" ? "manual" : "auto",
   );
 
-  const badgeSpec = $derived(
+  const badgeSpec = $derived<{
+    readonly label: string;
+    readonly tone: ToneRole;
+    readonly icon: string;
+  }>(
     !IS_TAURI
       ? {
           label: "デスクトップ専用",
-          tone: "neutral" as ToneRole,
+          tone: "neutral",
           icon: "desktop_windows",
         }
       : STATUS_BADGE_SPEC[status.mode],

@@ -47,7 +47,7 @@
     "wasm-media-encoders": "^0.7.0"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "^1.5.2",
+    "@ankred/toolkit-dev": "^1.6.1",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/cli": "^2.13.1",

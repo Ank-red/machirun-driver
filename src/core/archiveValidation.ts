@@ -283,10 +283,10 @@ export function streamUnzipWithLimits(
   let entryCount = 0;
   let declaredTotalBytes = 0;
   let actualTotalBytes = 0;
-  let abortError: Error | null = null;
+  const abortState: { error: Error | null } = { error: null };
 
   const unzipper = new Unzip((file) => {
-    if (abortError) {
+    if (abortState.error) {
       file.terminate();
       return;
     }
@@ -301,7 +301,7 @@ export function streamUnzipWithLimits(
     });
     declaredTotalBytes = header.nextDeclaredTotal;
     if (header.error) {
-      abortError = header.error;
+      abortState.error = header.error;
       file.terminate();
       return;
     }
@@ -313,13 +313,15 @@ export function streamUnzipWithLimits(
 
     const abortEntry = (err: Error): void => {
       entryAborted = true;
-      abortError = err;
+      abortState.error = err;
       file.terminate();
     };
 
     file.ondata = (err, chunk, final) => {
-      if (entryAborted || abortError) {
-        abortEntry(abortError ?? new Error("アーカイブ展開が中断されました"));
+      if (entryAborted || abortState.error) {
+        abortEntry(
+          abortState.error ?? new Error("アーカイブ展開が中断されました"),
+        );
         return;
       }
       if (err) {
@@ -392,16 +394,16 @@ export function streamUnzipWithLimits(
     try {
       unzipper.push(buffer.subarray(offset, end), isFinal);
     } catch (err) {
-      if (abortError) throw abortError;
+      if (abortState.error) throw abortState.error;
       throw err instanceof Error ? err : new Error(String(err));
     }
-    if (abortError) {
-      throw abortError;
+    if (abortState.error) {
+      throw abortState.error;
     }
   }
 
-  if (abortError) {
-    throw abortError;
+  if (abortState.error) {
+    throw abortState.error;
   }
 
   return unzipped;

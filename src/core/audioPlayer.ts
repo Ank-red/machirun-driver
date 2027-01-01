@@ -231,7 +231,7 @@ export class AudioPlayerService {
         console.error("Audio Load Error:", nextUrl);
         playNext();
       };
-      audio.play().catch((err) => {
+      audio.play().catch((err: unknown) => {
         console.error("Audio Play Error:", err);
         playNext();
       });

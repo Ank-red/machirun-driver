@@ -89,7 +89,7 @@ describe("VrPanelSyncController 可視ゲート・順序保証", () => {
       { routeGuide: snap, position: makePose(0, 0, 1000) },
       1000,
     );
-    await new Promise((r) => setTimeout(r, 10));
+    await Bun.sleep(10);
     expect(renderCount).toBe(0);
     expect(events).toEqual(["panel", "synced"]);
 
@@ -99,7 +99,7 @@ describe("VrPanelSyncController 可視ゲート・順序保証", () => {
       { routeGuide: snap, position: makePose(0, 0, 1000) },
       1500,
     );
-    await new Promise((r) => setTimeout(r, 10));
+    await Bun.sleep(10);
     expect(renderCount).toBe(1);
     expect(events).toEqual(["panel", "synced", "minimap", "synced"]);
 
@@ -114,7 +114,7 @@ describe("VrPanelSyncController 可視ゲート・順序保証", () => {
       { routeGuide: snap, position: makePose(0, 0, 2000) },
       2500,
     );
-    await new Promise((r) => setTimeout(r, 10));
+    await Bun.sleep(10);
     expect(events.filter((e) => e === "clear")).toHaveLength(1);
 
     showMap = true;
@@ -130,7 +130,7 @@ describe("VrPanelSyncController 可視ゲート・順序保証", () => {
       { routeGuide: snap, position: makePose(5, 5, 3000) },
       3000,
     );
-    await new Promise((r) => setTimeout(r, 10));
+    await Bun.sleep(10);
     expect(renderCount).toBe(2);
   });
 
@@ -203,7 +203,7 @@ describe("VrPanelSyncController 可視ゲート・順序保証", () => {
       { routeGuide: snap, position: makePose(0, 0, 1000) },
       1000,
     );
-    await new Promise((r) => setTimeout(r, 10));
+    await Bun.sleep(10);
     expect(renderCount).toBe(0);
     expect(miniMapSendCount).toBe(0);
 
@@ -229,7 +229,7 @@ describe("VrPanelSyncController 可視ゲート・順序保証", () => {
       { routeGuide: snap, position: makePose(0, 0, 1000) },
       1000,
     );
-    await new Promise((r) => setTimeout(r, 10));
+    await Bun.sleep(10);
     expect(renderCount).toBe(1);
     expect(miniMapSendCount).toBe(1);
 
@@ -246,7 +246,7 @@ describe("VrPanelSyncController 可視ゲート・順序保証", () => {
       { routeGuide: snap, position: makePose(5, 0, 2000) },
       2000,
     );
-    await new Promise((r) => setTimeout(r, 10));
+    await Bun.sleep(10);
     expect(renderCount).toBe(2);
     expect(miniMapSendCount).toBe(2);
   });
@@ -326,7 +326,7 @@ describe("VrPanelSyncController 可視ゲート・順序保証", () => {
     const pose = makePose(0, 0, 1000);
 
     controller.sync(panel, { routeGuide: snap, position: pose }, 1000);
-    await new Promise((r) => setTimeout(r, 10));
+    await Bun.sleep(10);
     expect(panelAttempts).toBe(1);
     expect(miniMapAttempts).toBe(1);
     expect(renderCount).toBe(1);
@@ -335,14 +335,14 @@ describe("VrPanelSyncController 可視ゲート・順序保証", () => {
     failPanel = false;
     failMiniMap = false;
     controller.sync(panel, { routeGuide: snap, position: pose }, 1050);
-    await new Promise((r) => setTimeout(r, 10));
+    await Bun.sleep(10);
     expect(panelAttempts).toBe(2);
     expect(miniMapAttempts).toBe(2);
     expect(renderCount).toBe(2);
     expect(syncedCount).toBe(2);
 
     controller.sync(panel, { routeGuide: snap, position: pose }, 1100);
-    await new Promise((r) => setTimeout(r, 10));
+    await Bun.sleep(10);
     expect(panelAttempts).toBe(2);
     expect(miniMapAttempts).toBe(2);
     expect(renderCount).toBe(2);

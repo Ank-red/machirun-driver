@@ -187,8 +187,8 @@
   function hitTestElement(vx: number, vy: number): LcdElement | null {
     if (!slide) return null;
     for (let i = slide.elements.length - 1; i >= 0; i--) {
-      const el = slide.elements[i]!;
-      if (!isLcdElementRenderable(el, variables)) continue;
+      const el = slide.elements[i];
+      if (!el || !isLcdElementRenderable(el, variables)) continue;
       const padX = el.width < 16 ? (16 - el.width) / 2 : 0;
       const padY = el.height < 16 ? (16 - el.height) / 2 : 0;
       if (

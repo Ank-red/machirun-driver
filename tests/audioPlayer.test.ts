@@ -134,7 +134,7 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 function waitMs(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return Bun.sleep(ms);
 }
 
 describe("AudioPlayerService", () => {

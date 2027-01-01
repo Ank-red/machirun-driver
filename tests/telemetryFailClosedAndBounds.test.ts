@@ -161,7 +161,7 @@ describe("DriverTelemetryService Fail-Closed 暗号強制と 3D 境界検証", (
       }),
     ).toBe(true);
 
-    await new Promise((r) => setTimeout(r, 30));
+    await Bun.sleep(30);
     expect(posted).toHaveLength(1);
     const samples = posted[0]?.payload.samples ?? [];
     expect(samples).toHaveLength(4);
