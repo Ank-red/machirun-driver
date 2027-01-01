@@ -2,10 +2,13 @@
 
 // --- 外部・標準モジュール import ---
 
+import { worldToGeo } from "@ankred/toolkit-machirun";
 import type {
   MapLayerSource,
+  MapSearchResult,
   PositionSnapshot,
   RoutePlan,
+  WorldCoordinateTransform,
   WorldPoint,
 } from "@ankred/toolkit-machirun";
 // --- 型インポート ---
@@ -384,10 +387,15 @@ export class VrMiniMapRendererCache {
       targetPose.headingUp && position
         ? { ...position, speedMps: bucketSpeedMps(position.speedMps) }
         : null;
+    const highlightedFeatures = buildTargetStopHighlightFeatures(
+      routeGuide,
+      bundle.coordinateTransform,
+    );
 
     return this.renderRgbaFn({
       viewport,
       layers: filteredLayers,
+      ...(highlightedFeatures.length > 0 ? { highlightedFeatures } : {}),
       routePlan: effectiveRoutePlan,
       position: quantizedPosition,
       coordinateTransform: bundle.coordinateTransform,
@@ -471,4 +479,50 @@ function resolveMiniMapTargetPose(
     };
   }
   return null;
+}
+
+/**
+ * 次に目指す停留所のワールド座標を `MapSearchResult` ハイライト地物へ変換する
+ *
+ * VR ミニマップや横ペインナビマップ上で、間引き対象となる一般バス停レイヤーとは独立に「次に停車するバス停」の
+ * ピンと停留所名ラベルを明示描画するために使用する。
+ */
+export function buildTargetStopHighlightFeatures(
+  routeGuide: Pick<
+    DriverRouteGuideSnapshot,
+    "targetStopIndex" | "targetStopName" | "resolvedStops"
+  >,
+  coordinateTransform: WorldCoordinateTransform,
+): MapSearchResult[] {
+  const idx = routeGuide.targetStopIndex;
+  if (idx === null || idx < 0) return [];
+  const resolved = routeGuide.resolvedStops[idx];
+  if (!resolved?.point) return [];
+  const geo = worldToGeo(resolved.point, coordinateTransform);
+  const coord: readonly [number, number] = [geo.lon, geo.lat];
+  const stopName =
+    routeGuide.targetStopName.trim() || resolved.name.trim() || "次停留所";
+  const label = `次: ${stopName}`;
+  return [
+    {
+      layerId: "driver-target-stop",
+      layerName: label,
+      category: "bus-stop",
+      center: coord,
+      score: 100,
+      feature: {
+        type: "Feature",
+        id: `driver-target-stop-${idx}`,
+        geometry: {
+          type: "Point",
+          coordinates: coord,
+        },
+        properties: {
+          id: `driver-target-stop-${idx}`,
+          name: label,
+          category: "bus-stop",
+        },
+      },
+    },
+  ];
 }

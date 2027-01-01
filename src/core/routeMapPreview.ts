@@ -11,6 +11,18 @@ import type {
   WorldCoordinateTransform,
   WorldPoint,
 } from "@ankred/toolkit-machirun";
+import type { CloudMapBundle } from "@ankred/toolkit-machirun/cloud";
+import {
+  buildSequentialStopsRoute,
+  resolveStopSequenceWorldPoints,
+  snapPositionToRoadGraph,
+} from "@ankred/toolkit-machirun/routing";
+import type {
+  ResolvedStopWorldPoint,
+  RoadSnapResult,
+  StopSequenceInput,
+} from "@ankred/toolkit-machirun/routing";
+import { filterMiniMapLayers } from "@ankred/toolkit-machirun/vr-minimap";
 // --- 型インポート ---
 import { DEFAULT_ROUTE_COLOR, normalizeHexColor } from "./presetDefaults.ts";
 import type { DirectionConfig, DirectionId, RoutePreset } from "./types.ts";
@@ -35,6 +47,9 @@ const ROUTE_GUIDE_SNAP_THRESHOLD_M = 80;
 
 /** 路線上ルート案内ハイライトの標準色 */
 const ROUTE_GUIDE_HIGHLIGHT_COLOR = "#00bcd4";
+
+/** バス停地物から最寄り車道エッジへの事前スナップ最大水平距離（メートル） */
+const STOP_ROAD_SNAP_MAX_DISTANCE_M = 150;
 
 // --- 型・インターフェース定義 ---
 
@@ -98,6 +113,8 @@ export interface RouteMapPreviewOptions {
   }[];
   /** クラウド道路網の経路計画（最優先） */
   readonly activeRoute?: RoutePlan | null;
+  /** クラウドベクター地図バンドル（指定時は道路背景・停留所名照合・経路探索を統合表示） */
+  readonly cloudMapBundle?: CloudMapBundle | null;
   /** ワールド座標変換パラメータ（省略時はプレビュー既定値） */
   readonly coordinateTransform?: WorldCoordinateTransform;
   /** 既定の次案内テキスト（指定時は距離計算と統合表示） */
@@ -110,6 +127,8 @@ export interface RouteMapPreviewData {
   readonly hasGeometry: boolean;
   /** `MapCanvas` へ渡すレイヤー配列 */
   readonly layers: readonly MapLayerSource[];
+  /** `MapCanvas` へ渡す探索済み道路ルート計画（算出できた場合のみ） */
+  readonly routePlan: RoutePlan | null;
   /** 初期表示中心座標 */
   readonly center: GeoPoint;
   /** 初期表示ズームレベル */
@@ -288,49 +307,98 @@ export function buildRoutePlanFromGuideGeometry(
   };
 }
 
+function resolveStopPreviewCoord(
+  stop: NonNullable<DirectionConfig["stops"]>[number],
+  cloudPt: WorldPoint | null,
+  transform: WorldCoordinateTransform,
+): readonly [number, number] | null {
+  if (stop.location) {
+    return resolveStopLonLat(stop.location, transform);
+  }
+  if (!cloudPt) return null;
+  const geo = worldToGeo(cloudPt, transform);
+  return [geo.lon, geo.lat];
+}
+
+function buildPolylineLineFeature(params: {
+  routeLabel: string;
+  direction: DirectionId;
+  color: string;
+  polyline: readonly (
+    readonly [number, number] | readonly [number, number, number]
+  )[];
+  transform: WorldCoordinateTransform;
+  pointsLonLat: [number, number][];
+}): MapFeature | null {
+  const { routeLabel, direction, color, polyline, transform, pointsLonLat } =
+    params;
+  if (polyline.length < 2) return null;
+  const coords = polyline.map((pt) => {
+    const worldX = pt[0];
+    const worldY = pt.length === 3 ? pt[1] : 0;
+    const worldZ = pt.length === 3 ? pt[2] : pt[1];
+    const geo = worldToGeo({ x: worldX, y: worldY, z: worldZ }, transform);
+    pointsLonLat.push([geo.lon, geo.lat]);
+    return [geo.lon, geo.lat] as const;
+  });
+  return {
+    type: "Feature",
+    id: `route_${direction}`,
+    geometry: { type: "LineString", coordinates: coords },
+    properties: {
+      id: `route_${direction}`,
+      name: routeLabel,
+      category: "bus-route",
+      color,
+      strokeWidth: 4,
+    },
+  };
+}
+
 function buildBaseRouteFeatures(params: {
   preset: RoutePreset;
   dirConfig: DirectionConfig | undefined;
   direction: DirectionId;
   color: string;
   transform: WorldCoordinateTransform;
+  cloudResolvedStops?: readonly ResolvedStopWorldPoint[];
 }): {
   pointsLonLat: [number, number][];
   lineFeatures: MapFeature[];
   stopFeatures: MapFeature[];
 } {
-  const { preset, dirConfig, direction, color, transform } = params;
+  const {
+    preset,
+    dirConfig,
+    direction,
+    color,
+    transform,
+    cloudResolvedStops = [],
+  } = params;
   const pointsLonLat: [number, number][] = [];
   const lineFeatures: MapFeature[] = [];
   const stopFeatures: MapFeature[] = [];
+  const routeLabel = `${preset.meta.routeName || preset.meta.name} (${dirConfig?.label ?? direction})`;
 
-  const polyline = dirConfig?.routeMap?.polyline ?? [];
-  if (polyline.length >= 2) {
-    const coords = polyline.map((pt) => {
-      const worldX = pt[0];
-      const worldY = pt.length === 3 ? pt[1] : 0;
-      const worldZ = pt.length === 3 ? pt[2] : pt[1];
-      const geo = worldToGeo({ x: worldX, y: worldY, z: worldZ }, transform);
-      pointsLonLat.push([geo.lon, geo.lat]);
-      return [geo.lon, geo.lat] as const;
-    });
-    lineFeatures.push({
-      type: "Feature",
-      id: `route_${direction}`,
-      geometry: { type: "LineString", coordinates: coords },
-      properties: {
-        id: `route_${direction}`,
-        name: `${preset.meta.routeName || preset.meta.name} (${dirConfig?.label ?? direction})`,
-        category: "bus-route",
-        color,
-        strokeWidth: 4,
-      },
-    });
+  const polyFeature = buildPolylineLineFeature({
+    routeLabel,
+    direction,
+    color,
+    polyline: dirConfig?.routeMap?.polyline ?? [],
+    transform,
+    pointsLonLat,
+  });
+  if (polyFeature) {
+    lineFeatures.push(polyFeature);
   }
 
-  for (const stop of dirConfig?.stops ?? []) {
-    if (!stop.location) continue;
-    const coord = resolveStopLonLat(stop.location, transform);
+  for (const [idx, stop] of (dirConfig?.stops ?? []).entries()) {
+    const coord = resolveStopPreviewCoord(
+      stop,
+      cloudResolvedStops[idx]?.point ?? null,
+      transform,
+    );
+    if (!coord) continue;
     pointsLonLat.push([coord[0], coord[1]]);
     stopFeatures.push({
       type: "Feature",
@@ -361,7 +429,7 @@ function buildBaseRouteFeatures(params: {
       geometry: { type: "LineString", coordinates: stopCoords },
       properties: {
         id: `route_stops_${direction}`,
-        name: `${preset.meta.routeName || preset.meta.name} (${dirConfig?.label ?? direction})`,
+        name: routeLabel,
         category: "bus-route",
         color,
         strokeWidth: 3,
@@ -498,35 +566,27 @@ function hasFiniteWorldPosition(
   return Boolean(pos && Number.isFinite(pos.x) && Number.isFinite(pos.z));
 }
 
-/**
- * プリセットの指定方向データ（`routeMap.polyline`・`stops[].location`）と任意の現在地情報から
- * `@ankred/toolkit-machirun/svelte` の `MapCanvas` 用プレビューデータを生成する
- *
- * @param preset 対象プリセット
- * @param direction 対象方向
- * @param options 現在位置・目標停留所・クラウド経路等の追加オプション
- * @returns マップレイヤーと初期ビューポート情報・案内ハイライト
- */
-export function buildRouteMapPreview(
-  preset: RoutePreset,
-  direction: DirectionId,
-  options?: RouteMapPreviewOptions,
-): RouteMapPreviewData {
-  const dirConfig: DirectionConfig | undefined = preset.directions[direction];
-  const color = normalizeHexColor(preset.meta.routeColor, DEFAULT_ROUTE_COLOR);
-  const transform =
-    options?.coordinateTransform ?? DEFAULT_PREVIEW_WORLD_TRANSFORM;
-
-  const { pointsLonLat, lineFeatures, stopFeatures } = buildBaseRouteFeatures({
-    preset,
-    dirConfig,
-    direction,
+function appendPreviewOverlayLayers(params: {
+  layers: MapLayerSource[];
+  lineFeatures: readonly MapFeature[];
+  stopFeatures: MapFeature[];
+  activeGuide: ActiveRouteGuideGeometry | null;
+  effectiveRoutePlan: RoutePlan | null;
+  currentPosition: RouteMapPreviewOptions["currentPosition"];
+  color: string;
+  transform: WorldCoordinateTransform;
+}): void {
+  const {
+    layers,
+    lineFeatures,
+    stopFeatures,
+    activeGuide,
+    effectiveRoutePlan,
+    currentPosition,
     color,
     transform,
-  });
-
-  const layers: MapLayerSource[] = [];
-  if (lineFeatures.length > 0) {
+  } = params;
+  if (!effectiveRoutePlan && lineFeatures.length > 0) {
     layers.push({
       entry: {
         id: "preview-route-line",
@@ -540,29 +600,15 @@ export function buildRouteMapPreview(
       visible: true,
     });
   }
-
-  const activeGuide = options?.currentPosition
-    ? buildActiveRouteGuideGeometry({
-        preset,
-        direction,
-        currentPosition: options.currentPosition,
-        targetStopIdx: options.targetStopIdx,
-        tripStops: options.tripStops,
-        activeRoute: options.activeRoute,
-      })
-    : null;
-
-  if (activeGuide && activeGuide.points.length >= 2) {
+  if (!effectiveRoutePlan && activeGuide && activeGuide.points.length >= 2) {
     layers.push(buildActiveGuideLayer(activeGuide, transform));
   }
-
   const targetFeature = activeGuide
     ? buildTargetStopFeature(activeGuide, transform)
     : null;
   if (targetFeature) {
     stopFeatures.push(targetFeature);
   }
-
   if (stopFeatures.length > 0) {
     layers.push({
       entry: {
@@ -577,21 +623,99 @@ export function buildRouteMapPreview(
       visible: true,
     });
   }
+  if (hasFiniteWorldPosition(currentPosition)) {
+    layers.push(buildCurrentPoseLayer(currentPosition, transform));
+  }
+}
 
-  if (hasFiniteWorldPosition(options?.currentPosition)) {
-    layers.push(buildCurrentPoseLayer(options.currentPosition, transform));
+function resolvePreviewTransform(
+  options: RouteMapPreviewOptions | undefined,
+  bundle: CloudMapBundle | null,
+): WorldCoordinateTransform {
+  return (
+    options?.coordinateTransform ??
+    bundle?.coordinateTransform ??
+    DEFAULT_PREVIEW_WORLD_TRANSFORM
+  );
+}
+
+/**
+ * プリセットの指定方向データ（`routeMap.polyline`・`stops[].location`）と任意の現在地情報から
+ * `@ankred/toolkit-machirun/svelte` の `MapCanvas` 用プレビューデータを生成する
+ *
+ * @param preset 対象プリセット
+ * @param direction 対象方向
+ * @param options 現在位置・目標停留所・クラウド経路等の追加オプション
+ * @returns マップレイヤーと初期ビューポート情報・案内ハイライト
+ */
+export function buildRouteMapPreview(
+  preset: RoutePreset,
+  direction: DirectionId,
+  options: RouteMapPreviewOptions = {},
+): RouteMapPreviewData {
+  const dirConfig: DirectionConfig | undefined = preset.directions[direction];
+  const color = normalizeHexColor(preset.meta.routeColor, DEFAULT_ROUTE_COLOR);
+  const bundle = options.cloudMapBundle ?? null;
+  const transform = resolvePreviewTransform(options, bundle);
+  const cloudPreview = bundle
+    ? resolveCloudPreviewStopsAndRoute(dirConfig, direction, bundle)
+    : null;
+
+  const { pointsLonLat, lineFeatures, stopFeatures } = buildBaseRouteFeatures({
+    preset,
+    dirConfig,
+    direction,
+    color,
+    transform,
+    cloudResolvedStops: cloudPreview?.resolvedStops,
+  });
+
+  const effectiveRoutePlan =
+    options.activeRoute ?? cloudPreview?.routePlan ?? null;
+  if (effectiveRoutePlan) {
+    for (const pt of effectiveRoutePlan.points) {
+      const geo = worldToGeo(pt, transform);
+      pointsLonLat.push([geo.lon, geo.lat]);
+    }
   }
 
-  return {
-    hasGeometry: pointsLonLat.length > 0,
+  const activeGuide = options.currentPosition
+    ? buildActiveRouteGuideGeometry({
+        preset,
+        direction,
+        currentPosition: options.currentPosition,
+        targetStopIdx: options.targetStopIdx,
+        tripStops: options.tripStops,
+        activeRoute: effectiveRoutePlan,
+      })
+    : null;
+
+  const layers: MapLayerSource[] = bundle
+    ? [...filterMiniMapLayers(bundle.layers)]
+    : [];
+  appendPreviewOverlayLayers({
     layers,
+    lineFeatures,
+    stopFeatures,
+    activeGuide,
+    effectiveRoutePlan,
+    currentPosition: options.currentPosition,
+    color,
+    transform,
+  });
+
+  const hasGeometry = pointsLonLat.length > 0;
+  return {
+    hasGeometry,
+    layers,
+    routePlan: effectiveRoutePlan,
     center: computeCenter(pointsLonLat, transform),
-    zoom: pointsLonLat.length > 0 ? 15 : 14,
+    zoom: hasGeometry ? 15 : 14,
     coordinateTransform: transform,
     activeGuide,
     guidanceText: resolvePreviewGuidanceText(
       activeGuide,
-      options?.nextGuidanceText,
+      options.nextGuidanceText,
     ),
   };
 }
@@ -620,6 +744,35 @@ export function buildNextGuidanceText(params: {
     return `次: ${nextName} (${rounded}m)`;
   }
   return `次: ${nextName}`;
+}
+
+/**
+ * 解決済みバス停座標を道路グラフの地上車道エッジへ直交投影し、道路側標高 `y` と整合させる
+ *
+ * 町林市クラウド地図ではバス停ポイント地物と車道センターラインの 3D 標高 `y` が数メートル乖離している箇所があるため、 経路探索に渡すアンカー座標を
+ * `snapMode: "2d-surface"` で道路エッジ自身の 3D 座標へ正規化する。
+ */
+export function projectStopsOntoRoadGraph(
+  stops: readonly ResolvedStopWorldPoint[],
+  bundle: Pick<CloudMapBundle, "roadGraph">,
+): ResolvedStopWorldPoint[] {
+  return stops.map((stop) => {
+    if (!stop.point) return stop;
+    const snap: RoadSnapResult | null = snapPositionToRoadGraph(
+      stop.point,
+      bundle.roadGraph,
+      {
+        mode: "driving",
+        snapMode: "2d-surface",
+        maxDistanceM: STOP_ROAD_SNAP_MAX_DISTANCE_M,
+      },
+    );
+    if (!snap) return stop;
+    return {
+      ...stop,
+      point: snap.point,
+    };
+  });
 }
 
 // --- 内部補助関数 ---
@@ -818,4 +971,38 @@ function computeCenter(
     lon: sumLon / points.length,
     lat: sumLat / points.length,
   };
+}
+
+function resolveCloudPreviewStopsAndRoute(
+  dirConfig: DirectionConfig | undefined,
+  direction: DirectionId,
+  bundle: CloudMapBundle,
+): {
+  resolvedStops: readonly ResolvedStopWorldPoint[];
+  routePlan: RoutePlan | null;
+} {
+  const rawStops = dirConfig?.stops ?? [];
+  if (rawStops.length === 0) {
+    return { resolvedStops: [], routePlan: null };
+  }
+  const inputs: StopSequenceInput[] = rawStops.map((stop) => ({
+    id: stop.id,
+    name: stop.name,
+    ...(stop.location ? { location: stop.location } : {}),
+  }));
+  const resolvedStops = resolveStopSequenceWorldPoints(
+    inputs,
+    bundle.layers,
+    bundle.coordinateTransform,
+    { direction },
+  );
+  const roadAnchors = projectStopsOntoRoadGraph(resolvedStops, bundle);
+  const sequential = buildSequentialStopsRoute(bundle.roadGraph, roadAnchors, {
+    mode: "driving",
+  });
+  if (sequential.fullRoute) {
+    return { resolvedStops, routePlan: sequential.fullRoute };
+  }
+  const firstValidLeg = sequential.legs.find((leg) => leg !== null) ?? null;
+  return { resolvedStops, routePlan: firstValidLeg };
 }

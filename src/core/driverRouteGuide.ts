@@ -18,13 +18,17 @@ import {
   composeActiveMultiStopRoute,
   evaluateRouteProgress,
   resolveStopSequenceWorldPoints,
+  snapPositionToRoadGraph,
 } from "@ankred/toolkit-machirun/routing";
 import type {
   ResolvedStopWorldPoint,
   SequentialStopsRoute,
   StopSequenceInput,
 } from "@ankred/toolkit-machirun/routing";
-import { buildNextGuidanceText } from "./routeMapPreview.ts";
+import {
+  buildNextGuidanceText,
+  projectStopsOntoRoadGraph,
+} from "./routeMapPreview.ts";
 import type {
   BusTrip,
   DirectionConfig,
@@ -44,6 +48,15 @@ const DRIVER_OFF_ROUTE_THRESHOLD_M = 35;
 
 /** 連続逸脱による第 1 区間再計算の発動回数（既定 3 回） */
 const DRIVER_REROUTE_CONSECUTIVE_COUNT = 3;
+
+/** バス運転席視点高・勾配を考慮した通常走行中の道路スナップ許容鉛直差（メートル） */
+const DRIVER_VEHICLE_ELEVATION_TOLERANCE_M = 8;
+
+/** 営業所敷地内・大きな標高差箇所からの地上車道フォールバックスナップ最大水平距離（メートル） */
+const DRIVER_VEHICLE_SURFACE_FALLBACK_MAX_DISTANCE_M = 180;
+
+/** 走行中に背後通過済みアプローチ区間を再合成・刈り込む水平進行距離閾値（メートル） */
+const DRIVER_APPROACH_TRIM_ADVANCE_M = 18;
 
 /** 右左折系マヌーバの日本語短縮ラベルレジストリ */
 const TURN_MANEUVER_LABELS: Partial<Record<RouteGuidanceManeuver, string>> = {
@@ -390,6 +403,7 @@ export class DriverRouteGuide {
   private lastDirRef: DirectionConfig | undefined = undefined;
   private lastTripRef: Pick<BusTrip, "id" | "stops"> | null = null;
   private resolvedStops: readonly ResolvedStopWorldPoint[] = [];
+  private roadAnchorStops: readonly ResolvedStopWorldPoint[] = [];
   private sequentialRoute: SequentialStopsRoute | null = null;
   private activeTargetStopIndex: number | null = null;
   private activeRoute: RoutePlan | null = null;
@@ -397,6 +411,7 @@ export class DriverRouteGuide {
   private consecutiveOffRouteCount = 0;
   private lastEvaluatedPoseKey = "";
   private lastRouteHadPosition = false;
+  private lastComposedPose: WorldPoint | null = null;
   private rerouteCount = 0;
   private routeVersion = 0;
   private snapshot: DriverRouteGuideSnapshot = createEmptyRouteGuideSnapshot();
@@ -491,12 +506,13 @@ export class DriverRouteGuide {
 
     const fallbackDist =
       this.activeRoute === null
-        ? computeFallbackDistanceMeters(
+        ? computeFallbackDistanceMeters({
             dirConfig,
-            ctx.trip,
+            trip: ctx.trip,
             targetStopIndex,
-            currentPos,
-          )
+            position: currentPos,
+            resolvedStops: this.resolvedStops,
+          })
         : null;
     const texts = buildDriverGuidanceTexts({
       targetStopName,
@@ -528,12 +544,12 @@ export class DriverRouteGuide {
     targetStopName: string;
     currentPos: WorldPoint | null;
   }): DriverRouteGuideSnapshot {
-    const fallbackDist = computeFallbackDistanceMeters(
-      params.dirConfig,
-      params.ctx.trip,
-      params.targetStopIndex,
-      params.currentPos,
-    );
+    const fallbackDist = computeFallbackDistanceMeters({
+      dirConfig: params.dirConfig,
+      trip: params.ctx.trip,
+      targetStopIndex: params.targetStopIndex,
+      position: params.currentPos,
+    });
     const texts = buildDriverGuidanceTexts({
       targetStopName: params.targetStopName,
       isAtTerminalComplete: params.ctx.isAtTerminalComplete,
@@ -583,9 +599,13 @@ export class DriverRouteGuide {
         bundle.coordinateTransform,
         { direction: ctx.direction },
       );
+      this.roadAnchorStops = projectStopsOntoRoadGraph(
+        this.resolvedStops,
+        bundle,
+      );
       this.sequentialRoute = buildSequentialStopsRoute(
         bundle.roadGraph,
-        this.resolvedStops,
+        this.roadAnchorStops,
         { mode: "driving" },
       );
       this.activeTargetStopIndex = null;
@@ -594,6 +614,7 @@ export class DriverRouteGuide {
       this.consecutiveOffRouteCount = 0;
       this.lastEvaluatedPoseKey = "";
       this.lastRouteHadPosition = false;
+      this.lastComposedPose = null;
       this.routeVersion += 1;
     }
     this.lastDirRef = ctx.directionConfig;
@@ -609,25 +630,22 @@ export class DriverRouteGuide {
     const needInitialCompose =
       this.activeTargetStopIndex !== targetStopIndex ||
       this.activeRoute === null ||
-      (currentPos !== null && !this.lastRouteHadPosition);
+      (currentPos !== null && !this.lastRouteHadPosition) ||
+      (currentPos === null && this.lastRouteHadPosition);
     if (!needInitialCompose || !this.sequentialRoute) return;
 
     this.activeTargetStopIndex = targetStopIndex;
     this.consecutiveOffRouteCount = 0;
     this.lastEvaluatedPoseKey = "";
     this.lastRouteHadPosition = currentPos !== null;
-    this.activeRoute = composeActiveMultiStopRoute(
-      bundle.roadGraph,
-      this.sequentialRoute,
-      {
-        currentPosition: currentPos,
-        ...(ctx.position?.yawDeg !== undefined
-          ? { currentYawDeg: ctx.position.yawDeg }
-          : {}),
-        targetStopIndex,
-        mode: "driving",
-      },
-    );
+    this.lastComposedPose = currentPos ? { ...currentPos } : null;
+    this.activeRoute = composeDriverActiveRoute({
+      bundle,
+      sequentialRoute: this.sequentialRoute,
+      targetStopIndex,
+      currentPos,
+      currentYawDeg: ctx.position?.yawDeg,
+    });
     this.routeVersion += 1;
   }
 
@@ -650,6 +668,26 @@ export class DriverRouteGuide {
     });
     if (!progress.isOffRoute) {
       this.consecutiveOffRouteCount = 0;
+      if (
+        this.sequentialRoute &&
+        shouldTrimPassedApproach(this.lastComposedPose, currentPos)
+      ) {
+        const trimmed = composeDriverActiveRoute({
+          bundle,
+          sequentialRoute: this.sequentialRoute,
+          targetStopIndex,
+          currentPos,
+          currentYawDeg: ctx.position?.yawDeg,
+        });
+        if (trimmed) {
+          this.activeRoute = trimmed;
+          this.lastComposedPose = { ...currentPos };
+          this.routeVersion += 1;
+          progress = evaluateRouteProgress(currentPos, trimmed, {
+            offRouteThresholdM: DRIVER_OFF_ROUTE_THRESHOLD_M,
+          });
+        }
+      }
       this.routeProgress = progress;
       return;
     }
@@ -661,20 +699,16 @@ export class DriverRouteGuide {
     ) {
       this.consecutiveOffRouteCount = 0;
       this.rerouteCount += 1;
-      const recomputed = composeActiveMultiStopRoute(
-        bundle.roadGraph,
-        this.sequentialRoute,
-        {
-          currentPosition: currentPos,
-          ...(ctx.position?.yawDeg !== undefined
-            ? { currentYawDeg: ctx.position.yawDeg }
-            : {}),
-          targetStopIndex,
-          mode: "driving",
-        },
-      );
+      const recomputed = composeDriverActiveRoute({
+        bundle,
+        sequentialRoute: this.sequentialRoute,
+        targetStopIndex,
+        currentPos,
+        currentYawDeg: ctx.position?.yawDeg,
+      });
       if (recomputed) {
         this.activeRoute = recomputed;
+        this.lastComposedPose = { ...currentPos };
         this.routeVersion += 1;
         progress = evaluateRouteProgress(currentPos, recomputed, {
           offRouteThresholdM: DRIVER_OFF_ROUTE_THRESHOLD_M,
@@ -689,6 +723,7 @@ export class DriverRouteGuide {
     this.lastDirRef = undefined;
     this.lastTripRef = null;
     this.resolvedStops = [];
+    this.roadAnchorStops = [];
     this.sequentialRoute = null;
     this.activeTargetStopIndex = null;
     this.activeRoute = null;
@@ -696,6 +731,7 @@ export class DriverRouteGuide {
     this.consecutiveOffRouteCount = 0;
     this.lastEvaluatedPoseKey = "";
     this.lastRouteHadPosition = false;
+    this.lastComposedPose = null;
     this.routeVersion += 1;
   }
 }
@@ -795,41 +831,132 @@ function formatRoundedMeters(meters: number | null): string {
   return `${rounded}m`;
 }
 
-function computeFallbackDistanceMeters(
-  dirConfig: DirectionConfig | undefined,
-  trip: Pick<BusTrip, "id" | "stops"> | null,
-  targetStopIndex: number | null,
-  position: WorldPoint | null,
-): number | null {
-  if (!position || !trip || targetStopIndex === null) return null;
+function resolveFallbackTargetWorldPoint(params: {
+  dirConfig: DirectionConfig | undefined;
+  trip: Pick<BusTrip, "id" | "stops">;
+  targetStopIndex: number;
+  resolvedStops?: readonly ResolvedStopWorldPoint[];
+}): { x: number; z: number } | null {
+  const { dirConfig, trip, targetStopIndex, resolvedStops } = params;
+  const resolvedPt = resolvedStops?.[targetStopIndex]?.point;
+  if (resolvedPt) return { x: resolvedPt.x, z: resolvedPt.z };
+
   const targetStop = trip.stops[targetStopIndex];
-  if (!targetStop) return null;
-  const master = dirConfig?.stops[targetStop.masterIndex];
+  const loc = targetStop
+    ? dirConfig?.stops[targetStop.masterIndex]?.location
+    : undefined;
   if (
-    master?.location &&
-    Number.isFinite(master.location.x) &&
-    Number.isFinite(master.location.z) &&
-    Math.abs(master.location.x) + Math.abs(master.location.z) > 0.01
+    loc &&
+    Number.isFinite(loc.x) &&
+    Number.isFinite(loc.z) &&
+    Math.abs(loc.x) + Math.abs(loc.z) > 0.01
   ) {
-    return Math.hypot(
-      master.location.x - position.x,
-      master.location.z - position.z,
-    );
+    return { x: loc.x, z: loc.z };
   }
-  const polyline = dirConfig?.routeMap?.polyline;
-  if (
-    polyline &&
-    polyline.length > 0 &&
+
+  const last =
     targetStopIndex === trip.stops.length - 1
-  ) {
-    const last = polyline[polyline.length - 1];
-    if (last) {
-      const tx = last[0];
-      const tz = last.length === 3 ? last[2] : last[1];
-      if (Number.isFinite(tx) && Number.isFinite(tz)) {
-        return Math.hypot(tx - position.x, tz - position.z);
-      }
-    }
+      ? dirConfig?.routeMap?.polyline?.at(-1)
+      : undefined;
+  if (!last) return null;
+  const tx = last[0];
+  const tz = last.length === 3 ? last[2] : last[1];
+  return Number.isFinite(tx) && Number.isFinite(tz) ? { x: tx, z: tz } : null;
+}
+
+function computeFallbackDistanceMeters(params: {
+  dirConfig: DirectionConfig | undefined;
+  trip: Pick<BusTrip, "id" | "stops"> | null;
+  targetStopIndex: number | null;
+  position: WorldPoint | null;
+  resolvedStops?: readonly ResolvedStopWorldPoint[];
+}): number | null {
+  const { dirConfig, trip, targetStopIndex, position, resolvedStops } = params;
+  if (!position || !trip || targetStopIndex === null) return null;
+  const targetPt = resolveFallbackTargetWorldPoint({
+    dirConfig,
+    trip,
+    targetStopIndex,
+    resolvedStops,
+  });
+  return targetPt
+    ? Math.hypot(targetPt.x - position.x, targetPt.z - position.z)
+    : null;
+}
+
+function shouldTrimPassedApproach(
+  lastComposedPose: WorldPoint | null,
+  currentPos: WorldPoint,
+): boolean {
+  if (!lastComposedPose) return true;
+  return (
+    Math.hypot(
+      currentPos.x - lastComposedPose.x,
+      currentPos.z - lastComposedPose.z,
+    ) >= DRIVER_APPROACH_TRIM_ADVANCE_M
+  );
+}
+
+function composeDriverActiveRoute(params: {
+  bundle: CloudMapBundle;
+  sequentialRoute: SequentialStopsRoute;
+  targetStopIndex: number;
+  currentPos: WorldPoint | null;
+  currentYawDeg?: number;
+}): RoutePlan | null {
+  const {
+    bundle,
+    sequentialRoute,
+    targetStopIndex,
+    currentPos,
+    currentYawDeg,
+  } = params;
+  const yawOption = currentYawDeg !== undefined ? { currentYawDeg } : undefined;
+  if (!currentPos) {
+    return composeActiveMultiStopRoute(bundle.roadGraph, sequentialRoute, {
+      currentPosition: null,
+      targetStopIndex,
+      mode: "driving",
+    });
   }
-  return null;
+
+  const direct = composeActiveMultiStopRoute(
+    bundle.roadGraph,
+    sequentialRoute,
+    {
+      currentPosition: currentPos,
+      ...yawOption,
+      targetStopIndex,
+      mode: "driving",
+      maxElevationDiffM: DRIVER_VEHICLE_ELEVATION_TOLERANCE_M,
+    },
+  );
+  if (direct) return direct;
+
+  const surfaceSnap = snapPositionToRoadGraph(currentPos, bundle.roadGraph, {
+    mode: "driving",
+    snapMode: "2d-surface",
+    maxDistanceM: DRIVER_VEHICLE_SURFACE_FALLBACK_MAX_DISTANCE_M,
+    ...(currentYawDeg !== undefined ? { yawDeg: currentYawDeg } : {}),
+  });
+  if (surfaceSnap) {
+    const fromSurface = composeActiveMultiStopRoute(
+      bundle.roadGraph,
+      sequentialRoute,
+      {
+        currentPosition: surfaceSnap.point,
+        ...yawOption,
+        targetStopIndex,
+        mode: "driving",
+        maxElevationDiffM: DRIVER_VEHICLE_ELEVATION_TOLERANCE_M,
+      },
+    );
+    if (fromSurface) return fromSurface;
+  }
+
+  return composeActiveMultiStopRoute(bundle.roadGraph, sequentialRoute, {
+    currentPosition: null,
+    targetStopIndex,
+    mode: "driving",
+  });
 }

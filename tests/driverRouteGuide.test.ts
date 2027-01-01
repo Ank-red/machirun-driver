@@ -25,6 +25,7 @@ import {
 } from "../src/core/telemetry.ts";
 import type { BusTrip, RoutePreset } from "../src/core/types.ts";
 import {
+  buildTargetStopHighlightFeatures,
   getVrMiniMapSize,
   VrMiniMapRendererCache,
 } from "../src/core/vrMiniMapSync.ts";
@@ -760,5 +761,208 @@ describe("VrMiniMapRendererCache サイズ・スロットル・無効時フォ�
       1450,
     );
     expect(afterWait.kind).toBe("ready");
+  });
+
+  test("バス停の 3D 標高と道路標高が 6〜8m 乖離していても道路アンカー投影で経路を生成し、次バス停ハイライトと走行進行刈り込みを行う", () => {
+    const elevatedGraph: RoadGraph = {
+      schemaVersion: 1,
+      nodes: [
+        { id: "n0", x: 0, y: 4.72, z: 0, layerId: "road" },
+        { id: "n1", x: 0, y: 1.45, z: 100, layerId: "road" },
+        { id: "n2", x: 0, y: 2.1, z: 200, layerId: "road" },
+        { id: "n3", x: 200, y: 2.5, z: 200, layerId: "road" },
+      ],
+      edges: [
+        {
+          id: "e01",
+          from: "n0",
+          to: "n1",
+          lengthM: 100,
+          layerId: "road",
+          roadClass: "arterial",
+        },
+        {
+          id: "e12",
+          from: "n1",
+          to: "n2",
+          lengthM: 100,
+          layerId: "road",
+          roadClass: "arterial",
+        },
+        {
+          id: "e23",
+          from: "n2",
+          to: "n3",
+          lengthM: 200,
+          layerId: "road",
+          roadClass: "arterial",
+        },
+      ],
+    };
+
+    const elevatedBundle: CloudMapBundle = {
+      catalog: null,
+      world: null,
+      manifest: {
+        schemaVersion: 2,
+        generatedAt: "2027-01-02T00:00:00Z",
+        coordinateTransform: TEST_TRANSFORM,
+        layers: [],
+      },
+      coordinateTransform: TEST_TRANSFORM,
+      layers: [
+        {
+          entry: {
+            id: "bus-stops-3d",
+            name: "停留所",
+            category: "bus-stop",
+            url: "https://example.invalid/stops-3d.geojson",
+          },
+          visible: true,
+          collection: {
+            type: "FeatureCollection",
+            features: [
+              {
+                type: "Feature",
+                id: "bs0",
+                geometry: {
+                  type: "Point",
+                  // 道路 y=+4.72 に対してバス停 y=-4.00（差 8.72m）
+                  coordinates: [...projectLonLat(4, 0), -4.0],
+                },
+                properties: { name: "町林駅" },
+              },
+              {
+                type: "Feature",
+                id: "bs1",
+                geometry: {
+                  type: "Point",
+                  // 道路 y=+1.45 に対してバス停 y=-5.21（差 6.66m）
+                  coordinates: [...projectLonLat(4, 100), -5.21],
+                },
+                properties: { name: "市役所前" },
+              },
+              {
+                type: "Feature",
+                id: "bs2",
+                geometry: {
+                  type: "Point",
+                  coordinates: [...projectLonLat(200, 204), -3.8],
+                },
+                properties: { name: "中央公園" },
+              },
+            ],
+          },
+        },
+      ],
+      roadGraph: elevatedGraph,
+      routeEndpoints: [],
+      center: { lon: TEST_TRANSFORM.originLon, lat: TEST_TRANSFORM.originLat },
+      zoom: 15,
+    };
+
+    const preset = PresetService.createDefault();
+    preset.directions.outbound.stops = [
+      { id: "m0", name: "町林駅" },
+      { id: "m1", name: "市役所前" },
+      { id: "m2", name: "中央公園" },
+    ];
+    const trip: BusTrip = {
+      id: "trip-elev",
+      patternId: preset.servicePatterns[0]?.id ?? "weekday",
+      direction: "outbound",
+      tripNumber: "1",
+      operationNumber: "A1",
+      destination: "中央公園",
+      stops: [
+        { name: "町林駅", arrival: null, departure: "08:00", masterIndex: 0 },
+        {
+          name: "市役所前",
+          arrival: "08:03",
+          departure: "08:03",
+          masterIndex: 1,
+        },
+        {
+          name: "中央公園",
+          arrival: "08:08",
+          departure: null,
+          masterIndex: 2,
+        },
+      ],
+    };
+
+    const guide = new DriverRouteGuide();
+    guide.setCloudMapBundle(elevatedBundle);
+
+    // バス運転席視点高（道路 +2.8m = y: +4.25）で市役所前発車 → 中央公園を目指す
+    const snap1 = guide.updateContext({
+      presetId: "elev-test",
+      preset,
+      direction: "outbound",
+      trip,
+      currentActionIdx: 2,
+      currentStopIdx: 1,
+      nextSkipStopIdx: 2,
+      isAtTerminalComplete: false,
+      currentStepPhaseId: "arrive_open",
+      position: {
+        ...makePose(1, 105, 1000, 0),
+        y: 4.25,
+      },
+    });
+    expect(snap1.isFallback).toBe(false);
+    expect(snap1.activeRoute).not.toBeNull();
+    expect(snap1.targetStopName).toBe("中央公園");
+    expect(snap1.nextTurnLabel).toBe("右折");
+    expect(snap1.remainingToStopM).toBeGreaterThan(250);
+
+    // 次バス停ハイライト地物が生成され、VrMiniMapRendererCache の描画引数に渡る
+    const highlights = buildTargetStopHighlightFeatures(snap1, TEST_TRANSFORM);
+    expect(highlights).toHaveLength(1);
+    expect(highlights[0]?.feature.properties.name).toBe("次: 中央公園");
+
+    let renderedHighlightedCount = 0;
+    const renderCache = new VrMiniMapRendererCache({
+      renderRgbaFn: (opts) => {
+        renderedHighlightedCount = opts.highlightedFeatures?.length ?? 0;
+        return {
+          width: 4,
+          height: 4,
+          rgba: new Uint8Array(64),
+          zoom: opts.viewport.zoom,
+          aheadDistanceM: 120,
+        };
+      },
+    });
+    renderCache.resolve(
+      {
+        routeGuide: snap1,
+        position: { ...makePose(1, 105, 1000, 0), y: 4.25 },
+        placement: "wrist",
+        showMap: true,
+      },
+      1000,
+    );
+    expect(renderedHighlightedCount).toBe(1);
+
+    // 40m 前進すると背後アプローチが刈り込まれて routeVersion が進み、残距離も減少する
+    const prevVersion = snap1.routeVersion;
+    const snap2 = guide.updateContext({
+      presetId: "elev-test",
+      preset,
+      direction: "outbound",
+      trip,
+      currentActionIdx: 2,
+      currentStopIdx: 1,
+      nextSkipStopIdx: 2,
+      isAtTerminalComplete: false,
+      currentStepPhaseId: "arrive_open",
+      position: {
+        ...makePose(1, 145, 2000, 0),
+        y: 4.5,
+      },
+    });
+    expect(snap2.routeVersion).toBeGreaterThan(prevVersion);
+    expect(snap2.remainingToStopM!).toBeLessThan(snap1.remainingToStopM! - 30);
   });
 });
