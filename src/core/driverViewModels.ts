@@ -1,4 +1,4 @@
-/** 車載器ヘッダーバッジ・選択肢・次便ラベル・VR オーバーレイ表示モデルの純粋ビルダー */
+/** 車載器の選択肢・次便ラベル・VR オーバーレイ表示モデルの純粋ビルダー */
 import { resolveRegisteredDirections } from "./editorRouteModel.ts";
 import type {
   BusTrip,
@@ -8,13 +8,18 @@ import type {
   RoutePreset,
   ServicePattern,
 } from "./types.ts";
-import type { DriverControlState, MicInjectStatus } from "./typesRuntime.ts";
+import type { DriverControlState } from "./typesRuntime.ts";
 
-/** ヘッダーのステータスボタン表示情報 */
-export interface HeaderBadgeModel {
-  buttonClass: string;
-  icon: string;
-  tooltip: string;
+/** プリセット切替ドロップダウン向けの表示エントリ */
+export interface PresetSwitcherOption {
+  /** プリセット識別子 */
+  readonly id: string;
+  /** 優先表示ラベル（路線名 → プリセット名 → ファイル名） */
+  readonly label: string;
+  /** ファイル名 */
+  readonly fileName: string;
+  /** 未保存変更フラグ */
+  readonly isDirty: boolean;
 }
 
 /** 営業日キー（午前4時未満は前日扱い）を YYYY-M-D 形式で返す */
@@ -90,43 +95,22 @@ export function buildTripOptions(
   });
 }
 
-/** 読み込み済みプリセットの選択肢配列を構築する */
+/** 読み込み済みプリセットの切替メニュー用選択肢配列を構築する */
 export function buildPresetOptions(
-  loadedPresets: LoadedPresetItem[],
+  loadedPresets: readonly LoadedPresetItem[],
   isDirtyFn: (item: LoadedPresetItem) => boolean,
-): { value: string; label: string }[] {
-  return loadedPresets.map((p) => ({
-    value: p.id,
-    label: `${isDirtyFn(p) ? "● " : ""}${p.fileName}`,
-  }));
-}
-
-/** マイク割り込み放送ヘッダーボタン表示情報を構築する */
-export function buildMicInjectHeaderBadge(
-  status: MicInjectStatus,
-): HeaderBadgeModel {
-  if (status.isActive && status.isConnected) {
-    const detail = status.connectedTargetName
-      ? ` / ${status.connectedTargetName}`
-      : "";
+): PresetSwitcherOption[] {
+  return loadedPresets.map((p) => {
+    const routeName = p.preset.meta.routeName.trim();
+    const metaName = p.preset.meta.name.trim();
+    const label = routeName || metaName || p.fileName;
     return {
-      buttonClass: "primary small",
-      icon: "mic",
-      tooltip: `マイク割り込み放送: 稼働中${detail}`,
+      id: p.id,
+      label,
+      fileName: p.fileName,
+      isDirty: isDirtyFn(p),
     };
-  }
-  if (status.isActive) {
-    return {
-      buttonClass: "secondary small",
-      icon: "mic",
-      tooltip: "マイク割り込み放送: VRChat 起動待ち",
-    };
-  }
-  return {
-    buttonClass: "border small",
-    icon: "mic_off",
-    tooltip: "マイク割り込み放送: OFF",
-  };
+  });
 }
 
 /** 次便継続案内用の長短ラベルを生成する */

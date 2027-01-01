@@ -1,6 +1,7 @@
 /** .mchrn アーカイブの読み書き・検証・画像/音声アセット変換サービス */
 import { encode as encodeAvif } from "@jsquash/avif";
 import { invoke } from "@tauri-apps/api/core";
+import type { DialogTone } from "aquarim";
 import { strFromU8, strToU8, zipSync } from "fflate";
 import type { Zippable } from "fflate";
 import { createOggEncoder } from "wasm-media-encoders";
@@ -59,62 +60,25 @@ const RECENT_PATHS_STORAGE_KEY = "machirun_recent_mchrn_paths";
 /** LocalStorage に保持する最後に使用したディレクトリパスのキー */
 const LAST_DIR_STORAGE_KEY = "machirun_last_directory";
 
-/** 非 Tauri ブラウザ環境向けに `<dialog>` 要素を用いた確認モーダルダイアログを表示する */
-function confirmWithDialogElement(
-  message: string,
-  confirmLabel: string = "続行",
-): Promise<boolean> {
-  if (typeof document === "undefined") {
-    return Promise.resolve(false);
-  }
-  return new Promise<boolean>((resolve) => {
-    const dialog = document.createElement("dialog");
-    dialog.className = "aq-dialog is-sm";
-
-    const body = document.createElement("div");
-    body.className = "aq-dialog-body";
-    const text = document.createElement("p");
-    text.textContent = message;
-    text.style.margin = "0";
-    text.style.lineHeight = "1.55";
-    body.appendChild(text);
-
-    const footer = document.createElement("div");
-    footer.className = "aq-dialog-footer";
-
-    const cancelBtn = document.createElement("button");
-    cancelBtn.type = "button";
-    cancelBtn.className = "aq-btn";
-    cancelBtn.dataset["variant"] = "text";
-    cancelBtn.textContent = "キャンセル";
-
-    const okBtn = document.createElement("button");
-    okBtn.type = "button";
-    okBtn.className = "aq-btn";
-    okBtn.dataset["variant"] = "filled";
-    okBtn.textContent = confirmLabel;
-
-    let settled = false;
-    const finish = (confirmed: boolean): void => {
-      if (settled) return;
-      settled = true;
-      if (dialog.open) dialog.close();
-      dialog.remove();
-      resolve(confirmed);
-    };
-
-    cancelBtn.addEventListener("click", () => finish(false));
-    okBtn.addEventListener("click", () => finish(true));
-    dialog.addEventListener("cancel", () => finish(false));
-
-    footer.appendChild(cancelBtn);
-    footer.appendChild(okBtn);
-    dialog.appendChild(body);
-    dialog.appendChild(footer);
-    document.body.appendChild(dialog);
-    dialog.showModal();
-  });
+/** アプリ内確認 `<Dialog>` の表示パラメータ */
+export interface ConfirmDialogRequest {
+  /** ダイアログ見出し */
+  readonly title: string;
+  /** 確認メッセージ本文 */
+  readonly message: string;
+  /** 確定ボタンラベル */
+  readonly confirmLabel: string;
+  /** キャンセルボタンラベル（省略時は `"キャンセル"`） */
+  readonly cancelLabel?: string;
+  /** 見出し先頭アイコン名 */
+  readonly icon?: string;
+  /** 意味的トーン */
+  readonly tone?: DialogTone;
 }
+
+type ConfirmDialogHandler = (request: ConfirmDialogRequest) => Promise<boolean>;
+
+let activeConfirmHandler: ConfirmDialogHandler | null = null;
 
 /** Uint8Arrayをブラウザ標準のBlobオブジェクトへ変換する */
 function toBlob(bytes: Uint8Array, type?: string): Blob {
@@ -421,20 +385,55 @@ export const ArchiveService = {
   },
 
   /**
+   * アプリ内 `<Dialog>` による確認モーダル表示ハンドラを登録・解除する
+   *
+   * @param handler 確認要求を解決するハンドラ（解除時は `null`）
+   */
+  setConfirmHandler(handler: ConfirmDialogHandler | null): void {
+    activeConfirmHandler = handler;
+  },
+
+  /**
+   * アプリ内の統一確認モーダル（`aquarim` `<Dialog>`）を表示してユーザーの応答を返す
+   *
+   * @param request 見出し・本文・確定ラベル・トーン
+   * @returns 確定時は `true`、キャンセル時は `false`
+   */
+  async requestConfirm(request: ConfirmDialogRequest): Promise<boolean> {
+    if (!activeConfirmHandler) {
+      return false;
+    }
+    return activeConfirmHandler(request);
+  },
+
+  /**
    * 未保存の変更がある場合に確認ダイアログを表示する
    *
    * @param message 確認メッセージ
-   * @param confirmLabel ブラウザ確認ダイアログの確定ボタンラベル（省略時は `"破棄して続行"`）
-   * @returns 承認して続行する場合はtrue
+   * @param confirmLabel 確定ボタンラベル（省略時は `"破棄して続行"`）
+   * @returns 承認して続行する場合は `true`
    */
   async confirmDiscardChanges(
     message: string = "保存されていない変更があります。破棄して移動しますか？",
     confirmLabel: string = "破棄して続行",
   ): Promise<boolean> {
-    if (!IS_TAURI) {
-      return confirmWithDialogElement(message, confirmLabel);
-    }
-    return invoke<boolean>("confirm_unsaved_dialog", { message });
+    return ArchiveService.requestConfirm({
+      title: "未保存の変更",
+      message,
+      confirmLabel,
+      icon: "warning",
+      tone: "warning",
+    });
+  },
+
+  /**
+   * 許可済みの `.mchrn` ファイルを OS のゴミ箱へ移動する（Tauri 専用）
+   *
+   * @param filePath ゴミ箱へ移動する `.mchrn` ファイルの絶対パス
+   */
+  async trashMchrnFile(filePath: string): Promise<void> {
+    if (!IS_TAURI || !filePath) return;
+    await invoke("trash_mchrn_file", { path: filePath });
   },
 
   /**

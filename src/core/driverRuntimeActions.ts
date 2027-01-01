@@ -95,8 +95,6 @@ export interface DriverRuntimeHost {
   manualPatternId: string;
   selectedDirection: DirectionId;
   selectedTripIdx: number;
-  missingFilesNotice: string;
-  noticeTone: "info" | "error";
   globalKeysEnabled: boolean;
   now: Date;
   currentPose: PositionSnapshot | null;
@@ -107,6 +105,7 @@ export interface DriverRuntimeHost {
   isApplyingOscPort: boolean;
   localPoseError: string;
   routeGuideSnapshot: DriverRouteGuideSnapshot;
+  showNotice(message: string, tone?: "info" | "error"): void;
   disposeMedia(): void;
   restoreRecentPresets(): void;
   applyStepAt(
@@ -116,7 +115,7 @@ export interface DriverRuntimeHost {
   ): void;
   triggerPrimaryNext(): void;
   advanceStep(): void;
-  retreatStep(): void;
+  retreatToPreviousStop(): void;
   triggerInterruptByKey(keyCode: string): void;
 }
 
@@ -220,25 +219,6 @@ export function syncDriverRouteGuide(host: DriverRuntimeHost): void {
   });
 }
 
-/** 一時通知メッセージを表示する */
-export function showDriverNotice(
-  host: DriverRuntimeHost,
-  message: string,
-  tone: "info" | "error" = "info",
-): void {
-  host.noticeTone = tone;
-  host.missingFilesNotice = message;
-  setTimeout(
-    () => {
-      if (host.missingFilesNotice === message) {
-        host.missingFilesNotice = "";
-        host.noticeTone = "info";
-      }
-    },
-    tone === "error" ? 8000 : 5000,
-  );
-}
-
 /** 運行パターン切替を適用する */
 export function selectDriverServicePattern(
   host: DriverRuntimeHost,
@@ -271,7 +251,7 @@ export function continueDriverToNextTrip(host: DriverRuntimeHost): void {
   const idx = list.findIndex((t) => t.id === next.id);
   host.selectedTripIdx = idx >= 0 ? idx : 0;
   host.applyStepAt(-1, false);
-  showDriverNotice(host, `次便へ継続しました: ${nextLabel}`);
+  host.showNotice(`次便へ継続しました: ${nextLabel}`);
 }
 
 /** OSC 受信の ON/OFF を切り替える */
@@ -285,8 +265,7 @@ export async function toggleDriverOscEnabled(
     const applied = await host.localPose.setEnabled(enabled);
     host.oscEnabled = applied;
     host.localPoseError = "";
-    showDriverNotice(
-      host,
+    host.showNotice(
       applied ? "OSC 座標受信を開始しました" : "OSC 座標受信を停止しました",
     );
     return true;
@@ -294,7 +273,7 @@ export async function toggleDriverOscEnabled(
     host.oscEnabled = host.localPose.isEnabled();
     const msg = err instanceof Error ? err.message : String(err);
     host.localPoseError = msg;
-    showDriverNotice(host, `OSC 受信エラー: ${msg}`, "error");
+    host.showNotice(`OSC 受信エラー: ${msg}`, "error");
     return false;
   } finally {
     host.isApplyingOscPort = false;
@@ -312,8 +291,7 @@ export async function selectDriverOscBindMode(
     const saved = await host.localPose.setBindMode(bindMode);
     host.oscBindMode = saved;
     host.localPoseError = "";
-    showDriverNotice(
-      host,
+    host.showNotice(
       saved === "auto"
         ? "OSC ポート割当を「自動（空きポート）」へ切り替えました"
         : `OSC ポート割当を「固定ポート共有（${host.oscHost}:${host.oscPosePort}）」へ切り替えました`,
@@ -322,7 +300,7 @@ export async function selectDriverOscBindMode(
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     host.localPoseError = msg;
-    showDriverNotice(host, `OSC 受信エラー: ${msg}`, "error");
+    host.showNotice(`OSC 受信エラー: ${msg}`, "error");
     return false;
   } finally {
     host.isApplyingOscPort = false;
@@ -352,12 +330,12 @@ export async function applyDriverOscConfig(
     host.oscHost = saved.host;
     host.oscPosePort = saved.port;
     host.localPoseError = "";
-    showDriverNotice(host, formatOscConfigSavedNotice(saved));
+    host.showNotice(formatOscConfigSavedNotice(saved));
     return true;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     host.localPoseError = msg;
-    showDriverNotice(host, `OSC 受信エラー: ${msg}`, "error");
+    host.showNotice(`OSC 受信エラー: ${msg}`, "error");
     return false;
   } finally {
     host.isApplyingOscPort = false;
@@ -372,18 +350,6 @@ export function resetDriverOscConfig(
     bindMode: DEFAULT_OSC_BIND_MODE,
     host: DEFAULT_OSC_POSE_HOST,
     port: DEFAULT_OSC_POSE_PORT,
-  });
-}
-
-/** OSC 受信ポートを保存し、ローカル受信・共有リレーへ再接続する */
-export async function applyDriverOscPosePort(
-  host: DriverRuntimeHost,
-  port: number,
-): Promise<boolean> {
-  return applyDriverOscConfig(host, {
-    bindMode: host.oscBindMode,
-    host: host.oscHost,
-    port,
   });
 }
 
@@ -412,7 +378,7 @@ function dispatchDriverShortcutKey(
     } else {
       host.triggerPrimaryNext();
     }
-  } else if (code === "ArrowLeft") host.retreatStep();
+  } else if (code === "ArrowLeft") host.retreatToPreviousStop();
   else host.triggerInterruptByKey(code);
 }
 

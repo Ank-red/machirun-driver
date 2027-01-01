@@ -95,13 +95,19 @@ pub(crate) async fn open_mchrn_files_dialog(
 
 /// 指定されたファイルパス配列から `.mchrn` / `.zip` ファイルを読み込む（移動・削除されたパスも検出）
 #[tauri::command]
-pub(crate) async fn read_mchrn_files_by_paths(paths: Vec<String>) -> StartupLoadResult {
-    tauri::async_runtime::spawn_blocking(move || mchrn_file::read_files_by_paths(paths))
-        .await
-        .unwrap_or(StartupLoadResult {
-            loaded: Vec::new(),
-            missing: Vec::new(),
-        })
+pub(crate) async fn read_mchrn_files_by_paths(
+    state: tauri::State<'_, AppState>,
+    paths: Vec<String>,
+) -> AppResult<StartupLoadResult> {
+    let app_state = state.inner().clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || {
+        mchrn_file::read_files_by_paths(paths, &app_state)
+    })
+    .await
+    .unwrap_or(StartupLoadResult {
+        loaded: Vec::new(),
+        missing: Vec::new(),
+    }))
 }
 
 /// 許可リスト登録済みのファイルパスへ Raw IPC 経由の `.mchrn` バイナリを直接上書き保存する
@@ -117,6 +123,18 @@ pub(crate) async fn write_mchrn_file_direct(
     })
     .await
     .map_err(|e| AppError::Task(format!("上書き保存処理の実行に失敗しました: {e}")))?
+}
+
+/// 許可リスト登録済みの `.mchrn` ファイルを OS のゴミ箱へ移動する
+#[tauri::command]
+pub(crate) async fn trash_mchrn_file(
+    state: tauri::State<'_, AppState>,
+    path: String,
+) -> AppResult<()> {
+    let app_state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || mchrn_file::trash_file(path, &app_state))
+        .await
+        .map_err(|e| AppError::Task(format!("ゴミ箱移動処理の実行に失敗しました: {e}")))?
 }
 
 #[cfg(test)]

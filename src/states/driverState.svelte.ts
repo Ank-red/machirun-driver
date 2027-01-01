@@ -1,7 +1,9 @@
 import type { PositionSnapshot, WorldBounds3D } from "@ankred/toolkit-machirun";
+import type { AvailableUpdateCandidate, UpdateProgressPayload } from "aquarim";
 import { ToastState } from "aquarim/svelte";
 /** 車載器アプリケーション全体の状態管理・運行ロジック・Canvas LCD フレーム同期・Tauri 連携 */
 import { ArchiveService } from "../core/archive.ts";
+import type { ConfirmDialogRequest } from "../core/archive.ts";
 import { AudioPlayerService } from "../core/audioPlayer.ts";
 import {
   applyDriverStepAt,
@@ -25,6 +27,7 @@ import {
   resetDriverOperationState,
   restoreDriverRecentPresets,
   saveDriverActivePreset,
+  trashDriverActivePreset,
 } from "../core/driverPresetActions.ts";
 import {
   createEmptyRouteGuideSnapshot,
@@ -34,7 +37,6 @@ import {
 import type { DriverRouteGuideSnapshot } from "../core/driverRouteGuide.ts";
 import {
   applyDriverOscConfig,
-  applyDriverOscPosePort,
   buildDriverVrPanelStateFromHost,
   continueDriverToNextTrip,
   GLOBAL_KEYS_STORAGE_KEY,
@@ -42,7 +44,6 @@ import {
   resetDriverOscConfig,
   selectDriverOscBindMode,
   selectDriverServicePattern,
-  showDriverNotice,
   syncDriverGlobalKeysToRust,
   syncDriverRouteGuide,
   toggleDriverOscEnabled,
@@ -50,7 +51,6 @@ import {
 import { resolvePreviousStopTransition } from "../core/driverStepEngine.ts";
 import {
   buildDirectionOptions,
-  buildMicInjectHeaderBadge,
   buildPatternOptions,
   buildPresetOptions,
   buildTripOptions,
@@ -66,7 +66,6 @@ import {
 import { LcdSyncService } from "../core/lcdSync.ts";
 import {
   createStoppedOscPoseStatus,
-  DEFAULT_OSC_POSE_PORT,
   DriverLocalPoseService,
 } from "../core/oscPose.ts";
 import type {
@@ -78,12 +77,10 @@ import { readStorageBoolean, writeStorageBoolean } from "../core/platform.ts";
 import { PresetService } from "../core/preset.ts";
 import { TimetableService } from "../core/timetable.ts";
 import type {
-  AvailableUpdateInfo,
   DirectionId,
   DriverVrPanelState,
   LayerOperationValue,
   LoadedPresetItem,
-  UpdateProgressEvent,
 } from "../core/types.ts";
 import type {
   MicInjectDeviceOption,
@@ -145,6 +142,11 @@ export class DriverState {
   /** Top Layer トースト通知キュー */
   readonly toasts = new ToastState();
 
+  /** アプリ内統一確認モーダル `<Dialog>` の開閉状態・表示要求 */
+  confirmDialogOpen = $state<boolean>(false);
+  confirmDialogRequest = $state<ConfirmDialogRequest | null>(null);
+  private confirmDialogResolver: ((confirmed: boolean) => void) | null = null;
+
   /** 自動アップデート状態スライス */
   readonly update = new DriverUpdateState({
     hasAnyDirtyPreset: () => this.hasAnyDirtyPreset,
@@ -165,8 +167,6 @@ export class DriverState {
   activePresetId = $state<string>("");
   isLoadingPresets = $state<boolean>(false);
   isSavingPreset = false;
-  missingFilesNotice = $state<string>("");
-  noticeTone = $state<"info" | "error">("info");
   patternSelectionMode = $state<"auto" | "manual">("auto");
   manualPatternId = $state<string>("");
   selectedDirection = $state<DirectionId>("outbound");
@@ -205,16 +205,16 @@ export class DriverState {
 
   // --- Forwarded Slice State (API 互換) ---
 
-  get availableUpdate(): AvailableUpdateInfo | null {
+  get availableUpdate(): AvailableUpdateCandidate | null {
     return this.update.availableUpdate;
   }
-  set availableUpdate(v: AvailableUpdateInfo | null) {
+  set availableUpdate(v: AvailableUpdateCandidate | null) {
     this.update.availableUpdate = v;
   }
-  get availableMajorUpdate(): AvailableUpdateInfo | null {
+  get availableMajorUpdate(): AvailableUpdateCandidate | null {
     return this.update.availableMajorUpdate;
   }
-  set availableMajorUpdate(v: AvailableUpdateInfo | null) {
+  set availableMajorUpdate(v: AvailableUpdateCandidate | null) {
     this.update.availableMajorUpdate = v;
   }
   get isUpdating(): boolean {
@@ -229,10 +229,10 @@ export class DriverState {
   set updateProgress(v: number) {
     this.update.updateProgress = v;
   }
-  get updateProgressEvent(): UpdateProgressEvent | null {
+  get updateProgressEvent(): UpdateProgressPayload | null {
     return this.update.updateProgressEvent;
   }
-  set updateProgressEvent(v: UpdateProgressEvent | null) {
+  set updateProgressEvent(v: UpdateProgressPayload | null) {
     this.update.updateProgressEvent = v;
   }
   get streamSettings(): StreamSettings {
@@ -389,9 +389,6 @@ export class DriverState {
         (item) => item.id !== this.activePresetId && isPresetItemDirty(item),
       ),
   );
-  readonly micInjectHeaderBadge = $derived(
-    buildMicInjectHeaderBadge(this.broadcast.micInjectStatus),
-  );
   readonly tripOptions = $derived(buildTripOptions(this.activeTrips));
   readonly presetOptions = $derived(
     buildPresetOptions(this.loadedPresets, isPresetItemDirty),
@@ -477,7 +474,33 @@ export class DriverState {
     syncDriverRouteGuide(this);
   }
   mount(): () => void {
-    return mountDriverRuntime(this);
+    ArchiveService.setConfirmHandler((req) => this.openConfirmDialog(req));
+    const cleanupRuntime = mountDriverRuntime(this);
+    return () => {
+      ArchiveService.setConfirmHandler(null);
+      this.settleConfirmDialog(false);
+      cleanupRuntime();
+    };
+  }
+
+  /** アプリ内確認 `<Dialog>` を開いてユーザー選択を待機する */
+  openConfirmDialog(request: ConfirmDialogRequest): Promise<boolean> {
+    this.settleConfirmDialog(false);
+    this.confirmDialogRequest = request;
+    this.confirmDialogOpen = true;
+    return new Promise<boolean>((resolve) => {
+      this.confirmDialogResolver = resolve;
+    });
+  }
+
+  /** アプリ内確認 `<Dialog>` の確定・キャンセル応答を解決する */
+  settleConfirmDialog(confirmed: boolean): void {
+    const resolver = this.confirmDialogResolver;
+    this.confirmDialogResolver = null;
+    this.confirmDialogOpen = false;
+    if (resolver) {
+      resolver(confirmed);
+    }
   }
   disposeMedia(): void {
     this.lcdImageCache.dispose();
@@ -555,7 +578,6 @@ export class DriverState {
   // --- General Handlers ---
 
   showNotice(message: string, tone: "info" | "error" = "info"): void {
-    showDriverNotice(this, message, tone);
     this.toasts.push({
       message,
       tone,
@@ -573,12 +595,6 @@ export class DriverState {
   }
   resetOscConfig(): Promise<boolean> {
     return resetDriverOscConfig(this);
-  }
-  applyOscPosePort(port: number): Promise<boolean> {
-    return applyDriverOscPosePort(this, port);
-  }
-  resetOscPosePort(): Promise<boolean> {
-    return this.applyOscPosePort(DEFAULT_OSC_POSE_PORT);
   }
   handleApplyUpdate(): Promise<void> {
     return this.update.applySameMajorUpdate();
@@ -641,6 +657,9 @@ export class DriverState {
   handlePresetChange(nextId: string): Promise<void> {
     return changeDriverPreset(this, nextId);
   }
+  handleTrashActivePreset(): Promise<boolean> {
+    return trashDriverActivePreset(this);
+  }
 
   // --- Audio & Operation Step Methods ---
 
@@ -690,9 +709,6 @@ export class DriverState {
       transition.shouldPlayAudio,
       true,
     );
-  }
-  retreatStep(): void {
-    this.retreatToPreviousStop();
   }
   skipToNextStop(): void {
     skipDriverToNextStop(this);

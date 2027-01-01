@@ -386,14 +386,22 @@ pub(crate) fn pick_and_read_files(
 
 /// 指定されたファイルパス群を読み込み、読めなかった（移動・削除・不正形式・上限超過の）パスも返す
 ///
-/// フロントエンドから任意パス配列が渡る可能性があるため、ここでは書き込み許可リストへ登録しない。
-pub(crate) fn read_files_by_paths(paths: Vec<String>) -> StartupLoadResult {
+/// 実在・サイズ・非シンボリックリンク検証を通過した `.mchrn` 通常ファイルのみを書き込み・ゴミ箱移動の許可リストへ登録する。
+pub(crate) fn read_files_by_paths(paths: Vec<String>, state: &AppState) -> StartupLoadResult {
     let mut loaded = Vec::new();
     let mut missing = Vec::new();
 
     for p in paths {
-        match read_raw_file(PathBuf::from(&p)) {
-            Ok(res) => loaded.push(res),
+        let path_buf = PathBuf::from(&p);
+        match read_raw_file(path_buf.clone()) {
+            Ok(res) => {
+                if has_allowed_extension(&path_buf, &[ALLOWED_WRITE_EXTENSION])
+                    && let Ok(authorized_key) = normalize_safe_write_target(&path_buf, true)
+                {
+                    state.authorize_write_path(authorized_key);
+                }
+                loaded.push(res);
+            }
             Err(_) => missing.push(p),
         }
     }
@@ -413,6 +421,37 @@ pub(crate) fn write_direct(path: String, data: Vec<u8>, state: &AppState) -> App
     }
     write_file_safely(&normalized, &data)?;
     Ok(path)
+}
+
+/// 許可リスト登録済みかつ実在・非シンボリックリンクの `.mchrn` ファイルを OS のゴミ箱へ移動する
+pub(crate) fn trash_file(path: String, state: &AppState) -> AppResult<()> {
+    trash_file_with(path, state, |target| {
+        trash::delete(target)
+            .map_err(|e| AppError::from(format!("ゴミ箱への移動に失敗しました: {e}")))
+    })
+}
+
+fn trash_file_with<F>(path: String, state: &AppState, delete_fn: F) -> AppResult<()>
+where
+    F: FnOnce(&Path) -> AppResult<()>,
+{
+    let path_buf = PathBuf::from(&path);
+    let normalized = normalize_safe_write_target(&path_buf, true)?;
+    let meta = fs::symlink_metadata(&normalized)
+        .map_err(|_| AppError::from("削除対象のファイルが見つかりません".to_string()))?;
+    if is_symlink_or_reparse_point(&meta) || !meta.file_type().is_file() {
+        return Err(AppError::from(
+            "シンボリックリンクまたは通常ファイル以外は削除できません".to_string(),
+        ));
+    }
+    if !state.is_write_path_authorized(&normalized) {
+        return Err(AppError::from(
+            "このファイルパスをゴミ箱へ移動する権限がありません".to_string(),
+        ));
+    }
+    delete_fn(&normalized)?;
+    state.revoke_write_path(&normalized);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -517,21 +556,62 @@ mod tests {
     }
 
     #[test]
-    fn read_files_by_paths_filters_invalid_and_missing_files() {
+    fn read_files_by_paths_filters_invalid_and_missing_files_and_authorizes_mchrn_only() {
         let dir = make_temp_dir("read_batch");
+        let state = AppState::default();
         let valid = dir.join("valid.mchrn");
+        let valid_zip = dir.join("archive.zip");
         let invalid_ext = dir.join("bad.txt");
         let missing = dir.join("none.mchrn");
         fs::write(&valid, b"abc").expect("write valid");
+        fs::write(&valid_zip, b"abc").expect("write zip");
         fs::write(&invalid_ext, b"abc").expect("write bad");
 
-        let res = read_files_by_paths(vec![
-            valid.to_string_lossy().to_string(),
-            invalid_ext.to_string_lossy().to_string(),
-            missing.to_string_lossy().to_string(),
-        ]);
-        assert_eq!(res.loaded.len(), 1);
+        let res = read_files_by_paths(
+            vec![
+                valid.to_string_lossy().to_string(),
+                valid_zip.to_string_lossy().to_string(),
+                invalid_ext.to_string_lossy().to_string(),
+                missing.to_string_lossy().to_string(),
+            ],
+            &state,
+        );
+        assert_eq!(res.loaded.len(), 2);
         assert_eq!(res.missing.len(), 2);
+
+        let valid_key = normalize_safe_write_target(&valid, true).expect("normalize valid mchrn");
+        assert!(state.is_write_path_authorized(&valid_key));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn trash_file_with_enforces_allowlist_and_revokes_permission_after_delete() {
+        let dir = make_temp_dir("trash_allowlist");
+        let state = AppState::default();
+        let target = dir.join("route.mchrn");
+        fs::write(&target, b"preset-bytes").expect("write target");
+
+        // 未許可パスは拒否される
+        let unauth_err = trash_file_with(target.to_string_lossy().to_string(), &state, |_| Ok(()))
+            .expect_err("unauthorized trash should fail");
+        assert!(unauth_err.to_string().contains("権限がありません"));
+
+        // 許可後はゴミ箱移動ハンドラが呼ばれ、直後に許可リストから除外される
+        let key = normalize_safe_write_target(&target, true).expect("normalize target");
+        state.authorize_write_path(key.clone());
+        trash_file_with(target.to_string_lossy().to_string(), &state, |p| {
+            fs::remove_file(p).map_err(|e| AppError::from(e.to_string()))
+        })
+        .expect("authorized trash should succeed");
+        assert!(!target.exists());
+        assert!(!state.is_write_path_authorized(&key));
+
+        // 存在しないファイルの削除要求は拒否される
+        state.authorize_write_path(key);
+        let missing_err = trash_file_with(target.to_string_lossy().to_string(), &state, |_| Ok(()))
+            .expect_err("missing target should fail");
+        assert!(missing_err.to_string().contains("見つかりません"));
 
         let _ = fs::remove_dir_all(&dir);
     }

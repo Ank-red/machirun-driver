@@ -25,4 +25,11 @@ impl AppState {
             .lock()
             .is_ok_and(|paths| paths.contains(normalized_path))
     }
+
+    /// ゴミ箱移動後などに指定した正規化パスを許可リストから除外する
+    pub(crate) fn revoke_write_path(&self, normalized_path: &Path) {
+        if let Ok(mut paths) = self.authorized_write_paths.lock() {
+            paths.remove(normalized_path);
+        }
+    }
 }

@@ -7,6 +7,7 @@ import { ArchiveService } from "./archive.ts";
 import {
   createEmptyLoadedPresetItem,
   mergeRawFilesIntoPresets,
+  revokePresetObjectUrls,
 } from "./driverFiles.ts";
 import { resolveDriverResetState } from "./driverStepEngine.ts";
 import { resolveSingleRegisteredDirection } from "./editorRouteModel.ts";
@@ -382,6 +383,79 @@ export async function changeDriverPreset(
   }
   host.activePresetId = nextId;
   resetDriverOperationState(host);
+}
+
+/** アクティブプリセットを OS のゴミ箱へ移動（未保存新規・Web 環境は破棄）し、一覧から除去する */
+export async function trashDriverActivePreset(
+  host: DriverPresetHost,
+  options?: {
+    readonly isTauri?: boolean;
+    readonly trashFileFn?: (filePath: string) => Promise<void>;
+  },
+): Promise<boolean> {
+  const target = host.activeItem;
+  if (!target) return false;
+
+  const isTauriEnv = options?.isTauri ?? IS_TAURI;
+  const trashFileFn =
+    options?.trashFileFn ?? ((p: string) => ArchiveService.trashMchrnFile(p));
+  const hasDiskFile = isTauriEnv && Boolean(target.filePath);
+  const displayName =
+    target.preset.meta.routeName.trim() ||
+    target.preset.meta.name.trim() ||
+    target.fileName;
+  const dirtyNote = host.isDirty
+    ? "\n※保存されていない編集内容もあわせて失われます。"
+    : "";
+
+  const confirmed = await ArchiveService.requestConfirm(
+    hasDiskFile
+      ? {
+          title: "プリセットをゴミ箱へ移動",
+          message: `「${displayName}」（${target.fileName}）を OS のゴミ箱へ移動しますか？${dirtyNote}`,
+          confirmLabel: "ゴミ箱へ移動",
+          icon: "delete",
+          tone: "danger",
+        }
+      : {
+          title: "プリセットを破棄",
+          message: `「${displayName}」を閉じて破棄しますか？${dirtyNote}`,
+          confirmLabel: "破棄する",
+          icon: "delete",
+          tone: "danger",
+        },
+  );
+  if (!confirmed) return false;
+
+  if (hasDiskFile && target.filePath) {
+    try {
+      await trashFileFn(target.filePath);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      host.showNotice(`ゴミ箱への移動に失敗しました: ${reason}`, "error");
+      return false;
+    }
+  }
+
+  const removedIdx = host.loadedPresets.findIndex((p) => p.id === target.id);
+  const nextPresets = host.loadedPresets.filter((p) => p.id !== target.id);
+  revokePresetObjectUrls(target);
+
+  const fallbackIdx =
+    removedIdx >= 0
+      ? Math.min(removedIdx, Math.max(0, nextPresets.length - 1))
+      : 0;
+  host.loadedPresets = nextPresets;
+  host.activePresetId = nextPresets[fallbackIdx]?.id ?? "";
+  ArchiveService.saveRecentPaths(nextPresets.map((p) => p.filePath));
+  resetDriverOperationState(host);
+
+  host.showNotice(
+    hasDiskFile
+      ? `「${displayName}」をゴミ箱へ移動しました`
+      : `「${displayName}」を破棄しました`,
+  );
+  return true;
 }
 
 /** 直近使用プリセット履歴を復元する */
