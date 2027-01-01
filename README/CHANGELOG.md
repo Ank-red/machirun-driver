@@ -1,5 +1,20 @@
 # 更新履歴
 
+## [2.5.0-pre.1] - 2027-01-02
+
+### ✨ 追加
+
+- 読み込んだプリセットをゴミ箱へ移動して削除する機能を追加 ([`939f2c6`](https://github.com/Ank-red/machirun-driver/commit/939f2c6))
+
+### 🛠️ 変更・改善
+
+- タイトルバーを整理して車載器とエディタ右上に路線切替メニューと開閉ナビを配置 ([`5eb32fb`](https://github.com/Ank-red/machirun-driver/commit/5eb32fb))
+- チャイムと放送音声を連続再生するときの間隔を短縮 ([`dbea6ae`](https://github.com/Ank-red/machirun-driver/commit/dbea6ae))
+
+### 🐛 修正
+
+- 現在地追従時にミニマップと車載器ナビの案内ルートが表示されない不具合を修正 ([`7a3cf1e`](https://github.com/Ank-red/machirun-driver/commit/7a3cf1e))
+
 ## [2.4.1] - 2027-01-02
 
 ### 🛠️ 変更・改善
