@@ -232,9 +232,9 @@
       : "VR オーバーレイを開始";
   }
 
-  function resolveVrActionTone(): "primary" | "secondary" | undefined {
+  function resolveVrActionTone(): "success" | "warning" | undefined {
     if (!isVrRunning) return undefined;
-    return isSteamVrConnected ? "primary" : "secondary";
+    return isSteamVrConnected ? "success" : "warning";
   }
 
   // --- Derived Titlebar Data ---
@@ -390,8 +390,10 @@
       icon: isStreaming ? "stop_circle" : "sensors",
       variant: "icon",
       active: isStreaming,
+      loading: isTogglingStream,
+      dot: isStreaming,
       tone: isStreaming ? "error" : undefined,
-      disabled: !isTauri || isTogglingStream || !ffmpegAvailable,
+      disabled: !isTauri || !ffmpegAvailable,
       ariaLabel: resolveStreamActionTitle(),
       title: resolveStreamActionTitle(),
       onClick: () => ontogglestream?.(),
@@ -401,8 +403,10 @@
       icon: "head_mounted_device",
       variant: "icon",
       active: isVrRunning,
+      loading: isVrBusy,
+      dot: isVrRunning,
       tone: resolveVrActionTone(),
-      disabled: !isVrAvailable || isVrBusy,
+      disabled: !isVrAvailable,
       ariaLabel: resolveVrActionTitle(),
       title: resolveVrActionTitle(),
       onClick: () => ontogglevr?.(),

@@ -51,10 +51,11 @@
 
   let browserInputEl = $state<HTMLInputElement | null>(null);
 
-  const triggerLabel = $derived.by(() => {
-    const base = activeLabel.trim() || "プリセットを選択";
-    return isDirty ? `● ${base}` : base;
-  });
+  const triggerLabel = $derived(activeLabel.trim() || "プリセットを選択");
+
+  const activeRouteColor = $derived(
+    options.find((opt) => opt.id === activePresetId)?.routeColor,
+  );
 
   function handleTriggerOpen(): void {
     if (isTauri) {
@@ -76,6 +77,9 @@
     const entries: MenuEntry[] = options.map((opt) => ({
       id: `preset-${opt.id}`,
       label: opt.label,
+      description:
+        opt.fileName && opt.fileName !== opt.label ? opt.fileName : undefined,
+      swatchColor: opt.routeColor,
       role: "menuitemradio",
       checked: opt.id === activePresetId,
       dot: opt.isDirty,
@@ -128,7 +132,9 @@
 <div class="preset-switcher-wrap">
   <Menu
     label={triggerLabel}
-    triggerIcon="directions_bus"
+    triggerIcon={activeRouteColor ? undefined : "directions_bus"}
+    triggerSwatchColor={activeRouteColor}
+    triggerDot={isDirty}
     ariaLabel={`路線プリセット切替（現在: ${activeLabel || "未選択"}）`}
     variant="outlined"
     {size}
@@ -157,11 +163,5 @@
   .preset-switcher-wrap :global(.aq-menu-host),
   .preset-switcher-wrap :global(.aq-btn) {
     max-inline-size: 100%;
-  }
-
-  .preset-switcher-wrap :global(.aq-btn-label) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>
