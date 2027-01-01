@@ -1,5 +1,16 @@
 # 更新履歴
 
+## [2.4.1] - 2027-01-02
+
+### 🛠️ 変更・改善
+
+- 移動ログの保持上限を6万件へ拡大し送信間隔を5分ごとに最適化 ([`d5ddf0a`](https://github.com/Ank-red/machirun-driver/commit/d5ddf0a))
+
+### 🐛 修正
+
+- エディタの放送ステップ操作と線分の整列変形および個別表示の残存を修正 ([`c46f7b7`](https://github.com/Ank-red/machirun-driver/commit/c46f7b7))
+- ライトテーマの確認画面の白飛びと別画面表示中のキー操作競合を修正 ([`4d6f24f`](https://github.com/Ank-red/machirun-driver/commit/4d6f24f))
+
 ## [2.4.0] - 2027-01-01
 
 ### ✨ 追加
