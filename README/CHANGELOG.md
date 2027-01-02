@@ -1,6 +1,6 @@
 # 更新履歴
 
-## [2.5.0-pre.2] - 2027-01-02
+## [2.5.0-pre.3] - 2027-01-02
 
 ### ✨ 追加
 
@@ -8,11 +8,14 @@
 
 ### 🛠️ 変更・改善
 
+- 画面切替と設定の導線をナビゲーションバーへ集約しタイトルバーを整理 ([`6acc54a`](https://github.com/Ank-red/machirun-driver/commit/6acc54a))
+- プリセット切替メニューに路線色とファイル名を表示しタイトルバーの状態表示を改善 ([`0d939e2`](https://github.com/Ank-red/machirun-driver/commit/0d939e2))
 - タイトルバーを整理して車載器とエディタ右上に路線切替メニューと開閉ナビを配置 ([`5eb32fb`](https://github.com/Ank-red/machirun-driver/commit/5eb32fb))
 - チャイムと放送音声を連続再生するときの間隔を短縮 ([`dbea6ae`](https://github.com/Ank-red/machirun-driver/commit/dbea6ae))
 
 ### 🐛 修正
 
+- 道路網から離れた場所で次停留所の案内距離が先の区間へずれる不具合を修正 ([`84ba8ee`](https://github.com/Ank-red/machirun-driver/commit/84ba8ee))
 - 現在地追従時にミニマップと車載器ナビの案内ルートが表示されない不具合を修正 ([`7a3cf1e`](https://github.com/Ank-red/machirun-driver/commit/7a3cf1e))
 
 ## [2.4.1] - 2027-01-02
