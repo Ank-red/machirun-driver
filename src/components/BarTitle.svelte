@@ -232,9 +232,9 @@
       : "VR オーバーレイを開始";
   }
 
-  function resolveVrActionTone(): "primary" | "secondary" | undefined {
+  function resolveVrActionTone(): "success" | "warning" | undefined {
     if (!isVrRunning) return undefined;
-    return isSteamVrConnected ? "primary" : "secondary";
+    return isSteamVrConnected ? "success" : "warning";
   }
 
   // --- Derived Titlebar Data ---
@@ -374,24 +374,14 @@
 
   const actions = $derived<readonly TitlebarAction[]>([
     {
-      id: "switch-view",
-      label: currentView === "driver" ? "エディタ" : "車載器",
-      icon: currentView === "driver" ? "edit_road" : "directions_bus",
-      variant: "chip",
-      title:
-        currentView === "driver"
-          ? "停留所エディタへ切り替え"
-          : "車載器画面へ戻る",
-      onClick: () =>
-        onchangeview(currentView === "driver" ? "editor" : "driver"),
-    },
-    {
       id: "toggle-stream",
       icon: isStreaming ? "stop_circle" : "sensors",
       variant: "icon",
       active: isStreaming,
+      loading: isTogglingStream,
+      dot: isStreaming,
       tone: isStreaming ? "error" : undefined,
-      disabled: !isTauri || isTogglingStream || !ffmpegAvailable,
+      disabled: !isTauri || !ffmpegAvailable,
       ariaLabel: resolveStreamActionTitle(),
       title: resolveStreamActionTitle(),
       onClick: () => ontogglestream?.(),
@@ -401,19 +391,13 @@
       icon: "head_mounted_device",
       variant: "icon",
       active: isVrRunning,
+      loading: isVrBusy,
+      dot: isVrRunning,
       tone: resolveVrActionTone(),
-      disabled: !isVrAvailable || isVrBusy,
+      disabled: !isVrAvailable,
       ariaLabel: resolveVrActionTitle(),
       title: resolveVrActionTitle(),
       onClick: () => ontogglevr?.(),
-    },
-    {
-      id: "quick-settings",
-      icon: "settings",
-      variant: "icon",
-      ariaLabel: "設定を開く",
-      title: "設定 (Ctrl+,)",
-      onClick: () => onopensettings(),
     },
   ]);
 </script>

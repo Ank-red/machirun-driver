@@ -11,12 +11,12 @@
         "@jsquash/avif": "^2.1.2",
         "@tauri-apps/plugin-opener": "^2.7.3",
         "@tauri-apps/plugin-process": "^2.4.0",
-        "aquarim": "^1.1.0",
+        "aquarim": "^1.2.0",
         "fflate": "^0.8.4",
         "wasm-media-encoders": "^0.7.0",
       },
       "devDependencies": {
-        "@ankred/toolkit-dev": "^1.6.2",
+        "@ankred/toolkit-dev": "^1.6.3",
         "@sveltejs/vite-plugin-svelte": "^7.4.0",
         "@tauri-apps/api": "^2.13.0",
         "@tauri-apps/cli": "^2.13.1",
@@ -32,7 +32,7 @@
     },
   },
   "packages": {
-    "@ankred/toolkit-dev": ["@ankred/toolkit-dev@1.6.2", "", { "dependencies": { "@typescript-eslint/parser": "^8.79.0", "eslint-plugin-svelte": "^3.25.0", "svelte-eslint-parser": "^1.13.0", "typescript": "^6.0.3" }, "bin": { "ank-dev": "cli.ts", "ank-fmt": "src/fmt.ts", "ank-check": "src/check.ts", "ank-files": "src/files.ts", "ank-verify": "src/verify.ts", "ank-release": "src/release.ts", "toolkit-dev": "cli.ts", "ank-changelog": "src/changelog.ts", "ank-ci-release": "src/ciRelease.ts", "ank-architecture": "src/architecture.ts", "ank-release-notes": "src/releaseNotes.ts" } }, "sha512-k5pkIYWnQqEYD2A7agPD/MGHfCthY7LX2YSAVryuegUvNMQyn24EEavOX+kE2JUlU4Ufbcp+C3Slyq9MPOvuzw=="],
+    "@ankred/toolkit-dev": ["@ankred/toolkit-dev@1.6.3", "", { "dependencies": { "@typescript-eslint/parser": "^8.79.0", "eslint-plugin-svelte": "^3.25.0", "svelte-eslint-parser": "^1.13.0", "typescript": "^6.0.3" }, "bin": { "ank-dev": "cli.ts", "ank-fmt": "src/fmt.ts", "ank-check": "src/check.ts", "ank-files": "src/files.ts", "ank-verify": "src/verify.ts", "ank-release": "src/release.ts", "toolkit-dev": "cli.ts", "ank-changelog": "src/changelog.ts", "ank-ci-release": "src/ciRelease.ts", "ank-architecture": "src/architecture.ts", "ank-release-notes": "src/releaseNotes.ts" } }, "sha512-QKGRbvFY8s3ecYUmkxLphCHido1ydWiA821Q4hsh/NjoTzAF38cYKd2dbPOCBk0j0bOZ26A433J3knjHyspP+Q=="],
 
     "@ankred/toolkit-machirun": ["@ankred/toolkit-machirun@github:Ank-red/toolkit-machirun#4bd470c", { "peerDependencies": { "beercss": "^5.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["beercss", "svelte"] }, "Ank-red-toolkit-machirun-4bd470c", "sha512-IoKrKMHYz4iKYGwdbBvrkJhW3ejBzLSS+lt5sB9mU0i0ok7+rpsnkljsQbMeqCLqVq23IsIcjHYjBqMHJ5ziFg=="],
 
@@ -278,7 +278,7 @@
 
     "ajv": ["ajv@6.15.1", "", { "dependencies": { "fast-deep-equal": "^3.1.1", "fast-json-stable-stringify": "^2.0.0", "json-schema-traverse": "^0.4.1", "uri-js": "^4.2.2" } }, "sha512-mKs4JNcB+u0Oc33E0AWfBgLCy4SCWKhJHBgpwxem9SwAR4x7AOPWdz/3qhAOQdyNMDMgyE6TttQD7uacwzYj3w=="],
 
-    "aquarim": ["aquarim@1.1.0", "", { "peerDependencies": { "@tauri-apps/api": "^2.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["@tauri-apps/api"] }, "sha512-RIg4ftQJipIsQnZ1VW+UIoFTk3+vSegR93LncxJuFQ1hya2ONhJFf6ia2/ONT5ZMt3fHVTS97anypesXhyIWIQ=="],
+    "aquarim": ["aquarim@1.2.0", "", { "peerDependencies": { "@tauri-apps/api": "^2.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["@tauri-apps/api"] }, "sha512-P0nc2vuqunS9y/t8DZZEgUIHs+NCUTpMs3djtXeQMtk35jmv4UvGD0JqoMwFnbJcewzOzbkKIHn9lbmeD+G2Mw=="],
 
     "balanced-match": ["balanced-match@4.0.4", "", {}, "sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA=="],
 

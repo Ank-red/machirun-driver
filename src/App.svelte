@@ -3,6 +3,7 @@
 
   import { openUrl } from "@tauri-apps/plugin-opener";
   import {
+    AppNav,
     Button,
     Card,
     Dialog,
@@ -326,8 +327,8 @@
   }
 </script>
 
-<!-- 自律構造シェル（100dvh タイトルバー + 独立ワークスペーススクロール） -->
-<TectShell skipToId="driver-main-workspace">
+<!-- 自律構造シェル（100dvh タイトルバー + AppNav 左レール/下バー + 独立ワークスペーススクロール） -->
+<TectShell navMode="rail" skipToId="driver-main-workspace">
   {#snippet titlebar()}
     <BarTitle
       title={__APP_TITLE__}
@@ -374,6 +375,40 @@
         void openExternalUrl(
           `${__APP_REPOSITORY_URL__.replace(/\/+$/, "")}/issues`,
         )}
+    />
+  {/snippet}
+
+  {#snippet nav()}
+    <AppNav
+      bind:activeId={() => driver.currentView, () => {}}
+      items={[
+        {
+          id: "driver",
+          label: "車載器",
+          icon: "directions_bus",
+        },
+        {
+          id: "editor",
+          label: "エディタ",
+          icon: "edit_road",
+        },
+      ]}
+      utilityItems={[
+        {
+          id: "settings",
+          label: "設定",
+          icon: "settings",
+          kind: "action",
+          active: settingsOpen,
+          badge: driver.availableUpdate !== null ? "1" : undefined,
+          onSelect: () => openSettings(),
+        },
+      ]}
+      onSelect={(id) => {
+        if (id === "driver" || id === "editor") {
+          void switchMainView(id);
+        }
+      }}
     />
   {/snippet}
 

@@ -16,6 +16,7 @@ function createMockPresetItem(params: {
   filePath?: string;
   name?: string;
   routeName?: string;
+  routeColor?: string;
 }): LoadedPresetItem {
   const base = createEmptyLoadedPresetItem();
   base.id = params.id;
@@ -23,6 +24,9 @@ function createMockPresetItem(params: {
   base.filePath = params.filePath;
   base.preset.meta.name = params.name ?? "";
   base.preset.meta.routeName = params.routeName ?? "";
+  if (params.routeColor !== undefined) {
+    base.preset.meta.routeColor = params.routeColor;
+  }
   base.savedSnapshot = ArchiveService.createSnapshot(base.preset, "");
   return base;
 }
@@ -98,12 +102,13 @@ function createMockHost(
 }
 
 describe("buildPresetOptions プリセット切替メニュー選択肢構築", () => {
-  test("路線名（meta.routeName）を最優先し、未設定時はプリセット名・ファイル名へフォールバックする", () => {
+  test("路線名（meta.routeName）を最優先し、路線カラー（routeColor）を含め未設定時はプリセット名・ファイル名へフォールバックする", () => {
     const p1 = createMockPresetItem({
       id: "p1",
       fileName: "kamogai.mchrn",
       name: "町林市営 鴨飼営業所",
       routeName: "緑ルート（鴨飼線）",
+      routeColor: "#2e7d32",
     });
     const p2 = createMockPresetItem({
       id: "p2",
@@ -116,6 +121,7 @@ describe("buildPresetOptions プリセット切替メニュー選択肢構築", 
       fileName: "draft.mchrn",
       name: "",
       routeName: "",
+      routeColor: "   ",
     });
 
     const options = buildPresetOptions(
@@ -127,12 +133,14 @@ describe("buildPresetOptions プリセット切替メニュー選択肢構築", 
         id: "p1",
         label: "緑ルート（鴨飼線）",
         fileName: "kamogai.mchrn",
+        routeColor: "#2e7d32",
         isDirty: false,
       },
       {
         id: "p2",
         label: "港湾循環",
         fileName: "harbor.mchrn",
+        routeColor: "#40804b",
         isDirty: true,
       },
       {

@@ -18,6 +18,8 @@ export interface PresetSwitcherOption {
   readonly label: string;
   /** ファイル名 */
   readonly fileName: string;
+  /** 路線カラー（未設定時は省略） */
+  readonly routeColor?: string;
   /** 未保存変更フラグ */
   readonly isDirty: boolean;
 }
@@ -103,11 +105,13 @@ export function buildPresetOptions(
   return loadedPresets.map((p) => {
     const routeName = p.preset.meta.routeName.trim();
     const metaName = p.preset.meta.name.trim();
+    const routeColor = p.preset.meta.routeColor.trim();
     const label = routeName || metaName || p.fileName;
     return {
       id: p.id,
       label,
       fileName: p.fileName,
+      ...(routeColor ? { routeColor } : {}),
       isDirty: isDirtyFn(p),
     };
   });
